@@ -1,0 +1,27 @@
+[package]
+name = "dipkok"
+version = "13.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+members = ["rules"]
+
+[dependencies]
+nights-rules = { path = "rules" }
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "default_app", "bevy_winit", "multi_threaded", "x11",
+  "bevy_core_pipeline", "bevy_render", "bevy_camera", "bevy_window",
+  "png", "bevy_sprite_render", "bevy_text",
+  "bevy_audio", "wav", "vorbis"
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+opt-level = 2
+strip = true

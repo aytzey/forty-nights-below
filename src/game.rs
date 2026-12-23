@@ -1,0 +1,939 @@
+//! The page you are on, the descent you are in, and what your clicks mean.
+use crate::{battle, pages, paint::*, show::{Show, hero_sheet, wear}, village::{self, Place}};
+use bevy::{prelude::*, window::WindowMode};
+use nights_rules::{Event, *};
+use serde::{Deserialize, Serialize};
+use std::{collections::{HashMap, HashSet}, io::ErrorKind, path::{Path, PathBuf}};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Cmd {
+    Resume,
+    Heroes,
+    Hero(usize),
+    /// The garden of every blood you have spared, and who walks out of it with you.
+    Grove,
+    With(Blood),
+    Colder,
+    Begin,
+    Home,
+    Quit,
+    Open(Menu),
+    Close,
+    Sound,
+    Music,
+    Shake,
+    Full,
+    Walk(Hex),
+    Aim(usize),
+    Use(usize, Hex),
+    No(&'static str),
+    End,
+    Finish,
+    Spare(usize),
+    Next,
+    Boon(usize),
+    /// The story has been told often enough.
+    Skip,
+    Place(Place),
+    /// What happened while you were away has been read.
+    Read,
+    Pick(u32),
+    Send(usize),
+    WalkWith(Option<u32>),
+    Free(u32),
+    Sleep,
+    Buy(usize),
+    Sell(usize),
+    SellPart(Gift),
+    Wear(usize),
+    Unwear(usize),
+    Build(House),
+    Forge(Gift),
+    Forged(usize),
+    Deliver(usize),
+    /// A way down from the village, back up before the first step, and the next stop on it.
+    Trip(usize),
+    Turn,
+    Stop(usize),
+    GoHome,
+    Proceed,
+    Meet(Option<usize>),
+    Fire(usize),
+    Tale(usize),
+    Relic(usize),
+    /// A parent for tonight's child; the first one gives the body.
+    Mother(u32),
+    Father(u32),
+    /// The chosen two have their child. `None` asks what becomes of it once it is born.
+    Mate(Option<Fate>),
+    /// The young one walks with you.
+    Take(u32),
+    Leave,
+}
+/// What becomes of tonight's child.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Fate {
+    With,
+    Home,
+    Pack,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Menu {
+    Bag,
+    House(House),
+    Pause,
+    Help,
+    /// Starting over buries the descent you are in.
+    Bury,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Page {
+    Title,
+    /// How it all begins, picture by picture.
+    Story(usize),
+    Heroes,
+    Grove,
+    Run,
+}
+
+const VERSION: u32 = 13;
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct Save {
+    version: u32,
+    pub sound: bool,
+    pub music: bool,
+    pub full: bool,
+    /// The picture never shakes.
+    pub still: bool,
+    pub wins: u32,
+    /// The farthest night you have seen.
+    pub best: i32,
+    pub hero: usize,
+    /// Every blood you have ever spared.
+    pub grove: Vec<Blood>,
+    /// Who sets out with you next time.
+    pub with: Option<Blood>,
+    /// How cold the next descent is, and how cold it can get.
+    pub cold: usize,
+    pub coldest: usize,
+    /// The first valley has been left once, so the captions stay quiet.
+    pub taught: bool,
+    /// Heroes who have had their opening scene.
+    pub opened: [bool; 3],
+    /// The beginning of the story has been seen, and so many pages of the diary.
+    pub told: bool,
+    pub pages: usize,
+    pub run: Option<Run>,
+}
+impl Default for Save {
+    fn default() -> Self {
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, run: None }
+    }
+}
+/// Next to the saves of older versions, under its own name.
+fn location() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
+        .join("dipkok/nights-13.json")
+}
+impl Save {
+    /// Fails only when a file that could not be read could not be set aside either.
+    fn load(path: &Path) -> std::io::Result<Self> {
+        let text = match std::fs::read(path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::older(path)),
+            text => text.unwrap_or_default(),
+        };
+        let parse = || {
+            let mut v: serde_json::Value = serde_json::from_slice(&text)?;
+            let run = v.as_object_mut().and_then(|v| v.remove("run")).unwrap_or_default();
+            let lost = !run.is_null();
+            let mut s: Save = serde_json::from_value(v)?;
+            s.run = serde_json::from_value(run).ok().filter(Run::sound);
+            serde_json::Result::Ok((lost && s.run.is_none() || s.version != VERSION, s))
+        };
+        let (bad, s) = parse().ok().filter(|s| s.1.version == VERSION).unwrap_or((true, Self::default()));
+        if bad {
+            // Never write over something we could not read. Settings and wins stay when only the descent is broken.
+            let aside = (1..).map(|n| path.with_extension(format!("unread-{n}.json"))).find(|p| !p.exists()).unwrap();
+            eprintln!("Can't read {}. Kept as {}.", path.display(), aside.display());
+            std::fs::rename(path, aside)?;
+            s.store(path);
+        }
+        Ok(s)
+    }
+    /// What 12.x, 11.x, 10.x or 9.x left: settings, dawns, the Grove. Their descents follow other rules and stay in their own file.
+    fn older(path: &Path) -> Self {
+        let mut s = Self::default();
+        let Some(v) = ["nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
+        s.grove = serde_json::from_value(v["grove"].clone()).unwrap_or_default();
+        let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
+        (s.sound, s.music, s.full) = (flag("sound", true), flag("music", true), flag("full", false));
+        // Who knows the story need not hear it again, and pages stay read.
+        (s.told, s.pages) = (flag("told", false), v["pages"].as_u64().unwrap_or(0) as usize);
+        s.wins = v["wins"].as_u64().unwrap_or(0) as u32;
+        s.hero = v["hero"].as_u64().unwrap_or(0).min(2) as usize;
+        // Whoever has seen a dawn already may go colder.
+        s.coldest = (v["coldest"].as_u64().unwrap_or(0) as usize).max((s.wins > 0) as usize).min(COLD.len());
+        s
+    }
+    fn store(&self, path: &Path) -> bool {
+        let write = || {
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, serde_json::to_vec(self)?)?;
+            std::fs::rename(tmp, path)
+        };
+        let done = write();
+        if let Err(e) = &done {
+            eprintln!("Can't save to {}: {e}", path.display());
+        }
+        done.is_ok()
+    }
+}
+
+/// Everything the board needs to know about the coming night, worked out once per change.
+#[derive(Default)]
+pub struct Omen {
+    pub loss: i32,
+    pub fire: i32,
+    pub dead: bool,
+    pub drain: i32,
+    /// The goal will be reached before the night is over.
+    pub done: bool,
+    /// What each hunter will take from you, and from the fire.
+    pub blows: HashMap<u32, i32>,
+    pub burns: HashMap<u32, i32>,
+    /// What each hunter will lose to its friends.
+    pub hurt: HashMap<u32, i32>,
+    /// Whose blows will land on somebody, or on a stone.
+    pub hits: HashSet<u32>,
+    /// Stones that will break.
+    pub breaks: Vec<Hex>,
+    /// Where you will stand afterwards.
+    pub at: Option<Hex>,
+    /// Who will eat a hare, and whether it grows.
+    pub meals: Vec<(u32, bool)>,
+    /// The board as it will be at your next turn.
+    pub after: Option<Box<Fight>>,
+}
+impl Omen {
+    pub fn read(f: &Fight) -> Self {
+        let c = f.forecast();
+        let mut o = Self { loss: c.loss, fire: c.fire_loss, dead: c.after.over == Some(Outcome::Dead), done: c.after.over == Some(Outcome::Goal), ..default() };
+        o.at = Some(c.after.at).filter(|&h| h != f.at);
+        let mut by: Option<u32> = None;
+        for e in c.events {
+            let struck = match e {
+                Event::Hurt(Who::Unit(id), ..) | Event::Shove(Who::Unit(id), ..) | Event::Daze(id) => by.filter(|&b| b != id),
+                Event::Eat(id, ..) => Some(id),
+                Event::Hurt(..) | Event::Shove(..) | Event::Drain(_) | Event::Break(_) => by,
+                _ => None,
+            };
+            o.hits.extend(struck);
+            match e {
+                Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) => by = Some(id),
+                Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Swallow(_) => by = None,
+                Event::Drain(n) => o.drain += n,
+                Event::Break(h) => o.breaks.push(h),
+                Event::Eat(id, _, grew) => o.meals.push((id, grew)),
+                Event::Hurt(Who::Unit(id), n) => *o.hurt.entry(id).or_default() += n,
+                Event::Hurt(who, n) => {
+                    if let Some(id) = by {
+                        *if who == Who::Hero { &mut o.blows } else { &mut o.burns }.entry(id).or_default() += n;
+                    }
+                }
+                _ => {}
+            }
+        }
+        o.after = Some(Box::new(c.after));
+        o
+    }
+}
+
+/// How long the cursor rests on "End turn" before tomorrow shows.
+pub const REST_ON: f32 = 0.35;
+/// Places on the bar from here on belong to your beasts, not to skills.
+pub const BEAST: usize = 5;
+/// And from here on to what is in your pockets.
+pub const TOOL: usize = 10;
+pub fn beast(f: &Fight, i: usize) -> Option<&Unit> {
+    f.units.iter().filter(|u| u.friend).nth(i.checked_sub(BEAST)?)
+}
+/// What using place `i` of the bar on `h` means.
+fn deed(f: &Fight, i: usize, h: Hex) -> Act {
+    if i >= TOOL { return Act::Tool(i - TOOL, h); }
+    beast(f, i).map_or(Act::Use(i, h), |u| Act::Send(u.id(), h))
+}
+/// Hexes that place `i` of the bar can be used on.
+pub fn spots(f: &Fight, i: usize) -> Vec<Hex> {
+    if i >= TOOL { return f.throws(i - TOOL); }
+    beast(f, i).map_or_else(|| f.targets(i), |u| f.sends(u.id()))
+}
+
+pub struct Plan {
+    pub act: Act,
+    pub after: Fight,
+    pub omen: Omen,
+}
+
+#[derive(Resource)]
+pub struct Game {
+    pub save: Save,
+    pub page: Page,
+    pub menu: Option<Menu>,
+    pub show: Option<Show>,
+    pub aim: Option<usize>,
+    pub omen: Omen,
+    /// What the action under the cursor would lead to.
+    pub plan: Option<Plan>,
+    /// Seconds on this page or stage.
+    pub t: f32,
+    pub now: f32,
+    /// 1 right after a change of scene, then down to 0.
+    pub veil: f32,
+    pub refusal: Option<(&'static str, f32)>,
+    pub sounds: Vec<&'static str>,
+    /// Sounds of the board, each with its own loudness and speed.
+    pub cues: Vec<crate::show::Cue>,
+    pub hot: Option<Cmd>,
+    /// A new scene is up: paintings of the last pack can go.
+    fresh: bool,
+    /// How long a question has been on the page. A click meant for the board must not answer it.
+    pub asked: f32,
+    /// The parents you have chosen tonight.
+    pub pair: (Option<u32>, Option<u32>),
+    pub fate: Option<Fate>,
+    /// Where you are in the village, and the beast you are thinking about there.
+    pub place: Place,
+    pub pick: Option<u32>,
+    /// Seconds the cursor has rested on "End turn", or a key has been held to see tomorrow.
+    pub peek: f32,
+    /// The cursor still lies on End turn from the last press. It has to come back to ask for the preview.
+    left: bool,
+    /// Where you clicked last. Until the mouse has left that spot it means nothing new.
+    pressed: Option<Vec2>,
+    /// A click or an end of turn that came a moment before the board was ready, and how long ago.
+    early: Option<(Vec2, bool, f32)>,
+    /// The last save did not reach the disk.
+    pub unsaved: bool,
+    path: PathBuf,
+}
+impl Game {
+    pub fn load() -> Self {
+        Self::open(location())
+    }
+    pub fn open(path: PathBuf) -> Self {
+        let (save, path) = match Save::load(&path) {
+            Ok(s) => (s, path),
+            // Play on, but beside the file that is in the way.
+            Err(_) => (Save::default(), path.with_extension("new.json")),
+        };
+        Self {
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            sounds: vec![], cues: vec![], hot: None, fresh: false, path,
+        }
+    }
+    pub fn run(&self) -> Option<&Run> {
+        self.save.run.as_ref()
+    }
+    pub fn fight(&self) -> Option<&Fight> {
+        self.run()?.fight()
+    }
+    /// The board waits for you.
+    pub fn idle(&self) -> bool {
+        self.page == Page::Run && self.fight().is_some_and(|f| f.over.is_none()) && self.show.as_ref().is_some_and(|s| !s.busy())
+    }
+    fn go(&mut self, page: Page) {
+        self.page = page;
+        self.menu = None;
+        self.scene();
+    }
+    /// A new page or a new stage of the descent.
+    fn scene(&mut self) {
+        self.t = 0.;
+        self.place = Place::Village;
+        self.veil = 1.;
+        self.aim = None;
+        self.plan = None;
+        self.pair = (None, None);
+        self.show = self.fight().map(Show::new);
+        self.fresh = self.page == Page::Run;
+        self.foresee();
+    }
+    fn foresee(&mut self) {
+        self.omen = self.fight().map(Omen::read).unwrap_or_default();
+        self.plan = None;
+    }
+    fn store(&mut self) {
+        self.unsaved = !self.save.store(&self.path);
+    }
+    fn act(&mut self, a: Act) {
+        let Some(run) = &mut self.save.run else { return };
+        match run.act(a) {
+            Ok(events) => {
+                if let (Some(s), Some(f)) = (&mut self.show, run.fight()) {
+                    s.play(events, a == Act::End, f);
+                }
+                // Blood you spare is yours for good, even if you start over right now.
+                self.save.grove.clone_from(&run.grove);
+                self.aim = None;
+                self.foresee();
+                self.store();
+            }
+            Err(why) => self.refuse(why),
+        }
+    }
+    fn refuse(&mut self, why: &'static str) {
+        self.refusal = Some((why, 0.));
+        self.sounds.push("kay");
+    }
+    fn advance(&mut self, step: impl FnOnce(&mut Run)) {
+        if let Some(run) = &mut self.save.run {
+            step(run);
+            self.save.best = self.save.best.max(run.night);
+            if matches!(run.stage, Stage::End(true)) {
+                self.save.wins += 1;
+                self.save.coldest = self.save.coldest.max((run.cold + 1).min(COLD.len()));
+            }
+            self.save.taught |= run.valleys > 0;
+            self.save.pages = self.save.pages.max(run.pages);
+            self.save.grove.clone_from(&run.grove);
+        }
+        self.scene();
+        self.store();
+    }
+    /// Something small on the page you are on: it changes, but the page stays.
+    fn tend(&mut self, sound: &'static str, step: impl FnOnce(&mut Run)) {
+        if let Some(run) = &mut self.save.run {
+            step(run);
+            self.save.grove.clone_from(&run.grove);
+        }
+        self.sounds.push(sound);
+        self.store();
+    }
+    pub fn command(&mut self, c: Cmd, exit: &mut MessageWriter<AppExit>) {
+        if !matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_)) {
+            self.sounds.push("sec");
+        }
+        match c {
+            Cmd::Resume => self.go(Page::Run),
+            Cmd::Heroes if self.menu.is_none() && self.page != Page::Grove && self.run().is_some_and(|r| !matches!(r.stage, Stage::End(_))) => self.menu = Some(Menu::Bury),
+            Cmd::Heroes if !self.save.told => self.go(Page::Story(0)),
+            Cmd::Heroes => self.go(Page::Heroes),
+            Cmd::Skip => {
+                self.save.told = true;
+                self.store();
+                self.go(Page::Heroes);
+            }
+            Cmd::Hero(i) => {
+                self.save.hero = i;
+                self.t = 0.;
+            }
+            Cmd::Grove => self.go(Page::Grove),
+            Cmd::With(b) => self.save.with = if self.save.with == Some(b) { None } else { Some(b) },
+            Cmd::Colder => self.save.cold = (self.save.cold + 1) % (self.save.coldest + 1),
+            Cmd::Begin => {
+                let class = [Class::Lal, Class::Boran, Class::Saye][self.save.hero.min(2)];
+                let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+                let s = &mut self.save;
+                let with = s.with.filter(|b| s.grove.contains(b));
+                let mut run = Run::set_out(class, seed, s.grove.clone(), with, s.cold.min(s.coldest));
+                run.pages = s.pages;
+                if !std::mem::replace(&mut s.opened[class as usize], true) && run.cold == 0 {
+                    run.open();
+                }
+                s.run = Some(run);
+                self.store();
+                self.go(Page::Run);
+            }
+            Cmd::Home => {
+                if self.run().is_some_and(|r| matches!(r.stage, Stage::End(_))) {
+                    self.save.run = None;
+                }
+                self.store();
+                self.go(Page::Title)
+            }
+            Cmd::Quit => {
+                self.store();
+                exit.write(AppExit::Success);
+            }
+            Cmd::Open(m) => self.menu = Some(m),
+            Cmd::Close => self.menu = None,
+            Cmd::Sound | Cmd::Music | Cmd::Shake | Cmd::Full => {
+                let s = &mut self.save;
+                *match c {
+                    Cmd::Sound => &mut s.sound,
+                    Cmd::Music => &mut s.music,
+                    Cmd::Shake => &mut s.still,
+                    _ => &mut s.full,
+                } ^= true;
+                self.store()
+            }
+            Cmd::Walk(h) => self.act(Act::Walk(h)),
+            Cmd::Aim(i) => {
+                let Some(f) = self.fight() else { return };
+                if i >= TOOL {
+                    let spots = spots(f, i);
+                    return match f.hero.tools.get(i - TOOL) {
+                        None => {}
+                        _ if spots.is_empty() => self.refuse("Nobody in reach."),
+                        Some(t) if !t.thrown() => self.act(Act::Tool(i - TOOL, spots[0])),
+                        _ => self.aim = if self.aim == Some(i) { None } else { Some(i) },
+                    };
+                }
+                if let Some(u) = beast(f, i) {
+                    return match () {
+                        _ if u.dazed => self.refuse("It is stunned."),
+                        _ if u.sent => self.refuse("It has had its go."),
+                        _ if f.ap < 1 => self.refuse("Not enough action points."),
+                        _ => self.aim = if self.aim == Some(i) { None } else { Some(i) },
+                    };
+                }
+                let Some(s) = f.skills().get(i).map(|k| k.skill) else { return };
+                if !f.ready(i) {
+                    return self.refuse(if f.rest[i] > 0 { "Not recovered yet." } else { "Not enough action points." });
+                }
+                let spots = f.targets(i);
+                match s {
+                    _ if spots.is_empty() => self.refuse(if s == Skill::Heave { "Nobody beside you has room behind you." } else { "Nobody in reach." }),
+                    Skill::Quake => self.act(Act::Use(i, spots[0])),
+                    _ => self.aim = if self.aim == Some(i) { None } else { Some(i) },
+                }
+            }
+            Cmd::Use(i, h) => {
+                let Some(a) = self.fight().map(|f| deed(f, i, h)) else { return };
+                self.act(a)
+            }
+            Cmd::No(why) => self.refuse(why),
+            Cmd::End => self.act(Act::End),
+            Cmd::Finish => self.act(Act::Finish),
+            Cmd::Spare(i) => self.act(Act::Spare(i)),
+            Cmd::Next if let Page::Story(i) = self.page => {
+                if i + 1 < STORY.len() { self.go(Page::Story(i + 1)) } else { self.command(Cmd::Skip, exit) }
+            }
+            Cmd::Next => match self.run().map(|r| &r.stage) {
+                Some(Stage::Page(_)) => self.advance(Run::proceed),
+                // A click goes to the next moment of the family scene.
+                Some(Stage::Dusk(d)) if self.t < pages::dusk_length(d) => self.t = pages::next_beat(d, self.t),
+                _ => {}
+            },
+            Cmd::Boon(i) => {
+                self.sounds.push("seviye");
+                self.advance(|r| r.choose_boon(i))
+            }
+            Cmd::Place(at) => {
+                (self.place, self.t, self.pick) = (at, 0., None);
+                self.veil = 0.5;
+            }
+            Cmd::Read => {
+                self.tend("sec", |r| { r.home.tidings.drain(..r.home.tidings.len().min(5)); });
+                self.t = 0.;
+            }
+            Cmd::Pick(id) => self.pick = Some(id),
+            Cmd::Send(e) => {
+                let id = self.run().and_then(|r| village::picked(self, r));
+                self.pick = None;
+                self.tend("step", |r| if let Some(id) = id { r.dispatch(id, e) });
+            }
+            Cmd::WalkWith(id) => self.tend("yelp", |r| r.walk_with(id)),
+            Cmd::Free(id) => self.tend("yelp", |r| r.free(id)),
+            Cmd::Sleep => {
+                self.sounds.push("can");
+                self.advance(Run::sleep)
+            }
+            Cmd::Buy(i) => {
+                let done = self.save.run.as_mut().is_some_and(|r| r.buy(i));
+                if done { self.tend("coin", |_| {}) } else { self.refuse(if self.run().is_some_and(Run::crammed) { "No room left." } else { "Not enough amber." }) }
+            }
+            Cmd::Sell(i) => self.tend("coin", |r| r.sell(i)),
+            Cmd::SellPart(g) => self.tend("coin", |r| r.sell_part(g)),
+            Cmd::Wear(i) => self.tend("yeni", |r| r.wear(i)),
+            Cmd::Unwear(i) => self.tend("sec", |r| r.unwear(i)),
+            Cmd::Build(h) => {
+                self.tend("anvil", |r| { r.build(h); });
+                self.menu = None;
+            }
+            Cmd::Forge(g) => {
+                self.tend("anvil", |r| { r.forge(g); });
+                self.t = 0.;
+            }
+            Cmd::Forged(i) => {
+                self.tend("seviye", |r| r.choose_forged(i));
+                self.menu = Some(Menu::Bag);
+            }
+            Cmd::Deliver(i) => self.tend("coin", |r| { r.deliver(i); }),
+            Cmd::Trip(i) => self.advance(|r| {
+                r.depart(i);
+                // An Elder leaves you no map to study.
+                if r.trip.as_ref().is_some_and(|t| matches!(t.stops[0].goal, Goal::Elder | Goal::Hart)) { r.go(0) }
+            }),
+            Cmd::Turn => {
+                self.advance(Run::turn_back);
+                self.place = Place::Ways;
+            }
+            Cmd::Stop(i) => self.advance(|r| r.go(i)),
+            Cmd::GoHome => self.advance(Run::go_home),
+            Cmd::Proceed => self.advance(Run::proceed),
+            Cmd::Meet(i) => {
+                self.sounds.push(if i.is_some() { "yeni" } else { "step" });
+                self.advance(|r| r.choose_meet(i))
+            }
+            Cmd::Fire(i) => {
+                self.sounds.push("can");
+                self.advance(|r| r.choose_fire(i))
+            }
+            Cmd::Tale(i) => {
+                self.sounds.push("yeni");
+                self.advance(|r| r.choose_tale(i))
+            }
+            Cmd::Relic(i) => {
+                self.sounds.push("seviye");
+                self.advance(|r| r.choose_relic(i))
+            }
+            Cmd::Mother(id) => self.pair = if self.pair.0 == Some(id) { (None, None) } else { (Some(id), None) },
+            Cmd::Father(id) => self.pair.1 = if self.pair.1 == Some(id) { None } else { Some(id) },
+            Cmd::Mate(fate) => {
+                let Some(run) = self.run() else { return };
+                let pair = pages::parents(run, self.pair).map(|(a, b)| (a.id, b.id));
+                self.sounds.push("born");
+                self.advance(|r| r.mate(pair));
+                self.fate = fate;
+            }
+            Cmd::Take(id) => self.advance(|r| {
+                r.adopt(id, false);
+                for h in r.offers().into_iter().filter(|h| h.id != id && !h.family()) { r.adopt(h.id, true) }
+                r.proceed()
+            }),
+            Cmd::Leave => {
+                let fate = self.fate.take();
+                self.advance(|r| {
+                    let young = r.offers();
+                    match fate {
+                        Some(Fate::With) => young.last().into_iter().for_each(|h| r.adopt(h.id, false)),
+                        Some(Fate::Home) => young.last().into_iter().for_each(|h| r.adopt(h.id, true)),
+                        Some(Fate::Pack) => {}
+                        // Nobody was asked: whoever still finds a bed goes home.
+                        None => young.iter().for_each(|h| if !r.home.full() { r.adopt(h.id, true) }),
+                    }
+                    r.proceed()
+                })
+            }
+        }
+    }
+    fn update(&mut self, dt: f32) {
+        self.now += dt;
+        if self.menu.is_none() {
+            self.t += dt;
+        }
+        self.asked = if self.idle() && self.fight().is_some_and(|f| !f.kneeling.is_empty()) { self.asked + dt } else { 0. };
+        self.veil = (self.veil - dt * 2.4).max(0.);
+        if let Some(r) = &mut self.refusal {
+            r.1 += dt;
+            if r.1 > 1.6 {
+                self.refusal = None;
+            }
+        }
+        if self.page != Page::Run || self.menu.is_some() {
+            return;
+        }
+        if let Some(Stage::Dusk(d)) = self.save.run.as_ref().map(|r| &r.stage) {
+            let due = pages::dusk_cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1);
+            self.sounds.extend(due);
+        }
+        let Some(Stage::Fight(f)) = self.save.run.as_ref().map(|r| &r.stage) else { return };
+        let Some(show) = &mut self.show else { return };
+        show.update(dt, f);
+        self.cues.append(&mut show.sounds);
+        if f.over.is_some() && !show.busy() && show.over.is_some_and(|o| o.1 > match o.0 { Outcome::Dead => 4., Outcome::Goal => 2.6, Outcome::Failed => 3. }) {
+            self.advance(Run::leave);
+        }
+    }
+    /// The page asks something and you have had time to see what.
+    pub fn settled(&self) -> bool {
+        const LOOK: f32 = 0.45;
+        self.menu.is_some() || self.page != Page::Run || match self.run().map(|r| &r.stage) {
+            Some(Stage::Fight(f)) => f.kneeling.is_empty() || self.asked > LOOK,
+            Some(Stage::Dusk(_)) => true,
+            _ => self.t > LOOK,
+        }
+    }
+    /// What a key does here.
+    fn key(&self, keys: &ButtonInput<KeyCode>) -> Option<Cmd> {
+        use KeyCode::*;
+        let hit = |k| keys.just_pressed(k);
+        let digit = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7].into_iter().position(hit);
+        let go = hit(Enter) || hit(NumpadEnter) || hit(Space);
+        if hit(F11) {
+            return Some(Cmd::Full);
+        }
+        if let Some(m) = self.menu {
+            return if hit(Escape) || m == Menu::Bag && hit(KeyB) || go && !matches!(m, Menu::Bury | Menu::House(_)) { Some(Cmd::Close) } else { None };
+        }
+        match (self.page, self.run().map(|r| &r.stage)) {
+            (Page::Title, r) => go.then_some(if r.is_some_and(|r| !matches!(r, Stage::End(_))) { Cmd::Resume } else { Cmd::Heroes }),
+            (Page::Story(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
+            (Page::Heroes, _) if hit(Escape) => Some(Cmd::Home),
+            (Page::Grove, _) => (hit(Escape) || go).then_some(Cmd::Heroes),
+            (Page::Heroes, _) => digit.filter(|&d| d < 3).map(Cmd::Hero).or(go.then_some(Cmd::Begin)),
+            (_, Some(Stage::Fight(f))) => {
+                if hit(Escape) {
+                    return Some(if self.aim.is_some() { Cmd::Aim(self.aim.unwrap()) } else { Cmd::Open(Menu::Pause) });
+                }
+                if !self.idle() {
+                    return None;
+                }
+                if !f.kneeling.is_empty() {
+                    return match digit {
+                        Some(0) => Some(Cmd::Finish),
+                        Some(1) => Some(Cmd::Spare(battle::weakest(f))),
+                        _ => None,
+                    };
+                }
+                // The beasts come right after the skills, however many there are.
+                let n = f.skills().len();
+                let tool = [KeyZ, KeyX, KeyC].into_iter().position(hit).filter(|&t| t < f.hero.tools.len()).map(|t| Cmd::Aim(TOOL + t));
+                digit.map(|d| Cmd::Aim(if d < n { d } else { BEAST + d - n })).or(tool).or((hit(Space) || hit(KeyE)).then_some(Cmd::End))
+            }
+            (_, Some(Stage::Home)) if hit(Escape) && self.place != Place::Village => Some(Cmd::Place(Place::Village)),
+            _ if hit(Escape) => Some(Cmd::Open(Menu::Pause)),
+            (_, Some(Stage::Home | Stage::Map(_) | Stage::Spoils(_) | Stage::Tinker(_) | Stage::Meet(_))) if hit(KeyB) => Some(Cmd::Open(Menu::Bag)),
+            (_, Some(Stage::Dusk(d))) => go.then(|| pages::onward(self, d)),
+            (_, Some(Stage::Relic(r))) => digit.filter(|&d| d < r.len()).map(Cmd::Relic),
+            (_, Some(Stage::Boon(b))) => digit.filter(|&d| d < b.len()).map(Cmd::Boon),
+            (_, Some(Stage::Home)) => match self.place {
+                _ if !self.run()?.home.tidings.is_empty() => go.then_some(Cmd::Read),
+                Place::Village => go.then_some(Cmd::Place(Place::Ways)),
+                Place::Ways => digit.or(go.then_some(0)).filter(|&d| d < self.run().map_or(0, |r| r.home.trips.len())).map(Cmd::Trip),
+                _ => None,
+            },
+            (_, Some(Stage::Map(_))) => {
+                let t = self.run()?.trip.as_ref()?;
+                let ahead = t.ahead();
+                digit.or((go && ahead.len() == 1).then_some(0)).and_then(|d| ahead.get(d)).map(|&i| Cmd::Stop(i)).or((hit(KeyH) && t.at.is_some()).then_some(Cmd::GoHome))
+            }
+            (_, Some(Stage::Spoils(_) | Stage::Tinker(_))) => go.then_some(Cmd::Proceed),
+            (_, Some(Stage::Page(_))) => go.then_some(Cmd::Next),
+            (_, Some(Stage::Meet(m))) => digit.filter(|&d| m.ways.get(d).is_some_and(|w| self.run().is_some_and(|r| r.can_pay(&w.0)))).map(|d| Cmd::Meet(Some(d))),
+            (_, Some(Stage::Fire)) => digit.filter(|&d| d < 3 && (d != 1 || self.run().is_some_and(|r| r.beast.is_some()))).map(Cmd::Fire),
+            (_, Some(Stage::Tale(t))) => digit.filter(|&d| self.run().is_some_and(|r| t.open(r, d))).map(Cmd::Tale),
+            (_, Some(Stage::End(_))) => go.then_some(Cmd::Home),
+            _ => None,
+        }
+    }
+}
+
+#[expect(clippy::too_many_arguments)]
+pub fn frame(
+    mut g: ResMut<Game>,
+    mut painter: Painter,
+    mut art: ResMut<Art>,
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut win: Single<&mut Window>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let dt = time.delta_secs().min(0.08);
+    let look = [KeyCode::Tab, KeyCode::ShiftLeft, KeyCode::ShiftRight].into_iter().any(|k| keys.pressed(k));
+    let there = g.hot == Some(Cmd::End);
+    g.left = if g.show.as_ref().is_some_and(|s| s.busy()) { true } else { g.left && there };
+    g.peek = if !g.idle() { 0. } else if look { g.peek.max(REST_ON) + dt } else if there && !g.left { g.peek + dt } else { 0. };
+    // Holding the button hurries the pack along.
+    let haste = mouse.pressed(MouseButton::Left) && g.show.as_ref().is_some_and(|s| s.busy());
+    g.update(if haste { dt * 2.5 } else { dt });
+    let size = win.resolution.size();
+    let scale = (size.x / 1600.).min(size.y / 900.).max(0.01);
+    let at = win.cursor_position().map_or(Vec2::splat(-500.), |p| (p - size * 0.5) / scale + vec2(800., 450.));
+
+    // The cursor is on something you could do: work out where it leads, once.
+    let act = match g.hot.filter(|_| g.idle()) {
+        Some(Cmd::Walk(h)) => Some(Act::Walk(h)),
+        Some(Cmd::Use(i, h)) => g.fight().map(|f| deed(f, i, h)),
+        // A quake needs no target, so its button shows what it would do.
+        Some(Cmd::Aim(i)) if i >= TOOL => g.fight().filter(|f| f.hero.tools.get(i - TOOL).is_some_and(|t| !t.thrown())).map(|f| Act::Tool(i - TOOL, f.at)),
+        Some(Cmd::Aim(i)) => g.fight().filter(|f| f.ready(i) && f.skills()[i].skill == Skill::Quake).and_then(|f| Some(Act::Use(i, *f.targets(i).first()?))),
+        _ => None,
+    };
+    if g.plan.as_ref().map(|p| p.act) != act {
+        g.plan = act.and_then(|act| {
+            let f = g.fight()?;
+            let after = f.after(act)?;
+            let mut omen = Omen::read(&after);
+            omen.loss += f.hero.hp - after.hero.hp;
+            omen.dead |= after.over == Some(Outcome::Dead);
+            Some(Plan { act, omen, after })
+        });
+    }
+
+    let aiming = matches!(act, Some(Act::Use(..))) || matches!(act, Some(Act::Tool(..))) && g.aim.is_some();
+    if let Some(s) = &mut g.show {
+        s.point(at, aiming);
+    }
+    if std::mem::take(&mut g.fresh)
+        && let Some(run) = g.run()
+    {
+        // Fetch every figure of the scene before it steps up, and what a hare would make of it.
+        let older: Vec<Hunter> = run.fight().iter().flat_map(|f| f.units.iter().map(|u| Hunter { fed: (u.hunter.fed + 1).min(2), ..u.hunter.clone() })).collect();
+        let cast: Vec<&Hunter> = match &run.stage {
+            Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.cub).chain(&older).collect(),
+            Stage::Dusk(d) => d.grown.iter().chain(&d.mine).flat_map(|g| [&g.0, &g.1]).chain(&d.freed).chain(&d.stranger).chain(&d.born).chain(&d.finished).chain(&d.pack).collect(),
+            Stage::Meet(m) => vec![&m.who],
+            _ => run.pack.iter().chain(run.beast.iter().map(|b| &b.0)).chain(run.home.den.iter().map(|k| &k.h)).chain(run.home.tidings.iter().filter_map(|t| t.who.as_ref())).collect(),
+        };
+        let mut worn: Vec<String> = cast.into_iter().map(|h| wear(h, &art).0).collect();
+        worn.push(hero_sheet(run.hero.class));
+        art.keep(&worn);
+        for w in &worn {
+            art.get(w);
+        }
+        // The rooms of the village stand ready before you walk in.
+        if matches!(run.stage, Stage::Home) {
+            ["in-den", "in-market", "in-forge", "map"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
+        }
+    }
+
+    let mut page = Canvas::new(&mut art, at, size / scale, scale);
+    match g.page {
+        Page::Title => pages::title(&mut page, &g),
+        Page::Story(i) => village::story(&mut page, &g, i),
+        Page::Heroes => pages::heroes(&mut page, &g),
+        Page::Grove => pages::grove(&mut page, &g),
+        Page::Run => match g.run().map(|r| &r.stage) {
+            Some(Stage::Fight(f)) => battle::draw(&mut page, &g, f),
+            Some(Stage::Dusk(d)) => pages::dusk(&mut page, &g, d),
+            Some(Stage::Boon(b)) => pages::boon(&mut page, &g, b),
+            Some(Stage::Relic(r)) => pages::relic(&mut page, &g, r),
+            Some(Stage::Home) => match g.place {
+                Place::Village => village::village(&mut page, &g),
+                Place::Den => village::den(&mut page, &g),
+                Place::Market => village::market(&mut page, &g),
+                Place::Forge => village::forge(&mut page, &g),
+                Place::Ways => village::ways(&mut page, &g),
+            },
+            Some(Stage::Map(r)) => village::map(&mut page, &g, r),
+            Some(Stage::Spoils(s)) => village::spoils(&mut page, &g, s),
+            Some(Stage::Meet(m)) => village::meet(&mut page, &g, m),
+            Some(Stage::Tinker(_)) => village::tinker(&mut page, &g),
+            Some(Stage::Fire) => village::fire(&mut page, &g),
+            Some(Stage::Page(i)) => village::page(&mut page, &g, *i),
+            Some(Stage::Tale(t)) => pages::tale(&mut page, &g, *t),
+            Some(Stage::End(won)) => pages::end(&mut page, &g, *won),
+            None => pages::title(&mut page, &g),
+        },
+    }
+    if let Some(m) = g.menu {
+        pages::menu(&mut page, &g, m);
+    }
+    // After a click the board has changed under a mouse that hasn't moved. That is no wish yet.
+    if g.pressed.is_some_and(|p| p.distance(at) > 12.) || g.fight().is_none() {
+        g.pressed = None;
+    }
+    let still = g.pressed.is_some();
+    let hot = page.hot.filter(|c| win.focused && !(still && matches!(c, Cmd::Walk(_) | Cmd::No(_))));
+    if let Some((why, t)) = g.refusal {
+        // Said in the place of the tooltip, so neither hides the other.
+        page.tip = None;
+        page.loud(800., 728. - 14. * ease(t * 4.), 24., MILK, 1. - span(t, 1.1, 0.5), why);
+    }
+    page.tooltip();
+    if g.unsaved {
+        page.rect(800., 884., 620., 30., INK, 0.9);
+        page.cap(800., 884., 18., CORAL, "Your progress can't be saved. Is the disk full?");
+    }
+    let veil = ease(g.veil);
+    page.rect(800., 450., 5000., 3000., INK, veil);
+    painter.draw(page);
+    g.hot = hot;
+
+    let mut click = mouse.just_pressed(MouseButton::Left).then_some(hot).flatten();
+    // What you ask for while your last move still plays is done as soon as it has.
+    if g.show.as_ref().is_some_and(|s| s.mine()) {
+        let end = keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::Space);
+        if end || mouse.just_pressed(MouseButton::Left) {
+            g.early = Some((at, end, 0.));
+        }
+    }
+    if let Some((p, end, t)) = g.early {
+        g.early = (t < 0.4).then_some((p, end, t + dt));
+        if g.idle() && g.fight().is_some_and(|f| f.kneeling.is_empty()) && (end || p.distance(at) < 12. && hot.is_some()) {
+            click = click.or(if end { Some(Cmd::End) } else { hot.filter(|c| matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::Aim(_))) });
+            g.early = None;
+        }
+    }
+    let back = mouse.just_pressed(MouseButton::Right).then_some(g.aim.map(Cmd::Aim)).flatten();
+    if matches!(click, Some(Cmd::Walk(_) | Cmd::Use(..))) {
+        g.pressed = Some(at);
+    }
+    // The way down is open: a click takes it.
+    if mouse.just_pressed(MouseButton::Left) && let Some(o) = g.show.as_mut().and_then(|s| s.over.as_mut()).filter(|o| o.1 > 0.7) {
+        o.1 = 99.;
+    }
+    if let Some(c) = click.or(back).or(g.key(&keys)).filter(|_| win.focused && g.veil < 0.6 && g.settled()) {
+        g.command(c, &mut exit);
+    }
+    let mode = if g.save.full { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
+    if win.mode != mode {
+        win.mode = mode;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_descent_survives_the_disk_and_a_broken_file_is_kept() {
+        let dir = std::env::temp_dir().join(format!("nights-{}", std::process::id()));
+        let path = dir.join("nights-13.json");
+        let mut g = Game::open(path.clone());
+        g.save.run = Some(Run::new(Class::Saye, 5));
+        g.act(Act::End);
+        let back = Game::open(path.clone());
+        assert_eq!(serde_json::to_string(&back.save).unwrap(), serde_json::to_string(&g.save).unwrap());
+        assert_eq!(back.fight().unwrap().turn, 2);
+        std::fs::write(&path, b"{\"version\":13,\"run\":{").unwrap();
+        assert!(Game::open(path.clone()).run().is_none());
+        assert!(path.with_extension("unread-1.json").exists() && path.exists(), "what is left is written at once");
+        // Only the descent is broken: what you have won stays, and nothing kept aside is written over.
+        std::fs::write(&path, br#"{"version":13,"wins":3,"run":{"night":2}}"#).unwrap();
+        let g = Game::open(path.clone());
+        assert!((g.run().is_none(), g.save.wins) == (true, 3) && path.with_extension("unread-2.json").exists());
+        assert_eq!(Game::open(path.clone()).save.wins, 3);
+        std::fs::remove_file(&path).unwrap();
+        // Dawns, settings and the Grove of older versions carry over, their files stay as they were.
+        let old = br#"{"version":9,"sound":false,"wins":2,"best":9,"hero":2,"taught":true,"run":null}"#;
+        std::fs::write(dir.join("nights-9.json"), old).unwrap();
+        let g = Game::open(path.clone());
+        assert_eq!((g.save.sound, g.save.wins, g.save.coldest, g.save.hero, g.save.taught, g.save.best), (false, 2, 1, 2, false, 0));
+        assert_eq!(std::fs::read(dir.join("nights-9.json")).unwrap(), old);
+        let new = br#"{"version":10,"wins":1,"hero":1,"grove":[["Fox",null]],"run":{"night":4}}"#;
+        std::fs::write(dir.join("nights-10.json"), new).unwrap();
+        let g = Game::open(path);
+        assert_eq!((g.save.wins, g.save.hero, g.save.grove.len(), g.run().is_none()), (1, 1, 1, true));
+        assert_eq!(std::fs::read(dir.join("nights-10.json")).unwrap(), new);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// The number on the End Turn button is a promise.
+    #[test]
+    fn the_omen_comes_true() {
+        for seed in 0..40 {
+            let mut run = Run::new(Class::Lal, seed);
+            for _ in 0..8 {
+                let f = run.fight().unwrap();
+                if f.over.is_some() {
+                    break;
+                }
+                let (o, hp) = (Omen::read(f), f.hero.hp);
+                run.act(Act::End).unwrap();
+                let f = run.fight().unwrap();
+                assert_eq!((hp - f.hero.hp, f.over == Some(Outcome::Dead)), (o.loss, o.dead));
+                // The pack may have beaten somebody for you.
+                while run.fight().is_some_and(|f| f.over.is_none() && !f.kneeling.is_empty()) {
+                    run.act(Act::Finish).unwrap();
+                }
+            }
+        }
+    }
+}
