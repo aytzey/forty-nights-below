@@ -953,6 +953,19 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("nights-10.json")).unwrap(), new);
         std::fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn a_winter_leaves_its_best_lives_in_stone() {
+        let dir = std::env::temp_dir().join(format!("stones-{}", std::process::id()));
+        let path = dir.join("nights-13.json");
+        let mut g = Game::open(path.clone());
+        let mut run = Run::new(Class::Boran, 9);
+        for h in run.pack.clone().iter().take(5) { run.lore.lives.entry(h.id).or_default().deeds = vec![(1, Deed::Met(0)), (2, Deed::Spared), (4, Deed::Spared)] }
+        g.save.run = Some(run);
+        g.advance(|r| r.stage = Stage::End(false));
+        assert_eq!(g.save.stones.len(), 3);
+        assert_eq!(Game::open(path).save.stones, g.save.stones);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
     /// The number on the End Turn button is a promise.
     #[test]
     fn the_omen_comes_true() {

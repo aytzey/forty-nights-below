@@ -156,19 +156,15 @@ pub fn petting(p: &mut Canvas, x: f32, top: f32, t: f32) {
     }
 }
 
-/// What somebody says, in a bubble that keeps clear of everything in `red`, and of `busy` where it can.
-/// `head` is over the head of the speaker.
-pub fn bubble(p: &mut Canvas, head: Vec2, text: &str, a: f32, red: &[Rect], busy: &[Rect]) {
-    let lines = wrap(text, 24);
-    let long = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-    let (w, h) = (long * 9.2 + 76., lines.len() as f32 * 22. + 46.);
+/// The middle of a bubble of this size and the side it hangs on: off everything in `red`, and off `busy` where it can.
+fn free(head: Vec2, size: Vec2, red: &[Rect], busy: &[Rect]) -> Option<(Vec2, f32)> {
     let hits = |r: Rect, v: &[Rect]| v.iter().filter(|o| !o.intersect(r).is_empty()).count();
     let mut best: Option<(f32, Vec2, f32)> = None;
-    for side in [w * 0.36, w * 0.5 + 40., w * 0.5 + 96., w * 0.5 + 150.] {
+    for side in [size.x * 0.36, size.x * 0.5 + 40., size.x * 0.5 + 96., size.x * 0.5 + 150.] {
         for step in -4..8 {
             for s in [1., -1.] {
-                let c = head + vec2(s * side, -h * 0.5 - 14. - step as f32 * 26.);
-                let r = Rect::from_center_size(c, vec2(w, h));
+                let c = head + vec2(s * side, -size.y * 0.5 - 14. - step as f32 * 26.);
+                let r = Rect::from_center_size(c, size);
                 let out = r.min.x < 14. || r.max.x > 1586. || r.min.y < 62. || r.max.y > 735.;
                 if out || hits(r, red) > 0 { continue }
                 // Close by, clear of the others, and turned to the middle of the page.
@@ -177,7 +173,14 @@ pub fn bubble(p: &mut Canvas, head: Vec2, text: &str, a: f32, red: &[Rect], busy
             }
         }
     }
-    let Some((_, c, s)) = best else { return };
+    best.map(|b| (b.1, b.2))
+}
+/// What somebody says. `head` is over the head of the speaker. Where a bubble would hide what will be hit, there is none.
+pub fn bubble(p: &mut Canvas, head: Vec2, text: &str, a: f32, red: &[Rect], busy: &[Rect]) {
+    let lines = wrap(text, 24);
+    let long = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
+    let (w, h) = (long * 9.2 + 76., lines.len() as f32 * 22. + 46.);
+    let Some((c, s)) = free(head, vec2(w, h), red, busy) else { return };
     // Too far off for the tail to reach: a few crumbs of paper lead to it.
     let tail = c + vec2(-s * w * 0.17, h * 0.72);
     if tail.distance(head) > 44. {
@@ -228,5 +231,34 @@ fn stone(p: &mut Canvas, s: &Stone, x: f32, y: f32, size: f32, a: f32, front: bo
         for (i, l) in wrap(&s.line, 22).iter().take(3).enumerate() { p.written(x, y + size * 0.18 + i as f32 * 21., 17., 0x22333f, a, l) }
     } else if p.inside(x, y, size * 0.9, size) {
         p.tip = Some((s.name.clone(), s.line.clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_bubble_never_hides_a_red_hex() {
+        let (mut d, mut shown) = (Dice(3), 0);
+        for _ in 0..400 {
+            let red: Vec<Rect> = (0..d.pick(16)).map(|_| Rect::from_center_size(spot(Hex(d.pick(9) as i32, d.pick(6) as i32)), HEX * 0.8)).collect();
+            let head = spot(Hex(d.pick(9) as i32, d.pick(6) as i32)) - vec2(0., 110.);
+            let size = vec2(200. + d.pick(120) as f32, 90.);
+            if let Some((c, _)) = free(head, size, &red, &[]) {
+                shown += 1;
+                assert!(red.iter().all(|r| r.intersect(Rect::from_center_size(c, size)).is_empty()));
+            }
+        }
+        assert!(shown > 300, "most of them find a place: {shown}");
+    }
+    #[test]
+    fn family_lies_side_by_side_and_the_cold_one_last() {
+        let mut run = Run::new(Class::Lal, 5);
+        let ids: Vec<u32> = run.pack.iter().map(|h| h.id).collect();
+        for h in run.tree.iter_mut().filter(|h| h.id == ids[0]) { h.parents = Some((ids[2], 900)) }
+        for &id in &ids { run.lore.lives.entry(id).or_default().bond = (id != ids[1]) as u8 }
+        let row = row(&run, &ids);
+        assert_eq!(row.iter().map(|r| r.0).collect::<Vec<_>>(), [ids[0], ids[2], ids[1]]);
+        assert!(row[1].1 < 1. && row[1].2 == Some(Tie::Kin));
     }
 }
