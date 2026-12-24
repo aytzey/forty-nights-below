@@ -103,6 +103,8 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
 /// When the child of the night stands there, and when the scene is told.
 const BORN: f32 = 0.75;
 const TOLD: f32 = 3.;
+/// How far right of the middle it is born: its first steps end there.
+const CRADLE: f32 = 64.;
 pub fn dusk_length(d: &Dusk) -> f32 {
     if d.born.is_empty() { 0. } else { TOLD }
 }
@@ -343,7 +345,7 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
             for i in 0..9 {
                 // A trail of light that arcs from each parent to the middle.
                 let k = (span(t, 0.1, BORN - 0.1) - i as f32 * 0.05).max(0.);
-                p.glow(x + (800. - x) * k, 590. - (k * 3.14).sin() * 130., 74. - i as f32 * 6., BONE, (0.9 - i as f32 * 0.09) * (1. - span(birth, 0., 0.4)));
+                p.glow(x + (800. + CRADLE - x) * k, 590. - (k * 3.14).sin() * 130., 74. - i as f32 * 6., BONE, (0.9 - i as f32 * 0.09) * (1. - span(birth, 0., 0.4)));
             }
         }
     }
@@ -351,13 +353,13 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
     if birth > 0. {
         let k = span(birth, 0., 0.4);
         let burst = (birth / 0.7).min(1.);
-        p.glow(800., y - 90., 800. * k, 0xfff0cf, 0.55 * (1. - 0.5 * burst));
-        p.glyph(Icon::Halo, 800., y - 60., 720. * burst, 420. * burst, BONE, 1. - burst);
+        p.glow(800. + CRADLE, y - 90., 800. * k, 0xfff0cf, 0.55 * (1. - 0.5 * burst));
+        p.glyph(Icon::Halo, 800. + CRADLE, y - 60., 720. * burst, 420. * burst, BONE, 1. - burst);
         let (sheet, size) = wear(child, p.art);
-        // Curled up in the light; it tries to stand, falls on its face, stands, shakes itself, walks to one of them and calls.
-        let gone = (span(birth, 1.32, 0.42) - span(birth, 2.2, 0.35)) * 74.;
-        ground_shadow(p, 800. - gone, y, size * 1.1, k);
-        let mut f = figure(sheet, 800. - gone, y + 8., size * (1.15 + 0.6 * up) * (0.45 + 0.55 * k), -1., g.now);
+        // Curled up in the light; it tries to stand, falls on its face, stands, shakes itself, walks out of it to one of them and calls.
+        let x = 800. + CRADLE * (1. - span(birth, 1.32, 0.42));
+        ground_shadow(p, x, y, size * 1.1, k);
+        let mut f = figure(sheet, x, y + 8., size * (1.15 + 0.6 * up) * (0.45 + 0.55 * k), -1., g.now);
         f.flash = (BONE, 1. - span(birth, 0.1, 0.5));
         f.glow = (BONE, 0.9);
         scene(&mut f, false, birth, &[(-9., 0.1, Pose::Down), (0.42, 0.22, Pose::Rest), (0.7, 0.1, Pose::Down), (1.02, 0.2, Pose::Rest), (1.85, 0.14, Pose::Call), (2.15, 0.16, Pose::Rest)]);
@@ -366,9 +368,6 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
         f.drag = vec2((birth * 46.).sin() * 70. * span(birth, 1.16, 0.05) * (1. - span(birth, 1.28, 0.06)), 0.);
         if (1.32..1.74).contains(&birth) {
             walk(&mut f, Some(child.body), 1.99 * span(birth, 1.32, 0.42));
-        } else if (2.2..2.55).contains(&birth) {
-            f.face = 1.;
-            walk(&mut f, Some(child.body), 0.99 * span(birth, 2.2, 0.35));
         }
         f.look = 0.35 * span(birth, 0.5, 0.2) * (1. - span(birth, 0.7, 0.05)) + 0.2 * span(birth, 1.3, 0.2);
         p.puppet(&f);

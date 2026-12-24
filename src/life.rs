@@ -25,20 +25,11 @@ pub fn heart_tip(run: &Run, id: u32) -> (String, String) {
         _ => format!("At three it would take a blow for you.\n{more}"),
     })
 }
-/// Where the flank is in every pose, up from the feet, in heights of the figure.
-const FLANK: [[f32; 7]; 6] = [
-    [0.36, 0.28, 0.34, 0.28, 0.27, 0.35, 0.34],
-    [0.34, 0.41, 0.32, 0.23, 0.29, 0.35, 0.38],
-    [0.47, 0.40, 0.48, 0.25, 0.47, 0.43, 0.39],
-    [0.36, 0.30, 0.38, 0.26, 0.30, 0.37, 0.41],
-    [0.31, 0.28, 0.29, 0.21, 0.24, 0.28, 0.35],
-    [0.31, 0.25, 0.31, 0.16, 0.25, 0.33, 0.38],
-];
 /// The scar of a blow it took for you, on top of its figure.
 pub fn scar(p: &mut Canvas, run: &Run, h: &Hunter, f: &Puppet) {
-    let Some(up) = FLANK.get(h.body as usize).filter(|_| run.life(h.id).scar() && f.burn == 0.) else { return };
+    let Some(at) = p.flank(f).filter(|_| run.life(h.id).scar() && f.burn == 0.) else { return };
     let s = f.h * 0.23;
-    p.stamp("ui/scar", None, f.x + f.face * f.h * 0.04, f.y - f.h * up[f.now as usize % 7] * f.squash, s, s * 1.04, f.lean, WHITE, f.fade);
+    p.stamp("ui/scar", None, at.x, at.y, s, s * 1.04, f.lean, WHITE, f.fade);
 }
 /// A beast with everything it carries on its skin.
 pub fn beast(p: &mut Canvas, run: &Run, h: &Hunter, f: Puppet) {

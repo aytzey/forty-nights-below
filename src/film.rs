@@ -24,12 +24,14 @@ pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
         let y = (j + 1) as f32 * h * 0.98;
         for i in 0..n {
             let k = i as f32 / (n - 1) as f32;
-            let mut f = Puppet { sheet: format!("units/{}", w[0]), x: (i as f32 + 0.5) * wide, y, h, ..default() };
+            let mut f = Puppet { sheet: format!("{}/{}", if w[0].ends_with("-figure") { "folk" } else { "units" }, w[0]), x: (i as f32 + 0.5) * wide, y, h, ..default() };
             match (w[1].parse(), w.get(2).and_then(|v| v.parse().ok())) {
                 (Ok(a), Some(b)) => (f.was, f.now, f.mix) = (a, b, k),
                 (Ok(a), None) => (f.now, f.t, f.was) = (a, 1. + k * 3.3, a),
                 // The moments where paint has to bend most.
                 _ if w[1] == "fight" => (f.was, f.now, f.mix) = [(0, 1, 0.4), (0, 1, 0.55), (1, 2, 0.4), (1, 2, 0.55), (0, 6, 0.4), (0, 6, 0.55), (6, 3, 0.4), (6, 3, 0.55), (0, 9, 0.55)][i % 9],
+                _ if w[1] == "walk" && w[0].ends_with("-figure") => crate::show::stroll(&mut f, k * 2.4),
+                _ if w[1] == "tread" => (f.tread, f.t) = (0.3 + k, 1. + k),
                 _ if w[1] == "walk" => {
                     use nights_rules::Body::*;
                     let body = [("fox", Fox), ("shell", Shell), ("moth", Moth), ("boar", Boar), ("toad", Toad), ("newt", Newt), ("hart", Hart)].into_iter().find(|b| w[0].starts_with(b.0)).map(|b| b.1);

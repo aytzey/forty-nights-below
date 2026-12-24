@@ -94,6 +94,12 @@ pub fn walk(f: &mut Puppet, body: Option<Body>, hexes: f32) {
     let (was, now, mix) = gait(body, hexes);
     (f.was, f.now, f.mix) = (was.frame(body.is_none()), now.frame(body.is_none()), mix);
 }
+/// Walks one of the village, after so many steps: long step, legs together, the other long step, legs together.
+pub fn stroll(f: &mut Puppet, steps: f32) {
+    let round = [4, 6, 5, 7];
+    let k = steps * 2.;
+    (f.was, f.now, f.mix) = (if k < 1. { 0 } else { round[(k as usize - 1) % 4] }, round[k as usize % 4], k.fract());
+}
 /// Growing up, `bloom` seconds before or after the new body breaks out. It gathers itself (a moth into its wings), lifts off the ground, swells with
 /// three heartbeats and turns to light, opens as somebody else, lands and calls. `old` and `new` are sheet and height.
 pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32) {
@@ -331,9 +337,9 @@ impl Actor {
         self.lift = (self.jig.0 / HOP * std::f32::consts::PI).sin() * self.jig.1;
         if let Some(&next) = self.path.front() {
             self.k += dt / self.leg;
-            let k = if self.hop > 40. { ease(self.k) } else { self.k.min(1.) };
+            let k = if self.hop > 40. { ease(self.k) } else { self.k.clamp(0., 1.) };
             self.at = self.from.lerp(next, k);
-            self.lift = (self.k.min(1.) * std::f32::consts::PI).sin() * self.hop;
+            self.lift = (self.k.clamp(0., 1.) * std::f32::consts::PI).sin() * self.hop;
             if self.k >= 1. {
                 self.at = next;
                 self.from = next;
@@ -995,7 +1001,8 @@ impl Show {
                 let n = path.len() - 1;
                 if let Some(a) = self.actor(who) {
                     a.hex = path[n];
-                    a.travel(path[1..].iter().map(|&h| spot(h)), 0.15, WALK);
+                    // Time to see the legs on a short way, no waiting on a long one.
+                    a.travel(path[1..].iter().map(|&h| spot(h)), (0.25 - 0.025 * n as f32).max(0.15), WALK);
                 }
                 0.08
             }
@@ -1335,11 +1342,13 @@ impl Show {
                 let p = self.head(Who::Unit(id), f);
                 if let Some(a) = self.actor(Who::Unit(id)) {
                     a.hp = 1;
-                    a.gone = Some((false, 0.));
+                    // It takes the blow, finds its feet and goes.
+                    a.gone = Some((false, -0.7));
+                    let from = a.at;
+                    a.travel((1..=3).map(|i| from - vec2(130. * i as f32, 0.)), 0.4, WALK);
                     a.look = -1.;
-                    let away = a.at - vec2(420., 0.);
-                    a.travel([away], 0.8, 20.);
-                    a.act(&[(0., Pose::Hurt)]);
+                    a.k = -0.7;
+                    a.act(&[(0., Pose::Hurt), (0.28, Pose::Rest)]);
                 }
                 self.marks.retain(|m| m.0 != id);
                 self.say(p, "Limps home", BONE, 24.);

@@ -38,9 +38,9 @@ BONES = {
 def body(name):
     return name.split('-')[0]
 def kind(name):
-    return 'hero' if body(name) in ('lal', 'boran', 'saye') else 'moth' if body(name) == 'moth' else 'beast'
+    return 'hero' if body(name) in ('lal', 'boran', 'saye') or name.endswith('-figure') else 'moth' if body(name) == 'moth' else 'beast'
 def sheet(name):
-    return np.array(Image.open(ROOT / 'assets' / ('props' if name == 'hare' else 'units') / f'{name}.png').convert('RGBA'))
+    return np.array(Image.open(ROOT / 'assets' / ('props' if name == 'hare' else 'folk' if name.endswith('-figure') else 'units') / f'{name}.png').convert('RGBA'))
 def cells(name):
     im = sheet(name)
     if name == 'hart' and im.shape[0] != 1000: im = np.array(Image.fromarray(im).resize((im.shape[1] * 1000 // im.shape[0], 1000), Image.LANCZOS))
@@ -150,21 +150,26 @@ def shift(v, by, axis):
     return out
 
 def fit_one(name):
-    hand = name if name in HAND else next((k for k in HAND if body(k) == body(name)), None)
+    # Mina's scarf was painted onto the sheet of the same age: that one, put right, is the closest mould.
+    plain = name.removesuffix('-mina'); hand = name if name in HAND else plain if plain != name else next((k for k in HAND if body(k) == body(name)), None)
     if not hand: return name, None
-    c = cells(name); J = HAND[name][:len(c)] if hand == name else [carry(kind(name), a, b, j) for a, b, j in zip(cells(hand), c, HAND[hand])]
+    c = cells(name); J = HAND[name][:len(c)] if hand == name else [carry(kind(name), a, b, j) for a, b, j in zip(cells(hand), c, known()[hand] if plain != name else HAND[hand])]
     print(name, len(c), flush=True)
     return name, J
 def fit(names):
-    all_ = sorted(f.stem for f in (ROOT / 'assets/units').glob('*.png')) + ['hare']; notes = json.loads(NOTE.read_text()) if NOTE.exists() else {}
+    all_ = sorted(f.stem for f in [*(ROOT / 'assets/units').glob('*.png'), *(ROOT / 'assets/folk').glob('*-figure.png')]) + ['hare']; notes = json.loads(NOTE.read_text()) if NOTE.exists() else {}
     with multiprocessing.Pool(3) as crew: notes.update((n, J) for n, J in crew.imap(fit_one, names or all_) if J)
     NOTE.write_text('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in sorted(notes.items())) + '\n}\n')
 
 KINDS = ['beast', 'moth', 'hero']
 CELL, STEP = 4, 10          # pixels of the solver, pixels between two corners of the mesh; a cell is 512 high
 
-def shares(alpha, bones):
-    """How much each pixel of a figure belongs to each bone: heat that flows out of the bones and stays inside the outline."""
+def wings(cell):
+    """The violet paint of a moth's wings on somebody who has no bones for them. Left alone it hangs on the nearest tail."""
+    c = cell.astype(int); m = (c[..., 3] > 90) & (c[..., 0] - c[..., 1] > 28) & (c[..., 2] - c[..., 1] > 28)
+    return ndimage.binary_opening(ndimage.binary_closing(m, iterations=8), iterations=4)
+def shares(alpha, bones, stiff=None):
+    """How much each pixel of a figure belongs to each bone: heat that flows out of the bones and stays inside the outline. `stiff` paint goes with the trunk."""
     h, w = alpha.shape; H, W = h // CELL, w // CELL
     small = alpha[:H * CELL, :W * CELL].reshape(H, CELL, W, CELL).max((1, 3)) > 60
     idx = np.full((H, W), -1); ys, xs = np.nonzero(small); n = len(ys); idx[ys, xs] = np.arange(n)
@@ -181,6 +186,8 @@ def shares(alpha, bones):
         for t in np.linspace(0, 1, 2 + int(np.hypot(*(q - p)) / CELL)):
             x, y = np.clip((p + (q - p) * t) / CELL, 0, (W - 1, H - 1)).astype(int); k = idx[near[0, y, x], near[1, y, x]]
             source.append(k); owner.append(i)
+    if stiff is not None:
+        k = idx[stiff[:H * CELL:CELL, :W * CELL:CELL] & small]; source += list(k); owner += [0] * len(k)
     owned = dict(zip(source, owner))
     road = sparse.coo_matrix((d, (a, b)), (n, n)).tocsr()
     dist, _, first = dijkstra(road, directed=False, indices=list(owned), min_only=True, return_predecessors=True)
@@ -195,8 +202,8 @@ def shares(alpha, bones):
     w_ = splu(A.tocsc()).solve(P)
     return w_[idx[near[0], near[1]]], small
 
-def mesh(alpha, bones):
-    w, small = shares(alpha, bones); H, W = small.shape; near = ndimage.binary_dilation(alpha > 8, iterations=9)
+def mesh(alpha, bones, stiff=None):
+    w, small = shares(alpha, bones, stiff); H, W = small.shape; near = ndimage.binary_dilation(alpha > 8, iterations=9)
     gy, gx = (s // STEP + 1 for s in alpha.shape); used = np.zeros((gy + 1, gx + 1), bool)
     for y in range(gy):
         for x in range(gx):
@@ -215,7 +222,7 @@ def build(names):
         for c, joints in zip(im, poses):
             at = dict(zip(JOINTS[k], joints)); a = np.array(Image.fromarray(c[..., 3]).resize((round(c.shape[1] * q), 512), Image.BILINEAR)) if q != 1 else c[..., 3]
             pt = lambda j: None if at[j] is None else np.array(at[j], float) * q
-            m = mesh(a, [None if at[f] is None or at[t] is None else (pt(f), pt(t), hold) for f, t, hold in BONES[k]])
+            m = mesh(a, [None if at[f] is None or at[t] is None else (pt(f), pt(t), hold) for f, t, hold in BONES[k]], wings(c) if k == 'beast' and name.endswith('-wings') else None)
             for j in JOINTS[k]: out.append(struct.pack('<ff', *((np.nan, np.nan) if at[j] is None else pt(j))))
             out.append(struct.pack('<H', len(m)) + m.tobytes())
     (ROOT / 'assets/rig').mkdir(exist_ok=True); new = ROOT / 'assets/rig/new'; new.write_bytes(b''.join(out)); new.rename(ROOT / 'assets/rig/figures.bin')

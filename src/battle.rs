@@ -1,5 +1,5 @@
 //! The board, the figures on it and the few things you need to know.
-use crate::{game::*, life, paint::*, show::{*, fx::*}};
+use crate::{game::*, life, limb, paint::*, show::{*, fx::*}};
 use bevy::prelude::*;
 use nights_rules::*;
 pub mod scene;
@@ -92,7 +92,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
 }
 fn shadow(p: &mut Canvas, a: &Actor, wide: f32) {
     let k = 1. - (a.lift / 200.).min(0.5);
-    let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).min(1.));
+    let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).clamp(0., 1.));
     p.glyph(Icon::Dot, a.at.x + a.lunge.x * 0.6, a.at.y + 22., wide * k, wide * 0.3 * k, 0x030608, 0.42 * fade);
 }
 
@@ -1457,19 +1457,20 @@ fn shield(p: &mut Canvas, g: &Game, s: &Show) {
     p.whisper(800., 236., 27., BONE, k * span(hit, 0., 0.2), "throws itself in front of you.");
     p.off = Vec2::ZERO;
 }
-/// The last mercy: the Hart gets up, calls once, turns and walks off. Nobody hurries it.
+/// The last mercy: the Hart gets up, calls once and walks off. Nobody hurries it.
 fn walks_home(p: &mut Canvas, g: &Game, a: &Actor, t: f32, word: &str) {
     let end = verdict_len(a, false);
     let away = span(t, end - 0.5, 0.45);
     p.rect(800., 450., 5000., 3000., INK, 0.92 * (1. - away));
     let mut fig = puppet(a, g, p.art);
     let go = (t - 2.05).max(0.);
-    (fig.x, fig.y, fig.h, fig.tint) = (800. + 250. * go, 630. - 12. * go, tall(a, p.art) * (2.3 - 0.4 * span(t, 0.1, 0.6) - 0.1 * go), WHITE);
-    fig.face += (1. - fig.face) * span(t, 1.8, 0.3);
-    use Pose::{Call, Down, Pass, Rest};
-    // Head high, one leg after the other.
-    scene(&mut fig, false, t, &[(-1., 0.1, Down), (0.2, 0.5, Rest), (0.95, 0.45, Call), (1.7, 0.35, Rest), (2.05, 0.4, Pass), (2.45, 0.4, Rest), (2.85, 0.4, Pass), (3.25, 0.4, Rest), (3.65, 0.4, Pass)]);
-    fig.drag = vec2(-14. * go.min(1.), 0.);
+    // Head high, one leg after the other, the way it already looks. The feet carry it exactly as far as it goes.
+    let (way, size) = (fig.face.signum(), tall(a, p.art) * (2.3 - 0.4 * span(t, 0.1, 0.6)));
+    fig.tread = 0.95 * go * go / (go + 0.35);
+    (fig.x, fig.y, fig.h, fig.tint) = (800. + way * fig.tread * limb::ROUND * size, 630., size, WHITE);
+    use Pose::{Call, Down, Rest};
+    scene(&mut fig, false, t, &[(-1., 0.1, Down), (0.2, 0.5, Rest), (0.95, 0.45, Call), (1.7, 0.35, Rest)]);
+    fig.drag = vec2(-14. * way * go.min(1.), 0.);
     (fig.fade, fig.glow) = (1. - away, (BONE, 0.7));
     p.glow(fig.x, 460., 1100., 0xf2e2c0, 0.32 * (1. - away));
     let call = span(t, 0.95, 1.3);

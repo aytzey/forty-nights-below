@@ -138,13 +138,15 @@ pub struct Puppet {
     pub drag: Vec2,
     /// How far the body has moved off its feet.
     pub feet: Vec2,
+    /// Rounds of a walk that its bones do alone, in the pose it has. See `limb::ROUND`.
+    pub tread: f32,
 }
 impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
             tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE,
-            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO,
+            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, tread: 0.,
         }
     }
 }
@@ -157,7 +159,7 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         "props/flame" => (1., 116. / 50., 0.96),
         "props/hare" => (4., 1., 0.94),
         "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
-        s if s.ends_with("-figure") => (6., 560. / 512., 0.961),
+        s if s.ends_with("-figure") => (8., 560. / 512., 0.961),
         s if s.ends_with("-tree") => (1., 1. / 1.18, 0.96),
         s if s.ends_with("-tuft") => (1., 58. / 42., 0.96),
         _ => (7., 1.25, 0.961),
@@ -457,6 +459,12 @@ impl<'a> Canvas<'a> {
         self.cast(&p.sheet, count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y, p.h * aspect, p.h, a);
         let (m, _, body) = self.figures.last_mut().unwrap();
         *body = bend(self.art, p, m);
+    }
+    /// The middle of a figure's flank on the page, if it has bones.
+    pub fn flank(&self, p: &Puppet) -> Option<Vec2> {
+        let (_, aspect, feet) = self.art.cut(&p.sheet);
+        let at = self.art.rigs.get(&p.sheet)?.flank(p, if p.face < 0. { -1. } else { 1. });
+        Some(vec2(p.x + (at.x - 0.5) * p.h * aspect * p.face, p.y + (at.y - feet) * p.h))
     }
     pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3) {
         let image = self.art.get(name);
@@ -805,16 +813,14 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, mut images: ResMu
     // The engine's own reader registers before this, and the last one in wins.
     server.register_loader(Painting);
     let root = crate::assets();
-    let sheets = std::fs::read_dir(root.join("units"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
+    let sheets = ["units", "folk"].into_iter()
+        .flat_map(|d| std::fs::read_dir(root.join(d)).into_iter().flatten().flatten().map(move |e| (d, e)))
+        .filter_map(|(d, e)| {
             // The first bytes of a PNG hold its size.
             let mut head = [0; 24];
             std::io::Read::read_exact(&mut std::fs::File::open(e.path()).ok()?, &mut head).ok()?;
             let size = |i: usize| u32::from_be_bytes(head[i..i + 4].try_into().unwrap()) as f32;
-            Some((format!("units/{}", e.path().file_stem()?.to_str()?), size(16) / size(20)))
+            Some((format!("{d}/{}", e.path().file_stem()?.to_str()?), size(16) / size(20)))
         })
         .collect();
     let mut art = Art {

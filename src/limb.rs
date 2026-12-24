@@ -1,6 +1,6 @@
 //! Skeletons under the painted figures. A sheet has a handful of painted moments; everything between two of them,
 //! and every breath, look and swing on top, is one of them bent at its joints. tools/rig.py makes the skeletons.
-use crate::paint::Puppet;
+use crate::paint::{Puppet, ease};
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues, VertexFormat},
@@ -51,6 +51,12 @@ const TIP: usize = 16;
 const BUTT: usize = 17;
 const JOINTS: usize = 18;
 
+/// A walk on the bones: how much of the time a foot stands, how far it goes back meanwhile, and how far that carries the body in a full round,
+/// in heights of the cell.
+const GROUNDED: f32 = 0.66;
+const STRIDE: f32 = 104.;
+pub const ROUND: f32 = STRIDE / GROUNDED / CELL;
+
 const BEAST: [(usize, usize); 14] = [(0, 1), (1, 2), (2, 3), (2, 4), (5, 6), (6, 7), (0, 8), (8, 9), (0, 10), (10, 11), (1, 12), (12, 13), (1, 14), (14, 15)];
 /// Hanging legs where a tail would be, and four wings for limbs: eye spot and tip.
 const MOTH: [(usize, usize); 14] = [(0, 1), (1, 2), (2, 3), (2, 4), (5, 6), (6, 7), (1, 8), (8, 9), (1, 10), (10, 11), (1, 12), (12, 13), (1, 14), (14, 15)];
@@ -69,6 +75,8 @@ pub struct Rig {
     ground: f32,
     /// How much of a bend the trunk may take. The Hart's beard hangs against its front legs and would smear.
     supple: f32,
+    /// The four of the village: built like a hero, with poses of their own.
+    folk: bool,
     frames: Vec<Frame>,
 }
 
@@ -119,7 +127,7 @@ impl Rig {
         let hero = self.kind == Kind::Hero;
         let (a, mut b) = (&self.frames[was as usize].at, self.frames[now as usize].at);
         // Coming out of a long step the front leg takes the weight and the back one swings through.
-        let cross = hero && now == 7 && [6, 8, 9, 11].contains(&was) && p.mix < 1.;
+        let cross = hero && p.mix < 1. && if self.folk { now != was && [4, 5].contains(&was) && now > 3 } else { now == 7 && [6, 8, 9, 11].contains(&was) };
         if cross {
             b[LIMB..LIMB + 4].rotate_left(2);
         }
@@ -154,14 +162,15 @@ impl Rig {
         s[TAIL + 1] = arm(&s, TAIL + 1, TAIL, late);
         s[TAIL + 2] = arm(&s, TAIL + 2, TAIL + 1, late);
         let roots = if self.kind == Kind::Moth { [CHEST; 4] } else { [HIP, HIP, CHEST, CHEST] };
-        let walk = if hero { was > 5 && now > 5 } else { ![0, 1, 2, 3, 6, 9].contains(&was) && ![0, 1, 2, 3, 6, 9].contains(&now) && self.kind == Kind::Beast };
+        let walk = if self.folk { was > 3 && now > 3 } else if hero { was > 5 && now > 5 } else { ![0, 1, 2, 3, 6, 9].contains(&was) && ![0, 1, 2, 3, 6, 9].contains(&now) && self.kind == Kind::Beast };
         let reach = [0, 1, 2, 3].map(|i| {
             let (r, j, f) = (roots[i], LIMB + i * 2, LIMB + i * 2 + 1);
             // Walking paws touch in the paintings: pulled far apart they drag a web of paint along.
             let bend = if self.kind == Kind::Moth { 0.5 } else if walk && !hero { 0.4 } else if hero && i > 1 && !walk { 0.6 } else { 0.9 };
             let share = far(j, r, None, bend).min(far(f, j, None, bend)).min(far(f, r, None, bend));
             // Hands that draw a bow don't pass through the face, wings not through each other: they are there.
-            part(p.mix, if !walk && share < if hero && i > 1 { 0.8 } else { 0.5 } { 0. } else { share })
+            // Nor do they stretch in a run: the arms swing with the paintings.
+            part(p.mix, if hero && i > 1 && (walk || share < 0.8) || !walk && share < 0.5 { 0. } else { share })
         });
         for i in 0..4 {
             let (j, f) = (LIMB + i * 2, LIMB + i * 2 + 1);
@@ -176,7 +185,7 @@ impl Rig {
             }
         }
         // Whoever lies down is a heap: paws against the chin, wings over the back. A heap doesn't bend, it sinks.
-        let heap = shown == if hero { 5 } else { 3 };
+        let heap = shown == self.lying();
         if heap {
             s = *painted;
             let up = 1. + 0.3 * if shown == now { 1. - p.mix } else { p.mix };
@@ -199,7 +208,8 @@ impl Rig {
             s[j] = knee(s[root], s[f], v.0 + (w.0 - v.0) * k, v.1 + (w.1 - v.1) * k, if k < 0.5 { v.2 } else { w.2 });
         }
         if hero {
-            self.grip(&mut s, painted, a, b, reach[3]);
+            // Going down it lets go only when it lies there.
+            self.grip(&mut s, painted, a, b, if now == self.lying() && !heap { 0. } else { reach[3] });
         }
 
         let mut m = STILL;
@@ -228,7 +238,7 @@ impl Rig {
     /// Breath, looks and everything that swings.
     fn live(&self, s: &mut Joints, p: &Puppet, side: f32) {
         let ground = self.ground;
-        let (t, down) = (p.t, p.now == if self.kind == Kind::Hero { 5 } else { 3 });
+        let (t, down) = (p.t, p.now == self.lying());
         let awake = if t == 0. { 0. } else if down { 0.25 } else { 1. };
         let px = CELL / p.h;
         // The trunk moves, the feet stay: legs bend by themselves.
@@ -243,8 +253,25 @@ impl Rig {
             s[i] += chest * if i >= TAIL && self.kind != Kind::Hero { 0.35 } else { 1. };
         }
         let feet = p.feet * vec2(side, 1.) * px;
+        let mut feet_at = [Vec2::ZERO; 4];
         for i in 0..4 {
             s[LIMB + i * 2 + 1] += if i > 1 && self.kind == Kind::Hero { chest } else { -feet };
+        }
+        if p.tread > 0. {
+            // A walk on the bones alone, one foot after the other: each carries the body most of the way and comes back through the air.
+            let k = (p.tread * 5.).min(1.);
+            for i in 0..LIMB {
+                s[i].y += (6. - 2.5 * (p.tread * PI * 4.).cos()) * k;
+            }
+            for (i, late) in [0., 0.5, 0.75, 0.25].into_iter().enumerate() {
+                let (f, twin) = (LIMB + i * 2 + 1, LIMB + (i ^ 1) * 2 + 1);
+                let on = (p.tread + late).fract();
+                let (x, up) = if on < GROUNDED { (0.5 - on / GROUNDED, 0.) } else { (ease((on - GROUNDED) / (1. - GROUNDED)) - 0.5, ((on - GROUNDED) / (1. - GROUNDED) * PI).sin()) };
+                feet_at[i] = vec2((s[twin].x - s[f].x) * 0.35 + x * STRIDE, up * -20.) * k;
+            }
+            for i in 0..4 {
+                s[LIMB + i * 2 + 1] += feet_at[i];
+            }
         }
         if self.kind == Kind::Moth {
             // It hangs in the air: the wings beat, the body answers. Folded wings only tremble.
@@ -300,6 +327,17 @@ impl Rig {
         }
     }
 
+    /// The pose in which it is a heap on the ground. Nobody of the village ever is.
+    fn lying(&self) -> u32 {
+        if self.folk { 99 } else if self.kind == Kind::Hero { 5 } else { 3 }
+    }
+    /// The middle of its flank as it stands now, in parts of the cell.
+    pub fn flank(&self, p: &Puppet, side: f32) -> Vec2 {
+        let (shown, m) = self.stand(p, side);
+        let at = &self.frames[shown as usize].at;
+        let q = ((at[HIP] + at[CHEST]) * 0.5).extend(1.).extend(0.);
+        vec2(m[0].dot(q), m[1].dot(q)) / vec2(self.wide, CELL)
+    }
     pub fn mesh(&mut self, frame: u32, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         let f = &mut self.frames[frame as usize];
         f.mesh.get_or_insert_with(|| meshes.add(sew(&f.corners))).clone()
@@ -348,10 +386,11 @@ pub fn load(file: &[u8]) -> Option<HashMap<String, Rig>> {
     for _ in 0..two(take(2)?) {
         let n = take(1)?[0] as usize;
         let name = std::str::from_utf8(take(n)?).ok()?;
-        let name = format!("{}/{name}", if name == "hare" { "props" } else { "units" });
+        let folk = name.ends_with("-figure");
+        let name = format!("{}/{name}", if name == "hare" { "props" } else if folk { "folk" } else { "units" });
         let head = take(7)?;
         let (kind, poses, joints) = ([Kind::Beast, Kind::Moth, Kind::Hero][head[0] as usize % 3], head[1], head[2] as usize);
-        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * [("units/hart", 0.98), ("props/hare", 0.94)].iter().find(|g| g.0 == name).map_or(0.961, |g| g.1), supple: if name == "units/hart" { 0.4 } else { 1. }, frames: vec![] };
+        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * [("units/hart", 0.98), ("props/hare", 0.94)].iter().find(|g| g.0 == name).map_or(0.961, |g| g.1), supple: if name == "units/hart" { 0.4 } else { 1. }, folk, frames: vec![] };
         for _ in 0..poses {
             let mut at = [Vec2::NAN; JOINTS];
             for (j, b) in take(joints * 8)?.chunks(8).enumerate().take(JOINTS) {
