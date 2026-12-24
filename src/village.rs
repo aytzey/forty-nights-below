@@ -325,9 +325,9 @@ pub fn village(p: &mut Canvas, g: &Game) {
     if p.inside(100., 112., 120., 44.) { p.tip = Some(("Amber".into(), "The village lives on it. Valleys, errands and the market bring it.".into())) }
     // What is still open, and news of whoever can't tell it.
     let here = |id: u32| home.den.iter().map(|k| &k.h).chain(run.beast.iter().chain(&run.other).map(|b| &b.0)).any(|h| h.id == id);
-    let told = home.tidings.iter().filter(|t| !t.who.as_ref().is_some_and(|w| here(w.id))).map(|t| (if t.good { 0xa7e58a } else { CORAL }, t.text.clone()));
+    let told = home.tidings.iter().filter(|t| !t.who.as_ref().is_some_and(|w| here(w.id) || home.caught.iter().any(|c| c.0.id == w.id))).map(|t| (if t.good { 0xa7e58a } else { CORAL }, t.text.clone()));
     let out = home.away.iter().map(|a| (MILK, format!("{} is back in {}", a.h.name, nights((a.back - run.night).max(1)))));
-    let caged = home.caught.iter().map(|(h, land, till)| (CORAL, format!("{} is caged in {}, {} left", h.name, LANDS[*land].replace("The ", "the "), nights(till - run.night))));
+    let caged = home.caught.iter().map(|(h, land, till)| (CORAL, format!("{} sits in a cage in {}, {} left", h.name, LANDS[*land].replace("The ", "the "), nights(till - run.night))));
     for (k, (c, line)) in told.chain(out).chain(caged).take(7).enumerate() {
         let y = 154. + k as f32 * 27.;
         p.rect(44. + line.chars().count() as f32 * 4., y, line.chars().count() as f32 * 8. + 18., 26., INK, 0.66);
@@ -378,8 +378,7 @@ fn say(p: &mut Canvas, y: f32, text: &str, brings: &str, c: u32, cmd: Cmd) {
     p.rect(x, y, w, 44., if over { 0x27454c } else { 0x14282f }, 0.96);
     p.rect(x - w * 0.5 + 2., y, 4., 44., if over { GOLD } else { 0x8f7446 }, 1.);
     p.left(x - w * 0.5 + 22., y - 1., 18., if over { WHITE } else { BONE }, text);
-    let room = brings.chars().count() as f32 * 7.6;
-    p.left(x + w * 0.5 - 18. - room, y - 1., 15.5, c, brings);
+    p.prose(x + w * 0.5 - 18., y - 1., 15.5, c, 99, 1, brings);
 }
 pub const THANKS: [&str; 4] = [
     "You remembered. Most people only nod.", "Good. That's... yes. Good. Here.", "Paid in full. Don't tell anybody I smiled.", "You did it! I told everybody you would!",
@@ -429,7 +428,7 @@ pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
     let (first, second, third) = (712., 764., 816.);
     // One short sentence gets a larger voice, and all of it sits in the middle of the free space.
     let size = if says.len() < 2 && says[0].len() < 60 { 28. } else { 23. };
-    let lines: Vec<Vec<String>> = says.iter().map(|v| wrap(v, (1600. / size) as usize)).collect();
+    let lines: Vec<Vec<String>> = says.iter().map(|v| wrap(v, (1750. / size) as usize)).collect();
     let tall = lines.iter().map(|l| l.len() as f32 * size * 1.35 + 10.).sum::<f32>() - 10.;
     let mut y = 598. - tall * 0.5 + size * 0.7;
     for (k, l) in lines.iter().enumerate() {

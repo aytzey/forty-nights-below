@@ -196,7 +196,7 @@ impl Town {
         let mut later = if climbs { 3.4 } else { 0.5 };
         let own: Vec<u32> = run.beast.iter().chain(&run.other).map(|b| b.0.id).collect();
         for (n, h) in all(run).into_iter().enumerate() {
-            let place = if let Some(i) = own.iter().position(|&o| o == h.id) { YARD + vec2(-34. - 74. * i as f32, 2. + 6. * i as f32) } else { self.spot(n - own.len()) };
+            let place = if let Some(i) = own.iter().position(|&o| o == h.id) { YARD + vec2(-62. - 84. * i as f32, 2. + 6. * i as f32) } else { self.spot(n - own.len()) };
             let mut w = Walker::new(place, 1.);
             let news: Vec<&Tiding> = run.home.tidings.iter().filter(|t| t.who.as_ref().is_some_and(|w| w.id == h.id)).collect();
             if !news.is_empty() {
@@ -226,12 +226,15 @@ impl Town {
             for i in 0..4 { self.folk[i].start(Doing::Greet, 3.4 + i as f32 * 0.4) }
             // Bly can't wait, and on the first evening Edda stands at the stairs.
             if run.folk.calls.contains(&Folk::Bly) { self.folk[3].go(route(POSTS[3].0, at(1050., 662.)), 270.) }
-            if run.folk.wish == 1 { self.folk[0].at = at(1112., 664.); self.folk[0].face = 1. }
+            if run.folk.wish == 1 { self.folk[0].at = at(1088., 662.); self.folk[0].face = 1. }
         }
     }
     /// You don't have to watch.
-    pub fn skip(&mut self) {
-        while !self.you.way.is_empty() { self.update(0.1, None) }
+    pub fn skip(&mut self, run: &Run) {
+        while self.climbs() { self.update(0.05, run) }
+    }
+    pub fn climbs(&self) -> bool {
+        self.you.moves()
     }
     pub fn build(&mut self, h: House) {
         self.works = Some((h, 0.));
@@ -241,7 +244,7 @@ impl Town {
         self.folk[i].go(way, (long / 0.9).max(200.));
         self.words.retain(|w| w.who != Talker::Folk(i));
     }
-    pub fn update(&mut self, dt: f32, run: Option<&Run>) {
+    pub fn update(&mut self, dt: f32, run: &Run) {
         let was = self.t;
         self.t += dt;
         self.you.step(dt);
@@ -273,7 +276,6 @@ impl Town {
             }
             self.folk[i] = w;
         }
-        let Some(run) = run else { return };
         for i in 0..4 {
             let now = run.folk.trust[i];
             self.trust[i] = if now > self.trust[i].0 { (now, 0.) } else { (now, self.trust[i].1 + dt) };
@@ -300,7 +302,7 @@ impl Town {
             let done = w.step(dt);
             let with = own.iter().position(|&o| o == h.id);
             let bed = here.iter().position(|o| o.id == h.id).unwrap_or(0).saturating_sub(own.len());
-            let place = with.map(|i| YARD + vec2(-34. - 74. * i as f32, 2. + 6. * i as f32));
+            let place = with.map(|i| YARD + vec2(-62. - 84. * i as f32, 2. + 6. * i as f32));
             if let Some(p) = place.filter(|p| w.at.distance(*p) > 60. && !w.moves()) { w.go(route(w.at, p), 170.) }
             else if with.is_none() && !gone && !w.moves() && w.at.distance(HAUNTS[bed % HAUNTS.len()].0) > 130. { let p = self.spot(bed); w.go(route(w.at, p), 120.) }
             else if done && !gone {
@@ -429,7 +431,7 @@ impl Town {
         p.puppet(&f);
         let top = y - h * 0.86;
         if over { tag(p, x, y + 16., 17., GOLD, FOLK[i].name()) }
-        else if !w.moves() && !self.words.iter().any(|b| b.who == Talker::Folk(i) && self.t < b.from + b.len) {
+        else if !self.words.iter().any(|b| b.who == Talker::Folk(i) && self.t < b.from + b.len) {
             if wants(run, FOLK[i]) { mark(p, x + h * 0.2, top - 8., g.now + i as f32) } else if run.scene(FOLK[i]).is_some() { hint(p, x + h * 0.2, top - 8., g.now + i as f32) }
         }
         let risen = self.trust[i].1;
@@ -514,7 +516,7 @@ mod tests {
         for i in 0..6000 {
             if i == 900 { run.home.den.remove(0); }
             if i == 1500 { t.build(House::Market) }
-            t.update(0.05, Some(&run));
+            t.update(0.05, &run);
             assert!(t.folk.iter().chain(t.beasts.iter().map(|b| &b.1)).chain([&t.you]).all(|w| w.at.is_finite() && w.at.x > 100. && w.at.x < 1500. && w.at.y > 200. && w.at.y < 820.));
         }
         assert!(!t.you.moves() && t.beasts.len() == all(&run).len() && t.works.is_none() && t.quiet());

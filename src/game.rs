@@ -690,7 +690,7 @@ impl Game {
         if let Some(r) = self.save.run.as_ref().filter(|r| self.page == Page::Run && matches!(r.stage, Stage::Home)) {
             // The rooms and the map hide the village, but it goes on.
             self.town.host = if let Some(Menu::Talk(f)) = self.menu { Some(f) } else { None };
-            self.town.update(dt, Some(r));
+            self.town.update(dt, r);
             self.sounds.append(&mut self.town.sounds);
             // On the first evening Edda does not wait to be asked.
             let chest = r.folk.wish == 1 && self.menu.is_none() && self.place == Place::Village && self.town.t > 7.6 && self.town.t - dt <= 7.6;
@@ -735,6 +735,9 @@ impl Game {
                 if f == Folk::Edda && d < r.folk.chest.len() { return Some(Cmd::Chest(d)) }
                 if d < 2 && self.reply.is_none() && r.scene(f).is_some() && r.wish().is_none_or(|w| w.0 != f) { return Some(Cmd::Answer(d)) }
             }
+            if let (Menu::Talk(f), Some(r)) = (m, run) && (go || digit == Some(0)) && self.reply.is_none() && r.wish() == Some((f, true)) {
+                match r.folk.wish { 2 => return Some(Cmd::SendCub), 3 => return Some(Cmd::Build(House::Forge)), 4 => return Some(Cmd::TakeParts), _ => {} }
+            }
             let asks = matches!(m, Menu::Bury | Menu::House(_)) || matches!(m, Menu::Talk(f) if self.reply.is_none() && run.is_some_and(|r| crate::town::wants(r, f) || r.scene(f).is_some()));
             return if hit(Escape) || m == Menu::Bag && hit(KeyB) || go && !asks { Some(Cmd::Close) } else { None };
         }
@@ -770,7 +773,13 @@ impl Game {
             (_, Some(Stage::Relic(r))) => digit.filter(|&d| d < r.len()).map(Cmd::Relic),
             (_, Some(Stage::Boon(b))) => digit.filter(|&d| d < b.len()).map(Cmd::Boon),
             (_, Some(Stage::Home)) => match self.place {
-                Place::Village => go.then_some(Cmd::Place(Place::Ways)),
+                // The golden button, or else the first wishes, one after the other.
+                Place::Village if self.town.climbs() => None,
+                Place::Village => go.then(|| match self.run().map(|r| (r.folk.wish, r.folk.dig, r.wish())) {
+                    Some((_, true, _)) => Cmd::Sleep,
+                    Some((1 | 2, _, Some((f, true)))) => Cmd::Talk(f),
+                    _ => Cmd::Place(Place::Ways),
+                }),
                 Place::Ways => digit.or(go.then_some(0)).filter(|&d| d < self.run().map_or(0, |r| r.home.trips.len())).map(Cmd::Trip),
                 _ => None,
             },
@@ -947,8 +956,13 @@ pub fn frame(
         o.1 = 99.;
     }
     // A click on nothing hurries you up the stairs.
-    if click.is_none() && mouse.just_pressed(MouseButton::Left) && g.menu.is_none() && g.page == Page::Run { g.town.skip() }
-    if let Some(c) = click.or(back).or(g.key(&keys)).filter(|_| win.focused && g.veil < 0.6 && g.settled()) {
+    let hurry = click.is_none() && mouse.just_pressed(MouseButton::Left) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
+    let key = g.key(&keys);
+    if hurry && g.menu.is_none() && g.page == Page::Run && g.town.climbs() {
+        let g = &mut *g;
+        if let Some(r) = &g.save.run { g.town.skip(r) }
+    }
+    if let Some(c) = click.or(back).or(key).filter(|_| win.focused && g.veil < 0.6 && g.settled()) {
         g.command(c, &mut exit);
     }
     let mode = if g.save.full { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
