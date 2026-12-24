@@ -76,6 +76,11 @@ fn the_first_evenings_lead_through_the_village_even_after_a_fall() {
         assert!(run.fee() == 0 && run.forge(g) && run.fee() > 0 && run.wish().is_none());
         assert_eq!(run.folk.trust, [0, 1, 1, 1]);
         assert!(FOLK.iter().any(|&f| run.scene(f).is_some()), "now they have time for a story");
+        // Whoever leaves a wish waiting hears the stories a little later.
+        let mut lazy = evening(seed, Class::Lal, Outcome::Goal);
+        assert!(lazy.scene(Folk::Edda).is_none());
+        lazy.home.visits = 3;
+        assert!(lazy.wish().is_some() && lazy.scene(Folk::Edda).is_some());
     }
 }
 #[test]

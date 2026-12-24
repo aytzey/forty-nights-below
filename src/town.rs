@@ -156,12 +156,14 @@ pub struct Town {
     /// It is the morning after a night at home.
     slept: bool,
     pub sounds: Vec<&'static str>,
+    /// Whoever you are talking to stands still for it.
+    pub host: Option<Folk>,
 }
 impl Default for Town {
     fn default() -> Self {
         Self {
             key: (-1, -1), dice: Dice(7), t: 0., folk: POSTS.iter().map(|p| Walker::new(p.0, 1.)).collect(), you: Walker::new(YARD, -1.), beasts: vec![], words: vec![],
-            works: None, trust: [(0, 9.); 4], fell: false, slept: false, sounds: vec![],
+            works: None, trust: [(0, 9.); 4], fell: false, slept: false, sounds: vec![], host: None,
         }
     }
 }
@@ -181,7 +183,7 @@ impl Town {
     pub fn enter(&mut self, run: &Run) {
         let key = (run.home.visits, run.night);
         if self.key == key { return }
-        let climbs = self.key.0 != key.0;
+        let climbs = self.key.0 != key.0 && !run.folk.since.slept;
         *self = Self { key, dice: Dice(run.seed ^ (key.0 as u64) << 8 ^ key.1 as u64), trust: run.folk.trust.map(|t| (t, 9.)), sounds: std::mem::take(&mut self.sounds), ..default() };
         for (i, w) in self.folk.iter_mut().enumerate() {
             w.start(Doing::Work, 5. + i as f32 * 2.);
@@ -252,6 +254,7 @@ impl Town {
         }
         // Everybody goes about their evening.
         for i in 0..4 {
+            if self.host == Some(FOLK[i]) && self.works.is_none() { continue }
             let mut w = self.folk[i].clone();
             let done = w.step(dt);
             let busy = i == Folk::Orrin as usize && self.works.is_some();
@@ -323,6 +326,7 @@ impl Town {
         self.t > 3.4 && self.words.iter().all(|w| self.t > w.from + w.len * 0.6)
     }
     fn pose(&self, w: &Walker, i: usize) -> (u32, u32, f32) {
+        if self.host == Some(FOLK[i]) && self.works.is_none() { return (3, 3, 1.) }
         if w.moves() {
             let k = w.walked / 26.;
             return if k as i32 % 2 == 0 { (4, 5, (k.fract() * 4.).min(1.)) } else { (5, 4, (k.fract() * 4.).min(1.)) };
@@ -425,7 +429,9 @@ impl Town {
         p.puppet(&f);
         let top = y - h * 0.86;
         if over { tag(p, x, y + 16., 17., GOLD, FOLK[i].name()) }
-        else if wants(run, FOLK[i]) && !w.moves() && !self.words.iter().any(|b| b.who == Talker::Folk(i) && self.t < b.from + b.len) { mark(p, x + h * 0.2, top - 8., g.now + i as f32) }
+        else if !w.moves() && !self.words.iter().any(|b| b.who == Talker::Folk(i) && self.t < b.from + b.len) {
+            if wants(run, FOLK[i]) { mark(p, x + h * 0.2, top - 8., g.now + i as f32) } else if run.scene(FOLK[i]).is_some() { hint(p, x + h * 0.2, top - 8., g.now + i as f32) }
+        }
         let risen = self.trust[i].1;
         if risen < 2.4 {
             let a = span(risen, 0., 0.2) * (1. - span(risen, 1.8, 0.6));
@@ -447,9 +453,9 @@ impl Town {
         }
     }
 }
-/// Somebody wants a word with you.
+/// Somebody has a job for you, or waits for what you carry.
 pub fn wants(run: &Run, f: Folk) -> bool {
-    run.wish().is_some_and(|w| w.0 == f && w.1) || run.scene(f).is_some() || run.home.orders.iter().any(|o| o.folk == f && run.fills(o).is_some())
+    run.wish().is_some_and(|w| w.0 == f && w.1) || run.home.orders.iter().any(|o| o.folk == f && run.fills(o).is_some())
 }
 /// Out of the light, step by step.
 fn climb(y: f32) -> f32 {

@@ -190,6 +190,12 @@ pub fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
     p.center(x, y - 1., px, c, text);
 }
 /// Something can be done here.
+/// Somebody has a story, if you have a moment.
+pub fn hint(p: &mut Canvas, x: f32, y: f32, t: f32) {
+    p.rect(x, y, 45., 27., 0x8f7446, 0.9);
+    p.rect(x, y, 42., 24., 0x0d1c25, 1.);
+    for i in 0..3 { p.glyph(Icon::Dot, x + (i as f32 - 1.) * 11., y - ((t * 3. - i as f32 * 0.7).sin().max(0.)) * 4., 7., 7., BONE, 1.) }
+}
 pub fn mark(p: &mut Canvas, x: f32, y: f32, t: f32) {
     let y = y + (t * 3.).sin() * 4.;
     p.glow(x, y, 80., GOLD, 0.7);
@@ -240,15 +246,12 @@ pub fn site(h: House) -> (Vec2, f32) {
 }
 /// Whether there is something to do in a house right now.
 fn calls(run: &Run, h: House) -> bool {
-    let (home, n) = (&run.home, run.home.level(h));
-    let work = match h {
-        _ if n == 0 => false,
+    let home = &run.home;
+    home.level(h) > 0 && match h {
         House::Den => !home.errands.is_empty() && home.den.iter().any(|k| k.tired <= run.night),
-        House::Market => home.orders.iter().any(|o| run.fills(o).is_some()),
         House::Forge => !home.forged.is_empty() || home.amber >= run.fee() && home.parts.iter().any(|&n| n > 1),
-        House::Tower => false,
-    };
-    work || n < 3 && home.amber >= BUILD[n]
+        _ => false,
+    }
 }
 /// One house with its light, its name and its smoke. `works` is how long somebody has been hammering on it.
 pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32>) {
@@ -295,8 +298,12 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
         p.glow(at.x, at.y - tall * 0.4, w * 3.2, GOLD, 0.8 * span(t, 2.3, 0.2) * (1. - span(t, 2.6, 0.9)));
     }
     tag(p, label.x, label.y, 19., if over { GOLD } else { BONE }, &if n == 0 { format!("{}, a ruin", h.name()) } else { h.name().to_string() });
-    for i in 0..3 * (n > 0) as usize {
-        p.glyph(Icon::Dot, label.x + (i as f32 - 1.) * 15., label.y + 25., 11., 11., if i < n { GOLD } else { 0x3a4650 }, 1.);
+    // The next step blinks when you can pay for it.
+    let can = n < 3 && run.home.amber >= BUILD[n];
+    for i in 0..3 {
+        let x = label.x + (i as f32 - 1.) * 15.;
+        p.glyph(Icon::Dot, x, label.y + 25., 11., 11., if i < n { GOLD } else { 0x3a4650 }, 1.);
+        if can && i == n && works.is_none() { p.glyph(Icon::Dot, x, label.y + 25., 11., 11., GOLD, 0.5 + 0.5 * (g.now * 4.).sin()) }
     }
     if open && calls(run, h) && run.folk.wish == 0 { mark(p, at.x + w * 0.42, at.y - tall * 0.92, g.now + at.x) }
 }
@@ -349,7 +356,7 @@ fn wish(p: &mut Canvas, g: &Game, run: &Run) {
     let (f, text, cmd) = match run.folk.wish {
         1 => (Folk::Edda, "Edda has the key to Mina's chest.".to_string(), Cmd::Talk(Folk::Edda)),
         2 if run.folk.dig => (Folk::Bly, format!("{cub} is digging. Sleep, and it's back."), Cmd::Sleep),
-        2 => (Folk::Bly, format!("Bly has a job for {cub}."), Cmd::Talk(Folk::Bly)),
+        2 if run.wish().is_some_and(|w| w.1) => (Folk::Bly, format!("Bly has a job for {cub}."), Cmd::Talk(Folk::Bly)),
         3 => (Folk::Orrin, "Orrin wants a roof and a fire.".into(), Cmd::Talk(Folk::Orrin)),
         4 => (Folk::Tamsin, "Tamsin has bought something silly.".into(), Cmd::Talk(Folk::Tamsin)),
         5 => (Folk::Orrin, "Orrin makes your first piece for nothing.".into(), Cmd::Place(Place::Forge)),
@@ -390,7 +397,7 @@ pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
         // Mina's chest.
         p.rect(800., 450., 5000., 3000., INK, 0.35);
         face(p, 218., 430., 300.);
-        p.title(218., 616., 28., GOLD, "Edda");
+        tag(p, 218., 612., 24., GOLD, "Edda");
         p.whisper(900., 108., 40., BONE, 1., "Mina's chest");
         p.whisper(900., 156., 21., MILK, 1., "\"She won't mind. Take one thing, and put it on.\"");
         for (k, it) in run.folk.chest.iter().enumerate() { gear_card(p, g, run, it, 570. + k as f32 * 330., 440., k, Some(Cmd::Chest(k))) }
@@ -403,8 +410,8 @@ pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
     if p.inside(352., 826., 200., 50.) { p.tip = Some(("Trust".into(), format!("{} So does filling what they ask for.", LIKES[i]))) }
     let cub = run.minas().map_or("The cub".to_string(), |h| h.name.clone());
     let part = part_name(run.leftover()).to_lowercase();
-    let wish = run.wish().filter(|w| w.0 == f && g.reply.is_none()).map(|_| run.folk.wish);
-    let scene = run.scene(f).filter(|_| g.reply.is_none());
+    let wish = run.wish().filter(|w| w.0 == f && g.reply.is_none() && (w.1 || run.folk.wish != 2 || run.folk.dig)).map(|_| run.folk.wish);
+    let scene = run.scene(f).filter(|_| g.reply.is_none() && wish.is_none());
     let order = run.home.orders.iter().enumerate().find(|(_, o)| o.folk == f);
     let mut says: Vec<String> = match (&g.reply, &scene, wish) {
         (Some((text, _)), ..) => vec![text.clone()],
@@ -561,11 +568,11 @@ pub fn market(p: &mut Canvas, g: &Game) {
         }
         p.left(x - 86., y + 46., 15., if can { GOLD } else { GRAY }, if can { "Click to hand it over".to_string() } else { format!("until night {}", o.till) });
     }
-    p.whisper(746., 690., 18., MILK, 1., "Yours. Click a thing to sell it.");
-    sellables(p, run, 762.);
+    p.whisper(746., 668., 18., MILK, 1., "Yours. Click a thing to sell it.");
+    sellables(p, run, 738.);
     // What everybody wants, and what nobody can see any more.
     let word = |n: i32| if n > 0 { ("wanted", 0xa7e58a) } else { ("too many", CORAL) };
-    for (k, &m) in home.mood.iter().enumerate().filter(|m| m.1.abs() > 1) { p.whisper(1240. + k as f32 * 58., 700., 14., word(m).1, 1., word(m).0) }
+    for (k, &m) in home.mood.iter().enumerate().filter(|m| m.1.abs() > 1) { p.whisper(1240. + k as f32 * 58., 682., 14., word(m).1, 1., word(m).0) }
     back(p);
     improve(p, run, House::Market);
 }
@@ -583,7 +590,7 @@ pub fn forge(p: &mut Canvas, g: &Game) {
         return;
     }
     p.whisper(890., 100., 38., BONE, 1., "What shall I make?");
-    p.whisper(890., 146., 18., MILK, 1., format!("Two parts of a kind and {} amber. You choose one of three pieces.", run.fee()));
+    p.whisper(890., 146., 18., MILK, 1., if run.fee() > 0 { format!("Two parts of a kind and {} amber. You choose one of three pieces.", run.fee()) } else { "Two parts of a kind, no amber. You choose one of three pieces.".into() });
     for (k, gift) in GIFTS.into_iter().enumerate() {
         let (x, y) = (660. + (k % 3) as f32 * 230., 290. + (k / 3) as f32 * 230.);
         let n = home.parts[k];

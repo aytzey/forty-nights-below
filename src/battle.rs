@@ -1483,5 +1483,6 @@ fn verdict(p: &mut Canvas, g: &Game, f: &Fight, o: Outcome, t: f32) {
             line += &format!("     +{n} HP");
         }
         p.whisper(800., 474., 24., MILK, a, line);
+        if let Some(u) = f.units.iter().find(|u| u.friend && u.hunter.minas()).filter(|_| run.valleys == 0) { p.whisper(800., 505., 21., GOLD, a, format!("{} follows you home.", u.hunter.name)) }
     }
 }

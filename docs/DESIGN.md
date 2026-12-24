@@ -72,6 +72,35 @@ The Den and the Market stand from the start, the other two are ruins.
 
 **Forge.** Two parts of a blood and a fee: choose 1 of 3 pieces.
 
+**It moves.** Edda, Orrin, Tamsin and Bly work, walk and visit each other on the platforms. Beasts of the Den play, chase and sleep there. You climb the stairs when you come home, and who comes back from an errand climbs them after you and says what it brought. A house you pay for goes up in front of you. None of it is a rule: `src/town.rs` only shows what the rules know.
+
+## The first evenings
+
+**Mina's beast** is in the first valley, a young one of any body, in her yellow scarf. The others hunt it and you. It follows you home, won or lost, and if you fall it drags you up the stairs. It always finds the way back from an errand, can't be given away and knows where Mina has been: the diary trips are there because it smells her.
+
+Then five small wishes, one at a time, in the corner of the village:
+
+1. Edda opens Mina's chest. Take 1 of 3 pieces, you wear it at once.
+2. Bly sends Mina's beast to dig: one night, 30 amber, nothing can go wrong.
+3. Orrin wants a roof. The amber is enough for the Forge, always.
+4. Tamsin gives you two parts of a kind.
+5. Orrin makes your first piece for nothing.
+
+## The people
+
+Everybody has a story in four scenes, and trust from 0 to 3 that opens the next one. One story a night. Every scene has two answers, and what they bring stands beside them: trust, or a thing. The end lasts for this winter:
+
+| | Trusts whoever | One end | The other |
+| --- | --- | --- | --- |
+| **Edda** | brings a page of Mina's | the dark comes a turn later | a fall costs one night |
+| **Orrin** | builds | the Hart has a third less HP | he asks no amber for his work |
+| **Tamsin** | buys | you get 3 nights back | the market costs half |
+| **Bly** | spares two on one trip | your beasts never limp | a grown beast with two gifts |
+
+Filling an order earns trust too, one step a trip for each of them.
+
+**Every return has something new.** Two people call out when you come up, one after a night at home. The line that fits best what happened wins, and none comes back until all that fit have been said. `LINES` in `rules/src/folk.rs` has 188. What they said, how far their stories went and how last winter ended stays in the save (`Save.past`): the scenes you know aren't told again, only the end is asked every winter.
+
 ## Gear and tools
 
 A piece has a slot (hand, coat, charm), one of 6 bloods, and 1 to 4 lines out of 19. Two pieces of one blood lend its gift to your attack, three lend it to every skill. So a fox bracer and a fox charm make Shoot cost 1 AP less, and a venomous beast at your side adds poison on top. Pieces remember who found, forged or stole them.
@@ -82,7 +111,7 @@ Chests stand on the boards, off the straight way. Walk onto one and it is in you
 
 ## Falling
 
-**A fall isn't the end.** It costs the sack and 3 nights, and you wake at home. Nights that are no longer there before an Elder are paid in its levels, 1 for every 2. Whoever brought you down gains a level and is worth 4 more XP. Only the Hart ends a winter, one way or the other.
+**A fall isn't the end.** It costs the sack and 3 nights, the first one only 1 night, and you wake at home. Nights that are no longer there before an Elder are paid in its levels, 1 for every 2. Whoever brought you down gains a level and is worth 4 more XP. Only the Hart ends a winter, one way or the other.
 
 ## A turn
 
@@ -247,15 +276,15 @@ Rock blocks movement and shots. Water blocks walking; whoever is pushed in takes
 
 ## Balance
 
-`cargo run --release -p nights-rules --example meter -- 48 T` plays whole descents with players that want the same and think differently far. The game is in tune when thinking a step further pays and no single habit wins. Reading of 24 December 2026 with an empty Grove, 18 to 72 winters each:
+`cargo run --release -p nights-rules --example meter -- 48 T` plays whole descents with players that want the same and think differently far. The game is in tune when thinking a step further pays and no single habit wins. Reading of 24 December 2026 with an empty Grove, 9 to 72 winters each:
 
 | Player | Lal | Boran | Saye | All | Cold 5 |
 | --- | --- | --- | --- | --- | --- |
-| Careless: often takes the second best action | 42% | 50% | 62% | 51% | 15% |
-| Takes the best single action, again and again | 79% | 79% | 75% | 78% | 47% |
+| Careless: often takes the second best action | 61% | 42% | 60% | 54% | 21% |
+| Takes the best single action, again and again | 78% | 81% | 86% | 81% | 44% |
 | Plans the whole turn | 100% | 100% | 100% | 100% | 78% |
 
-The second player, 60 winters each: 83% when it mixes, 67% when it spares everyone, 42% when it finishes everyone.
+The second player, 64 winters each: 81% when it mixes, 62% when it spares everyone, 38% when it finishes everyone.
 
 These are programs, not people. Read them as a ranking. The third one plans whole turns with the exact forecast and never tires, which nobody does.
 

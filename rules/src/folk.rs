@@ -161,7 +161,8 @@ impl Run {
     /// The next part of somebody's story, if they are ready to tell it.
     pub fn scene(&self, f: Folk) -> Option<Scene> {
         let (n, i) = (self.folk.past.heard[f as usize], f as usize);
-        if self.folk.told || self.folk.wish > 0 || !matches!(self.stage, Stage::Home) || self.folk.trust[i] < n || n > 2 && self.vow(f) > 0 { return None; }
+        // The first evening is for the wishes. Whoever lets them wait gets to hear the stories all the same.
+        if self.folk.told || self.folk.wish > 0 && self.home.visits < 3 || !matches!(self.stage, Stage::Home) || self.folk.trust[i] < n || n > 2 && self.vow(f) > 0 { return None; }
         let again = n > 2 && self.folk.past.ends[i] > 0;
         let made = |slot, line: Line, name: &str, past: &str| Item { name: name.into(), slot, blood: GIFTS[(self.seed % 6) as usize], power: 2, lines: vec![(line, line.size(2)), (Line::Health, Line::Health.size(1))], past: past.into() };
         let vow = |k: usize| Gives::Vow(VOWS[i][k]);
@@ -329,7 +330,7 @@ impl Run {
     pub fn wish(&self) -> Option<(Folk, bool)> {
         match self.folk.wish {
             1 => Some((Folk::Edda, true)),
-            2 => Some((Folk::Bly, !self.folk.dig)),
+            2 => Some((Folk::Bly, !self.folk.dig && self.home.away.iter().all(|a| !a.h.minas()))),
             3 => Some((Folk::Orrin, self.home.amber >= BUILD[0])),
             4 => Some((Folk::Tamsin, true)),
             5 => Some((Folk::Orrin, true)),
@@ -577,7 +578,7 @@ pub const LINES: &[Line_] = &[
     (O, 4, |r| r.night > 20, "Cold enough to split steel. Keep your hands moving."),
     (O, 3, |r| r.hero.class == Class::Lal, "Lal, your bow creaks. Let me at it before it tells on you."),
     (O, 3, |r| r.hero.class == Class::Boran, "Boran. That hammer wants oil. So do you."),
-    (O, 3, |r| r.hero.class == Class::Saye, "Saye, that staff's older than my forge. Don't lean it on things."),
+    (O, 3, |r| r.hero.class == Class::Saye, "Saye, your hands are smoking again. Not near the coal dust."),
     (O, 7, |r| r.vow(O) == 1, "Ropes creak. Nails just stood there. I'm getting used to it."),
     (O, 7, |r| r.vow(O) == 2, "My fire's yours. Don't thank me, it makes me hammer crooked."),
     (O, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won), "We won last winter. I hung up a horseshoe. No horse, but still."),

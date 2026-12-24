@@ -689,6 +689,7 @@ impl Game {
         self.spoke += dt;
         if let Some(r) = self.save.run.as_ref().filter(|r| self.page == Page::Run && matches!(r.stage, Stage::Home)) {
             // The rooms and the map hide the village, but it goes on.
+            self.town.host = if let Some(Menu::Talk(f)) = self.menu { Some(f) } else { None };
             self.town.update(dt, Some(r));
             self.sounds.append(&mut self.town.sounds);
             // On the first evening Edda does not wait to be asked.
@@ -732,9 +733,9 @@ impl Game {
             let run = self.run();
             if let (Menu::Talk(f), Some(r), Some(d)) = (m, run, digit) {
                 if f == Folk::Edda && d < r.folk.chest.len() { return Some(Cmd::Chest(d)) }
-                if d < 2 && self.reply.is_none() && r.scene(f).is_some() { return Some(Cmd::Answer(d)) }
+                if d < 2 && self.reply.is_none() && r.scene(f).is_some() && r.wish().is_none_or(|w| w.0 != f) { return Some(Cmd::Answer(d)) }
             }
-            let asks = matches!(m, Menu::Bury | Menu::House(_)) || matches!(m, Menu::Talk(f) if self.reply.is_none() && run.is_some_and(|r| crate::town::wants(r, f)));
+            let asks = matches!(m, Menu::Bury | Menu::House(_)) || matches!(m, Menu::Talk(f) if self.reply.is_none() && run.is_some_and(|r| crate::town::wants(r, f) || r.scene(f).is_some()));
             return if hit(Escape) || m == Menu::Bag && hit(KeyB) || go && !asks { Some(Cmd::Close) } else { None };
         }
         match (self.page, self.run().map(|r| &r.stage)) {
@@ -969,6 +970,10 @@ mod tests {
         let back = Game::open(path.clone());
         assert_eq!(serde_json::to_string(&back.save).unwrap(), serde_json::to_string(&g.save).unwrap());
         assert_eq!(back.fight().unwrap().turn, 2);
+        // People remember a winter you walk out of.
+        let mut left = Game::open(path.clone());
+        left.part();
+        assert!(left.run().is_none() && left.save.past.last.as_ref().is_some_and(|l| l.hero == Class::Saye && !l.won));
         std::fs::write(&path, b"{\"version\":13,\"run\":{").unwrap();
         assert!(Game::open(path.clone()).run().is_none());
         assert!(path.with_extension("unread-1.json").exists() && path.exists(), "what is left is written at once");
