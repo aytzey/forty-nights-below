@@ -155,7 +155,8 @@ impl Rig {
         let walk = if hero { was > 5 && now > 5 } else { ![0, 1, 2, 3, 6, 9].contains(&was) && ![0, 1, 2, 3, 6, 9].contains(&now) && self.kind == Kind::Beast };
         let reach = [0, 1, 2, 3].map(|i| {
             let (r, j, f) = (roots[i], LIMB + i * 2, LIMB + i * 2 + 1);
-            let bend = if self.kind == Kind::Moth { 0.5 } else { 0.9 };
+            // Walking paws touch in the paintings: pulled far apart they drag a web of paint along.
+            let bend = if self.kind == Kind::Moth { 0.5 } else if walk && !hero { 0.4 } else { 0.9 };
             let share = far(j, r, None, bend).min(far(f, j, None, bend)).min(far(f, r, None, bend));
             // Hands that draw a bow don't pass through the face, wings not through each other: they are there.
             part(p.mix, if !walk && share < if hero && i > 1 { 0.8 } else { 0.5 } { 0. } else { share })

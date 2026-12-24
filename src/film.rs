@@ -1,5 +1,5 @@
 //! Film strips for whoever works on the figures: NIGHTS_FILM="8; fox-2 idle; fox-2 4 5; lal 0 1" lays moments side by side.
-//! The first number says how many to a row. Two poses show the way from one to the other.
+//! The first number says how many to a row. Two poses show the way from one to the other; idle, walk and fight speak for themselves.
 //! NIGHTS_SLOW=0.1 plays the whole game that slowly.
 use crate::paint::*;
 use bevy::prelude::*;
@@ -28,6 +28,8 @@ pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
             match (w[1].parse(), w.get(2).and_then(|v| v.parse().ok())) {
                 (Ok(a), Some(b)) => (f.was, f.now, f.mix) = (a, b, k),
                 (Ok(a), None) => (f.now, f.t, f.was) = (a, 1. + k * 3.3, a),
+                // The moments where paint has to bend most.
+                _ if w[1] == "fight" => (f.was, f.now, f.mix) = [(0, 1, 0.4), (0, 1, 0.55), (1, 2, 0.4), (1, 2, 0.55), (0, 6, 0.4), (0, 6, 0.55), (6, 3, 0.4), (6, 3, 0.55), (0, 9, 0.55)][i % 9],
                 _ if w[1] == "walk" => {
                     use nights_rules::Body::*;
                     let body = [("fox", Fox), ("shell", Shell), ("moth", Moth), ("boar", Boar), ("toad", Toad), ("newt", Newt), ("hart", Hart)].into_iter().find(|b| w[0].starts_with(b.0)).map(|b| b.1);
