@@ -220,9 +220,9 @@ pub struct Home {
     pub visits: i32,
     /// What everybody says today.
     pub talk: Vec<String>,
-    /// Tamsin has emptied her cellar for you: everything she sells costs half.
+    /// Tamsin has emptied her cellar for you: one thing from her shelf is free.
     #[serde(default)]
-    pub half: bool,
+    pub treat: bool,
 }
 impl Home {
     pub fn level(&self, h: House) -> usize {
@@ -244,12 +244,11 @@ impl Home {
         }
     }
     fn price(&self, g: &Good) -> i32 {
-        let n = match g {
+        match g {
             Good::Item(i) => i.worth() * (100 + 15 * self.mood[i.blood as usize]) / 100,
             Good::Part(p) => PART_WORTH * 3 / 2 * (100 + 25 * self.mood[*p as usize]) / 100,
             Good::Tool(t) => t.worth(),
-        };
-        (if self.half { n / 2 } else { n }).max(2)
+        }.max(2)
     }
 }
 
@@ -267,17 +266,20 @@ impl Run {
     pub(crate) fn pocket(&mut self, t: Tool) {
         if self.hero.tools.len() < POCKETS { self.hero.tools.push(t) } else { self.home.tools.push(t) }
     }
-    /// A beast goes home. Without a free bed it stays below and will help you once.
+    /// A beast goes home. Without a free bed it stays below and will help you once. Mina's beast sleeps on the floor.
     pub fn house(&mut self, h: Hunter) -> bool {
-        if self.home.full() {
+        if self.home.full() && !h.minas() {
             self.note(h.id, Deed::NoBed);
             self.echo(Echo { twist: Twist::Friend, why: format!("There was no bed for {}. It waits for you.", h.name), who: Some(h) });
             return false;
         }
+        self.take_in(h);
+        true
+    }
+    pub(crate) fn take_in(&mut self, h: Hunter) {
         self.tame(h.id);
         if !self.life(h.id).has(|d| *d == Deed::Home) { self.note(h.id, Deed::Home) }
         self.home.den.push(Kin { h, tired: 0 });
-        true
     }
     /// Back in the village, with everything you carry, or without it after a fall.
     pub(crate) fn arrive(&mut self) {
@@ -302,6 +304,7 @@ impl Run {
         self.home.visits += 1;
         self.return_together();
         if self.home.visits == 1 { self.settle_in() }
+        self.home.treat = self.vow(Folk::Tamsin) == 2;
         self.stage = Stage::Home;
         self.dawn();
     }
@@ -367,7 +370,8 @@ impl Run {
                 2 => (Want::Kin(gift), 40 + 10 * power),
                 _ => (Want::Deed([Goal::Seed, Goal::Lanterns, Goal::Fire, Goal::Stones, Goal::Flight, Goal::Cage, Goal::Alpha][rng.pick(7)], false), 20 + 6 * power),
             };
-            if self.home.orders.iter().any(|o| std::mem::discriminant(&o.want) == std::mem::discriminant(&want) || o.folk == folk) { continue; }
+            // Nobody asks for a beast while you hardly have one.
+            if matches!(want, Want::Kin(_)) && self.folk.wish > 0 || self.home.orders.iter().any(|o| std::mem::discriminant(&o.want) == std::mem::discriminant(&want) || o.folk == folk) { continue; }
             // Now and then somebody gives a thing of their own instead.
             let item = (rng.pick(3) == 0).then(|| Item { past: format!("It was {}'s.", folk.name()), ..Item::make(rng, power, 2, None, None) });
             self.home.orders.push(Order { folk, want, amber: if item.is_some() { 0 } else { amber }, item, till: night + 7 });
@@ -511,7 +515,7 @@ impl Run {
                 if let Some(item) = loot {
                     let item = *item;
                     self.pack.iter_mut().filter(|p| p.loot.as_ref().is_some_and(|l| **l == item)).for_each(|p| p.loot = None);
-                    tell(&h, format!("{} stole your {} back.", h.name, item.name), Some(Good::Item(item.clone())), true);
+                    tell(&h, format!("{} stole {} back.", h.name, yours(&item.name)), Some(Good::Item(item.clone())), true);
                     self.note(id, Deed::Stole(plain(&item.name).into()));
                     self.home.stash.push(item);
                 } else {
@@ -558,10 +562,17 @@ impl Run {
     pub fn wares(&self) -> &[Ware] {
         if let Stage::Tinker(w) = &self.stage { w } else { &self.home.wares }
     }
+    /// The next thing you take from Tamsin's shelf costs nothing.
+    pub fn treat(&self) -> bool {
+        self.home.treat && self.stage_home()
+    }
     pub fn buy(&mut self, i: usize) -> bool {
-        let Some(w) = self.wares().get(i).cloned() else { return false };
+        let Some(mut w) = self.wares().get(i).cloned() else { return false };
+        let free = self.treat();
+        if free { w.price = 0 }
         if !self.trading() || self.purse() < w.price || matches!(w.good, Good::Item(_)) && self.crammed() { return false; }
         self.pay(w.price);
+        if free { self.home.treat = false }
         if let Stage::Tinker(all) = &mut self.stage { all.remove(i); } else { self.home.wares.remove(i); }
         match w.good {
             Good::Item(i) => self.bag().push(i),
@@ -626,6 +637,11 @@ impl Run {
         self.home.built[h as usize] += 1;
         self.folk.since.built = Some(h);
         self.deed(Folk::Orrin);
+        // He has just hammered on it: that is what he talks about.
+        if let Some(t) = self.home.talk.get_mut(Folk::Orrin as usize) {
+            *t = if h == House::Forge && n == 0 { "A roof. A fire. Give me a minute. It's the smoke." } else { "There. Stand on it. Jump, if you like. Not you, Bly." }.into();
+            self.folk.marks[Folk::Orrin as usize] = 0;
+        }
         if h == House::Forge && self.folk.wish == 3 { self.folk.wish = 4 }
         if h == House::Market {
             // Two new shelves, filled at once.
@@ -638,7 +654,7 @@ impl Run {
     }
     /// What Orrin asks for his work, besides two parts.
     pub fn fee(&self) -> i32 {
-        if self.folk.gift || self.vow(Folk::Orrin) == 2 { return 0; }
+        if self.folk.gift { return 0; }
         6 + 6 * self.power()
     }
     pub fn forge(&mut self, g: Gift) -> bool {
@@ -659,12 +675,12 @@ impl Run {
             self.home.stash.push(item);
         }
     }
-    /// Whether an order can be handed over now, and by whom when it asks for a beast.
+    /// Whether an order can be handed over now, and by whom when it asks for a beast: whoever is the least attached to you.
     pub fn fills(&self, o: &Order) -> Option<Option<u32>> {
         match o.want {
             Want::Parts(g, n) => (self.home.parts[g as usize] >= n).then_some(None),
             Want::Deed(_, done) => done.then_some(None),
-            Want::Kin(g) => self.home.den.iter().filter(|k| !k.h.minas() && (k.h.body.gift() == g || k.h.has(g))).min_by_key(|k| k.h.level).map(|k| Some(k.h.id)),
+            Want::Kin(g) => self.home.den.iter().filter(|k| !k.h.minas() && (k.h.body.gift() == g || k.h.has(g))).min_by_key(|k| (self.bond(k.h.id), k.h.level)).map(|k| Some(k.h.id)),
         }
     }
     pub fn deliver(&mut self, i: usize) -> bool {

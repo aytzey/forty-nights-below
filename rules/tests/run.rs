@@ -163,8 +163,9 @@ fn a_fall_before_an_elder_is_paid_in_its_levels() {
 #[test]
 fn a_fall_costs_more_on_cold_nights_and_double_with_the_thread() {
     let mut run = Run::new(Class::Lal, 5);
-    assert_eq!((run.toll(Goal::Seed), run.toll(Goal::Elder)), ((1, 0), (3, 0)), "the first one is cheap");
-    run.falls = 1;
+    run.falls = 4;
+    assert_eq!((run.toll(Goal::Seed), run.toll(Goal::Elder)), ((1, 0), (3, 0)), "they are cheap until the first Elder");
+    (run.elders, run.night) = (1, 11);
     assert_eq!((run.toll(Goal::Seed), run.toll(Goal::Elder)), ((3, 0), (3, 0)));
     run.cold = 2;
     assert_eq!(run.toll(Goal::Seed), (5, 0));

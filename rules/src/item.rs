@@ -172,6 +172,10 @@ pub enum Tool {
 pub const TOOLS: [Tool; 6] = [Tool::Cake, Tool::Salt, Tool::Smoke, Tool::Firepot, Tool::Bait, Tool::Oil];
 /// Pockets for them.
 pub const POCKETS: usize = 3;
+/// "your Foxfur Gloves", but "Ember's Foxfur Gloves".
+pub fn yours(item: &str) -> String {
+    if item.contains("'s ") { item.into() } else { format!("your {item}") }
+}
 /// How far you can throw one.
 pub const THROW: i32 = 4;
 impl Tool {

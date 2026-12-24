@@ -106,6 +106,7 @@ fn home(run: &mut Run) {
             run.choose_forged(best);
         }
     }
+    if run.treat() && let Some(i) = (0..run.home.wares.len()).max_by_key(|&i| run.home.wares[i].price) { run.buy(i); }
     // The best piece you can pay for that beats what you wear.
     let up = |run: &Run, w: &Ware| match &w.good { Good::Item(i) => i.worth() - run.hero.worn[i.slot as usize].as_ref().map_or(0, |o| o.worth()), _ => 0 };
     if let Some(i) = (0..run.home.wares.len()).filter(|&i| run.home.wares[i].price <= run.home.amber && up(run, &run.home.wares[i]) > 8).max_by_key(|&i| up(run, &run.home.wares[i])) { run.buy(i); }

@@ -128,21 +128,35 @@ fn every_vow_keeps_its_word() {
     assert_eq!(dark(run), dark(was) + 1);
     let (was, run) = with(Folk::Edda, 1);
     assert_eq!((was.toll(Goal::Elder).0, run.toll(Goal::Elder).0), (3, 1));
-    let hart = |mut r: Run| {
+    let shakes = |mut r: Run| {
         (r.night, r.elders, r.stage) = (39, 3, Stage::Home);
         r.home.trips = vec![Trip::single("The Heart", 3, Goal::Hart)];
         r.depart(0);
         r.go(0);
-        r.fight().unwrap().units[0].max_hp
+        let Stage::Fight(f) = &mut r.stage else { panic!() };
+        f.units[0].hp = 1;
+        f.units.truncate(1);
+        (f.hero.hp, f.hero.max_hp) = (900, 900);
+        (0..3).any(|_| { let _ = r.act(Act::End); r.fight().unwrap().units[0].reared == 1 })
     };
     let (was, run) = with(Folk::Orrin, 0);
-    assert_eq!(hart(run), hart(was) * 2 / 3);
-    let (was, run) = with(Folk::Orrin, 1);
-    assert!(was.fee() > 0 && run.fee() == 0);
+    assert!(shakes(was) && !shakes(run), "nothing hurts it, so it keeps its crown still");
+    let (_, mut run) = with(Folk::Orrin, 1);
+    run.hero.tools = vec![Tool::Cake; POCKETS];
+    let spare = run.home.tools.len();
+    run.depart(0);
+    run.turn_back();
+    run.depart(0);
+    let Stage::Map(m) = run.stage.clone() else { panic!() };
+    run.go(m[0].stop);
+    assert_eq!((run.hero.tools.iter().filter(|t| **t == Tool::Firepot).count(), run.hero.tools.len(), run.home.tools.len()), (1, POCKETS, spare + 1), "one pot a trip, and nothing is lost for it");
     let (was, run) = with(Folk::Tamsin, 0);
     assert_eq!((was.night - 3, run.home.trips.len()), (run.night, 3));
-    let (was, run) = with(Folk::Tamsin, 1);
-    assert!(was.home.wares.iter().zip(&run.home.wares).all(|(a, b)| b.price == (a.price / 2).max(2)));
+    let (_, mut run) = with(Folk::Tamsin, 1);
+    run.home.amber = 0;
+    assert!(run.buy(0) && !run.buy(0) && run.home.amber == 0, "one thing, not the shelf");
+    run.sleep();
+    assert!(!run.treat(), "she gives it to whoever comes home");
     let (_, mut run) = with(Folk::Bly, 0);
     run.depart(0);
     let Stage::Map(m) = run.stage.clone() else { panic!() };
@@ -156,6 +170,64 @@ fn every_vow_keeps_its_word() {
     let (was, run) = with(Folk::Bly, 1);
     let new = &run.home.den.last().unwrap().h;
     assert!(run.home.den.len() == was.home.den.len() + 1 && new.stage() > 0 && new.gift.is_some() && new.second.is_some());
+    // Even with every bed taken, and it is the same one she hid.
+    for i in 0..2 {
+        let mut run = evening(12, Class::Lal, Outcome::Goal);
+        (run.folk.wish, run.folk.trust, run.folk.past.heard) = (0, [3; 4], [2; 4]);
+        fill(&mut run);
+        run.answer(Folk::Bly, i);
+        let hidden = run.folk.straw.clone().unwrap().0;
+        assert_eq!(run.echoes.iter().any(|e| e.who.as_ref().is_some_and(|w| w.id == hidden.id)), i == 1, "sent away, it helps you once");
+        run.folk.told = false;
+        assert_eq!(run.scene(Folk::Bly).unwrap().says[0].starts_with("It came back"), i == 1);
+        run.answer(Folk::Bly, 1);
+        assert!(run.home.den.iter().any(|k| k.h.id == hidden.id) && run.home.den.len() == run.home.beds() + 1);
+        assert!(run.echoes.iter().all(|e| e.who.as_ref().is_none_or(|w| w.id != hidden.id)), "it doesn't wait below as well");
+    }
+}
+fn fill(run: &mut Run) {
+    let young = run.pack[0].clone();
+    while !run.home.full() { run.home.den.push(Kin { h: Hunter { id: 900 + run.home.den.len() as u32, ..young.clone() }, tired: 0 }) }
+}
+#[test]
+fn minas_things_stay_yours_and_her_beast_always_finds_a_bed() {
+    for seed in 0..30 {
+        let mut run = evening(seed, Class::Lal, Outcome::Goal);
+        run.unpack_chest(seed as usize % 3);
+        let hers = run.hero.worn.iter().flatten().next().unwrap().clone();
+        assert!(run.home.orders.iter().all(|o| !matches!(o.want, Want::Kin(_))), "nobody asks for your only beast");
+        // Worn, or taken off and in the sack: a fall doesn't cost it.
+        run.depart(0);
+        let Stage::Map(m) = run.stage.clone() else { panic!() };
+        let Some(r) = m.first() else { continue };
+        run.go(r.stop);
+        if seed % 2 == 0 { let i = run.hero.strip(hers.slot as usize); run.sack.items.extend(i); }
+        let Stage::Fight(f) = &mut run.stage else { panic!() };
+        (f.over, f.last) = (Some(Outcome::Dead), f.units.iter().find(|u| u.foe()).map(Unit::id));
+        run.leave();
+        back(&mut run);
+        assert!(run.hero.worn.iter().flatten().chain(&run.home.stash).any(|i| *i == hers), "{seed}");
+        assert_eq!(run.night, 4, "one night for the way, one for the fall, one for the way home");
+        fill(&mut run);
+        let cub = run.beast.take().unwrap().0;
+        assert!(run.house(cub) && run.minas().is_some());
+    }
+}
+#[test]
+fn people_know_you_from_somebody_else() {
+    for (hero, won, you) in [(Class::Lal, false, true), (Class::Boran, false, false), (Class::Lal, true, true), (Class::Saye, true, false)] {
+        let mut run = evening(4, Class::Lal, Outcome::Goal);
+        (run.folk.wish, run.folk.past.last) = (0, Some(Last { hero, night: 40, won, mercy: false, hart: true, beast: None }));
+        let mut all = std::collections::BTreeSet::new();
+        for _ in 0..60 {
+            run.night = 3;
+            run.sleep();
+            FOLK.iter().for_each(|&f| run.hear(f));
+            all.extend(run.home.talk.iter().filter(|t| t.contains("last winter") || t.contains("Last winter")).cloned());
+        }
+        assert!(all.len() > 2 && all.iter().all(|t| !you || !t.contains("Lal")), "{all:?}");
+        assert!(you || all.iter().any(|t| t.contains(hero.name())), "{all:?}");
+    }
 }
 #[test]
 fn nobody_repeats_themselves_and_every_line_is_filled_in() {
@@ -255,7 +327,7 @@ fn a_winter_from_before_the_people_still_opens() {
     let run = evening(7, Class::Lal, Outcome::Goal);
     let mut v = serde_json::to_value(&run).unwrap();
     v.as_object_mut().unwrap().remove("folk");
-    v["home"].as_object_mut().unwrap().remove("half");
+    v["home"].as_object_mut().unwrap().remove("treat");
     let old: Run = serde_json::from_value(v).unwrap();
     assert!(old.sound() && old.wish().is_none());
 }

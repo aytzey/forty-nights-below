@@ -10,6 +10,12 @@ impl Hunter {
         CUBS.get(self.body as usize).is_some_and(|n| *n == self.name)
     }
 }
+impl Item {
+    /// It comes from her chest. Nobody takes it from you.
+    pub fn minas(&self) -> bool {
+        self.name.starts_with("Mina's ")
+    }
+}
 /// Mina's beast this winter. It knew her before it knew you.
 pub(crate) fn minas(seed: u64, next: &mut u32) -> Hunter {
     let body = BODIES[Dice(seed ^ 0x6d69_6e61).pick(6)];
@@ -88,6 +94,8 @@ pub struct People {
     pub dig: bool,
     /// Orrin's first piece costs nothing.
     pub gift: bool,
+    /// The big one Bly hides, and whether you sent it away.
+    pub straw: Option<(Hunter, bool)>,
     /// Who calls out to you when you come up, and the mark of what everybody has to say.
     pub calls: Vec<Folk>,
     pub marks: Vec<u32>,
@@ -135,8 +143,8 @@ pub const LIKES: [&str; 4] = [
 /// The lasting end of every story, by what you say.
 pub const VOWS: [[&str; 2]; 4] = [
     ["The bell rings: the dark comes a turn later.", "It waits for you: a fall costs one night."],
-    ["The nails are out: the Hart has a third less HP.", "Orrin asks no more amber for his work."],
-    ["The Hart rises: you get 3 nights back.", "Everything at the market costs half."],
+    ["The nails are out: the Hart won't shake its crown.", "His fire goes with you: a fire pot on every trip."],
+    ["The Hart rises: you get 3 nights back.", "Whenever you come home, one thing off her shelf is free."],
     ["Bly sits up with them: your beasts never limp.", "It comes home with you: grown, with two gifts."],
 ];
 /// What Mina's beast digs up for you on its first errand.
@@ -168,12 +176,12 @@ impl Run {
         let vow = |k: usize| Gives::Vow(VOWS[i][k]);
         let (says, ways): (&[&str], _) = match (f, n) {
             (Folk::Edda, 0) => (
-                &["You keep looking up at my tower. Everybody does.", "Mina rang that bell from the day she could reach the rope. I'm old. I'd like somebody to know where my teeth are, and one other thing."],
+                &["You keep looking up at my tower. Everybody does.", "Mina rang that bell from the day she could reach the rope. I'm old. I'd like somebody to know where my teeth are, and the cakes, and one other thing."],
                 [("What other thing?", Gives::Trust, "Not tonight. But it's good to be asked."),
                  ("Where are the cakes?", Gives::Tool(Tool::Cake), "Behind the flour. Take one. They're from last winter.")],
             ),
             (Folk::Edda, 1) => (
-                &["My grandfather wrote on the first beam of this village. I read it every night for seventy years.", "Now my eyes are gone, and nobody else ever looked. Read it to me. Slowly."],
+                &["My grandfather wrote on the first beam of this village. He told me never to read it. So I dusted it for seventy years.", "Now I want to know, and my eyes are gone. Read it to me. Slowly."],
                 [("\"It carried us because we asked. We never asked again.\"", Gives::Trust, "So he knew. And he let us hammer on. Thank you. It's better to hear it than to guess."),
                  ("\"All is well. Love, Grandfather.\"", Gives::Amber(20), "He never wrote a kind word in his life. But you read nicely. Here, for the trouble.")],
             ),
@@ -207,7 +215,7 @@ impl Run {
                 if again { &["Four thousand one hundred and twelve again. I hammered them all back in spring. I know.", "So. Ropes, or nails? You've seen both."] }
                 else { &["I've got rope for every house now. We'd hang here like washing, but we'd hang.", "Or the nails stay in, and I keep my fire going for you. You're the one who goes down there. Say it."] },
                 [("Pull them. All of them.", vow(0), "Four thousand one hundred and eleven. One I'm keeping. A man needs something to count."),
-                 ("Keep them. I need your fire.", vow(1), "Then bring me parts. And don't tell me how I sleep.")],
+                 ("Keep them. I need your fire.", vow(1), "Then take it with you. A pot of it, every trip. And don't tell me how I sleep.")],
             ),
             (Folk::Tamsin, 0) => (
                 &["You've seen the cart behind my stall. Packed, greased, ready to go. It's been ready for nine years.", "Go where? Down? Ask me something easier."],
@@ -228,7 +236,7 @@ impl Run {
                 if again { &["Nine barrels. They fill up again, you know. That's rather the point.", "Same choice as last time. I've already got my sleeves up."] }
                 else { &["Nine barrels. I could pour them back where they came from.", "Or I spend it, every drop, on the people in my book. I've done the sums for both. They don't help."] },
                 [("Pour it back.", vow(0), "Look at me. The richest woman on an antler, emptying buckets."),
-                 ("Spend it here.", vow(1), "Half price. Everything. Write that down, I'll never say it again.")],
+                 ("Spend it here.", vow(1), "One thing off the shelf, every time you come up. Free. Write that down, I'll never say it again.")],
             ),
             (Folk::Bly, 0) => (
                 &["This isn't my coat. It's Jory's. He's my brother. He went down three winters ago.", "I'm growing into it, so that it fits when he's back. Wait. Then it won't fit him."],
@@ -247,6 +255,7 @@ impl Run {
             ),
             (Folk::Bly, _) => (
                 if again { &["It's back! The one from under the straw. It walked right in and lay down.", "I asked it what it wants. It looked at you."] }
+                else if self.folk.straw.as_ref().is_some_and(|s| s.1) { &["It came back. The one you sent away. All the stairs again, and into my bed. It wears a rag round its neck. That's the lining of this coat.", "So Jory wasn't alone down there. It was with him. All the way, I think. Isn't that good?"] }
                 else { &["The one from under the straw came to my bed tonight. It wears a rag round its neck. That's the lining of this coat.", "So Jory wasn't alone down there. It was with him. All the way, I think. Isn't that good?"] },
                 [("It should stay with you.", vow(0), "We'll sit up with yours, it and me. Nobody's going to limp here."),
                  ("Ask it to come with me.", vow(1), "It says yes. That was a yes. Bring it back sometimes?")],
@@ -258,6 +267,7 @@ impl Run {
         let Some(s) = self.scene(f) else { return };
         let Some((_, gives, _)) = s.ways.into_iter().nth(i) else { return };
         self.folk.told = true;
+        if f == Folk::Bly && self.folk.past.heard[3] == 2 { self.folk.straw = Some((self.hidden(), i == 1)) }
         let heard = &mut self.folk.past.heard[f as usize];
         *heard = (*heard + 1).min(3);
         match gives {
@@ -267,7 +277,7 @@ impl Run {
             Gives::Parts(g, n) => self.home.parts[g as usize] += n,
             Gives::Item(item) => self.home.stash.push(item),
             Gives::Friend => {
-                let h = self.hidden();
+                let h = self.folk.straw.as_ref().unwrap().0.clone();
                 self.echo(Echo { twist: Twist::Friend, why: format!("Bly told {} who let it go.", h.name), who: Some(h) });
             }
             Gives::Vow(_) => {
@@ -279,13 +289,19 @@ impl Run {
                         self.offers_below();
                     }
                     (Folk::Tamsin, _) => {
-                        self.home.half = true;
-                        self.home.wares.iter_mut().for_each(|w| w.price = (w.price / 2).max(2));
+                        self.home.treat = true;
                     }
-                    (Folk::Bly, 1) => {
-                        let h = self.hidden();
-                        self.root(vec![h.blood()]);
-                        self.house(h);
+                    (Folk::Bly, _) => {
+                        // It is up here now, so it waits for you nowhere else.
+                        let h = self.folk.straw.take().map_or_else(|| self.hidden(), |s| s.0);
+                        let waits = |e: &Echo| e.who.as_ref().is_some_and(|w| w.id == h.id);
+                        self.echoes.retain(|e| !waits(e));
+                        self.home.trips.iter_mut().flat_map(|t| &mut t.stops).filter(|s| s.echo.as_ref().is_some_and(waits)).for_each(|s| s.echo = None);
+                        if i == 1 {
+                            self.root(vec![h.blood()]);
+                            // It sleeps in Bly's bed, however full the Den is.
+                            self.take_in(Hunter { level: h.level.max(self.tier()), ..h });
+                        }
                     }
                     _ => {}
                 }
@@ -415,7 +431,7 @@ impl Run {
         rng.shuffle(&mut all);
         all.sort_by_key(|l| std::cmp::Reverse(l.1));
         self.folk.calls = all.iter().take(if self.folk.since.slept { 1 } else { 2 }).map(|l| l.0).collect();
-        if self.folk.wish == 1 && let Some(cub) = self.minas().map(|h| h.name.clone()) {
+        if self.folk.wish == 1 && self.home.visits == 1 && !self.folk.since.slept && let Some(cub) = self.minas().map(|h| h.name.clone()) {
             // The first evening belongs to the scarf.
             let fell = self.folk.since.foe.is_some();
             self.home.talk[0] = if fell { format!("{cub} dragged you up here. Every step, I heard it. And that's Mina's scarf.") } else { "That's Mina's scarf. I knitted it. Where did you find this one?".into() };
@@ -450,16 +466,16 @@ impl Run {
         let word = words.get(n as usize).map_or(n.to_string(), |w| w.to_string());
         let hero = |c: Class| ["Lal", "Boran", "Saye"][c as usize];
         let worn = self.hero.worn.iter().flatten().max_by_key(|i| i.worth());
-        let mut out = text.to_string();
+        let mut out = text.replace("your {item}", "{item}");
         for (key, value) in [
-            ("{foe}", name(s.foe.as_ref())), ("{akind}", a(s.foe.as_ref())), ("{item}", s.foe.as_ref().and_then(|_| self.stolen()).unwrap_or_default()),
+            ("{foe}", name(s.foe.as_ref())), ("{akind}", a(s.foe.as_ref())), ("{item}", s.foe.as_ref().and_then(|_| self.stolen()).map_or(String::new(), |i| yours(&i))),
             ("{spared}", name(s.spared.last())), ("{finished}", name(s.finished.last())), ("{elder}", name(s.elder.as_ref().map(|e| &e.0))),
             ("{child}", name(s.child.as_ref().map(|c| &c.0))), ("{mother}", s.child.as_ref().map_or(String::new(), |c| c.1.clone())), ("{little}", s.child.as_ref().map_or(String::new(), |c| format!("a little {}", c.0.body.name().to_lowercase()))),
             ("{kin}", name(s.kin.as_ref())), ("{beast}", name(pet(self))), ("{cub}", name(self.minas())),
             ("{away}", name(h.away.first().map(|a| &a.h))), ("{caught}", name(h.caught.first().map(|c| &c.0))), ("{land}", h.caught.first().map_or(String::new(), |c| LANDS[c.1].replace("The ", "the "))),
             ("{low}", part(moods().min().unwrap().1)), ("{high}", part(moods().max().unwrap().1)),
             ("{blood}", self.hero.set().map_or(String::new(), |s| part(s.0 as usize))), ("{worn}", worn.map_or(String::new(), |i| i.name.clone())),
-            ("{asker}", h.orders.first().map_or(String::new(), |o| o.folk.name().into())), ("{two}", h.parts.iter().position(|&n| n > 1).map_or(String::new(), part)),
+            ("{two}", h.parts.iter().position(|&n| n > 1).map_or(String::new(), part)),
             ("{took}", s.took.to_string()), ("{amber}", h.amber.to_string()), ("{left}", (NIGHTS - self.night).to_string()),
             ("{eve}", word.clone()), ("{fallen}", word.clone()), ("{falls}", word),
             ("{last}", last.map_or(String::new(), |l| hero(l.hero).into())), ("{lastnight}", last.map_or(String::new(), |l| l.night.to_string())), ("{lastbeast}", last.and_then(|l| l.beast.clone()).unwrap_or_default()),
@@ -478,8 +494,21 @@ impl Run {
 fn pet(r: &Run) -> Option<&Hunter> {
     r.beast.as_ref().map(|b| &b.0).or(r.home.den.first().map(|k| &k.h))
 }
+/// A beast of this body that has lived here long enough to have done something.
 fn has(r: &Run, b: Body) -> bool {
-    pet(r).is_some_and(|h| h.body == b)
+    settled(r) && pet(r).is_some_and(|h| h.body == b && r.folk.since.kin.as_ref().is_none_or(|k| k.id != h.id))
+}
+/// You have slept here before.
+fn settled(r: &Run) -> bool {
+    r.home.visits > 1 || r.folk.since.slept
+}
+/// Mina's beast is at home, and people have had time to get to know it.
+fn cub(r: &Run) -> bool {
+    settled(r) && r.minas().is_some_and(|c| r.home.away.iter().all(|a| a.h.id != c.id))
+}
+/// Last winter ended like this, for you or for somebody else.
+fn last(r: &Run, won: bool, you: bool) -> bool {
+    r.folk.past.last.as_ref().is_some_and(|l| l.won == won && (l.hero == r.hero.class) == you)
 }
 /// A line's own mark, the same in every version that still has the line.
 pub fn line_mark(text: &str) -> u32 {
@@ -525,15 +554,17 @@ pub const LINES: &[Line_] = &[
     (E, 3, |r| r.night > 8, "{left} nights until the dark is at my door. I've swept the step."),
     (E, 5, |r| r.folk.since.slept, "You snore like Mina. It was nice to hear through the wall."),
     (E, 4, |r| r.folk.since.slept, "You slept in. The broom and I let you."),
-    (E, 4, |r| r.minas().is_some(), "{cub} won't give me that scarf to wash. Quite right."),
+    (E, 4, cub, "{cub} won't give me that scarf to wash. Quite right."),
     (E, 3, |r| r.hero.class == Class::Lal, "Lal, I can hear the hole in your coat. Leave it on my chair."),
     (E, 3, |r| r.hero.class == Class::Boran, "Boran, duck. No, the other beam. Never mind."),
     (E, 3, |r| r.hero.class == Class::Saye, "Saye! You walk so softly. I nearly swept you up."),
     (E, 7, |r| r.vow(E) == 1, "Hear it? Every evening, just before supper. That's my girl's bell."),
     (E, 7, |r| r.vow(E) == 2, "I asked it again today. It breathed out. That's a yes, I think."),
     (E, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won && l.mercy), "Last winter it walked, and my cups fell off the shelf. Worth every cup."),
-    (E, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won && !l.mercy), "Last winter {last} brought the sun back. It's very quiet since."),
-    (E, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| !l.won && l.hart), "Last winter {last} got all the way to the Hart. So it can be done."),
+    (E, 7, |r| last(r, true, false) && r.folk.past.last.as_ref().is_some_and(|l| !l.mercy), "Last winter {last} brought the sun back. It's very quiet since."),
+    (E, 7, |r| last(r, true, true) && r.folk.past.last.as_ref().is_some_and(|l| !l.mercy), "You brought the sun back last winter. It's very quiet since."),
+    (E, 7, |r| last(r, false, false) && r.folk.past.last.as_ref().is_some_and(|l| l.hart), "Last winter {last} got all the way to the Hart. So it can be done."),
+    (E, 7, |r| last(r, false, true) && r.folk.past.last.as_ref().is_some_and(|l| l.hart), "Last winter you got all the way to the Hart. You know the way now."),
     (E, 6, |r| r.folk.past.last.as_ref().is_some_and(|l| !l.won && !l.hart), "Last winter ended on night {lastnight}. Make it one more, will you?"),
     (E, 1, |_| true, "You came back. That's my favourite thing people do."),
     (E, 1, |_| true, "I put a candle in Mina's window. Don't tell Tamsin what it cost."),
@@ -544,9 +575,9 @@ pub const LINES: &[Line_] = &[
     (O, 8, |r| r.folk.since.foe.is_some(), "{foe} did that? Show me the dent. No, turn round."),
     (O, 7, |r| r.folk.since.foe.is_some(), "Hold still. That's the work of {akind}. Sloppy, but deep."),
     (O, 7, |r| r.folk.since.foe.is_some(), "On your feet again? Good iron bends."),
-    (O, 9, |r| r.stolen().is_some(), "It took your {item}. I take that personally."),
+    (O, 9, |r| r.stolen().is_some(), "It took your {item}? I take that personally."),
     (O, 8, |r| r.folk.since.foe.is_some() && r.falls > 2, "That's {falls} falls. I hammer out dents for a living. Come here."),
-    (O, 9, |r| r.folk.since.elder.is_some(), "{elder} went down? The nails shivered. All of them."),
+    (O, 9, |r| r.folk.since.elder.is_some() && r.vow(O) != 1, "{elder} went down? The nails shivered. All of them."),
     (O, 8, |r| r.folk.since.elder.as_ref().is_some_and(|e| !e.1), "I'd have liked a tooth of that Elder. For Edda's bread knife."),
     (O, 7, |r| r.hero.set().is_some_and(|s| s.1 > 2), "Three of one blood. I've got goosebumps, and I stand at a fire."),
     (O, 5, |r| r.hero.set().is_some_and(|s| s.1 == 2), "Two pieces of {blood}. Now your weapon has it too."),
@@ -557,14 +588,14 @@ pub const LINES: &[Line_] = &[
     (O, 4, |r| r.home.level(House::Forge) == 0, "I hammer on a tree stump. A stump. Look at it."),
     (O, 5, |r| r.home.level(House::Forge) == 0 && r.home.amber >= BUILD[0], "Get me a roof and a fire, and I'll make you anything."),
     (O, 7, |r| r.folk.since.built == Some(House::Forge), "The new roof holds. I slept under it. Well, I lay under it."),
-    (O, 6, |r| r.folk.since.built.is_some_and(|h| h != House::Forge), "New boards, forty nails. I know every one by its first name."),
+    (O, 6, |r| r.folk.since.built.is_some_and(|h| h != House::Forge) && r.vow(O) != 1, "New boards, forty nails. I know every one by its first name."),
     (O, 6, |r| r.folk.since.finished.len() > 1, "{fallen} of them? Then you've parts for me."),
     (O, 5, |r| r.folk.since.finished.len() == 1, "You finished {finished}. Somebody has to do the ugly jobs."),
     (O, 5, |r| r.folk.since.spared.len() == 1, "You let {spared} walk. I make knives, you know. For cutting."),
     (O, 6, |r| r.folk.since.spared.len() > 1 && r.folk.since.finished.is_empty(), "Nothing for my workbench again. Kind people will ruin me."),
     (O, 6, |r| r.folk.since.left > 0, "You left a chest standing down there. I'll lie awake over it."),
     (O, 6, |r| r.folk.since.failed, "It got away from you? I've bent a thousand nails. Go on."),
-    (O, 7, |r| r.folk.since.goal == Some(Goal::Stones), "You broke the stones? With what? Show me the edge."),
+    (O, 7, |r| r.folk.since.goal == Some(Goal::Stones), "They broke the stones for you? Clever. Bad for the stones."),
     (O, 7, |r| r.folk.since.goal == Some(Goal::Fire), "You kept a fire going down there. That's harder than it looks."),
     (O, 7, |r| r.folk.since.goal == Some(Goal::Lanterns), "The old lanterns burn again? My father made those hooks."),
     (O, 7, |r| r.folk.since.goal == Some(Goal::Flight), "You outran the dark. I'd have stood there arguing with it."),
@@ -574,7 +605,7 @@ pub const LINES: &[Line_] = &[
     (O, 5, |r| has(r, Body::Boar), "{beast} leaned on my wall. I've got a second door now."),
     (O, 5, |r| has(r, Body::Shell), "I knocked on {beast}. Good work, that shell. No seams."),
     (O, 5, |r| has(r, Body::Fox), "{beast} stole my left glove. Tell it there's a right one."),
-    (O, 4, |r| r.minas().is_some(), "{cub} sang along with my anvil. In tune, too."),
+    (O, 4, cub, "{cub} sang along with my anvil. In tune, too."),
     (O, 5, |r| r.eve() - r.night < 4 && r.elders < 3, "An Elder in {eve} nights. Wear everything you've got."),
     (O, 4, |r| r.night > 20, "Cold enough to split steel. Keep your hands moving."),
     (O, 3, |r| r.hero.class == Class::Lal, "Lal, your bow creaks. Let me at it before it tells on you."),
@@ -583,8 +614,10 @@ pub const LINES: &[Line_] = &[
     (O, 7, |r| r.vow(O) == 1, "Ropes creak. Nails just stood there. I'm getting used to it."),
     (O, 7, |r| r.vow(O) == 2, "My fire's yours. Don't thank me, it makes me hammer crooked."),
     (O, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won), "We won last winter. I hung up a horseshoe. No horse, but still."),
-    (O, 6, |r| r.folk.past.last.as_ref().is_some_and(|l| !l.won), "{last} took my best blade down last winter. Night {lastnight}. Good blade."),
-    (O, 1, |_| true, "Four thousand one hundred and twelve. Don't ask."),
+    (O, 6, |r| last(r, false, false), "{last} took my best blade down last winter. Night {lastnight}. Good blade."),
+    (O, 6, |r| last(r, false, true), "You took my best blade down last winter. Night {lastnight}. Good blade."),
+    (O, 1, |r| r.vow(O) != 1, "Four thousand one hundred and twelve. Don't ask."),
+    (O, 1, |r| r.vow(O) == 1, "One. I've counted twice. It doesn't take long any more."),
     (O, 1, |_| true, "I don't sleep. It's quieter, and the iron's warm."),
     (O, 1, |_| true, "Something's wet under the boards again. It isn't rain."),
     (O, 1, |_| true, "If it squeaks, oil it. If it growls, ask Bly."),
@@ -609,7 +642,6 @@ pub const LINES: &[Line_] = &[
     (T, 6, |r| r.folk.since.finished.len() > 2, "{fallen} finished. That's a good week for me. I don't feel good."),
     (T, 7, |r| r.folk.since.left > 0, "You left a chest? A whole chest? With a lid?"),
     (T, 6, |r| r.home.stash.len() > 7, "Your chest won't close. I've got a chair, and plenty of time."),
-    (T, 3, |r| !r.home.orders.is_empty() && r.home.orders[0].folk != T, "{asker} has asked for you twice. I said you're expensive."),
     (T, 4, |r| !r.home.away.is_empty(), "{away} took my good rope along. I've written it down."),
     (T, 5, |r| !r.home.away.is_empty(), "Bly says goodnight to {away}. It isn't even here."),
     (T, 6, |r| r.folk.since.child.is_some(), "{little}, just like that? They eat, you know."),
@@ -623,20 +655,21 @@ pub const LINES: &[Line_] = &[
     (T, 5, |r| r.folk.since.slept, "You slept all night? Some of us count in the dark."),
     (T, 7, |r| r.folk.since.built == Some(House::Market), "New shelves! I walked round them all night. Twice."),
     (T, 5, |r| r.folk.since.built.is_some_and(|h| h != House::Market), "You build, I pay for nails, Orrin counts them. That's a village."),
-    (T, 4, |r| r.minas().is_some(), "I offered {cub} a button for the scarf. It ate the button."),
+    (T, 4, cub, "I offered {cub} a button for the scarf. It ate the button."),
     (T, 5, |r| has(r, Body::Toad), "{beast} sat on my scales. It was honest about it."),
     (T, 5, |r| has(r, Body::Moth), "{beast} ate a hole in my best cloth. I sell it as lace."),
     (T, 3, |r| r.hero.class == Class::Lal, "Lal, you still owe me for the rope. Take your time."),
     (T, 3, |r| r.hero.class == Class::Boran, "Boran. If you sit on my stool again, you've bought it."),
     (T, 3, |r| r.hero.class == Class::Saye, "Saye, you never haggle. It worries me."),
     (T, 7, |r| r.vow(T) == 1, "My cellar's empty. I sleep like a stone. Don't tell anybody."),
-    (T, 7, |r| r.vow(T) == 2, "Half price. I say it with my teeth together."),
+    (T, 7, |r| r.vow(T) == 2, "One thing off the shelf, free. I say it with my teeth together."),
     (T, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won), "Last winter ended well. Terrible for business."),
-    (T, 6, |r| r.folk.past.last.as_ref().is_some_and(|l| !l.won), "{last} left a debt here last winter. You've got honest eyes."),
+    (T, 6, |r| last(r, false, false), "{last} left a debt here last winter. You've got honest eyes."),
+    (T, 6, |r| last(r, false, true), "You still owe me from last winter. I've kept the page open."),
     (T, 1, |_| true, "Everything has a price. Most things have two."),
-    (T, 1, |_| true, "The cart's only packed because I like it tidy."),
+    (T, 1, |r| r.folk.past.heard[2] < 1, "The cart's only packed because I like it tidy."),
     (T, 1, |_| true, "Buy something. It's warmer than standing there."),
-    (T, 1, |_| true, "That hum? That's the wind. In my cellar. It's wind."),
+    (T, 1, |r| r.folk.past.heard[2] < 3, "That hum? That's the wind. In my cellar. It's wind."),
     // ---- Bly is ten and knows all their names.
     (B, 8, |r| r.folk.since.foe.is_some() && r.beast.is_some(), "{beast} pulled you by the collar. I saw it. All the stairs!"),
     (B, 7, |r| r.folk.since.foe.is_some(), "You're back! You look terrible! Does it hurt? Can I see?"),
@@ -672,12 +705,12 @@ pub const LINES: &[Line_] = &[
     (B, 5, |r| has(r, Body::Boar), "I rode {beast}! For three steps. Then I didn't."),
     (B, 5, |r| has(r, Body::Toad), "{beast} ate my soup. And the spoon."),
     (B, 5, |r| has(r, Body::Newt), "{beast} dried my socks! They're only a bit burnt."),
-    (B, 4, |r| r.minas().is_some_and(|c| r.home.away.iter().all(|a| a.h.id != c.id)), "{cub} sits on the top stair every evening and looks down."),
+    (B, 4, cub, "{cub} sits on the top stair every evening and looks down."),
     (B, 5, |r| r.folk.since.slept, "You're still here! Good. Nobody tells me when people leave."),
     (B, 3, |r| r.hero.class == Class::Lal, "Lal, shoot the icicle again. Please. Just one."),
     (B, 3, |r| r.hero.class == Class::Boran, "Boran let me hold the hammer. I fell over. Twice."),
     (B, 3, |r| r.hero.class == Class::Saye, "Saye knows where they all sleep. She won't tell. I asked."),
-    (B, 7, |r| r.vow(B) == 1, "We sit up with yours, it and me. Nobody limps here."),
+    (B, 7, |r| r.vow(B) == 1, "It slept on my feet, and yours slept on it. I can't feel my feet."),
     (B, 7, |r| r.vow(B) == 2, "Is it being good? Tell it I said goodnight. Say it slowly."),
     (B, 7, |r| r.folk.past.last.as_ref().is_some_and(|l| l.beast.is_some()), "{lastbeast} came by. From last winter! It's got so fat!"),
     (B, 8, |r| r.folk.past.last.as_ref().is_some_and(|l| l.won && l.mercy), "The Hart looked at me last winter. Me! With a whole eye."),

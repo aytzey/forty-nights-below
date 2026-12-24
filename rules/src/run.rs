@@ -13,7 +13,7 @@ pub const GOAL_XP: i32 = 3;
 pub const LAIR_XP: i32 = 3;
 /// What every colder descent adds to the one before.
 pub const COLD: [&str; 5] =
-    ["Hunters are a level higher.", "A fall costs 5 nights.", "A night at home heals only half your HP.", "The dark comes a turn sooner.", "Elders and the Hart have a third more HP."];
+    ["Hunters are a level higher.", "After the first Elder a fall costs 5 nights.", "A night at home heals only half your HP.", "The dark comes a turn sooner.", "Elders and the Hart have a third more HP."];
 
 /// Bloods of one body in the Grove that open the third boon of that blood.
 pub const ROW: usize = 3;
@@ -294,7 +294,8 @@ impl Run {
             let n = 1 + road.hard as usize;
             f.furnish(n, echo.map(|e| e.twist));
         } else if self.vow(Folk::Orrin) == 1 {
-            f.units.iter_mut().filter(|u| u.hunter.body == Body::Hart).for_each(|u| { u.max_hp = u.max_hp * 2 / 3; u.hp = u.max_hp });
+            // Nothing hurts it any more, so it has nothing to shake off.
+            f.units.iter_mut().filter(|u| u.hunter.body == Body::Hart).for_each(|u| u.reared = 2);
         }
         self.stage = Stage::Fight(Box::new(f));
         self.greet(hunts);
@@ -397,8 +398,8 @@ impl Run {
     }
     /// What a fall costs: nights, and levels for the next Elder when there are not enough nights left before it.
     pub fn toll(&self, goal: Goal) -> (i32, i32) {
-        // Your first fall is a cheap one, and so is every fall once the Hart has been asked.
-        let one = self.falls == 0 && goal != Goal::Elder || self.vow(Folk::Edda) == 2;
+        // Until the first Elder a fall costs one night, and so does every fall once the Hart has been asked.
+        let one = self.elders == 0 && goal != Goal::Elder || self.vow(Folk::Edda) == 2;
         let full = if self.cold > 1 { 5 } else { 3 } - (self.home.level(House::Tower) > 1) as i32;
         let all = if one { 1 } else { full } * if self.hero.has(Relic::Thread) { 2 } else { 1 };
         let paid = if goal == Goal::Elder { all } else { all.min(self.eve() - 1 - self.night) };
@@ -445,7 +446,8 @@ impl Run {
         for (b, _) in self.beast.iter_mut().chain(self.other.iter_mut()) {
             b.fed = f.unit(b.id).map_or(b.fed, |u| u.hunter.fed);
         }
-        let mine: Vec<u32> = self.beast.iter().chain(&self.other).map(|b| b.0.id).collect();
+        // Bly's big one helps you once and goes its way.
+        let mine: Vec<u32> = self.beast.iter().chain(&self.other).map(|b| b.0.id).chain(self.folk.straw.as_ref().map(|s| s.0.id)).collect();
         let (own, foes): (Vec<Unit>, Vec<Unit>) = f.units.drain(..).partition(|u| u.friend);
         let freed = own.into_iter().map(|u| u.hunter).find(|h| o == Outcome::Goal && !mine.contains(&h.id));
         let mut spoils = Spoils { prize: self.trip.as_ref().is_some_and(|t| t.at.is_some_and(|i| t.stops[i].next.is_empty()) && !matches!(t.prize, Prize::Nothing)) && !matches!(goal, Goal::Elder), ..Default::default() };
@@ -506,9 +508,10 @@ impl Run {
                 if let Some(h) = alive.iter_mut().find(|h| Some(h.id) == killer) {
                     (h.felled, h.level) = (self.night, h.level + 1);
                     fell = Some(h.id);
-                    // It keeps the best of what you carried, or a piece off your back.
+                    // What was Mina's goes home with you. Of the rest it keeps the best you carried, or a piece off your back.
+                    self.home.stash.extend(self.sack.items.extract_if(.., |i| i.minas()));
                     let best = (0..self.sack.items.len()).max_by_key(|&i| self.sack.items[i].worth());
-                    let worn: Vec<usize> = (0..3).filter(|&i| self.hero.worn[i].is_some()).collect();
+                    let worn: Vec<usize> = (0..3).filter(|&i| self.hero.worn[i].as_ref().is_some_and(|w| !w.minas())).collect();
                     let item = match best {
                         Some(i) => Some(self.sack.items.remove(i)),
                         None if h.loot.is_none() && !worn.is_empty() => self.hero.strip(worn[self.rng.pick(worn.len())]),
@@ -520,7 +523,7 @@ impl Run {
                         if let Some(i) = &item { self.note(h.id, Deed::Took(plain(&i.name).into())) }
                         h.loot = item.map(Box::new);
                     }
-                    let e = Echo { twist: Twist::Avenger, why: h.loot.as_ref().map_or(format!("{} brought you down. It wants more.", h.name), |i| format!("{} has your {}.", h.name, i.name)), who: Some(h.clone()) };
+                    let e = Echo { twist: Twist::Avenger, why: h.loot.as_ref().map_or(format!("{} brought you down. It wants more.", h.name), |i| format!("{} has {}.", h.name, yours(&i.name))), who: Some(h.clone()) };
                     self.echo(e);
                 }
                 self.sack = Sack::default();
@@ -652,7 +655,10 @@ impl Run {
             }
             self.stage = Stage::Boon(cards);
         } else if let Some(d) = self.dusk.take() {
+            // The first fall leads straight to the stairs. Whose child the pack has can wait.
+            let straight = d.fell && self.home.visits == 0 && d.mothers.is_empty();
             self.stage = Stage::Dusk(Box::new(d));
+            if straight { self.proceed() }
         } else {
             self.onward();
         }
@@ -720,6 +726,10 @@ impl Run {
             self.home.tidings.clear();
             let built = self.folk.since.built;
             (self.folk.since, self.folk.deed) = (Since { built, ..Default::default() }, [false; 4]);
+            if self.folk.vow[Folk::Orrin as usize] == 2 {
+                if self.hero.tools.len() == POCKETS { self.home.tools.extend(self.hero.tools.pop()) }
+                self.hero.tools.push(Tool::Firepot);
+            }
         }
         t.at = Some(i);
         if let Some(road) = road { return self.enter(road); }
