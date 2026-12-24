@@ -1,5 +1,5 @@
 //! What the eye sees of a fight. The rules have already moved on; this plays their events back in order.
-use crate::paint::*;
+use crate::{paint::*, sound::{Mood, voice}};
 /// What hunters lose to each other.
 pub const EMBERS: u32 = 0xffb35c;
 use bevy::prelude::*;
@@ -517,6 +517,11 @@ impl Show {
         let k = 0.95 + 0.1 * self.roll();
         self.sounds.push((name, loud, speed * k));
     }
+    /// A beast says something in its own voice.
+    fn cry(&mut self, id: u32, m: Mood, loud: f32) {
+        let Some((name, speed)) = self.actor(Who::Unit(id)).and_then(|a| Some(voice(a.hunter.as_ref()?, m))) else { return };
+        self.cue(name, loud, speed);
+    }
     /// The page moves with a blow and swings back.
     fn kick(&mut self, dir: Vec2, px: f32) {
         self.cam_v += dir * px * 55.;
@@ -678,6 +683,7 @@ impl Show {
         }
         for i in 0..self.units.len() {
             let (kind, next) = (self.roll(), 2.5 + 5. * self.roll());
+            let id = self.units[i].id();
             let a = &mut self.units[i];
             a.fidget -= dt;
             if a.fidget > 0. || a.down() || a.dazed || a.gone.is_some() {
@@ -686,7 +692,11 @@ impl Show {
             a.fidget = next;
             match (kind * 5.) as i32 {
                 0 | 1 => a.glance(hero, 1.2),
-                2 => a.spring = 2.2,
+                2 => {
+                    a.spring = 2.2;
+                    let mood = if a.friend { Mood::Happy } else { Mood::Call };
+                    if kind < 0.45 { self.cry(id, mood, 0.16) }
+                }
                 3 if !a.winding => a.act(&[(0., Pose::Pass), (0.14, Pose::Rest), (0.16, Pose::Pass), (0.14, Pose::Rest)]),
                 _ => a.hop(7.),
             }
@@ -743,14 +753,14 @@ impl Show {
             let of = |x: &Hunter, y: u32| x.parents.is_some_and(|p| p.0 == y || p.1 == y);
             let kin = of(h, id) || of(&fallen, h.id) || h.parents.is_some() && h.parents == fallen.parents;
             if kin {
-                cry = Some(stuff(h.body).2);
+                cry = Some(h.id);
             }
             a.glance(at, if kin { 1.5 } else { 0.8 });
             a.hop(if kin { 26. } else { 9. });
         }
-        self.cue("yelp", 0.45, stuff(fallen.body).2);
-        if let Some(v) = cry {
-            self.cue("yelp", 0.3, v * 1.15);
+        self.cry(id, Mood::Hurt, 0.5);
+        if let Some(kin) = cry {
+            self.cry(kin, Mood::Call, 0.35);
         }
     }
     fn roll(&mut self) -> f32 {
@@ -872,7 +882,7 @@ impl Show {
                     Crash::Pit => {
                         self.puff(fx::SMOKE, spot(to) - vec2(0., 30.), (70., 170.), 1., 0., 0.6);
                         self.burst(spot(to), 14, 170., &[0x2a3b4a, 0x6d8aa0], 500.);
-                        self.cue("dus", 0.6, 0.8);
+                        self.cue("pit", 0.6, 1.);
                         // It hangs on to the edge.
                         if let Who::Unit(id) = who
                             && let Some(edge) = f.unit(id).map(|u| u.at)
@@ -894,6 +904,7 @@ impl Show {
             Event::Cast(who, s, _, at) => {
                 let target = spot(at);
                 self.strikes(who);
+                if let Who::Unit(id) = who { self.cry(id, Mood::Call, 0.35) }
                 match s {
                     Skill::Shoot => self.swing(who, at, Some(Shot::Arrow), 0.2),
                     Skill::Moonfire => {
@@ -903,7 +914,7 @@ impl Show {
                         t
                     }
                     Skill::Dust => {
-                        self.cue("buyu", 0.4, 1.);
+                        self.cue("dust", 0.4, 1.);
                         self.swing(who, at, Some(Shot::Dust), 0.18)
                     }
                     Skill::Tongue => self.swing(who, at, Some(Shot::Tongue), 0.12),
@@ -913,7 +924,7 @@ impl Show {
                     }
                     Skill::Hammer => self.swing(who, at, None, 0.17),
                     Skill::Blaze => {
-                        self.cue("buyu", 0.4, 1.);
+                        self.cue("blaze", 0.5, 1.);
                         self.swing(who, at, None, 0.16)
                     }
                     Skill::Quake => {
@@ -968,10 +979,9 @@ impl Show {
                     h.fed = (h.fed + 1).min(2);
                 }
                 a.hp = a.max_hp;
-                let big = a.hunter.as_ref().map_or(1., |h| stuff(h.body).2);
                 if !grew {
                     self.say(at - vec2(0., 118.), "Heals", BONE, 26.);
-                    self.cue("can", 0.4, 0.8);
+                    self.cue("eat", 0.5, 1.);
                     return 0.35;
                 }
                 // The one moment everybody waits for.
@@ -979,7 +989,7 @@ impl Show {
                 self.close_in(at, 1.09, MEAL - 0.15);
                 // The bloom of the sound lies 0.9 s in.
                 self.cue("evolve", 0.75, 0.9 / BLOOM);
-                self.cue("yelp", 0.3, big * 0.8);
+                self.cry(id, Mood::Call, 0.35);
                 for o in self.units.iter_mut().filter(|o| o.gone.is_none() && !o.down() && o.id() != id) {
                     o.glance(at, MEAL);
                 }
@@ -1071,6 +1081,8 @@ impl Show {
                     if let Some((cell, sound, _)) = body {
                         self.shed(at, dir, cell, 3 + n.min(9) as usize / 2, 230. + 12. * hard, 19.);
                         self.cue(sound, 0.42, 1.);
+                        // A scratch it bears. One that goes down is heard when it kneels.
+                        if let Who::Unit(id) = who && self.actor(who).is_some_and(|a| a.hp > 0 && n * 4 >= a.max_hp) { self.cry(id, Mood::Hurt, 0.32) }
                     } else {
                         self.burst(at + middle, 9 + n.min(9) as usize, 240., &[CORAL, 0xffd2b8], 420.);
                     }
@@ -1158,7 +1170,7 @@ impl Show {
                 self.rings.push(Ring { at: spot(h), col: GOLD, size: 300., age: 0. });
                 self.burst(spot(h) - vec2(0., 50.), 30, 280., &[0xd9cdb2, 0x9b8c74, GOLD], 520.);
                 self.shake = self.shake.max(1.);
-                self.cue("slam", 0.7, 0.85);
+                self.cue("stone", 0.7, 1.);
                 self.cue("short-bell", 0.4, 1.);
                 0.3
             }
@@ -1173,7 +1185,9 @@ impl Show {
                 self.rings.push(Ring { at: self.hero.at, col: BONE, size: 300., age: 0. });
                 let at = self.hero.at + middle;
                 self.burst(at, 18, 170., &[BONE, GOLD], -40.);
+                self.cue("cage", 0.5, 1.);
                 self.cue("yeni", 0.4, 1.);
+                self.cry(id, Mood::Happy, 0.45);
                 0.35
             }
             Event::Burn(hexes) => {
@@ -1183,7 +1197,7 @@ impl Show {
                         self.flames.push(h);
                     }
                 }
-                self.cue("buyu", 0.4, 1.);
+                self.cue("burn", 0.5, 1.);
                 0.12
             }
             Event::Burst(hexes) => {
@@ -1194,7 +1208,7 @@ impl Show {
                 }
                 self.part();
                 self.kick(vec2(0., -1.), 6.);
-                self.cue("plunge", 0.7, 1.);
+                self.cue("spring", 0.6, 1.);
                 0.24
             }
             Event::Swallow(n) => {
@@ -1209,8 +1223,7 @@ impl Show {
                     self.sentence = Some((a.clone(), true, 0., format!("+{xp} XP")));
                 }
                 self.xp += xp;
-                self.cue("spark", 0.6, 0.7);
-                self.cue("ruh", 0.4, 0.9);
+                self.cue("ruh", 0.5, 1.);
                 0.5
             }
             Event::Spared(id, got) => {
@@ -1225,7 +1238,8 @@ impl Show {
                     a.gone = Some((false, 9.));
                     self.sentence = Some((a.clone(), false, 0., word));
                 }
-                self.cue("can", 0.5, 1.);
+                self.cue("spare", 0.45, 1.);
+                self.cry(id, Mood::Happy, 0.4);
                 0.5
             }
             Event::Loot(h) => {
@@ -1241,7 +1255,7 @@ impl Show {
                 let col = [0xa7e58a, 0x9fd8ff, 0xcdb0ff, 0xff8a3c, BONE, GOLD][t as usize];
                 self.rings.push(Ring { at: spot(h), col, size: 300., age: 0. });
                 self.burst(spot(h) - vec2(0., 40.), 22, 190., &[col, BONE], if t == Tool::Smoke { -120. } else { 120. });
-                self.cue(["can", "mote", "swish", "spark", "fur", "latch"][t as usize], 0.55, 1.);
+                self.cue(["bite", "mote", "smoke", "flask", "fur", "pour"][t as usize], 0.55, 1.);
                 0.18
             }
             Event::Lamp(h, on) => {
@@ -1253,7 +1267,7 @@ impl Show {
                 let col = if on { GOLD } else { 0x6d8aa0 };
                 self.rings.push(Ring { at: spot(h), col, size: 260., age: 0. });
                 self.burst(spot(h) - vec2(0., 70.), 14, 140., &[col, BONE], -40.);
-                self.cue(if on { "short-bell" } else { "kay" }, 0.45, 1.);
+                self.cue(if on { "lamp" } else { "snuff" }, 0.5, 1.);
                 0.24
             }
             Event::Lift(h) => {
@@ -1287,7 +1301,8 @@ impl Show {
                 self.over = Some((o, 0.));
                 match o {
                     Outcome::Goal => {
-                        self.cue("zafer", 0.5, 1.);
+                        self.cue(if matches!(f.board.goal, Goal::Elder | Goal::Hart) { "triumph" } else { "zafer" }, 0.5, 1.);
+                        for id in self.units.iter().filter(|u| u.friend).map(Actor::id).collect::<Vec<_>>() { self.cry(id, Mood::Happy, 0.4) }
                         let p = self.hero.at;
                         self.close_in(p, 1.07, 1.2);
                         self.hero.act(&[(0., Pose::Leap), (0.3, Pose::Rest)]);
@@ -1297,7 +1312,8 @@ impl Show {
                     }
                     Outcome::Dead => {
                         self.hero.hp = 0;
-                        self.cue("gece", 0.4, 1.);
+                        self.cue("dus", 0.5, 0.9);
+                        self.cue("fall", 0.55, 1.);
                     }
                     Outcome::Failed => self.cue("dus", 0.5, 1.),
                 }
@@ -1325,8 +1341,10 @@ impl Show {
                 let fly = if kind == Shot::Tongue { 0.26 } else { 0.03 + far / 3400. };
                 let hand = from + vec2((to.x - from.x).signum() * 34., -72.);
                 self.bolts.push(Bolt { kind, from: hand, to: to - vec2(0., 52.), age: -wind, life: fly });
-                if kind == Shot::Arrow {
-                    self.cue("ok", 0.55, 1.);
+                match kind {
+                    Shot::Arrow => self.cue("ok", 0.55, 1.),
+                    Shot::Tongue => self.cue("slurp", 0.45, 1.),
+                    _ => {}
                 }
                 wind + if kind == Shot::Tongue { 0.12 } else { fly }
             }

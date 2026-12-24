@@ -272,3 +272,15 @@ Characters are painted cut-outs with a dark outline, animated by pose changes, s
 **Colour ownership:** gold = something you can do; coral red = something that will hurt you; bone white = family and evolution; teal = your own reach. Nothing else uses them at full strength.
 
 **HUD:** goal and turns on top, hero, skills and beast below, End turn with the forecast on the right. Details live in one card that opens on hover. No sentence longer than ten words on the board.
+
+## Sound
+
+Real recordings, layered: ground under your feet, wood, stone, fire, water, ice. What you hear tells you something you can use.
+
+- **Voices.** Every body has a voice of its own, for hurt, for calling and for being content. Age and the beast itself set how high it is, so you know yours by ear. Kin cry out when one of theirs falls. A beast you click in the Den answers.
+- **Danger.** In a fight the music has a calm part and a hot part. The hot one comes in below 45 % health, with a dying fire or with the dark, and leaves above 60 %. If ending the turn now would kill you, the music steps back and you hear your heart. It stops when you have found a way out.
+- **Places.** Each land has its air, its steps and its two pieces of music. Elders and the Hart have their own. Fire on the board crackles, and the dark howls once the night is over. The village has three pieces that take turns with a pause between them, and a trip has two.
+- **Moments.** A music box for a birth, a horn for a goal, a violin for a fall. The music makes room for them.
+- **Levels.** Music files at -18 LUFS, air at -24 to -28, blows on top. Four blows at once stay under full scale. All audio together stays under 60 MB, and a test keeps it there.
+
+`docs/CREDITS.md` names the source, author, licence and address of every file. A sound is one cue: `name.wav`, more takes as `name-2.wav`, one land's own as `name-frost.wav`. `src/sound.rs` finds them by name.

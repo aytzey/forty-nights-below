@@ -769,6 +769,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.button(800., 552., 330., 62., &format!("Screen shake {}", toggle(!g.save.still)), Cmd::Shake, false);
             p.button(800., 624., 330., 62., &format!("Full screen {}", toggle(g.save.full)), Cmd::Full, false);
             p.button(800., 708., 330., 62., "Save and leave", Cmd::Home, false);
+            p.center(800., 828., 17., GRAY, "Music by Scott Buckley, CC BY 4.0, scottbuckley.com.au");
         }
         Menu::Bury => {
             p.card(800., 440., 560., 360., true);
