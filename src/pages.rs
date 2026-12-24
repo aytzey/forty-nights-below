@@ -357,7 +357,7 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
         // Curled up in the light; it tries to stand, falls on its face, stands, shakes itself, walks to one of them and calls.
         let gone = (span(birth, 1.32, 0.42) - span(birth, 2.2, 0.35)) * 74.;
         ground_shadow(p, 800. - gone, y, size * 1.1, k);
-        let mut f = figure(sheet, 800. - gone, y + 8., size * 1.75 * (0.45 + 0.55 * k), -1., g.now);
+        let mut f = figure(sheet, 800. - gone, y + 8., size * (1.15 + 0.6 * up) * (0.45 + 0.55 * k), -1., g.now);
         f.flash = (BONE, 1. - span(birth, 0.1, 0.5));
         f.glow = (BONE, 0.9);
         scene(&mut f, false, birth, &[(-9., 0.1, Pose::Down), (0.42, 0.22, Pose::Rest), (0.7, 0.1, Pose::Down), (1.02, 0.2, Pose::Rest), (1.85, 0.14, Pose::Call), (2.15, 0.16, Pose::Rest)]);

@@ -1,8 +1,14 @@
 //! Film strips for whoever works on the figures: NIGHTS_FILM="8; fox-2 idle; fox-2 4 5; lal 0 1" lays moments side by side.
 //! The first number says how many to a row. Two poses show the way from one to the other.
+//! NIGHTS_SLOW=0.1 plays the whole game that slowly.
 use crate::paint::*;
 use bevy::prelude::*;
 
+pub fn slow(mut time: ResMut<Time<Virtual>>) {
+    if let Some(k) = std::env::var("NIGHTS_SLOW").ok().and_then(|k| k.parse().ok()) {
+        time.set_relative_speed(k);
+    }
+}
 pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
     let Ok(script) = std::env::var("NIGHTS_FILM") else { return };
     let size = win.resolution.size();

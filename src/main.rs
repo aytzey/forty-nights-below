@@ -65,7 +65,7 @@ fn main() {
                 }),
         )
         .add_plugins((Material2dPlugin::<paint::PuppetMaterial>::default(), Material2dPlugin::<paint::LightMaterial>::default()))
-        .add_systems(Startup, paint::setup)
+        .add_systems(Startup, (paint::setup, film::slow))
         .add_systems(Update, (game::frame, sound::play).chain().run_if(|| std::env::var_os("NIGHTS_FILM").is_none()))
         .add_systems(Update, film::roll.run_if(|| std::env::var_os("NIGHTS_FILM").is_some()))
         .run();

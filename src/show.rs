@@ -92,7 +92,7 @@ pub fn walk(f: &mut Puppet, body: Option<Body>, hexes: f32) {
     let (was, now, mix) = gait(body, hexes);
     (f.was, f.now, f.mix) = (was.frame(body.is_none()), now.frame(body.is_none()), mix);
 }
-/// Growing up, `bloom` seconds before or after the new body breaks out. It bows, lifts off the ground, swells with
+/// Growing up, `bloom` seconds before or after the new body breaks out. It gathers itself (a moth into its wings), lifts off the ground, swells with
 /// three heartbeats and turns to light, opens as somebody else, lands and calls. `old` and `new` are sheet and height.
 pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32) {
     let k = |from: f32, len: f32| ((bloom - from) / len).clamp(0., 1.);
@@ -109,7 +109,7 @@ pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32
     let air = soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2));
     f.y -= 34. * air;
     f.drag = vec2(0., -46. * soft(k(-0.6, 0.3)) * (1. - k(0., 0.12))) + vec2(0., 60. * k(0.08, 0.1) * (1. - k(0.27, 0.2)));
-    scene(f, false, bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.34, Pose::Down), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
+    scene(f, false, bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
     f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.42)));
     f.glow = (BONE, (0.5 + 0.5 * k(-0.6, 0.5)) * (1. - k(0.5, 0.4)));
     f.grey = 0.;
