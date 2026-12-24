@@ -437,7 +437,7 @@ impl Fight {
     /// Alpha first. Bodies, where they stand and where they look; whoever looks at you has marked you.
     pub fn scene(class: Class) -> (Hex, [(Body, Hex, usize); 3], &'static [Hex]) {
         match class {
-            Class::Lal => (Hex(3, 3), [(Body::Shell, Hex(2, 3), 0), (Body::Fox, Hex(4, 3), 3), (Body::Moth, Hex(7, 1), 3)], &[Hex(5, 1), Hex(1, 1), Hex(5, 5), Hex(7, 4), Hex(8, 2), Hex(2, 5)]),
+            Class::Lal => (Hex(3, 3), [(Body::Shell, Hex(2, 3), 0), (Body::Fox, Hex(4, 3), 3), (Body::Moth, Hex(7, 1), 3)], &[Hex(5, 1), Hex(1, 1), Hex(5, 5), Hex(8, 4), Hex(8, 2), Hex(2, 5)]),
             Class::Boran => (Hex(3, 3), [(Body::Toad, Hex(4, 3), 3), (Body::Fox, Hex(2, 3), 0), (Body::Moth, Hex(7, 5), 3)], &[Hex(5, 5), Hex(1, 1), Hex(5, 1), Hex(7, 3), Hex(8, 5), Hex(2, 5)]),
             Class::Saye => (Hex(3, 3), [(Body::Boar, Hex(6, 2), 3), (Body::Toad, Hex(4, 3), 3), (Body::Fox, Hex(2, 3), 0)], &[Hex(5, 5), Hex(1, 1), Hex(4, 1), Hex(7, 4), Hex(8, 1), Hex(1, 5)]),
         }
@@ -468,6 +468,14 @@ impl Fight {
                 self.units[i].blow = Some(b);
             }
         }
+        // Mina's beast stands apart, and whoever is nearest has marked it.
+        let Some(k) = self.units.iter().position(|u| u.friend) else { return };
+        let (spot, by) = [(Hex(6, 3), 2), (Hex(6, 3), 2), (Hex(5, 2), 0)][self.hero.class as usize];
+        self.units[k].at = spot;
+        let (hunter, prey) = (&self.units[by], self.units[k].id());
+        let aim = (hunter.hunter.range() > 1).then_some(Who::Unit(prey));
+        let blows = (0..6).map(|dir| Blow { skill: None, dir, far: hunter.at.dist(spot), aim });
+        self.units[by].blow = blows.into_iter().find(|&b| self.shape(hunter, hunter.at, b).contains(&spot));
     }
     /// What colder descents change inside a fight.
     pub fn cold(&mut self, n: usize) {

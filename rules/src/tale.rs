@@ -113,7 +113,7 @@ impl Tale {
                 max(run, -8);
             }
             (Tale::Cloak, _) => max(run, 8),
-            (Tale::Mirror, 0) => run.night = (run.night - 3).max(REGION * run.elders + 1),
+            (Tale::Mirror, 0) => run.rewind(),
             (Tale::Mirror, _) => {
                 let pick = run.rng.pick(GIFTS.len());
                 if let Some(k) = run.hero.learned.iter_mut().find(|k| k.gifts() < 2) {

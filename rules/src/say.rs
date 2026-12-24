@@ -44,14 +44,14 @@ pub enum When {
 use When::*;
 
 /// Who speaks, and about whom.
-pub struct Scene<'a> {
+pub struct Moment<'a> {
     run: &'a Run,
     f: &'a Fight,
     me: &'a Hunter,
     life: &'a Life,
     other: Option<&'a Hunter>,
 }
-type Ask = fn(&Scene) -> bool;
+type Ask = fn(&Moment) -> bool;
 
 const ANY: Ask = |_| true;
 const ONCE: Ask = |c| c.life.spared() == 1;
@@ -262,7 +262,7 @@ fn count(n: i32) -> String {
 fn last_word(item: &str) -> String {
     plain(item).rsplit(' ').next().unwrap_or("").to_lowercase()
 }
-impl Scene<'_> {
+impl Moment<'_> {
     fn loot(&self, s: Slot) -> bool {
         self.me.loot.as_ref().is_some_and(|i| i.slot == s)
     }
@@ -334,7 +334,7 @@ impl Run {
             let talks = if when == Kneel { !u.up() } else { u.up() && f.over.is_none() && self.lore.word.is_none() && (u.friend || self.knows(&u.hunter)) };
             if !talks || u.hunter.body == Body::Hart { continue }
             let other = other.and_then(|o| self.tree.iter().rev().find(|h| h.id == o));
-            let c = Scene { run: self, f, me: &u.hunter, life: self.life(id), other };
+            let c = Moment { run: self, f, me: &u.hunter, life: self.life(id), other };
             for (line, (_, tier, ask, text)) in SAYINGS.iter().enumerate().filter(|(i, s)| s.0 == when && !self.lore.said.contains(i)) {
                 if *tier == 3 && when == Kneel && !self.knows(&u.hunter) { continue }
                 if ask(&c) && let Some(text) = c.fill(text) {

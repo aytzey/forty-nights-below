@@ -39,7 +39,7 @@ pub enum Line {
 }
 impl Line {
     /// Its number on a piece of this power, 1 to 5.
-    fn size(self, p: i32) -> i32 {
+    pub(crate) fn size(self, p: i32) -> i32 {
         match self {
             Line::Might => 1 + p / 3,
             Line::Opener => 3 + 3 * p,
@@ -177,6 +177,10 @@ pub const THROW: i32 = 4;
 impl Tool {
     pub fn name(self) -> &'static str {
         ["Honey cake", "Moon salt", "Smoke jar", "Fire pot", "Hare bait", "Lamp oil"][self as usize]
+    }
+    /// The way you would say it.
+    pub fn one(self) -> &'static str {
+        ["a honey cake", "some moon salt", "a smoke jar", "a fire pot", "some hare bait", "some lamp oil"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [

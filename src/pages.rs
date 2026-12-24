@@ -759,6 +759,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     p.cover(0.72);
     let toggle = |on| if on { "on" } else { "off" };
     match m {
+        Menu::Talk(_) => {}
         Menu::Bag => crate::village::bag(p, g),
         Menu::House(h) => crate::village::house(p, g, h),
         Menu::Life(id) => crate::life::book(p, g, id),
@@ -776,7 +777,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
         Menu::Bury => {
             p.card(800., 440., 560., 360., true);
             p.title(800., 336., 36., BONE, "Start over?");
-            p.prose(800., 394., 20., MILK, 40, 0, "This winter will be lost, and the village with it. The Grove stays.");
+            p.prose(800., 394., 20., MILK, 40, 0, "This winter will be lost, and the village with it. The Grove stays, and people remember.");
             p.button(670., 510., 230., 68., "Keep it", Cmd::Close, true);
             p.button(930., 510., 230., 68., "Start over", Cmd::Heroes, false);
         }

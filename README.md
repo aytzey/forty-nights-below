@@ -46,5 +46,5 @@ Your winter is saved after every action in `~/.local/share/dipkok/nights-12.json
 
 - `docs/DESIGN.md`: the rules, their numbers and why they are what they are.
 - `rules/`: the whole rule set without any drawing. `cargo test -p nights-rules`, and `cargo run --release -p nights-rules --example meter -- 48 T` plays it with bots to check the balance.
-- `src/show.rs` plays the events of the rules back as animation, `src/battle.rs` draws the board, `src/village.rs` the story, the village and the trips, `src/pages.rs` the other pages, `src/paint.rs` is the painter underneath.
+- `src/show.rs` plays the events of the rules back as animation, `src/battle.rs` draws the board, `src/village.rs` the story, the village and the trips, `src/town.rs` everybody who walks about in it, `src/pages.rs` the other pages, `src/paint.rs` is the painter underneath.
 - `art/prompts` and `art/raw`: the brief and the uncut painting behind every picture. `tools/cut.py` turns a pose sheet into a game strip, `tools/thumbs.py` makes the small Grove portraits.

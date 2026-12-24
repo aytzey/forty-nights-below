@@ -77,7 +77,22 @@ pub fn step(run: &mut Run) -> bool {
     }
     true
 }
+/// The first evenings, and whatever people have to tell. `seed` decides what you answer.
+fn folk(run: &mut Run) {
+    let seed = run.seed as usize;
+    if run.folk.wish == 1 { run.unpack_chest(seed % 3); }
+    if run.folk.wish == 2 && !run.folk.dig {
+        run.send_cub();
+        run.sleep();
+    }
+    if run.folk.wish == 3 { run.build(House::Forge); }
+    if run.folk.wish == 4 { run.take_leftover(); }
+    if let Some(f) = (0..4).map(|i| FOLK[(seed + i) % 4]).find(|&f| run.scene(f).is_some()) {
+        run.answer(f, (seed / 4 + run.folk.past.heard[f as usize] as usize) % 5 / 3);
+    }
+}
 fn home(run: &mut Run) {
+    folk(run);
     dress(run);
     for i in (0..run.home.orders.len()).rev() { run.deliver(i); }
     // Nothing to do but sell what nobody wears, all but parts for the forge.

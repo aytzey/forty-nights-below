@@ -13,6 +13,10 @@ const HART: u32 = u32::MAX;
 pub enum Deed {
     /// Came along from the winter before.
     With,
+    /// Nights came back: from here on its page counts them a second time.
+    Back(i32),
+    /// Mina's own beast, in the first valley.
+    Scarf,
     Met(usize),
     /// Met beside the road, and a deal was made.
     Path(usize),
@@ -165,6 +169,8 @@ impl Deed {
         let all = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         match self {
             Deed::With => all(&["It came with you. Its blood is from an older winter.", "It waited at the way down, as if you'd agreed on it."]),
+            Deed::Back(n) => vec![format!("{} nights came back. It never noticed.", cap(&few(*n as usize)))],
+            Deed::Scarf => all(&["It wore Mina's scarf, and the pack was hunting it.", "You found it in Mina's scarf. It knew the way up."]),
             Deed::Met(p) => vec![format!("You first met {}.", at(*p)), format!("It stood in your way {}.", at(*p)), format!("It came out of the dark {}.", at(*p)), format!("{}: a new pair of eyes.", cap(at(*p)))],
             Deed::Path(p) => vec![format!("You met beside the road {}.", at(*p)), format!("It sat by the road {}, and you stopped.", at(*p))],
             Deed::Helped => all(&["You did it a favour. It promised you one.", "It said it owes you a fight."]),
@@ -241,7 +247,8 @@ impl Deed {
     pub fn weight(&self) -> i32 {
         match self {
             Deed::Shield(_) => 10,
-            Deed::Rescued(..) | Deed::Finished(_) | Deed::Left(_) | Deed::Born(..) | Deed::With => 8,
+            Deed::Back(_) => 0,
+            Deed::Rescued(..) | Deed::Finished(_) | Deed::Left(_) | Deed::Born(..) | Deed::With | Deed::Scarf => 8,
             Deed::Felled(_) | Deed::Crowned | Deed::Strayed(_) | Deed::Grief(_, _, true) | Deed::Freed(_) | Deed::Snare(_) | Deed::Given(_) | Deed::LetGo | Deed::Down => 7,
             Deed::Spared | Deed::Came(_) | Deed::Stole(_) | Deed::Caged(_) | Deed::Stood | Deed::Took(_) | Deed::Child(..) | Deed::Grief(..) | Deed::Path(_) => 6,
             Deed::Met(_) | Deed::Home | Deed::Hunted(_) | Deed::Grace(..) | Deed::Stalked | Deed::Won(Goal::Elder, _) | Deed::Watched(_) | Deed::Gifted(_) | Deed::NoBed => 5,
@@ -438,7 +445,7 @@ impl Run {
             if !mine && !guest {
                 // Whoever stepped out of the cage.
                 let caught = self.home.caught.iter().any(|c| c.0.id == id);
-                let since = self.life(id).last(|d| matches!(d, Deed::Caged(_))).map(|d| self.night - d.0);
+                let since = self.life(id).last(|d| matches!(d, Deed::Caged(_))).map(|d| (self.night - d.0).max(1));
                 match since.filter(|_| caught) {
                     Some(n) => self.note(id, Deed::Rescued(n, p)),
                     None => { self.tame(id); self.note(id, Deed::Freed(p)) }
@@ -508,10 +515,13 @@ impl Run {
     /// Its life in sentences, the oldest first, `room` of them at most. One night can hold several.
     pub fn story(&self, id: u32, room: usize) -> Vec<(i32, String)> {
         let l = self.life(id);
-        let mut best: Vec<usize> = (0..l.deeds.len()).collect();
+        let back = |i: &usize| matches!(l.deeds[*i].1, Deed::Back(_));
+        let (turns, mut best): (Vec<usize>, Vec<usize>) = (0..l.deeds.len()).partition(back);
         // The first line and the last one always stay.
         best.sort_by_key(|&i| (i > 0, -l.deeds[i].1.weight() - 4 * (i + 1 == l.deeds.len()) as i32, std::cmp::Reverse(i)));
-        best.truncate(room);
+        best.truncate(room.saturating_sub(turns.len()));
+        // The nights only need a word where the page would run backwards.
+        best.extend(turns.into_iter().filter(|t| best.iter().any(|i| i < t && l.deeds[*i].0 > l.deeds[*t].0) && best.iter().any(|i| i > t)).collect::<Vec<_>>());
         best.sort();
         let mut told: Vec<_> = best.into_iter().map(|i| (l.deeds[i].0, tell(id, l.deeds[i].0, &l.deeds[i].1))).collect();
         // Two hares in one night are one line.
@@ -543,7 +553,7 @@ impl Run {
         match l.deeds.first() {
             Some((_, Deed::Born(a, b, true))) => all.push(format!("You chose its parents, {} and {}.", who(*a), who(*b))),
             Some((_, Deed::Born(a, b, false))) => all.push(format!("Its parents are {} and {}.", who(*a), who(*b))),
-            Some((n, Deed::Met(p))) if *n < self.night => all.push(format!("You met on night {n}, {}.", at(*p))),
+            Some((n, Deed::Met(p))) if *n < self.night || l.has(|d| matches!(d, Deed::Back(_))) => all.push(format!("You met on night {n}, {}.", at(*p))),
             _ => {}
         }
         if all.is_empty() {

@@ -137,6 +137,7 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         "props/flame" => (1., 116. / 50., 0.96),
         "props/hare" => (4., 1., 0.94),
         "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
+        s if s.ends_with("-figure") => (6., 560. / 512., 0.961),
         s if s.ends_with("-tree") => (1., 1. / 1.18, 0.96),
         s if s.ends_with("-tuft") => (1., 58. / 42., 0.96),
         _ => (7., 1.25, 0.961),
