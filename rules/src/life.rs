@@ -151,6 +151,9 @@ pub fn plain(item: &str) -> &str {
 fn who(id: u32) -> String {
     if id == HART { "the White Hart".into() } else { name(id) }
 }
+fn few(n: usize) -> String {
+    ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].get(n).map_or(n.to_string(), |w| w.to_string())
+}
 fn times(n: usize) -> String {
     match n { 1 => "once".into(), 2 => "twice".into(), 3 => "three times".into(), 4 => "four times".into(), _ => format!("{n} times") }
 }
@@ -566,11 +569,11 @@ impl Run {
         add(l.last(|d| matches!(d, Deed::Rescued(..))).map(|d| if let Deed::Rescued(n, _) = d.1 { format!("It waited {n} night{} in a cage. You came.", s(n)) } else { String::new() }));
         add(l.last(|d| matches!(d, Deed::Left(_))).map(|d| if let Deed::Left(n) = d.1 { format!("It waited {n} nights. Nobody came.") } else { String::new() }));
         add((l.has(|d| *d == Deed::Crowned) && l.spared() > 0).then(|| "You let it go, and it became an Elder.".into()));
-        add((won > 2).then(|| format!("{won} valleys at your side.")));
+        add((won > 2).then(|| format!("{} valleys at your side.", cap(&few(won)))));
         add(l.last(|d| matches!(d, Deed::Stole(_))).map(|d| if let Deed::Stole(i) = &d.1 { format!("It stole your {i} back.") } else { String::new() }));
         add(l.last(|d| matches!(d, Deed::Felled(_))).map(|d| format!("It brought you down on night {}.", d.0)));
         add(l.last(|d| matches!(d, Deed::Strayed(_))).map(|_| "It did its work, and didn't come home.".into()));
-        add((young > 1).then(|| format!("{} of {young}.", if she(id) { "Mother" } else { "Father" })));
+        add((young > 1).then(|| format!("{} of {}.", if she(id) { "Mother" } else { "Father" }, few(young))));
         add((l.spared() > 1).then(|| format!("You let it go {}.", times(l.spared()))));
         add(l.last(|d| matches!(d, Deed::Came(_))).map(|d| format!("It came to help you on night {}.", d.0)));
         add(l.last(|d| matches!(d, Deed::Given(_))).map(|d| if let Deed::Given(f) = d.1 { format!("It keeps {} company.", f.name()) } else { String::new() }));

@@ -14,6 +14,8 @@ pub enum Cmd {
     Grove,
     /// Three lives of every winter, in stone.
     Stones,
+    /// On to the stones of other winters.
+    Leaf,
     With(Blood),
     Colder,
     Begin,
@@ -320,6 +322,8 @@ pub struct Game {
     /// Where you are in the village, and the beast you are thinking about there.
     pub place: Place,
     pub pick: Option<u32>,
+    /// Which stones you are looking at, the youngest first.
+    pub leaf: usize,
     /// Whom you petted last, and when.
     pub petted: Option<(u32, f32)>,
     /// Seconds since somebody began to say this: a line and who says it.
@@ -347,7 +351,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -449,7 +453,11 @@ impl Game {
                 self.t = 0.;
             }
             Cmd::Grove => self.go(Page::Grove),
-            Cmd::Stones => self.go(Page::Stones),
+            Cmd::Stones => {
+                self.leaf = 0;
+                self.go(Page::Stones)
+            }
+            Cmd::Leaf => self.leaf = (self.leaf + 1) % self.save.stones.len().div_ceil(life::GROUND.len()).max(1),
             Cmd::With(b) => self.save.with = if self.save.with == Some(b) { None } else { Some(b) },
             Cmd::Colder => self.save.cold = (self.save.cold + 1) % (self.save.coldest + 1),
             Cmd::Begin => {

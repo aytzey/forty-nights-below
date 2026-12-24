@@ -37,8 +37,8 @@ const FLANK: [[f32; 7]; 6] = [
 /// The scar of a blow it took for you, on top of its figure.
 pub fn scar(p: &mut Canvas, run: &Run, h: &Hunter, f: &Puppet) {
     let Some(up) = FLANK.get(h.body as usize).filter(|_| run.life(h.id).scar() && f.burn == 0.) else { return };
-    let s = f.h * 0.13;
-    p.stamp("ui/scar", None, f.x + f.face * f.h * 0.04, f.y - f.h * up[f.now as usize % 7] * f.squash, s, s * 1.04, f.lean, WHITE, 0.95 * f.fade);
+    let s = f.h * 0.23;
+    p.stamp("ui/scar", None, f.x + f.face * f.h * 0.04, f.y - f.h * up[f.now as usize % 7] * f.squash, s, s * 1.04, f.lean, WHITE, f.fade);
 }
 /// A beast with everything it carries on its skin.
 pub fn beast(p: &mut Canvas, run: &Run, h: &Hunter, f: Puppet) {
@@ -204,28 +204,27 @@ pub fn stones(p: &mut Canvas, g: &Game) {
     let fresh = g.run().is_some_and(|r| matches!(r.stage, Stage::End(_)));
     p.whisper(800., 58., 46., BONE, 1., if fresh { "Three to remember" } else { "The stones" });
     p.whisper(800., 104., 19., MILK, 1., if fresh { "Every winter leaves three stones in the Grove." } else { "Three lives of every winter." });
-    // shortcut: shows the last four winters, page through them once somebody has played more.
-    let rows = [(3, 330., 640., 400.), (4, 176., 392., 250.), (5, 130., 268., 178.)];
-    let mut left = all.iter().rev();
-    let picked: Vec<Vec<&Stone>> = rows.iter().map(|r| left.by_ref().take(r.0).collect()).collect();
-    for (row, &(_, size, y, gap)) in rows.iter().enumerate().rev() {
-        let n = picked[row].len();
-        for (i, s) in picked[row].iter().rev().enumerate() {
-            let a = if fresh && row == 0 { span(g.t, 0.5 + i as f32 * 0.7, 0.5) } else { 1. };
-            let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * gap + [0., 60., -40.][row];
-            stone(p, s, x, y - (1. - a) * 26., size, a, row);
-        }
+    let here: Vec<&Stone> = all.iter().rev().skip(g.leaf * GROUND.len()).take(GROUND.len()).collect();
+    // Back to front.
+    for (i, s) in here.iter().enumerate().rev() {
+        let (x, foot, size) = GROUND[i];
+        let a = if fresh && i < 3 && g.leaf == 0 { span(g.t, 0.5 + (2 - i) as f32 * 0.7, 0.5) } else { 1. };
+        stone(p, s, x, foot - size * 0.49 - (1. - a) * 26., size, a, i < 3);
     }
     if all.is_empty() { p.whisper(800., 560., 24., MILK, 1., "No stone yet. Live through a winter first.") }
-    p.button(800., 846., 240., 66., if fresh { "Go home" } else { "Back" }, if fresh { Cmd::Home } else { Cmd::Grove }, true);
+    p.button(800., 850., 240., 66., if fresh { "Go home" } else { "Back" }, if fresh { Cmd::Home } else { Cmd::Grove }, true);
+    if all.len() > GROUND.len() { p.button(1440., 850., 230., 58., "Other winters", Cmd::Leaf, false); }
 }
-fn stone(p: &mut Canvas, s: &Stone, x: f32, y: f32, size: f32, a: f32, row: usize) {
-    let light = [WHITE, 0xc4cede, 0x96a5bd][row];
+/// Where the stones stand: the youngest three in front, two winters behind them. Middle, foot and size.
+pub const GROUND: [(f32, f32, f32); 9] = [(1196., 806., 300.), (800., 806., 300.), (404., 806., 300.), (1470., 716., 184.), (998., 590., 142.), (1360., 566., 128.), (240., 572., 128.), (602., 590., 142.), (130., 716., 184.)];
+fn stone(p: &mut Canvas, s: &Stone, x: f32, y: f32, size: f32, a: f32, front: bool) {
+    let light = if front { WHITE } else { blend(0x8d9db8, WHITE, (size - 120.) / 90.) };
     p.pic("props/stone", x, y, size, size * 0.985, light, a);
     p.pic(&portrait_of(s.blood), x, y - size * 0.17, size * 0.44, size * 0.35, light, a);
-    if s.scar { p.stamp("ui/scar", None, x + size * 0.05, y - size * 0.15, size * 0.08, size * 0.083, 0., light, a) }
-    p.written(x, y + size * 0.085, size * 0.094, 0x14222c, a, &s.name);
-    if row == 0 {
+    if s.scar { p.stamp("ui/scar", None, x + size * 0.05, y - size * 0.15, size * 0.12, size * 0.125, 0., light, a) }
+    if front && a > 0.5 { p.title(x, y + size * 0.085, size * 0.1, 0x14222c, &s.name) }
+    if !front { p.written(x, y + size * 0.09, size * 0.11, 0x14222c, a, &s.name) }
+    if front {
         for (i, l) in wrap(&s.line, 22).iter().take(3).enumerate() { p.written(x, y + size * 0.18 + i as f32 * 21., 17., 0x22333f, a, l) }
     } else if p.inside(x, y, size * 0.9, size) {
         p.tip = Some((s.name.clone(), s.line.clone()));

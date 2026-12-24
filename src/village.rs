@@ -364,7 +364,9 @@ pub fn den(p: &mut Canvas, g: &Game) {
         if over && ready.is_some() { p.glow(x, y, 560., GOLD, 0.25) }
         p.card(x, y, 350., 210., over);
         p.title(x, y - 60., 21., if over { GOLD } else { MILK }, e.name());
-        p.center(x, y - 34., 16., GRAY, e.text());
+        // It would do the work, but it has no reason to come back.
+        let strays = kin.filter(|k| run.strays(k.h.id));
+        p.center(x, y - 34., 16., if strays.is_some() { CORAL } else { GRAY }, strays.map_or(e.text().to_string(), |k| format!("{} won't come home", k.h.name)));
         p.left(x - 140., y + 2., 17., MILK, format!("{}, {}", LANDS[e.land], nights(e.nights)));
         p.badge(gift_icon(e.likes), x - 126., y + 46., 32., WHITE);
         p.left(x - 100., y + 46., 16., MILK, format!("{} helps", e.likes.name()));
@@ -372,10 +374,7 @@ pub fn den(p: &mut Canvas, g: &Game) {
         if let Some(k) = kin {
             let n = run.chance(&k.h, e);
             p.loud(x + 112., y + 40., 36., if n > 74 { 0xa7e58a } else if n > 49 { GOLD } else { CORAL }, 1., format!("{n}%"));
-            // It would do the work, but it has no reason to come back.
-            if run.strays(k.h.id) {
-                p.pic("ui/heart-off", x + 66., y + 77., 20., 18., CORAL, 1.);
-                p.left(x + 82., y + 77., 15., CORAL, "Won't return");
+            if strays.is_some() {
                 about = format!("{} has no heart for you. It does this and never comes home.", k.h.name);
             }
         }
@@ -464,7 +463,7 @@ pub fn den(p: &mut Canvas, g: &Game) {
 pub fn picked(g: &Game, run: &Run) -> Option<u32> {
     let home = &run.home;
     let here = |id: &u32| home.den.iter().map(|k| k.h.id).chain(run.beast.iter().chain(&run.other).map(|b| b.0.id)).any(|h| h == *id);
-    g.pick.filter(here).or(home.den.iter().find(|k| k.tired <= run.night).or(home.den.first()).map(|k| k.h.id))
+    g.pick.filter(here).or(home.den.iter().find(|k| k.tired <= run.night).or(home.den.first()).map(|k| k.h.id)).or(run.beast.as_ref().map(|b| b.0.id))
 }
 pub fn market(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
