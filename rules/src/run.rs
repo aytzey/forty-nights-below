@@ -425,10 +425,13 @@ impl Run {
         self.valleys += 1;
         let killer = f.last.filter(|_| o == Outcome::Dead);
         self.recall(&f, o);
+        // Whoever fell on the way limps home alone and sees none of what comes now.
+        let there = f.units.iter().any(|u| u.friend && u.hunter.minas());
         if goal == Goal::Hart {
             self.killer = killer.and_then(|id| f.unit(id)).map(|u| u.hunter.clone());
             self.mercy = f.spared.iter().any(|h| h.body == Body::Hart);
             self.stage = Stage::End(o == Outcome::Goal);
+            if there == self.led() { self.hers(Hers::End(o == Outcome::Goal, self.mercy, there)) }
             self.remember();
             return;
         }
@@ -524,6 +527,7 @@ impl Run {
                     self.echo(e);
                 }
                 self.sack = Sack::default();
+                if there { self.hers(Hers::Dragged) }
             }
             Outcome::Failed => {}
         }
@@ -664,6 +668,7 @@ impl Run {
             self.stage = Stage::Page(self.pages);
             self.pages += 1;
             self.folk.since.page = true;
+            if self.led() { self.hers(Hers::Page(self.pages - 1, true)) }
             self.deed(Folk::Edda);
         } else if down || self.trip.as_ref().is_none_or(|t| t.ahead().is_empty()) {
             self.arrive();
@@ -715,6 +720,8 @@ impl Run {
         if !t.ahead().contains(&i) { return; }
         let road = roads.iter().find(|r| r.stop == i).cloned();
         let kind = t.stops[i].kind;
+        if t.at.is_none() { self.set_off() }
+        let Some(t) = &mut self.trip else { return };
         if t.at.is_none() {
             self.home.trips.clear();
             self.home.tidings.clear();

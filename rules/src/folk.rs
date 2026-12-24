@@ -68,6 +68,13 @@ pub struct Past {
     pub ends: [u8; 4],
     pub last: Option<Last>,
 }
+impl Past {
+    /// The newest line stands last.
+    pub(crate) fn heard_again(&mut self, mark: u32) {
+        self.said.retain(|m| *m != mark);
+        self.said.push(mark);
+    }
+}
 /// Everybody at home, and how you stand with them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -268,6 +275,7 @@ impl Run {
             Gives::Item(item) => self.home.stash.push(item),
             Gives::Friend => {
                 let h = self.hidden();
+                self.note(h.id, Deed::Straw(false));
                 self.echo(Echo { twist: Twist::Friend, why: format!("Bly told {} who let it go.", h.name), who: Some(h) });
             }
             Gives::Vow(_) => {
@@ -285,10 +293,12 @@ impl Run {
                     (Folk::Bly, 1) => {
                         let h = self.hidden();
                         self.root(vec![h.blood()]);
+                        self.note(h.id, Deed::Straw(true));
                         self.house(h);
                     }
                     _ => {}
                 }
+                if i == 0 || f == Folk::Bly { self.hers(Hers::Vow(f)) }
             }
         }
     }
@@ -325,6 +335,7 @@ impl Run {
         self.folk.chest.clear();
         self.home.stash.extend(self.hero.dress(item));
         self.folk.wish = 2;
+        self.hers(Hers::Chest);
     }
     /// Whose wish it is now, and whether it can be done.
     pub fn wish(&self) -> Option<(Folk, bool)> {

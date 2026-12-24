@@ -161,7 +161,7 @@ fn every_vow_keeps_its_word() {
 fn nobody_repeats_themselves_and_every_line_is_filled_in() {
     let mut said: std::collections::BTreeSet<u32> = Default::default();
     let mut past = Past::default();
-    for seed in 0..40 {
+    for seed in 0..60 {
         // Every kind of last winter.
         if let Some(l) = &mut past.last && seed % 4 < 2 { (l.won, l.mercy, l.hart) = (true, seed % 4 == 0, true) }
         let mut run = Run::new([Class::Lal, Class::Boran, Class::Saye][seed as usize % 3], seed);

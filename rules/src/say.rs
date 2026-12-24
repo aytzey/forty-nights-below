@@ -43,6 +43,13 @@ pub enum When {
 }
 use When::*;
 
+/// Something that could be said now, and how much it would be worth.
+struct Said {
+    worth: i32,
+    /// How long ago you heard it in another winter. The smallest number is the oldest.
+    ago: usize,
+    w: Word,
+}
 /// Who speaks, and about whom.
 pub struct Moment<'a> {
     run: &'a Run,
@@ -59,7 +66,7 @@ const AGAIN: Ask = |c| c.life.spared() > 1;
 const SPARED: Ask = |c| c.life.spared() > 0;
 const FELLED: Ask = |c| c.life.has(|d| matches!(d, Deed::Felled(_)));
 const LEFT: Ask = |c| c.life.has(|d| matches!(d, Deed::Left(_)));
-const STRAYED: Ask = |c| c.life.has(|d| matches!(d, Deed::Strayed(_)));
+const STRAYED: Ask = |c| c.life.has(|d| matches!(d, Deed::Strayed(..)));
 const HOUSED: Ask = |c| c.life.has(|d| *d == Deed::Home);
 const CHOSEN: Ask = |c| matches!(c.life.deeds.first(), Some((_, Deed::Born(_, _, true))));
 const COAT: Ask = |c| c.loot(Slot::Coat);
@@ -70,6 +77,17 @@ const GREEDY: Ask = |c| temper(c.me) == Temper::Greedy;
 const SLY: Ask = |c| temper(c.me) == Temper::Sly;
 const RESTLESS: Ask = |c| temper(c.me) == Temper::Restless;
 const CURIOUS: Ask = |c| temper(c.me) == Temper::Curious;
+const LAL: Ask = |c| c.run.hero.class == Class::Lal && c.life.spared() > 0;
+const BORAN: Ask = |c| c.run.hero.class == Class::Boran && c.life.spared() > 0;
+const SAYE: Ask = |c| c.run.hero.class == Class::Saye && c.life.spared() > 0;
+const LATE: Ask = |c| c.run.night > 30;
+const OLD: Ask = |c| c.life.has(|d| matches!(d, Deed::Grown(2)));
+/// Mina's own beast, and from its second valley on.
+const HERS: Ask = |c| c.me.minas();
+const HERS_LATER: Ask = |c| c.me.minas() && c.run.valleys > 0;
+const DRAGGED: Ask = |c| c.life.has(|d| *d == Deed::Hers(Hers::Dragged));
+/// It hunted Mina's beast in the first valley, and here it stands again.
+const SCARF: Ask = |c| matches!(c.life.deeds.first(), Some((1, Deed::Met(0)))) && c.f.units.iter().any(|u| u.friend && u.up() && u.hunter.minas());
 const GREW: Ask = |c| matches!(c.life.deeds.last(), Some((_, Deed::Ate(true))));
 
 /// When, how personal it is, what must be true, and the line. A line whose blanks can't be filled is not said.
@@ -110,6 +128,27 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (See, 1, |c| c.run.falls > 2, "I hear you fall down a lot."),
     (See, 1, |c| c.run.spared > 9 && c.life.spared() == 0, "They say you let people go. Is it true?"),
     (See, 1, |c| c.run.finished > 9, "They tell the young ones about you."),
+    (See, 3, SCARF, "The one with the scarf got away from us once."),
+    (See, 3, SCARF, "Still wearing that scarf, I see."),
+    (See, 3, ANY, "You let {graced} go. So I'll be quick."),
+    (See, 3, ANY, "{kid} is watching. I can't lose tonight."),
+    (See, 2, |c| matches!(c.life.deeds.first(), Some((n, Deed::Met(p))) if *n < c.run.night && *p == c.run.here()), "Same place, you and me. Remember?"),
+    (See, 2, OLD, "You let me get old. That was your mistake."),
+    (See, 2, |c| LATE(c) && c.life.spared() > 0, "{left} nights left. I'm in no hurry."),
+    (See, 2, |c| c.life.spared() > 0 && c.f.board.goal != Goal::Elder && c.run.eve() - c.run.night == 1, "Tomorrow you meet the old one. Save something."),
+    (See, 2, LAL, "I kept one of your arrows."),
+    (See, 2, BORAN, "My ribs remember that hammer."),
+    (See, 2, SAYE, "I dreamed of that light of yours. Badly."),
+    (See, 2, |c| c.f.units.iter().any(|u| u.friend && u.hunter.body == c.me.body && kin(c.me, &u.hunter).is_none()), "You've got one like me. Does it bite?"),
+    (See, 2, |c| c.f.plays(Scene::Wind), "Hold on to something."),
+    (See, 2, |c| c.f.plays(Scene::Herd), "Hear that? They're coming through again."),
+    (See, 2, |c| c.f.plays(Scene::Sleeper), "Don't wake it. We don't, either."),
+    (See, 2, |c| c.f.plays(Scene::Packs), "Them or us. Pick a side."),
+    (See, 2, |c| c.f.plays(Scene::Duel), "Just you and me. I asked for that."),
+    (See, 1, BRAVE, "I asked to go first."),
+    (See, 1, SLY, "You walked past me twice already."),
+    (See, 1, RESTLESS, "Finally."),
+    (See, 1, CURIOUS, "Is it true you live on a horn?"),
 
     (Bite, 3, ANY, "That's for {dead}."),
     (Bite, 3, |c| c.life.has(|d| matches!(d, Deed::Left(_) | Deed::Caged(_))), "That's for the cage."),
@@ -125,6 +164,10 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Bite, 1, GREEDY, "That one was mine. So is the next."),
     (Bite, 1, RESTLESS, "Too slow."),
     (Bite, 1, CURIOUS, "So that's what you sound like."),
+    (Bite, 3, ANY, "That was a small one. For {graced}."),
+    (Bite, 2, ANY, "You learned {skill} from me. Learn this."),
+    (Bite, 2, |c| c.life.has(|d| matches!(d, Deed::Grown(_))), "I used to be smaller. So did my teeth."),
+    (Bite, 2, SCARF, "That's for the night with the scarf."),
 
     (Ow, 2, ONCE, "So that's how it is now."),
     (Ow, 2, ONCE, "You were kinder on night {night}."),
@@ -134,8 +177,17 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Ow, 2, CHOSEN, "You wanted me born. And now?"),
     (Ow, 3, LEFT, "The cage was softer."),
     (Ow, 3, HOUSED, "You never hit me at home."),
-    (Ow, 1, ANY, "I felt that."),
-    (Soft, 1, ANY, "Not the soft side."),
+    (Ow, 2, OLD, "I've got thicker skin now."),
+    (Ow, 2, |c| LAL(c), "The same arrow. The same place."),
+    (Ow, 2, |c| BORAN(c), "That hammer hasn't got any lighter."),
+    (Ow, 2, |c| SAYE(c), "I knew you'd do that. It didn't help."),
+    (Ow, 1, BRAVE, "Again."),
+    (Ow, 1, GREEDY, "You'll pay for that. In amber."),
+    (Ow, 1, SLY, "You missed the important part."),
+    (Ow, 1, CURIOUS, "How did you do that?"),
+    (Ow, 1, RESTLESS, "Do that while I'm running."),
+    (Soft, 2, SPARED, "You remember where I'm soft."),
+    (Slam, 2, AGAIN, "You and your rocks. Every time."),
     (Slam, 1, ANY, "I saw that rock too late."),
     (Wet, 1, ANY, "It's cold in there."),
     (Wet, 2, SPARED, "In the water? Really?"),
@@ -145,6 +197,8 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Crossed, 3, RELATED, "{x}. I'm your {iam}."),
     (Crossed, 1, ANY, "Look where you bite, {x}."),
     (Crossed, 1, ANY, "{x}. We talked about this."),
+    (Crossed, 2, SPARED, "{x}, you were supposed to bite that one."),
+    (Oops, 3, RELATED, "Sorry, {x}. You were in front."),
     (Oops, 1, ANY, "I wasn't aiming at you, {x}."),
     (Mauled, 3, RELATED, "{x}. It's me."),
     (Mauled, 2, |c| c.other.is_some_and(|o| matches!(c.run.life(o.id).deeds.first(), Some((_, Deed::Met(_))))), "You used to hunt with us, {x}."),
@@ -155,12 +209,16 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (End, 3, RELATED, "I'll remember this night."),
     (End, 2, SPARED, "You didn't do that to me."),
     (End, 1, ANY, "So it's true about you."),
+    (End, 3, ANY, "You let {graced} go. Why not {x}?"),
+    (End, 2, FELLED, "I should have finished you that night."),
+    (Mercy, 3, ANY, "Now you let them go. {dead} had no such luck."),
     (Mercy, 3, RELATED, "You let {x} go. I saw it."),
     (Mercy, 2, SPARED, "You did that with me, too."),
     (Mercy, 1, ANY, "Run, {x}."),
     (Mercy, 1, ANY, "Is that a trick?"),
     (Alone, 2, SPARED, "They're gone. You know me, at least."),
     (Alone, 1, ANY, "Just us, then."),
+    (Alone, 2, FELLED, "I beat you once. I can do it again."),
     (Ate, 2, GREW, "Look at me now."),
     (Ate, 1, ANY, "Tasted like moonlight."),
     (Ate, 1, ANY, "You wanted that one."),
@@ -168,6 +226,7 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Dark, 1, ANY, "It's dark. We can see. Can you?"),
     (Low, 3, FELLED, "This is how it went last time."),
     (Low, 2, SPARED, "Go home. I mean it."),
+    (Low, 3, SPARED, "Lie down. I'd let you go."),
     (Low, 3, |c| c.life.has(|d| matches!(d, Deed::Grief(_, _, true))), "{dead} looked like that, at the end."),
     (Low, 1, ANY, "You don't look well."),
     (Low, 1, ANY, "Sit down before you fall."),
@@ -189,6 +248,21 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Kneel, 2, CHOSEN, "You picked my parents. And now this."),
     (Kneel, 2, ANY, "My {parent} said you might not."),
     (Kneel, 3, |c| c.life.has(|d| *d == Deed::Helped), "You did me a favour once."),
+    (Kneel, 3, ANY, "You let {graced} go. I'd like the same."),
+    (Kneel, 3, FELLED, "I let you get up again, you know."),
+    (Kneel, 3, |c| c.crowned() && c.f.board.goal == Goal::Elder, "Take the crown. It's heavy."),
+    (Kneel, 3, SCARF, "Tell the one with the scarf we're sorry."),
+    (Kneel, 2, |c| c.crowned() && c.f.board.goal == Goal::Alpha, "They're all looking. Make it quick."),
+    (Kneel, 2, |c| c.life.has(|d| matches!(d, Deed::Hunted(_))), "I came all this way. For this."),
+    (Kneel, 2, OLD, "I'm old. It won't take long."),
+    (Kneel, 2, LATE, "It's nearly over anyway."),
+    (Kneel, 2, |c| matches!(c.life.deeds.first(), Some((_, Deed::Born(_, _, false)))), "Nobody asked you before I was born."),
+    (Kneel, 2, LAL, "One more arrow, then?"),
+    (Kneel, 2, BORAN, "Put that hammer down first."),
+    (Kneel, 2, SAYE, "No light this time. Please."),
+    (Kneel, 1, |c| c.run.here() == 1, "My feet are wet. Hurry up."),
+    (Kneel, 1, |c| c.run.here() == 2, "The snow's nice. I'll stay down here."),
+    (Kneel, 1, |c| c.run.here() == 3, "At least it wasn't the edge."),
     (Kneel, 1, BRAVE, "I'm not afraid of you."),
     (Kneel, 1, BRAVE, "Look at me when you do it."),
     (Kneel, 1, GREEDY, "I have amber. Somewhere."),
@@ -199,7 +273,6 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Kneel, 1, RESTLESS, "I'd rather be running."),
     (Kneel, 1, CURIOUS, "What happens if you don't?"),
     (Kneel, 1, CURIOUS, "What's it like up there?"),
-    (Kneel, 1, ANY, "Well."),
     (Kneel, 1, ANY, "Get it over with."),
     (Kneel, 1, ANY, "I'm so tired."),
 
@@ -208,7 +281,6 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Mine, 3, ANY, "That's {foe}. My {foerel}."),
     (Mine, 3, ANY, "Do we have to? That's {foe}."),
     (Mine, 2, |c| c.life.has(|d| matches!(d, Deed::Rescued(..))), "No cages today, please."),
-    (Mine, 2, |c| !c.life.has(|d| matches!(d, Deed::Won(..))), "What do we do with them?"),
     (Mine, 2, |c| matches!(c.life.deeds.first(), Some((_, Deed::Met(p))) if *p == c.run.here()), "This is where we met."),
     (Mine, 2, |c| c.life.has(|d| matches!(d, Deed::Bit(_))), "I used to stand on the other side."),
     (Mine, 2, |c| c.run.beast.iter().chain(&c.run.other).any(|b| b.0.id == c.me.id && b.1), "I can walk. Mostly."),
@@ -220,6 +292,49 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Mine, 2, |c| c.life.count(|d| matches!(d, Deed::Won(..))) == 5, "Five valleys, you and I."),
     (Mine, 2, |c| c.life.count(|d| matches!(d, Deed::Won(..))) == 10, "Ten valleys. We're good at this."),
     (Mine, 2, ANY, "{cub} is waiting at home."),
+    (Mine, 3, |c| c.life.has(|d| *d == Deed::With), "I remember this from another winter."),
+    (Mine, 3, ANY, "That {found} on you. I dragged it home."),
+    (Mine, 3, |c| c.life.has(|d| matches!(d, Deed::Passed(_))), "You took me this time. Good."),
+    (Mine, 3, |c| LATE(c) && c.life.bond == HEARTS, "Whatever's down there, I'm coming."),
+    (Mine, 3, |c| c.life.has(|d| *d == Deed::Straw(true)), "Bly said to look after you."),
+    (Mine, 2, |c| c.life.has(|d| matches!(d, Deed::Snare(_))), "No ropes here. I looked."),
+    (Mine, 2, |c| c.life.has(|d| *d == Deed::Trained), "Like by the fire? Like by the fire."),
+    (Mine, 2, |c| c.life.has(|d| *d == Deed::Pet), "Your hand still smells of straw."),
+    (Mine, 2, |c| c.life.has(|d| matches!(d, Deed::Fell(_))), "I'm staying on my feet today."),
+    (Mine, 2, ANY, "I've got {gift} now. Watch."),
+    (Mine, 2, |c| c.f.board.goal == Goal::Fire, "I'll watch the fire. You watch them."),
+    (Mine, 2, |c| c.f.board.goal == Goal::Flight, "When it comes, run. I'll be behind you."),
+    (Mine, 2, |c| c.f.board.goal == Goal::Stones, "They have to hit the stones. Not us."),
+    (Mine, 2, |c| c.f.board.goal == Goal::Seed, "Is that a piece of the sun?"),
+    (Mine, 2, |c| c.f.board.goal == Goal::Lanterns, "Three lamps. I can count to three."),
+    // Mina's beast: from the first night to the last.
+    (Mine, 3, |c| HERS(c) && c.run.valleys == 0, "The scarf isn't mine. Careful with it."),
+    (Mine, 3, |c| HERS(c) && c.run.valleys == 0, "You smell of the stairs. So did she."),
+    (Mine, 3, |c| HERS(c) && c.run.valleys == 0, "They want the scarf. They can't have it."),
+    (Mine, 3, |c| HERS_LATER(c) && c.run.here() == 0, "She hummed all the way through here."),
+    (Mine, 3, |c| HERS_LATER(c) && c.run.here() == 1, "Her boots got wet here. She laughed."),
+    (Mine, 3, |c| HERS_LATER(c) && c.run.here() == 2, "She was cold here. I lay on her feet."),
+    (Mine, 3, |c| HERS_LATER(c) && c.run.here() == 3, "She sat here and looked down for a long time."),
+    (Mine, 3, |c| HERS(c) && c.run.trip.as_ref().is_some_and(|t| matches!(t.prize, Prize::Page)), "There's paper ahead. I can smell it."),
+    (Mine, 3, |c| HERS(c) && c.life.has(|d| matches!(d, Deed::Hers(Hers::Page(..)))), "I know her writing now. It leans."),
+    (Mine, 3, |c| HERS(c) && c.life.has(|d| matches!(d, Deed::Hers(Hers::Waited(_)))), "I waited on the stairs. This is better."),
+    (Mine, 3, |c| HERS_LATER(c) && DRAGGED(c), "No falling today. You're heavy."),
+    (Mine, 3, |c| HERS(c) && c.life.has(|d| *d == Deed::Grown(1)), "Did the scarf get smaller?"),
+    (Mine, 3, |c| HERS(c) && OLD(c), "I'm old now. She won't know me."),
+    (Mine, 3, |c| HERS(c) && LATE(c), "It isn't far now. Everything smells of bells."),
+    (Mine, 3, |c| HERS(c) && c.f.board.goal == Goal::Elder, "We went past this one at night. On tiptoe."),
+    (Mine, 3, |c| HERS(c) && c.f.board.goal == Goal::Hart, "She's here. I'm not guessing."),
+    (Mine, 3, |c| HERS(c) && c.f.board.goal == Goal::Hart, "This is where she sent me back."),
+    (MineHurt, 3, HERS, "Mind the scarf."),
+    (MineHurt, 2, |c| HERS(c) && c.life.bond > 1, "She'd have blown on that."),
+    (MineDown, 2, HERS, "Don't tell Edda."),
+    (MineLow, 3, |c| HERS(c) && DRAGGED(c), "I dragged you once. Once was enough."),
+    (MineLow, 3, |c| HERS(c) && !DRAGGED(c), "If you lie down, I have to carry you."),
+    (MineEnd, 3, |c| HERS(c) && c.run.pages > 1, "Mina let the hurt ones go."),
+    (MineEnd, 2, HERS, "She's going to ask me about this."),
+    (MineMercy, 3, |c| HERS(c) && c.run.pages > 1, "That's how she did it."),
+    (MineMercy, 2, HERS, "She'd like you."),
+    (MineAte, 3, HERS, "She always shared hers. Sorry."),
     (Mine, 1, |c| temper(c.me) == Temper::Greedy && !c.f.chests.is_empty(), "I smell amber."),
     (Mine, 1, RESTLESS, "Can we go? We can go."),
     (Mine, 1, CURIOUS, "What's that? And that?"),
@@ -230,12 +345,15 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (MineDown, 1, ANY, "That one was mine."),
     (MineDown, 1, GREEDY, "Does it have anything on it?"),
     (MineHurt, 2, |c| c.life.has(|d| matches!(d, Deed::Fell(_) | Deed::Shield(_))), "I've had worse."),
-    (MineHurt, 1, ANY, "It's nothing."),
+    (MineHurt, 2, |c| c.life.bond == HEARTS, "Worth it."),
+    (MineHurt, 1, GREEDY, "That costs extra."),
+    (MineDown, 1, BRAVE, "Next."),
     (MineLow, 3, |c| c.f.brave.contains(&c.me.id), "If it comes to that, I'm in front."),
     (MineLow, 2, |c| c.life.bond > 1, "You're limping. I can hear it."),
     (MineLow, 1, ANY, "Can we go home soon?"),
     (MineEnd, 3, RELATED, "You knew that was my {kin}."),
     (MineEnd, 3, RELATED, "I need a moment."),
+    (MineEnd, 3, SPARED, "That could have been me."),
     (MineEnd, 1, ANY, "You didn't have to."),
     (MineMercy, 3, RELATED, "Thank you."),
     (MineMercy, 3, RELATED, "{x} will remember that."),
@@ -249,6 +367,10 @@ pub const SAYINGS: &[(When, u8, Ask, &str)] = &[
     (Guest, 3, SPARED, "You let me go. So I'm here."),
     (Guest, 2, |c| c.life.count(|d| matches!(d, Deed::Came(_))) > 1, "Again. You'll owe me."),
     (Guest, 2, ANY, "I owe you one. This is it."),
+    (Guest, 3, |c| c.life.has(|d| *d == Deed::Straw(false)), "The boy in the big coat sent me."),
+    (Guest, 2, GREEDY, "I was near. Is there anything to eat?"),
+    (Guest, 2, RESTLESS, "I ran the whole way."),
+    (Guest, 2, SLY, "They haven't seen me yet."),
     (Out, 3, ANY, "{jail} nights. But you came."),
     (Out, 3, |c| c.life.has(|d| matches!(d, Deed::Caged(_))), "I knew it'd be you."),
     (Out, 1, ANY, "Who are you?"),
@@ -281,6 +403,12 @@ impl Moment<'_> {
             "kin" => self.other.and_then(|o| kin(self.me, o)).map(Into::into),
             "iam" => self.other.and_then(|o| kin(o, self.me)).map(Into::into),
             "body" => self.other.map(|o| o.body.name().to_lowercase()),
+            "graced" => deed(|d| matches!(d, Deed::Grace(..))).map(|d| if let Deed::Grace(x, _) = d.1 { name(x) } else { String::new() }),
+            // A child of the speaker on the other side of the board.
+            "kid" => self.f.units.iter().map(|u| (u, &u.hunter)).find(|(u, h)| u.foe() && u.up() && h.parents.is_some_and(|p| p.0 == self.me.id || p.1 == self.me.id)).map(|(_, h)| h.name.clone()),
+            "left" => Some(count(NIGHTS - self.run.night)),
+            "gift" => deed(|d| matches!(d, Deed::Gifted(_))).map(|d| if let Deed::Gifted(g) = d.1 { gift_word(g).into() } else { String::new() }),
+            "found" => self.f.hero.worn.iter().flatten().find(|i| i.past.starts_with(&format!("{} carried", self.me.name))).map(|i| last_word(&i.name)),
             "dead" => grief().map(|d| if let Deed::Grief(x, ..) = d.1 { name(x) } else { String::new() }),
             "rel" => grief().map(|d| if let Deed::Grief(_, r, _) = &d.1 { r.clone() } else { String::new() }),
             "waited" => deed(|d| matches!(d, Deed::Left(_))).map(|d| if let Deed::Left(n) = d.1 { count(n) } else { String::new() }),
@@ -293,7 +421,7 @@ impl Moment<'_> {
             "be" => self.close(true).map(|c| c.1.into()),
             "foe" | "near" => self.close(false).map(|c| c.0),
             "foerel" | "nearrel" => self.close(false).map(|c| c.1.into()),
-            "parent" => self.me.parents.and_then(|p| [p.0, p.1].into_iter().find(|&i| self.run.life(i).spared() > 0)).and_then(|i| self.run.tree.iter().find(|h| h.id == i)).and_then(|h| kin(self.me, h)).map(Into::into),
+            "parent" => self.me.parents.and_then(|p| [p.0, p.1].into_iter().find(|&i| self.run.life(i).spared() > 0 && !self.run.life(i).has(|d| matches!(d, Deed::Finished(_))))).and_then(|i| self.run.tree.iter().find(|h| h.id == i)).and_then(|h| kin(self.me, h)).map(Into::into),
             "skill" => deed(|d| matches!(d, Deed::Taught(_))).and_then(|d| if let Deed::Taught(s) = d.1 { Some(s) } else { None }).filter(|s| self.f.hero.learned.iter().any(|l| l.skill == *s)).map(|s| s.name().to_lowercase()),
             "place" => match self.life.deeds.first() { Some((n, Deed::Met(p))) if *n < self.run.night => Some(at(*p).into()), _ => None },
             "gear" => self.f.hero.worn.iter().flatten().find(|i| i.blood == self.me.body.gift()).map(|i| last_word(&i.name)),
@@ -335,38 +463,60 @@ impl Run {
             if !talks || u.hunter.body == Body::Hart { continue }
             let other = other.and_then(|o| self.tree.iter().rev().find(|h| h.id == o));
             let c = Moment { run: self, f, me: &u.hunter, life: self.life(id), other };
-            for (line, (_, tier, ask, text)) in SAYINGS.iter().enumerate().filter(|(i, s)| s.0 == when && !self.lore.said.contains(i)) {
+            for (line, (_, tier, ask, raw)) in SAYINGS.iter().enumerate().filter(|(i, s)| s.0 == when && !self.lore.said.contains(i)) {
                 if *tier == 3 && when == Kneel && !self.knows(&u.hunter) { continue }
-                if ask(&c) && let Some(text) = c.fill(text) {
-                    let w = Word { who: id, text, line, turn };
-                    if when == Kneel { pleas.push((*tier, w)) } else { words.push((*tier, w)) }
+                if ask(&c) && let Some(text) = c.fill(raw) {
+                    // What you know from another winter waits behind everything new, the longest ago first.
+                    let heard = self.folk.past.said.iter().position(|m| *m == line_mark(raw));
+                    let w = Said { worth: 2 * *tier as i32 - if heard.is_some() { 3 } else { 0 }, ago: heard.unwrap_or(0), w: Word { who: id, text, line, turn } };
+                    if when == Kneel { pleas.push(w) } else if w.worth > 0 { words.push(w) }
                 }
             }
         }
         // Its own dice: what is said never changes what happens.
         let mut d = Dice(self.seed ^ (self.valleys as u64 * 7919 + turn as u64 * 131 + f.kneeling.len() as u64));
-        // At the start your own have as much to say as the others.
-        let mine = |w: &(u8, Word)| f.unit(w.1.who).is_some_and(|u| u.friend);
-        if ev.is_none() && words.iter().any(mine) && d.pick(2) == 0 { words.retain(mine) }
-        // Small talk only now and then.
-        let quiet = d.pick(3) > 0;
-        let mut choose = |mut all: Vec<(u8, Word)>, quiet: bool| {
-            let top = all.iter().map(|w| w.0).max()?;
-            all.retain(|w| w.0 == top);
-            (top > 1 || !quiet).then(|| all.swap_remove(d.pick(all.len())).1)
-        };
-        let word = choose(words, quiet);
-        let mut own = vec![];
-        while let Some(id) = pleas.first().map(|p| p.1.who) {
-            let (mine, rest): (Vec<_>, Vec<_>) = pleas.into_iter().partition(|p| p.1.who == id);
-            own.extend(choose(mine, quiet));
-            pleas = rest.into_iter().filter(|p| own.iter().all(|o: &Word| o.line != p.1.line)).collect();
+        // At the start it is your own or the others, not whoever has more to say.
+        let mine = |w: &Said| f.unit(w.w.who).is_some_and(|u| u.friend);
+        if ev.is_none() {
+            let own = d.pick(2) == 0;
+            if words.iter().any(|w| mine(w) == own) { words.retain(|w| mine(w) == own) }
         }
-        self.lore.said.extend(word.iter().chain(&own).map(|w| w.line));
+        // Whoever talks all the time says nothing. A turn of silence after every line, two before the same one speaks again.
+        if let Some((who, last)) = self.lore.spoke { words.retain(|w| turn > last + if w.w.who == who { 2 } else { (w.worth < 6) as i32 }) }
+        // What anybody could say only now and then, and what is close to its heart nearly always.
+        let dare = d.pick(6) as i32;
+        words.retain(|w| w.worth > dare);
+        let shy = d.pick(3) > 0;
+        let mut choose = |mut all: Vec<Said>| {
+            let top = all.iter().map(|w| w.worth).max()?;
+            all.retain(|w| w.worth == top);
+            let first = all.iter().map(|w| w.ago).min()?;
+            all.retain(|w| w.ago == first);
+            Some(all.swap_remove(d.pick(all.len())).w)
+        };
+        let word = choose(words);
+        let mut own = vec![];
+        while let Some(id) = pleas.first().map(|p| p.w.who) {
+            let (mine, rest): (Vec<_>, Vec<_>) = pleas.into_iter().partition(|p| p.w.who == id);
+            own.extend(choose(mine).filter(|w| !shy || SAYINGS[w.line].1 > 1));
+            pleas = rest.into_iter().filter(|p| own.iter().all(|o: &Word| o.line != p.w.line)).collect();
+        }
+        for w in word.iter().chain(&own) {
+            self.lore.said.push(w.line);
+            self.folk.past.heard_again(line_mark(SAYINGS[w.line].3));
+        }
+        if let Some(w) = &word { self.lore.spoke = Some((w.who, turn)) }
         self.lore.word = word.or(self.lore.word.take());
         let Stage::Fight(f) = &self.stage else { return };
         self.lore.pleas.retain(|p| f.kneeling.contains(&p.who));
         self.lore.pleas.extend(own);
+    }
+    /// A new winter begins with what the last ones left in your head. The first words of it are chosen anew.
+    pub fn inherit(&mut self, past: Past) {
+        self.folk.past = past;
+        self.lore.said.clear();
+        (self.lore.word, self.lore.spoke) = (None, None);
+        self.speak(None);
     }
     /// Who could have something to say about these events.
     fn moments(&self, f: &Fight, ev: Option<&[Event]>) -> Vec<(When, u32, Option<u32>)> {
@@ -429,13 +579,18 @@ impl Run {
         all.retain(|l| !self.lore.said.contains(&l.0));
         let mut d = Dice(self.seed ^ (self.night as u64 * 401 + self.home.visits as u64));
         d.shuffle(&mut all);
-        all.sort_by_key(|l| std::cmp::Reverse(l.1));
+        // What Bly has told you in another winter waits, the longest ago first.
+        let heard = |l: &(usize, u8, String)| self.folk.past.said.iter().position(|m| *m == l.0 as u32);
+        all.sort_by_key(|l| (heard(l).map_or(-2 * l.1 as i32, |_| 3 - 2 * l.1 as i32), heard(l)));
         // Two lines are never about the same thing.
         let mut lines: Vec<(usize, u8, String)> = vec![];
         for l in all {
             if lines.len() < 2 && lines.iter().all(|o| o.1 != l.1) { lines.push(l) }
         }
-        self.lore.said.extend(lines.iter().map(|l| l.0));
+        for l in &lines {
+            self.lore.said.push(l.0);
+            self.folk.past.heard_again(l.0 as u32);
+        }
         self.lore.evening = lines.into_iter().map(|l| l.2).collect();
     }
     /// Every line that is true tonight: its number, how much it matters, and its words.
@@ -459,17 +614,18 @@ impl Run {
         let missing = self.home.caught.first().map(|c| &c.0);
         add(7, line(missing, "{a}'s bowl is where it was. I can't move it."));
         add(7, line(missing, "I asked the others about {a}. They looked at the door."));
-        let lost = self.lore.lives.iter().find(|l| l.1.deeds.iter().any(|d| d.0 + 4 > night && matches!(d.1, Deed::Left(_) | Deed::Strayed(_)))).map(|l| name(*l.0));
+        let lost = self.lore.lives.iter().find(|l| l.1.deeds.iter().any(|d| d.0 + 4 > night && matches!(d.1, Deed::Left(_) | Deed::Strayed(..)))).map(|l| name(*l.0));
         add(7, lost.as_ref().map(|x| format!("Nobody talks about {x}. Everybody thinks of it.")));
         add(7, lost.as_ref().map(|x| format!("I still put out food for {x}. I know.")));
-        let grief = den.iter().find_map(|h| life(h).deeds.iter().rev().find_map(|d| match &d.1 { Deed::Grief(x, r, _) if d.0 + 5 > night => Some((h.name.clone(), name(*x), r.clone())), _ => None }));
-        add(6, grief.as_ref().map(|(a, x, _)| format!("{a} was up all night. It was about {x}, I think.")));
-        add(6, grief.as_ref().map(|(a, _, r)| format!("Does {a} know it was you? About its {r}?")));
+        let grief = den.iter().find_map(|h| life(h).deeds.iter().rev().find_map(|d| match &d.1 { Deed::Grief(x, r, there) if d.0 + 5 > night => Some((h.name.clone(), name(*x), r.clone(), *there)), _ => None }));
+        add(6, grief.as_ref().map(|(a, x, ..)| format!("{a} was up all night. It was about {x}, I think.")));
+        add(6, grief.as_ref().filter(|g| !g.3).map(|(a, _, r, _)| format!("Does {a} know it was you? About its {r}?")));
+        add(6, grief.as_ref().filter(|g| g.3).map(|(a, _, r, _)| format!("{a} told me about its {r}. Not in words.")));
         let sore = self.home.den.iter().find(|k| k.tired > night).map(|k| &k.h);
         add(5, line(sore, "{a} is still limping. It won't let me look."));
         add(5, line(sore, "{a} sleeps with one leg up. I made it soup."));
         // Hearts.
-        let cold = one(&|h| self.bond(h.id) == 0);
+        let cold = one(&|h| self.strays(h.id));
         add(5, line(cold, "{a} sits with its face to the wall."));
         add(5, line(cold, "{a} didn't look up when you came in. I'm sorry."));
         add(5, line(cold, "If I were {a}, I wouldn't come home either."));
@@ -508,6 +664,22 @@ impl Run {
         let away = self.home.away.first().map(|a| &a.h);
         add(3, away.zip(den.first()).map(|(x, a)| format!("{}'s bed is empty. {} keeps looking at it.", x.name, a.name)));
         add(3, line(away, "I leave the lantern on for {a}."));
+        // Mina's own.
+        let hers = one(&|h| h.minas()).or(self.beast.iter().chain(&self.other).map(|b| &b.0).find(|h| h.minas()));
+        let ago = |n: i32, f: fn(&Hers) -> bool| hers.filter(|h| life(h).deeds.iter().any(|d| d.0 + n > night && matches!(&d.1, Deed::Hers(x) if f(x))));
+        add(6, line(ago(2, |x| matches!(x, Hers::Page(..))), "{a} slept on Mina's page. I let it."));
+        add(6, line(ago(2, |x| matches!(x, Hers::Waited(_))), "{a} sat on the stairs till you were back. I brought it soup."));
+        add(6, line(ago(3, |x| *x == Hers::Dragged), "{a} won't leave your door. It thinks you'll fall again."));
+        add(6, line(ago(4, |x| *x == Hers::Vow(Folk::Edda)), "The bell rang, and {a} ran up. It came down very slowly."));
+        add(7, line(hers.filter(|_| self.eve() == NIGHTS && night == NIGHTS - 1), "{a} gave me the scarf to hold. Then it wanted it back."));
+        add(5, line(hers.filter(|_| night > 30), "{a} sleeps with its head on the floor now. It's listening."));
+        add(5, line(hers.filter(|h| h.stage() > 0), "{a} still tries to fit in the small basket."));
+        add(4, line(hers, "I said Mina's name by accident. {a} looked behind the door."));
+        add(4, line(hers, "{a} put its nose under Mina's door and left it there."));
+        add(4, line(hers, "{a} holds the scarf in its mouth when it sleeps."));
+        add(4, line(hers.filter(|_| den.len() > 1), "{a} showed the others where Mina used to sit."));
+        add(4, line(hers, "Edda gives {a} the crusts. It pretends they're for me."));
+        add(4, line(hers, "I asked {a} where Mina is. It lay down facing the stairs."));
         // What they are like.
         let of = |t: Temper| one(&|h| temper(h) == t);
         add(2, line(of(Temper::Greedy), "{a} counted the carrots. Twice."));

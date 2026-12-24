@@ -66,7 +66,8 @@ pub enum Deed {
     /// Nights it waited for you in a cage, in vain or not.
     Left(i32),
     Rescued(i32, usize),
-    Strayed(usize),
+    /// It had no heart for you: where it went, and whether it did the work first.
+    Strayed(usize, bool),
     /// Somebody else had an errand in the same place.
     Shared(u32, usize),
     Pet,
@@ -80,6 +81,10 @@ pub enum Deed {
     /// It stood with the Hart on the last night.
     Stood,
     Down,
+    /// The big one under Bly's straw: it came home with you, or Bly told it who let it go.
+    Straw(bool),
+    /// Only Mina's beast has these.
+    Hers(Hers),
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Life {
@@ -98,12 +103,15 @@ pub struct Word {
 }
 /// Everything the winter remembers about its beasts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Lore {
     pub lives: BTreeMap<u32, Life>,
     /// Lines that have been used up.
     pub said: Vec<usize>,
     /// What is being said in this turn of the fight.
     pub word: Option<Word>,
+    /// Who spoke last, and in which turn.
+    pub spoke: Option<(u32, i32)>,
     /// What those on their knees have to say.
     pub pleas: Vec<Word>,
     /// What Bly tells you about tonight.
@@ -112,8 +120,12 @@ pub struct Lore {
     pub side: Vec<u32>,
     /// Somebody has already thrown itself in front of you on this trip.
     pub braved: bool,
-    /// You have petted somebody on this visit.
+    /// You have petted somebody tonight.
     pub petted: bool,
+    /// Who came home with you from the last trip.
+    pub walked: Vec<u32>,
+    /// The night you went down without Mina's beast, or 0.
+    pub waits: i32,
 }
 /// A life worth remembering, on its stone in the Grove.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -122,6 +134,9 @@ pub struct Stone {
     pub blood: Blood,
     pub line: String,
     pub scar: bool,
+    /// What kind of sentence it is, so that two winters don't say the same.
+    #[serde(default)]
+    pub kind: usize,
 }
 
 /// "in the Hollow", with the Elder's den and the Heart after the four lands.
@@ -141,7 +156,6 @@ pub fn kin(a: &Hunter, b: &Hunter) -> Option<&'static str> {
     let i = !she(b.id) as usize;
     match () {
         _ if a.id == b.id => None,
-        _ if a.parents.is_some_and(|p| p.1 == b.id && she(p.0) == she(p.1)) => Some(["other mother", "other father"][i]),
         _ if of(a, b) => Some(["mother", "father"][i]),
         _ if of(b, a) => Some(["daughter", "son"][i]),
         _ if near() => Some(["sister", "brother"][i]),
@@ -155,6 +169,10 @@ pub fn plain(item: &str) -> &str {
 }
 fn who(id: u32) -> String {
     if id == HART { "the White Hart".into() } else { name(id) }
+}
+/// A piece the way you would say it: "the Foxfur Gloves", "Orrin's hammer".
+fn the(item: &str) -> String {
+    if item.contains("'s ") || item.starts_with("Twelve") { item.into() } else { format!("the {item}") }
 }
 fn few(n: usize) -> String {
     ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].get(n).map_or(n.to_string(), |w| w.to_string())
@@ -218,18 +236,19 @@ impl Deed {
             Deed::Fell(p) => vec![format!("It went down {} and limped out.", at(*p)), format!("It couldn't go on {}.", at(*p)), format!("You let it go down {}.", at(*p))],
             Deed::Shield(x) => vec![format!("It threw itself between you and {}.", who(*x)), format!("It took the blow {} meant for you.", who(*x)), format!("{} would have had you. It stood in the way.", cap(&who(*x)))],
             Deed::Dug(n, p) => vec![format!("It dug up {n} amber {}.", at(*p)), format!("It came home from {} dirty, with {n} amber.", from(*p))],
-            Deed::Found(i, p) => vec![format!("It brought you {i} from {}.", from(*p)), format!("It dragged {i} all the way from {}.", from(*p))],
-            Deed::Brought(g, p) => vec![format!("It brought {} from {}.", part_name(*g).to_lowercase(), from(*p)), format!("It came home from {} with {}.", from(*p), part_name(*g).to_lowercase())],
+            Deed::Found(i, p) => vec![format!("It brought you {} from {}.", the(i), from(*p)), format!("It dragged {} all the way from {}.", the(i), from(*p))],
+            Deed::Brought(g, p) => vec![format!("It brought some {} from {}.", part_name(*g).to_lowercase(), from(*p)), format!("It came home from {} with some {}.", from(*p), part_name(*g).to_lowercase())],
             Deed::Marked(p) => vec![format!("It marked a way through {}.", from(*p)), format!("It left its scent all over {} for you.", from(*p))],
             Deed::Stalked => all(&["It watched an Elder sleep, and told you.", "It found out where the Elder hurts."]),
             Deed::Stole(i) => vec![format!("It stole your {i} back."), format!("It fetched your {i}. Nobody saw it.")],
             Deed::Late(p) => vec![format!("It came too late {}, and was sorry.", at(*p))],
-            Deed::Mouth(t) => vec![format!("It came home with {} in its mouth.", t.name().to_lowercase())],
+            Deed::Mouth(t) => vec![format!("It came home with {} in its mouth.", t.one())],
             Deed::Limped(p) => vec![format!("It came home from {} limping, with nothing.", from(*p)), format!("Something {} was stronger than it.", at(*p))],
             Deed::Caged(p) => vec![format!("It didn't come back from {}. They caged it.", from(*p)), format!("They caught it {} on your errand.", at(*p))],
             Deed::Left(n) => vec![format!("It waited {n} nights in the cage. You didn't come."), format!("{n} nights in a cage. Then it stopped waiting.")],
             Deed::Rescued(n, p) => vec![format!("It sat {n} night{} in a cage {}. You came.", s(*n), at(*p)), format!("You got it out {}, after {n} night{}.", at(*p), s(*n))],
-            Deed::Strayed(p) => vec![format!("It did your errand {}, and didn't come home.", at(*p)), format!("It had no heart for you, and stayed {}.", at(*p))],
+            Deed::Strayed(p, true) => vec![format!("It did your errand {}, and didn't come home.", at(*p))],
+            Deed::Strayed(p, false) => vec![format!("It went to {} for you, and kept walking.", from(*p)), format!("It had no heart for you, and stayed {}.", at(*p))],
             Deed::Shared(x, p) => vec![format!("{} had work {} too. They get on.", who(*x), at(*p))],
             Deed::Pet => all(&["It let you touch it.", "You sat with it until it slept.", "It fell asleep on your boots."]),
             Deed::Passed(x) => vec![format!("You took {} along instead.", who(*x)), format!("It watched you leave with {}.", who(*x))],
@@ -237,9 +256,12 @@ impl Deed {
             Deed::LetGo => all(&["You opened the Den, and it went.", "You sent it back to the wild."]),
             Deed::Trained => all(&["You trained together by a fire.", "You taught it something by a fire."]),
             Deed::Gifted(g) => vec![format!("It sat down with strangers, and got {}.", gift_word(*g))],
-            Deed::Child(c, x) => vec![format!("It had a child with {}: {}.", who(*x), who(*c)), format!("{} is its child. {} is the {}{}.", who(*c), who(*x), if she(*x) == she(id) { "other " } else { "" }, if she(*x) { "mother" } else { "father" })],
+            Deed::Child(c, x) => vec![format!("It had a child with {}: {}.", who(*x), who(*c)), format!("{} is its child, with {}.", who(*c), who(*x))],
             Deed::Stood => all(&["On the last night it stood with the Hart.", "It stood beside the White Hart, against you."]),
             Deed::Down => all(&["It went all the way down with you.", "It was with you at the Heart."]),
+            Deed::Straw(true) => all(&["It hid under Bly's straw. It came out for you.", "It wears a rag of Jory's coat. Bly let it go with you."]),
+            Deed::Straw(false) => all(&["It hid under Bly's straw, until Bly told it about you."]),
+            Deed::Hers(h) => h.ways(),
         }
         .into_iter().map(|t| if id == HART { String::new() } else { t }).collect()
     }
@@ -248,8 +270,9 @@ impl Deed {
         match self {
             Deed::Shield(_) => 10,
             Deed::Back(_) => 0,
-            Deed::Rescued(..) | Deed::Finished(_) | Deed::Left(_) | Deed::Born(..) | Deed::With | Deed::Scarf => 8,
-            Deed::Felled(_) | Deed::Crowned | Deed::Strayed(_) | Deed::Grief(_, _, true) | Deed::Freed(_) | Deed::Snare(_) | Deed::Given(_) | Deed::LetGo | Deed::Down => 7,
+            Deed::Rescued(..) | Deed::Finished(_) | Deed::Left(_) | Deed::Born(..) | Deed::With | Deed::Scarf | Deed::Straw(_) => 8,
+            Deed::Hers(h) => h.weight(),
+            Deed::Felled(_) | Deed::Crowned | Deed::Strayed(..) | Deed::Grief(_, _, true) | Deed::Freed(_) | Deed::Snare(_) | Deed::Given(_) | Deed::LetGo | Deed::Down => 7,
             Deed::Spared | Deed::Came(_) | Deed::Stole(_) | Deed::Caged(_) | Deed::Stood | Deed::Took(_) | Deed::Child(..) | Deed::Grief(..) | Deed::Path(_) => 6,
             Deed::Met(_) | Deed::Home | Deed::Hunted(_) | Deed::Grace(..) | Deed::Stalked | Deed::Won(Goal::Elder, _) | Deed::Watched(_) | Deed::Gifted(_) | Deed::NoBed => 5,
             Deed::Fell(_) | Deed::Returned(_) | Deed::Found(..) | Deed::Pet | Deed::Walks | Deed::Ate(true) | Deed::Helped => 4,
@@ -266,12 +289,14 @@ fn cap(t: &str) -> String {
     let mut c = t.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
-fn gift_word(g: Gift) -> &'static str {
+pub(crate) fn gift_word(g: Gift) -> &'static str {
     ["quick feet", "a shell", "wings", "tusks", "venom", "a fire inside"][g as usize]
 }
 /// One entry of a life in words. The same entry always reads the same.
 pub fn tell(id: u32, night: i32, d: &Deed) -> String {
-    let mut ways = d.ways(id);
+    one_of(d.ways(id), id, night, d)
+}
+fn one_of(mut ways: Vec<String>, id: u32, night: i32, d: &Deed) -> String {
     let i = Dice(id as u64 * 977 + night as u64 * 31 + d.weight() as u64).pick(ways.len());
     ways.swap_remove(i)
 }
@@ -368,8 +393,11 @@ impl Run {
                 }
             }
         }
+        // What she left there it finds the first time it walks through a land with you.
+        let new = |run: &Run, id: u32| run.valleys > 0 && p < 4 && !run.life(id).has(|d| *d == Deed::Hers(Hers::Trace(p)));
+        if self.fight().is_some_and(|f| f.units.iter().any(|u| u.friend && u.hunter.minas() && new(self, u.id()))) { self.hers(Hers::Trace(p)) }
         if let Stage::Fight(f) = &mut self.stage { f.brave = brave }
-        (self.lore.word, self.lore.pleas) = (None, vec![]);
+        (self.lore.word, self.lore.pleas, self.lore.spoke) = (None, vec![], None);
         self.speak(None);
     }
     /// What an action did to those who live through it.
@@ -464,9 +492,32 @@ impl Run {
         for id in std::mem::take(&mut self.lore.side) {
             if fit.contains(&id) { self.warm(id, 1) }
         }
-        (self.lore.braved, self.lore.petted) = (false, false);
+        self.lore.braved = false;
     }
-    /// Once a visit you have time for one of them. It gets a heart.
+    /// Back in the village: who came up with you, and who sat on the stairs.
+    pub(crate) fn come_in(&mut self) {
+        self.lore.walked = self.beast.iter().chain(&self.other).map(|b| b.0.id).collect();
+        let n = self.night - std::mem::take(&mut self.lore.waits);
+        if self.stays() {
+            let id = self.minas().unwrap().id;
+            if n < self.night && n > self.life(id).deeds.iter().filter_map(|d| if let Deed::Hers(Hers::Waited(n)) = d.1 { Some(n) } else { None }).max().unwrap_or(1) { self.hers(Hers::Waited(n)) }
+            if self.folk.since.page { self.hers(Hers::Page(self.pages - 1, false)) }
+        }
+    }
+    /// You go down the stairs: only now is it settled who comes along and who has to watch.
+    pub(crate) fn set_off(&mut self) {
+        let with = self.beast.iter().chain(&self.other).map(|b| b.0.id);
+        let new: Vec<u32> = with.filter(|i| !self.lore.walked.contains(i)).collect();
+        for &id in &new {
+            if !self.life(id).has(|d| *d == Deed::Walks) { self.note(id, Deed::Walks) }
+        }
+        for id in std::mem::take(&mut self.lore.walked) {
+            if let Some(&x) = new.first() && self.home.den.iter().any(|k| k.h.id == id && k.tired <= self.night) { self.note(id, Deed::Passed(x)) }
+        }
+        self.lore.waits = if self.stays() { self.night } else { 0 };
+        if self.trip.as_ref().is_some_and(|t| t.stops[0].goal == Goal::Hart) { self.hers(Hers::Last(self.led())) }
+    }
+    /// Every night you have time for one of them. It gets a heart.
     pub fn pet(&mut self, id: u32) -> bool {
         let near = self.beast.iter().chain(&self.other).any(|b| b.0.id == id) || self.home.den.iter().any(|k| k.h.id == id);
         if !matches!(self.stage, Stage::Home) || self.lore.petted || !near || self.bond(id) >= HEARTS { return false; }
@@ -476,9 +527,10 @@ impl Run {
         true
     }
     /// It has no heart for you: it does the work, or not, and never comes home. The pack takes it in.
-    pub(crate) fn stray(&mut self, h: Hunter, land: usize) {
-        self.note(h.id, Deed::Strayed(land));
-        self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} didn't come home. It hunts with them now.", h.name), got: None, good: false });
+    pub(crate) fn stray(&mut self, h: Hunter, land: usize, fine: bool) {
+        self.note(h.id, Deed::Strayed(land, fine));
+        let how = if fine { "was gone again before anybody saw it" } else { "didn't come home" };
+        self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} {how}. It hunts with them now.", h.name), got: None, good: false });
         if self.pack.len() >= room(self.depth()) { self.pack.pop(); }
         self.pack.insert(0, h);
     }
@@ -501,8 +553,12 @@ impl Run {
         let l = self.life(id);
         let left = |n: i32| format!("{n} night{}", s(n));
         if let Some((n, _)) = l.last(|d| matches!(d, Deed::Finished(_))) { return format!("Gone since night {n}.") }
-        if self.beast.iter().chain(&self.other).any(|b| b.0.id == id) { return "Walks with you.".into() }
+        let hers = self.known(id).is_some_and(Hunter::minas);
+        if self.beast.iter().chain(&self.other).any(|b| b.0.id == id) { return if hers { "Walks one step ahead of you." } else { "Walks with you." }.into() }
+        // On the board you can see where it is.
+        if let Some(u) = self.fight().and_then(|f| f.unit(id)) { return if u.friend { "Stands beside you." } else if u.up() { "Stands against you." } else { "Kneels before you." }.into() }
         if let Some(k) = self.home.den.iter().find(|k| k.h.id == id) {
+            if hers && k.tired <= self.night { return if self.eve() == NIGHTS && self.night == NIGHTS - 1 { "Sits by the last stair. It knows what night it is." } else { "Sits on the top stair and looks down." }.into() }
             return if k.tired > self.night { format!("In bed for {} more.", left(k.tired - self.night)) } else { "Sleeps in the Den.".into() };
         }
         if let Some(a) = self.home.away.iter().find(|a| a.h.id == id) { return format!("Out {}, back in {}.", at(a.errand.land), left((a.back - self.night).max(1))) }
@@ -515,16 +571,23 @@ impl Run {
     /// Its life in sentences, the oldest first, `room` of them at most. One night can hold several.
     pub fn story(&self, id: u32, room: usize) -> Vec<(i32, String)> {
         let l = self.life(id);
+        let hers = self.known(id).is_some_and(Hunter::minas);
         let back = |i: &usize| matches!(l.deeds[*i].1, Deed::Back(_));
-        let (turns, mut best): (Vec<usize>, Vec<usize>) = (0..l.deeds.len()).partition(back);
+        // One hare is a story, ten are a habit.
+        let hare = |i: usize| matches!(l.deeds[i].1, Deed::Ate(_));
+        let first = (0..l.deeds.len()).find(|&i| hare(i));
+        let (turns, mut best): (Vec<usize>, Vec<usize>) = (0..l.deeds.len()).filter(|&i| !hare(i) || Some(i) == first).partition(back);
         // The first line and the last one always stay.
         best.sort_by_key(|&i| (i > 0, -l.deeds[i].1.weight() - 4 * (i + 1 == l.deeds.len()) as i32, std::cmp::Reverse(i)));
         best.truncate(room.saturating_sub(turns.len()));
         // The nights only need a word where the page would run backwards.
         best.extend(turns.into_iter().filter(|t| best.iter().any(|i| i < t && l.deeds[*i].0 > l.deeds[*t].0) && best.iter().any(|i| i > t)).collect::<Vec<_>>());
         best.sort();
-        let mut told: Vec<_> = best.into_iter().map(|i| (l.deeds[i].0, tell(id, l.deeds[i].0, &l.deeds[i].1))).collect();
-        // Two hares in one night are one line.
+        let mut told: Vec<_> = best.into_iter().map(|i| {
+            let (night, d) = &l.deeds[i];
+            let own = if hers { d.hers() } else { vec![] };
+            (*night, if own.is_empty() { tell(id, *night, d) } else { one_of(own, id, *night, d) })
+        }).collect();
         told.dedup();
         told
     }
@@ -539,7 +602,7 @@ impl Run {
             if let Some(rel) = kin(&u.hunter, h) { all.push(format!("It is {}'s {rel}. {} is watching.", u.hunter.name, u.hunter.name)) }
         }
         if let Some((_, Deed::Left(n))) = l.last(|d| matches!(d, Deed::Left(_))) { all.push(format!("It waited {n} nights in a cage for you.")) }
-        if let Some((n, _)) = l.last(|d| matches!(d, Deed::Strayed(_))) { all.push(format!("It slept in your Den until night {n}.")) }
+        if let Some((n, _)) = l.last(|d| matches!(d, Deed::Strayed(..))) { all.push(format!("It slept in your Den until night {n}.")) }
         if let Some(i) = &h.loot { all.push(format!("It wears your {}.", plain(&i.name))) }
         if let Some((n, _)) = l.last(|d| matches!(d, Deed::Felled(_))) { all.push(format!("It brought you down on night {n}.")) }
         match l.spared() {
@@ -553,6 +616,7 @@ impl Run {
         match l.deeds.first() {
             Some((_, Deed::Born(a, b, true))) => all.push(format!("You chose its parents, {} and {}.", who(*a), who(*b))),
             Some((_, Deed::Born(a, b, false))) => all.push(format!("Its parents are {} and {}.", who(*a), who(*b))),
+            Some((n, Deed::Straw(_))) => all.push(format!("Bly hid it under the straw until night {n}.")),
             Some((n, Deed::Met(p))) if *n < self.night || l.has(|d| matches!(d, Deed::Back(_))) => all.push(format!("You met on night {n}, {}.", at(*p))),
             _ => {}
         }
@@ -564,41 +628,68 @@ impl Run {
         all.truncate(2);
         all
     }
-    /// The three best lives of this winter.
-    pub fn stones(&self) -> Vec<Stone> {
-        let worth = |l: &Life| l.deeds.iter().map(|d| (d.1.weight() - 2).max(0).pow(2)).sum::<i32>() + 20 * l.bond as i32;
-        let mut all: Vec<(&u32, &Life)> = self.lore.lives.iter().filter(|l| l.1.deeds.len() > 2).collect();
+    /// The three best lives of this winter. `old` are the stones that stand already.
+    pub fn stones(&self, old: &[Stone]) -> Vec<Stone> {
+        // Many different things make a life, not one thing ten times.
+        let worth = |l: &Life| {
+            let kind = |i: usize| std::mem::discriminant(&l.deeds[i].1);
+            (0..l.deeds.len()).filter(|&i| (0..i).all(|j| kind(j) != kind(i))).map(|i| (l.deeds[i].1.weight() - 2).max(0).pow(2)).sum::<i32>() + 8 * l.bond as i32
+        };
+        // Mina's beast is there every winter. It gets a stone for what no other could have done.
+        let great = |l: &Life| l.scar() || l.has(|d| matches!(d, Deed::Hers(Hers::End(_, _, true))));
+        let mut all: Vec<(&u32, &Life)> = self.lore.lives.iter().filter(|l| l.1.deeds.len() > 2 && (l.1.deeds[0].1 != Deed::Scarf || great(l.1))).collect();
         all.sort_by_key(|l| (-worth(l.1), *l.0));
         let mut out: Vec<Stone> = vec![];
         for (id, l) in all {
             let Some(h) = self.alive().chain(self.tree.iter().rev()).find(|h| h.id == *id) else { continue };
-            let line = self.epitaph(*id, l, &out);
-            out.push(Stone { name: h.name.clone(), blood: h.blood(), line, scar: l.scar() });
+            let lines = self.epitaphs(*id, l);
+            // Side by side they don't say the same thing, and not what the last two winters said either.
+            let new = |n: usize| lines.iter().find(|t| out.iter().chain(old.iter().rev().take(n)).all(|o| o.kind != t.0));
+            let (kind, line) = new(6).or(new(3)).or(new(0)).unwrap_or(&lines[0]).clone();
+            out.push(Stone { name: h.name.clone(), blood: h.blood(), line, scar: l.scar(), kind });
             if out.len() == 3 { break }
         }
         out
     }
-    fn epitaph(&self, id: u32, l: &Life, taken: &[Stone]) -> String {
-        let (won, young) = (l.count(|d| matches!(d, Deed::Won(..))), l.count(|d| matches!(d, Deed::Child(..))));
-        let mut all: Vec<String> = vec![];
-        let mut add = |t: Option<String>| all.extend(t);
-        add(l.last(|d| matches!(d, Deed::Shield(_))).map(|d| if let Deed::Shield(x) = &d.1 { format!("It stood between you and {}.", who(*x)) } else { String::new() }));
-        add(l.last(|d| matches!(d, Deed::Rescued(..))).map(|d| if let Deed::Rescued(n, _) = d.1 { format!("It waited {n} night{} in a cage. You came.", s(n)) } else { String::new() }));
-        add(l.last(|d| matches!(d, Deed::Left(_))).map(|d| if let Deed::Left(n) = d.1 { format!("It waited {n} nights. Nobody came.") } else { String::new() }));
-        add((l.has(|d| *d == Deed::Crowned) && l.spared() > 0).then(|| "You let it go, and it became an Elder.".into()));
+    /// What could stand on its stone, by kind, the rarest first.
+    fn epitaphs(&self, id: u32, l: &Life) -> Vec<(usize, String)> {
+        let mut all: Vec<(usize, String)> = vec![];
+        let mut kind = 0;
+        let mut add = |t: Option<String>| {
+            kind += 1;
+            all.extend(t.map(|t| (kind, t)));
+        };
+        let find = |f: fn(&Deed) -> bool| l.last(f);
+        let mine = self.mine().any(|h| h.id == id);
+        let last = |f: fn(&Deed) -> bool, how: &dyn Fn(i32, &Deed) -> String| l.last(f).map(|d| how(d.0, &d.1));
+        let won = l.count(|d| matches!(d, Deed::Won(..)));
+        let young: Vec<String> = l.deeds.iter().filter_map(|d| if let Deed::Child(c, _) = d.1 { Some(name(c)) } else { None }).collect();
+        let hers = l.has(|d| *d == Deed::Scarf);
+        add(find(|d| matches!(d, Deed::Hers(Hers::End(_, _, true)))).map(|d| if let Deed::Hers(Hers::End(true, ..)) = d.1 { "It wore her scarf to the Heart, and home again.".into() } else { "It wore her scarf to the Heart, and stayed with you.".into() }));
+        add(last(|d| matches!(d, Deed::Shield(_)), &|n, d| if hers { "It had lost Mina. It wouldn't lose you.".into() } else if let Deed::Shield(x) = d { format!("It stood between you and {} on night {n}.", who(*x)) } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Rescued(..)), &|_, d| if let Deed::Rescued(n, p) = d { format!("It waited {n} night{} in a cage {}. You came.", s(*n), at(*p)) } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Left(_)), &|_, d| if let Deed::Left(n) = d { format!("It waited {n} nights in a cage. Nobody came.") } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Grief(_, _, true)), &|_, d| if let Deed::Grief(x, rel, _) = d { format!("It saw you finish its {rel} {}, and stayed.", who(*x)) } else { String::new() }).filter(|_| mine));
+        add(last(|d| matches!(d, Deed::Straw(true)), &|_, _| "It hid from everybody but Bly, and then from nobody.".into()));
+        add(last(|d| matches!(d, Deed::Stole(_)), &|_, d| if let Deed::Stole(i) = d { format!("It stole your {i} back.") } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Took(_)), &|_, d| if let Deed::Took(i) = d { format!("It wore your {i} to the end.") } else { String::new() }).filter(|_| !l.has(|d| matches!(d, Deed::Returned(_)))));
+        add(last(|d| matches!(d, Deed::Won(Goal::Elder, _)), &|n, _| format!("It stood beside you against the Elder of night {n}.")));
+        add(last(|d| matches!(d, Deed::Crowned), &|n, _| format!("You let it go. It was the Elder of night {n}.")).filter(|_| l.spared() > 0));
+        add((l.spared() > 0).then(|| last(|d| matches!(d, Deed::Felled(_)), &|n, _| format!("It brought you down on night {n}. You let it go."))).flatten());
+        add((young.len() > 1).then(|| format!("{} of {}.", if she(id) { "Mother" } else { "Father" }, match &young[..] { [a, b] => format!("{a} and {b}"), [a, b, c] => format!("{a}, {b} and {c}"), all => format!("{}, {} the last", few(all.len()), all[all.len() - 1]) })));
         add((won > 2).then(|| format!("{} valleys at your side.", cap(&few(won)))));
-        add(l.last(|d| matches!(d, Deed::Stole(_))).map(|d| if let Deed::Stole(i) = &d.1 { format!("It stole your {i} back.") } else { String::new() }));
-        add(l.last(|d| matches!(d, Deed::Felled(_))).map(|d| format!("It brought you down on night {}.", d.0)));
-        add(l.last(|d| matches!(d, Deed::Strayed(_))).map(|_| "It did its work, and didn't come home.".into()));
-        add((young > 1).then(|| format!("{} of {}.", if she(id) { "Mother" } else { "Father" }, few(young))));
+        add(last(|d| matches!(d, Deed::Found(..)), &|_, d| if let Deed::Found(i, p) = d { format!("It dragged {} home from {}.", the(i), from(*p)) } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Strayed(..)), &|n, _| format!("It left on night {n}, and didn't look back.")));
+        add(last(|d| matches!(d, Deed::Stood), &|_, _| "On the last night it stood with the Hart.".into()));
+        add(last(|d| matches!(d, Deed::Came(_)), &|n, _| format!("It came to help you on night {n}.")));
+        add(last(|d| matches!(d, Deed::Given(_)), &|_, d| if let Deed::Given(f) = d { format!("It keeps {} company.", f.name()) } else { String::new() }));
+        add(last(|d| matches!(d, Deed::Freed(_) | Deed::Snare(_)), &|n, _| format!("You found it caught on night {n}, and set it free.")));
+        add(l.deeds.first().and_then(|d| if let Deed::Born(a, b, true) = d.1 { Some(format!("Child of {} and {}. You chose them.", who(a), who(b))) } else { None }));
         add((l.spared() > 1).then(|| format!("You let it go {}.", times(l.spared()))));
-        add(l.last(|d| matches!(d, Deed::Came(_))).map(|d| format!("It came to help you on night {}.", d.0)));
-        add(l.last(|d| matches!(d, Deed::Given(_))).map(|d| if let Deed::Given(f) = d.1 { format!("It keeps {} company.", f.name()) } else { String::new() }));
-        add(l.last(|d| matches!(d, Deed::Freed(_) | Deed::Snare(_))).map(|_| "You found it caught, and set it free.".into()));
-        add(l.last(|d| matches!(d, Deed::Finished(_))).map(|d| format!("It fought you until night {}.", d.0)));
+        add(last(|d| matches!(d, Deed::Felled(_)), &|n, _| format!("It brought you down on night {n}.")));
+        add(last(|d| matches!(d, Deed::Finished(_)), &|n, _| format!("It fought you until night {n}.")));
+        add(last(|d| *d == Deed::Home, &|n, _| format!("It slept in your Den from night {n}.")));
         add(Some(format!("It was there from night {}.", l.deeds[0].0)));
-        // Three stones side by side don't say the same thing.
-        let first = all[0].clone();
-        all.into_iter().find(|t| taken.iter().all(|o| o.line != *t)).unwrap_or(first)
+        all
     }
 }

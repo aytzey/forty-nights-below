@@ -849,7 +849,7 @@ fn any_descent_keeps_the_rules() {
             assert_eq!(serde_json::to_string(&run).unwrap(), saved, "{why}");
             assert!(run.sound() && run.hero.hp <= run.hero.max_hp && (run.hero.hp > 0 || matches!(run.stage, Stage::End(_))), "{why}: {} of {} HP, {} Elders", run.hero.hp, run.hero.max_hp, run.elders);
             let h = &run.home;
-            assert!(h.amber >= 0 && run.sack.amber >= 0 && h.stash.len() <= STASH && h.den.len() + h.away.len() <= h.beds() && h.parts.iter().chain(&run.sack.parts).all(|&n| n >= 0) && run.hero.tools.len() <= POCKETS && run.echoes.len() <= 5, "{why}: {h:?}");
+            assert!(h.amber >= 0 && run.sack.amber >= 0 && h.stash.len() <= STASH && h.den.len() + h.away.len() <= h.beds() + 1 - run.minas().is_none_or(|m| run.beast.iter().chain(&run.other).any(|b| b.0.id == m.id)) as usize && h.parts.iter().chain(&run.sack.parts).all(|&n| n >= 0) && run.hero.tools.len() <= POCKETS && run.echoes.len() <= 5, "{why}: {h:?}");
             let mine = h.den.iter().map(|k| &k.h).chain(h.away.iter().map(|a| &a.h)).chain(h.caught.iter().map(|c| &c.0));
             let mut ids: Vec<u32> = run.pack.iter().chain(run.beast.iter().chain(&run.other).map(|b| &b.0)).chain(mine).map(|h| h.id).collect();
             ids.sort();

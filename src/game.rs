@@ -436,7 +436,7 @@ impl Game {
         if let Some(run) = &mut self.save.run {
             step(run);
             self.save.best = self.save.best.max(run.night);
-            if matches!(run.stage, Stage::End(_)) { self.save.stones.extend(run.stones()) }
+            if matches!(run.stage, Stage::End(_)) { let new = run.stones(&self.save.stones); self.save.stones.extend(new) }
             if matches!(run.stage, Stage::End(true)) {
                 self.save.wins += 1;
                 self.save.coldest = self.save.coldest.max((run.cold + 1).min(COLD.len()));
@@ -508,10 +508,10 @@ impl Game {
                 let with = s.with.filter(|b| s.grove.contains(b));
                 let mut run = Run::set_out(class, seed, s.grove.clone(), with, s.cold.min(s.coldest));
                 run.pages = s.pages;
-                run.folk.past = s.past.clone();
                 if !std::mem::replace(&mut s.opened[class as usize], true) && run.cold == 0 {
                     run.open();
                 }
+                run.inherit(s.past.clone());
                 s.run = Some(run);
                 self.store();
                 self.go(Page::Run);

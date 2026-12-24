@@ -269,7 +269,8 @@ impl Run {
     }
     /// A beast goes home. Without a free bed it stays below and will help you once.
     pub fn house(&mut self, h: Hunter) -> bool {
-        if self.home.full() {
+        // For Mina's beast there is always a place, even beside a full Den.
+        if self.home.full() && !h.minas() {
             self.note(h.id, Deed::NoBed);
             self.echo(Echo { twist: Twist::Friend, why: format!("There was no bed for {}. It waits for you.", h.name), who: Some(h) });
             return false;
@@ -302,6 +303,7 @@ impl Run {
         self.home.visits += 1;
         self.return_together();
         if self.home.visits == 1 { self.settle_in() }
+        self.come_in();
         self.stage = Stage::Home;
         self.dawn();
     }
@@ -311,6 +313,7 @@ impl Run {
         self.night = (old - 3).max(REGION * self.elders + 1);
         let n = old - self.night;
         if n < 1 { return; }
+        if self.lore.waits > 0 { self.lore.waits -= n }
         let home = &mut self.home;
         home.away.iter_mut().for_each(|a| a.back -= n);
         home.caught.iter_mut().for_each(|c| c.2 -= n);
@@ -386,6 +389,7 @@ impl Run {
         self.offers_below();
         self.folk.told = false;
         self.call_out();
+        self.lore.petted = false;
         self.vespers();
     }
     /// The ways down: up to three trips that fit in before the next Elder, or the Elder.
@@ -461,7 +465,7 @@ impl Run {
         if !fine {
             // Mina's beast always finds the way home.
             if temper(&h) == Temper::Sly || h.minas() || self.rng.pick(100) < 55 {
-                if stays { return self.stray(h, land) }
+                if stays { return self.stray(h, land, false) }
                 let limps = self.folk.vow[Folk::Bly as usize] != 1;
                 tell(&h, format!("{} came back from {place} {}with nothing.", h.name, if limps { "limping, " } else { "" }), None, false);
                 if limps { self.note(id, Deed::Limped(land)) }
@@ -481,20 +485,20 @@ impl Run {
                 let n = amber(8 + (4 + 3 * power) * e.nights);
                 self.home.amber += n;
                 tell(&h, format!("{} dug up {n} amber in {place}.", h.name), None, true);
-                self.note(id, Deed::Dug(n, land));
+                if !stays { self.note(id, Deed::Dug(n, land)) }
             }
             Job::Gear => {
                 let lines = 1 + self.rng.pick(2) + (e.nights > 3) as usize;
                 let item = Item { past: format!("{} carried it out of {place}.", h.name), ..Item::make(&mut self.rng, power, lines, None, None) };
                 tell(&h, format!("{} found {} in {place}.", h.name, item.name), Some(Good::Item(item.clone())), true);
-                self.note(id, Deed::Found(plain(&item.name).into(), land));
+                if !stays { self.note(id, Deed::Found(plain(&item.name).into(), land)) }
                 self.home.stash.push(item);
             }
             Job::Parts(g) => {
                 let n = 1 + e.nights / 2;
                 self.home.parts[g as usize] += n;
                 tell(&h, format!("{} brought {n} x {} from {place}.", h.name, part_name(g).to_lowercase()), Some(Good::Part(g)), true);
-                self.note(id, Deed::Brought(g, land));
+                if !stays { self.note(id, Deed::Brought(g, land)) }
             }
             Job::Scout => {
                 tell(&h, format!("{} marked a way through {place}.", h.name), None, true);
@@ -524,10 +528,10 @@ impl Run {
         if temper(&h) == Temper::Curious && self.rng.pick(2) == 0 {
             let t = TOOLS[self.rng.pick(6)];
             self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} also had {} in its mouth.", h.name, t.one()), got: Some(Good::Tool(t)), good: true });
-            self.note(id, Deed::Mouth(t));
+            if !stays { self.note(id, Deed::Mouth(t)) }
             self.pocket(t);
         }
-        if stays { return self.stray(h, land) }
+        if stays { return self.stray(h, land, true) }
         self.home.den.push(Kin { h, tired: 0 });
     }
     /// The first evening: everybody finds a bed, and Edda brings the key to Mina's chest.
@@ -690,10 +694,6 @@ impl Run {
         if self.hero.has(Relic::Horn) && self.other.is_none() && self.beast.is_some() && new.is_some() {
             self.other = new.map(|h| (h, false));
             return;
-        }
-        if let Some(id) = new.as_ref().map(|h| h.id) {
-            if !self.life(id).has(|d| *d == Deed::Walks) { self.note(id, Deed::Walks) }
-            if let Some(old) = self.beast.as_ref().map(|b| b.0.id) { self.note(old, Deed::Passed(id)) }
         }
         let old = std::mem::replace(&mut self.beast, new.map(|h| (h, false)));
         self.home.den.extend(old.map(|(h, _)| Kin { h, tired: 0 }));

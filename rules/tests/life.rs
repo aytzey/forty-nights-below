@@ -34,6 +34,8 @@ fn true_of(old: &Run, new: &Run, ev: &[Event], id: u32, d: &Deed) -> bool {
     let beside = |run: &Run| unit(run, id).is_some_and(|u| u.friend);
     // Somebody may wait at a stop of this trip whom the longer list has already forgotten.
     let waits = |t: Twist| old.echoes.iter().chain(old.trip.iter().flat_map(|t| t.stops.iter().filter_map(|s| s.echo.as_ref()))).any(|e| e.twist == t && e.who.as_ref().is_some_and(|w| w.id == id));
+    let sets_out = matches!(old.stage, Stage::Map(_)) && old.trip.as_ref().is_some_and(|t| t.at.is_none()) && new.trip.as_ref().is_some_and(|t| t.at.is_some());
+    let waits_new = |run: &Run, id: u32| run.echoes.iter().any(|e| e.twist == Twist::Friend && e.who.as_ref().is_some_and(|w| w.id == id));
     match d {
         Deed::With => old.night == 1 && walks(new, id),
         Deed::Back(n) => *n > 0 && old.night - n <= new.night,
@@ -63,7 +65,8 @@ fn true_of(old: &Run, new: &Run, ev: &[Event], id: u32, d: &Deed) -> bool {
         Deed::Rescued(n, p) => over == Some(Outcome::Goal) && beside(old) && old.home.caught.iter().any(|c| c.0.id == id && c.1 == *p) && *n == (old.night - past(|d| matches!(d, Deed::Caged(_))).unwrap().0).max(1),
         Deed::Snare(p) => matches!(old.stage, Stage::Tale(Tale::Snare)) && walks(new, id) && old.trip.as_ref().unwrap().land == *p,
         Deed::Watched(s) => matches!(old.stage, Stage::Tale(Tale::Snare)) && new.hero.learned.iter().any(|l| l.skill == *s),
-        Deed::Walks => !walks(old, id) && walks(new, id),
+        // Written down on the stairs, not at every click in the Den.
+        Deed::Walks => walks(new, id) && (!walks(old, id) || sets_out),
         Deed::Home => sleeps(new, id) && !sleeps(old, id),
         Deed::NoBed => old.home.full() && !sleeps(new, id) && new.echoes.iter().any(|e| e.who.as_ref().is_some_and(|w| w.id == id)),
         Deed::Won(g, p) => over == Some(Outcome::Goal) && beside(old) && old.fight().unwrap().board.goal == *g && land(old) == *p,
@@ -82,15 +85,27 @@ fn true_of(old: &Run, new: &Run, ev: &[Event], id: u32, d: &Deed) -> bool {
         Deed::Limped(p) => errand().is_some_and(|a| a.errand.land == *p) && new.home.den.iter().any(|k| k.h.id == id && k.tired > new.night),
         Deed::Caged(p) => errand().is_some() && new.home.caught.iter().any(|c| c.0.id == id && c.1 == *p),
         Deed::Left(n) => old.home.caught.iter().any(|c| c.0.id == id && c.2 <= new.night && *n == (c.2 - past(|d| matches!(d, Deed::Caged(_))).unwrap().0).max(1)) && new.home.caught.iter().all(|c| c.0.id != id),
-        Deed::Strayed(p) => errand().is_some_and(|a| a.errand.land == *p) && old.bond(id) == 0 && !sleeps(new, id) && new.pack.iter().any(|h| h.id == id),
+        Deed::Strayed(p, fine) => errand().is_some_and(|a| a.errand.land == *p) && told("was gone again") == *fine && old.bond(id) == 0 && !sleeps(new, id) && new.pack.iter().any(|h| h.id == id),
         Deed::Shared(x, p) => [id, *x].iter().all(|i| new.home.away.iter().any(|a| a.h.id == *i && a.errand.land == *p)),
         Deed::Pet => new.lore.petted && !old.lore.petted && new.bond(id) == old.bond(id) + 1,
+        Deed::Passed(x) if sets_out => sleeps(old, id) && walks(old, *x) && old.lore.walked.contains(&id) && !old.lore.walked.contains(x),
         Deed::Passed(x) => walks(old, id) && !walks(new, id) && walks(new, *x) && !walks(old, *x),
         Deed::Given(f) => sleeps(old, id) && !sleeps(new, id) && old.home.orders.iter().any(|o| o.folk == *f && matches!(o.want, Want::Kin(_))),
         Deed::LetGo => sleeps(old, id) && !sleeps(new, id) && new.echoes.iter().any(|e| e.twist == Twist::Friend && e.who.as_ref().is_some_and(|w| w.id == id)),
         Deed::Trained => matches!(old.stage, Stage::Fire) && old.beast.as_ref().unwrap().0.level + 1 == new.beast.as_ref().unwrap().0.level,
         Deed::Gifted(g) => matches!(old.stage, Stage::Tale(Tale::Truce)) && !old.beast.as_ref().unwrap().0.has(*g) && new.beast.as_ref().unwrap().0.has(*g),
         Deed::Stood => land(new) == 5 && unit(new, id).is_some_and(|u| u.foe()),
+        Deed::Straw(came) => if *came { new.vow(Folk::Bly) == 2 && old.vow(Folk::Bly) == 0 && (sleeps(new, id) || waits_new(new, id)) } else { waits_new(new, id) },
+        Deed::Hers(h) => find(new, id).unwrap().minas() && match *h {
+            Hers::Dragged => over == Some(Outcome::Dead) && beside(old) && walks(old, id),
+            Hers::Chest => !old.folk.chest.is_empty() && new.folk.chest.is_empty(),
+            Hers::Page(i, with) => new.pages == i + 1 && if with { old.pages == i && walks(old, id) } else { old.trip.is_some() && new.trip.is_none() && sleeps(old, id) },
+            Hers::Trace(p) => beside(new) && land(new) == p && !old.life(id).has(|d| *d == Deed::Hers(Hers::Trace(p))),
+            Hers::Waited(n) => old.trip.is_some() && new.trip.is_none() && sleeps(old, id) && n > 1 && n < new.night,
+            Hers::Vow(f) => old.vow(f) == 0 && new.vow(f) > 0,
+            Hers::Last(with) => sets_out && old.trip.as_ref().unwrap().stops[0].goal == Goal::Hart && walks(old, id) == with,
+            Hers::End(won, mercy, with) => matches!(new.stage, Stage::End(w) if w == won) && new.mercy == mercy && if with { beside(old) } else { sleeps(old, id) },
+        },
     }
 }
 /// One thing somebody does in the village, for all of what the Den can do.
@@ -238,9 +253,10 @@ fn den(hearts: &[(u32, u8)]) -> Run {
 #[test]
 fn hearts_grow_by_what_you_do_together() {
     let mut run = den(&[(500, 1), (501, 2), (502, 3)]);
-    assert!(run.pet(500) && !run.pet(501) && run.bond(500) == 2, "one of them, once a visit");
+    assert!(run.pet(500) && !run.pet(501) && run.bond(500) == 2, "one of them, once a night");
     run.sleep();
-    assert!(!run.pet(501), "a night at home is still the same visit");
+    assert!(run.pet(501) && !run.pet(500) && run.bond(501) == 3, "the next night you have time for somebody again");
+    run.lore.lives.get_mut(&501).unwrap().bond = 2;
     run.walk_with(Some(501));
     // A trip home together is worth a heart, and you have time for somebody again.
     let trip = |run: &mut Run, o: Outcome, down: bool| {
@@ -323,7 +339,7 @@ fn a_life_reads_well_and_three_are_carved_in_stone() {
             for (_, t) in &story { assert!(t.len() < 76 && t.ends_with('.') && !t.contains("  "), "{t}") }
             assert!(run.now(id).ends_with('.') && l.bond <= HEARTS);
         }
-        let s = run.stones();
+        let s = run.stones(&[]);
         assert!(s.len() <= 3 && s.iter().all(|s| s.line.len() < 60));
         lines.extend(s.iter().map(|s| s.line.clone()));
         stones += s.len();
@@ -336,7 +352,7 @@ fn there_are_enough_ways_to_tell_it() {
     let g = Goal::Seed;
     let all = [Deed::With, Deed::Met(0), Deed::Path(0), Deed::Helped, Deed::Born(1, 2, true), Deed::Born(1, 2, false), Deed::Bit(3), Deed::Felled(0), Deed::Took("x".into()), Deed::Returned("x".into()), Deed::Spared, Deed::Finished(0),
         Deed::Grief(1, "sister".into(), true), Deed::Grief(1, "sister".into(), false), Deed::Ate(true), Deed::Ate(false), Deed::Hunted(0), Deed::Came(0), Deed::Freed(0), Deed::Walks, Deed::Home, Deed::NoBed, Deed::Won(g, 0), Deed::Won(Goal::Fire, 0),
-        Deed::Won(Goal::Stones, 0), Deed::Won(Goal::Alpha, 0), Deed::Fell(0), Deed::Shield(3), Deed::Dug(3, 0), Deed::Limped(0), Deed::Caged(0), Deed::Left(9), Deed::Rescued(3, 0), Deed::Strayed(0), Deed::Pet, Deed::LetGo];
+        Deed::Won(Goal::Stones, 0), Deed::Won(Goal::Alpha, 0), Deed::Fell(0), Deed::Shield(3), Deed::Dug(3, 0), Deed::Limped(0), Deed::Caged(0), Deed::Left(9), Deed::Rescued(3, 0), Deed::Strayed(0, true), Deed::Strayed(0, false), Deed::Pet, Deed::LetGo];
     let n: usize = all.iter().map(|d| d.ways(4).len()).sum();
     assert!(n >= 60 && SAYINGS.len() >= 70, "{n} ways, {} lines", SAYINGS.len());
     let texts: BTreeSet<&str> = SAYINGS.iter().map(|s| s.3).collect();
