@@ -737,10 +737,12 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
     if won {
         p.glyph(Icon::Dot, if run.mercy { 560. } else { 800. }, 150., 1100., 420., INK, 0.5);
         // The one who made it.
-        let a = span(g.t, 0.9, 0.8);
-        ground_shadow(p, 800., 690., 190., a);
-        let mut f = figure(hero_sheet(run.hero.class), 800., 700., 330., 1., g.now);
+        let a = span(g.t, 0.9, 0.5);
+        ground_shadow(p, 800. - 300. * (1. - span(g.t, 0.9, 1.5)), 690., 190., a);
+        let near = span(g.t, 0.9, 1.5);
+        let mut f = figure(hero_sheet(run.hero.class), 800. - 300. * (1. - near), 700., 330., 1., g.now);
         f.fade = a;
+        if near < 1. { walk(&mut f, None, 1.99 * near) }
         p.puppet(&f);
     }
     // The fallen cloak lies on the left of its painting.

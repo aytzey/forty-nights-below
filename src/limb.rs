@@ -67,6 +67,8 @@ pub struct Rig {
     pub wide: f32,
     /// Where the feet stand.
     ground: f32,
+    /// How much of a bend the trunk may take. The Hart's beard hangs against its front legs and would smear.
+    supple: f32,
     frames: Vec<Frame>,
 }
 
@@ -132,7 +134,7 @@ impl Rig {
             if v.is_nan() || w.is_nan() { 1. } else { (bend / turned.abs().max(0.01)).min(0.4 / long.abs().max(0.01)).min(1.) }
         };
         let part = |k: f32, share: f32| if k < 0.5 { k * share } else { 1. - (1. - k) * share };
-        let trunk = [far(CHEST, HIP, None, 0.9), far(NECK, CHEST, Some(HIP), 0.6), far(HEAD, NECK, Some(CHEST), 0.45)].into_iter().fold(1., f32::min);
+        let trunk = [far(CHEST, HIP, None, 0.9), far(NECK, CHEST, Some(HIP), 0.6), far(HEAD, NECK, Some(CHEST), 0.45)].into_iter().fold(1., f32::min) * self.supple;
         let k = part(p.mix, trunk);
         let brush = part(p.mix, trunk.min(far(TAIL + 1, TAIL, None, 0.8)).min(far(TAIL + 2, TAIL + 1, None, 0.8)));
         // Whatever hangs loose comes after.
@@ -349,7 +351,7 @@ pub fn load(file: &[u8]) -> Option<HashMap<String, Rig>> {
         let name = format!("{}/{name}", if name == "hare" { "props" } else { "units" });
         let head = take(7)?;
         let (kind, poses, joints) = ([Kind::Beast, Kind::Moth, Kind::Hero][head[0] as usize % 3], head[1], head[2] as usize);
-        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * [("units/hart", 0.98), ("props/hare", 0.94)].iter().find(|g| g.0 == name).map_or(0.961, |g| g.1), frames: vec![] };
+        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * [("units/hart", 0.98), ("props/hare", 0.94)].iter().find(|g| g.0 == name).map_or(0.961, |g| g.1), supple: if name == "units/hart" { 0.4 } else { 1. }, frames: vec![] };
         for _ in 0..poses {
             let mut at = [Vec2::NAN; JOINTS];
             for (j, b) in take(joints * 8)?.chunks(8).enumerate().take(JOINTS) {

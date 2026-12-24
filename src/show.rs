@@ -370,6 +370,14 @@ impl Actor {
 }
 
 /// How long a meal takes, and when the new body stands there.
+/// Seconds the one you judged stays before your eyes.
+pub fn verdict_len(a: &Actor, finished: bool) -> f32 {
+    match a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) {
+        true if finished => 1.9,
+        true => 4.,
+        false => 0.6,
+    }
+}
 pub const MEAL: f32 = 2.05;
 pub const BLOOM: f32 = 0.95;
 /// The small bounce of a step. Leaps go higher, shoves lower.
@@ -657,7 +665,7 @@ impl Show {
         self.busy() && !self.night && self.over.is_none()
     }
     pub fn busy(&self) -> bool {
-        !self.queue.is_empty() || self.wait > 0. || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.55)) || self.sentence.as_ref().is_some_and(|s| s.2 < 0.52)
+        !self.queue.is_empty() || self.wait > 0. || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.55)) || self.sentence.as_ref().is_some_and(|s| s.2 < verdict_len(&s.0, s.1) - 0.08)
     }
     fn travelling(&self) -> bool {
         self.hero.travelling() || self.units.iter().any(Actor::travelling)
@@ -734,7 +742,8 @@ impl Show {
             }
             x.age < x.life
         });
-        if let Some(o) = &mut self.over {
+        // The word about the night waits until the one you judged has left.
+        if let Some(o) = self.over.as_mut().filter(|_| self.sentence.is_none()) {
             o.1 += dt;
         }
         if !self.busy() && (was || self.units.len() != f.units.len()) {
@@ -776,7 +785,7 @@ impl Show {
         });
         if let Some(s) = &mut self.sentence {
             s.2 += dt;
-            if s.2 > 0.6 {
+            if s.2 > verdict_len(&s.0, s.1) {
                 self.sentence = None;
             }
         }
@@ -1355,7 +1364,7 @@ impl Show {
                     a.gone = Some((false, 9.));
                     self.sentence = Some((a.clone(), false, 0., word));
                 }
-                self.cue("can", 0.5, 1.);
+                self.cue(if hart { "long-bell" } else { "can" }, 0.5, 1.);
                 0.5
             }
             Event::Loot(h) => {

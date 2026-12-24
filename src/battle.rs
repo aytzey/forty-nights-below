@@ -1282,7 +1282,11 @@ fn card(p: &mut Canvas, f: &Fight, u: &Unit) {
 /// What you chose happens to the one you were looking at, not to a speck on the board.
 fn sentence(p: &mut Canvas, g: &Game, s: &Show) {
     let Some((a, finished, t, word)) = &s.sentence else { return };
-    let (t, away) = (*t, span(*t, 0.36, 0.22));
+    let hart = a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart);
+    if hart && !*finished { return walks_home(p, g, a, *t, word) }
+    // The same moment for everybody, only longer for the Hart.
+    let t = *t * 0.6 / verdict_len(a, *finished);
+    let away = span(t, 0.36, 0.22);
     p.rect(800., 450., 5000., 3000., INK, 0.9 * (1. - away));
     let mut fig = puppet(a, g, p.art);
     (fig.x, fig.y, fig.h, fig.fade, fig.tint) = (800., 610., tall(a, p.art) * 2.5, 1., WHITE);
@@ -1327,6 +1331,26 @@ fn sentence(p: &mut Canvas, g: &Game, s: &Show) {
         }
         p.glow(306., 821., 420., GOLD, 0.5 * span(t, 0.4, 0.05) * (1. - span(t, 0.46, 0.14)));
     }
+}
+/// The last mercy: the Hart gets up, calls once, turns and walks off. Nobody hurries it.
+fn walks_home(p: &mut Canvas, g: &Game, a: &Actor, t: f32, word: &str) {
+    let end = verdict_len(a, false);
+    let away = span(t, end - 0.5, 0.45);
+    p.rect(800., 450., 5000., 3000., INK, 0.92 * (1. - away));
+    let mut fig = puppet(a, g, p.art);
+    let go = (t - 2.05).max(0.);
+    (fig.x, fig.y, fig.h, fig.tint) = (800. + 250. * go, 630. - 12. * go, tall(a, p.art) * (2.3 - 0.4 * span(t, 0.1, 0.6) - 0.1 * go), WHITE);
+    fig.face += (1. - fig.face) * span(t, 1.8, 0.3);
+    use Pose::{Call, Down, Pass, Rest};
+    // Head high, one leg after the other.
+    scene(&mut fig, false, t, &[(-1., 0.1, Down), (0.2, 0.5, Rest), (0.95, 0.45, Call), (1.7, 0.35, Rest), (2.05, 0.4, Pass), (2.45, 0.4, Rest), (2.85, 0.4, Pass), (3.25, 0.4, Rest), (3.65, 0.4, Pass)]);
+    fig.drag = vec2(-14. * go.min(1.), 0.);
+    (fig.fade, fig.glow) = (1. - away, (BONE, 0.7));
+    p.glow(fig.x, 460., 1100., 0xf2e2c0, 0.32 * (1. - away));
+    let call = span(t, 0.95, 1.3);
+    p.piece(WHIRL, 800., 610., 460. + 900. * call, 240. + 420. * call, 0., WHITE, 0.9 * span(t, 0.95, 0.2) * (1. - call));
+    p.puppet(&fig);
+    p.whisper(800., 730., 42., GOLD, span(t, 1., 0.4) * (1. - away), word);
 }
 /// Finish or spare.
 fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
