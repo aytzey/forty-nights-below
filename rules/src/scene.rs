@@ -32,7 +32,7 @@ impl Scene {
             "Cracked hexes fall when the turn ends.",
             "Hit the old one, and it hits everybody near.",
             "They hunt each other as gladly as you.",
-            "One more comes out every turn. Stand on it.",
+            "One more comes out every turn. Stand on the hole.",
             "Just you and it, until the last moon sets.",
         ][self as usize]
     }

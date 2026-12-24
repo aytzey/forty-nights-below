@@ -213,6 +213,38 @@ Levels cost 3, 4, 6, 11, 19, 30, 44, 61, 81, 104 and 130 XP. Each gives 4 max HP
 | **The Elder** | Nights 10, 20 and 30. The first one you spared here, or else whoever hurt you most, with two gifts. |
 | **The White Hart** | Night 40. It wears the gifts of the two commonest bodies in your pack. The Elders you spared stand with it. Only the Hart waits for a verdict; the others slip away. |
 
+## Scenes
+
+About one valley in three has a scene: one rule, one sentence, one picture. The map shows it on the stop, the fight opens with it, and it stays in the corner. Never the first valley, never the same one twice in four, never more than three plain valleys in a row. A stop has a scene or something you did, not both. Everything a scene will do tonight is on the board before you end the turn.
+
+| Scene | What it does |
+| --- | --- |
+| **The wind** | Every turn ends with a gust that pushes everybody one hex. It turns by one side at most. |
+| **The herd** | Every turn ends with the herd. It takes 5 HP from everybody in the marked row and carries them to its end. There is always somebody in it. |
+| **Bad ground** | The outer ring cracks in turn 2 and falls when that turn ends, the next one in turn 4. Ten hexes stay. |
+| **The sleeper** | A bear older than the Elders lies in the middle, as solid as a rock. Hit it, or push somebody into it, and when the turn ends it takes 8 HP from everybody within 2 hexes and throws them back 2. |
+| **Two packs** | Two more hunters, and two colours. They hunt each other as gladly as you. |
+| **The burrow** | A third of the pack is here. One more comes out every turn, unless somebody stands on the hole. |
+| **A duel** | You and the leader on an island of 19 hexes, without your beast. It has half its HP and leaves after three turns. |
+
+When you win, one line says what the scene did for you.
+
+## What an Elder does once
+
+At half its HP an Elder rears. You see what will happen and where, and you have one turn. It does it once in its life; stunning it only puts it off, and beating it in time prevents it. The marked hexes move along when you push it.
+
+| Body | |
+| --- | --- |
+| Fox | calls two young out of the ground. Stand on the mark and one stays in. |
+| Shellback | rocks come up around it and hit whoever stands there |
+| Moth | whoever it sees within 5 hexes falls asleep; you lose 2 AP. Hide behind a rock, or behind a hunter. |
+| Boar | strikes all six ways to the end of the board and throws 2 hexes |
+| Toad | water comes up around it |
+| Newt | the ring around it burns until morning |
+| **The White Hart** | shakes its crown over the whole board. Only the six hexes right beside it are safe. |
+
+Rocks and water never lock you in.
+
 ## Heroes
 
 | | HP | Attack (2 AP) | Own skill (1 AP, rests 2) |
@@ -243,7 +275,7 @@ Each trip goes to one of four lands, whatever the night:
 | The Frost | ice: whoever is pushed there slides on |
 | The Brink | pits: a hunter pushed in is beaten, big ones and you lose 10 HP |
 
-Rock blocks movement and shots. Water blocks walking; whoever is pushed in takes 6, and a hunter loses its blow. Brambles deal 3 to whoever enters. Pushed into something solid: 4, and 4 to the body that was hit. Fire takes 3 from whoever enters or stays. Boards come from nine shapes, never the same shape twice in a row, always solvable.
+Rock blocks movement and shots. Water blocks walking; whoever is pushed in takes 6, and a hunter loses its blow. Brambles deal 3 to whoever enters. Pushed into something solid: 4, and 4 to the body that was hit. Fire takes 3 from whoever enters or stays. Boards come from fourteen shapes, never the same shape twice in a row, always solvable. Five of them have an outline of their own: a bridge, an island, two halves with a ford, a lake with a shore, a bay. Where the ground ends there is water, or on the Brink a chasm.
 
 ## Balance
 

@@ -23,7 +23,7 @@ pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             for &h in &q.hexes {
                 let c = spot(h);
                 p.pic("gen/hex", c.x, c.y, HEX.x * 0.99, HEX.y * 0.99, HOOVES, 0.1);
-                let k = (t * 1.3 + salt(h, 6) as f32 * 0.11).fract();
+                let k = (t * 1.3 + (salt(h, 6) % 100) as f32 * 0.11).fract();
                 let d = way(q.dir) * (k - 0.5) * 70.;
                 p.arrow(c.x + d.x, c.y + d.y + 24., 24., way(q.dir).to_angle(), HOOVES, 0.8 * (k * 5.).min(1.) * ((1. - k) * 4.).min(1.));
             }
@@ -31,7 +31,7 @@ pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
         }
         Scene::Edge => {
             for &h in &q.hexes {
-                let c = spot(h) + vec2((t * 41. + salt(h, 1) as f32).sin(), (t * 37. + salt(h, 2) as f32).cos()) * 0.9;
+                let c = spot(h) + vec2((t * 41. + (salt(h, 1) % 100) as f32).sin(), (t * 37. + (salt(h, 2) % 100) as f32).cos()) * 0.9;
                 p.pic("gen/hex", c.x, c.y, HEX.x * 0.98, HEX.y * 0.98, 0x160a04, 0.3);
                 let n = (salt(h, 3) % 4) as f32 * 308.;
                 p.stamp("props/cracks", Some(Rect::new(n + 0.5, 0.5, n + 307.5, 235.5)), c.x, c.y, HEX.x, HEX.y, 0., WHITE, 1.);
@@ -62,7 +62,7 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
                     p.stamp(&format!("kit/{ground}-{kind}"), None, c.x, c.y + 46. - w * tall * 0.5 - up, w, w * tall, 0., WHITE, 0.42 + 0.12 * beat);
                 }
                 Body::Toad => p.stamp(&format!("kit/{ground}-pool"), Some(Rect::new(0.5, 0.5, 377.5, 290.5)), c.x, c.y, HEX.x * (0.7 + 0.12 * beat), HEX.y * (0.7 + 0.12 * beat), 0., WHITE, 0.75),
-                Body::Newt => p.puppet(&Puppet { sheet: "props/flame".into(), x: c.x, y: c.y + 17., h: 40. + 8. * beat, fade: 0.55, sway: (t * 7. + salt(h, 4) as f32).sin() * 0.16, ..default() }),
+                Body::Newt => p.puppet(&Puppet { sheet: "props/flame".into(), x: c.x, y: c.y + 17., h: 40. + 8. * beat, fade: 0.55, sway: (t * 7. + (salt(h, 4) % 100) as f32).sin() * 0.16, ..default() }),
                 Body::Fox => {
                     let young = Hunter { level: (u.hunter.level - 4).max(1), second: None, ..u.hunter.clone() };
                     let (sheet, size) = wear(&young, p.art);
@@ -207,7 +207,7 @@ pub fn tip(f: &Fight, h: Hex) -> Option<String> {
     let q = f.play.as_ref().filter(|q| q.hexes.contains(&h))?;
     Some(match q.scene {
         Scene::Herd => format!("The herd runs here when the turn ends: {TRAMPLE} HP, and it takes you along."),
-        Scene::Edge => format!("This falls when the turn ends. Hunters go with it, you lose {FALL} HP."),
+        Scene::Edge => format!("This falls when the turn ends. Hunters go with it. You and the leader lose {FALL} HP."),
         Scene::Sleeper => format!("Older than the Elders. Wake it, and it takes {ROAR} HP from everybody within 2 hexes."),
         Scene::Burrow => match f.coming().first() {
             Some(n) => format!("Next one out: {}, {}. Not while somebody stands here.", n.name, title(n).to_lowercase()),
