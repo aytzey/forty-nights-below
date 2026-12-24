@@ -1,5 +1,6 @@
 mod battle;
 mod game;
+mod life;
 mod pages;
 mod paint;
 mod show;

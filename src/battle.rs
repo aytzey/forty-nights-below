@@ -1,5 +1,5 @@
 //! The board, the figures on it and the few things you need to know.
-use crate::{game::*, paint::*, show::{*, fx::*}};
+use crate::{game::*, life, paint::*, show::{*, fx::*}};
 use bevy::prelude::*;
 use nights_rules::*;
 
@@ -349,6 +349,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     }
                 }
                 p.puppet(&fig);
+                if let (Some(h), Some(run)) = (&a.hunter, g.run()) { life::scar(p, run, h, &fig) }
                 if a.hero() && seed {
                     let bob = (g.now * 3.).sin() * 4.;
                     p.pic("props/seed", a.at.x - 34. * a.face, a.at.y - 74. + bob - a.lift, 46., 48., WHITE, 1.);
@@ -478,6 +479,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             top = vec2(top.x + 124., 172.);
         }
         p.rect(top.x, top.y, if *grows { 132. } else { 104. }, 32., INK, 0.75);
+        placed.push(Rect::from_center_size(top, vec2(132., 32.)));
         let w = if *grows { 44. } else { 32. };
         p.puppet(&Puppet { sheet: "props/hare".into(), x: top.x - w, y: top.y + 15., h: 58., ..default() });
         p.loud(top.x + 14., top.y, 20., BONE, 1., if *grows { "evolves" } else { "heals" });
@@ -504,10 +506,33 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             n if n < 0 => p.loud(c.x, c.y, 25., 0xa7e58a, 1., format!("+{}", -n)),
             n => tonight(p, c.x, c.y, n, CORAL),
         }
+        // The one that will not let you fall.
+        if let Some(a) = omen.brave.and_then(|id| s.units.iter().find(|a| a.id() == id)) {
+            let (from, to) = (a.at - vec2(0., 40.), spot(then.at) - vec2(0., 40.));
+            dots(p, from, to, GOLD, 0.95, g.now);
+            let top = head(p, a) - vec2(0., 8.);
+            p.pic("ui/heart", top.x, top.y - 26. + pulse * 5., 36., 32., WHITE, 1.);
+        }
     }
     p.pic(&format!("kit/{ground}-front"), 800., 450., 1616., 909.6, WHITE, 1.);
     weather(p, g, ground, air);
     air_layer(p, s);
+    // Somebody has something to say. Whoever wants to hear it again looks at the speaker.
+    if let Some(w) = g.run().and_then(|r| r.lore.word.as_ref()).filter(|_| now && s.over.is_none())
+        && let Some(a) = s.units.iter().find(|a| a.id() == w.who && a.gone.is_none() && !a.down())
+    {
+        let long = 2.6 + w.text.chars().count() as f32 * 0.055;
+        let k = if over == Some(a.hex) { 1. } else { span(g.said.1, 0.15, 0.2) * (1. - span(g.said.1, long, 0.4)) };
+        let size = |h: &Hex, w: f32, tall: f32| Rect::from_center_size(spot(*h), vec2(HEX.x * w, HEX.y * tall));
+        let red: Vec<Rect> = marks.iter().flat_map(|m| &m.1).map(|h| size(h, 0.8, 0.8)).collect();
+        placed.extend(s.units.iter().filter(|a| a.gone.is_none()).map(|a| Rect::from_center_size(a.at - vec2(0., 34.), vec2(80., 110.))));
+        placed.push(Rect::from_center_size(spot(then.at) - vec2(0., 70.), vec2(90., 270.)));
+        // Numbers over heads.
+        for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down() && (omen.hurt.contains_key(&a.id()) || then.unit(a.id()).is_some_and(|u| u.hp < a.hp))) {
+            placed.push(Rect::from_center_size(head(p, a) - vec2(0., 12.), vec2(110., 56.)));
+        }
+        if k > 0. { let at = head(p, a); life::bubble(p, at, &w.text, k, &red, &placed) }
+    }
     p.off = Vec2::ZERO;
     p.lens.1 = 1.;
     p.vignette(0.62);
@@ -515,6 +540,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // ---- what a click does
     if let Some(h) = over {
         let foe = f.unit_at(h);
+        p.alt = foe.map(|u| Cmd::Open(Menu::Life(u.id())));
         p.hot = match (aim, foe) {
             (Some(i), _) if targets.contains(&h) => Some(Cmd::Use(i, h)),
             (Some(i), _) => Some(Cmd::Aim(i)),
@@ -555,12 +581,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     hud(p, g, f, s, play);
     if let Some(u) = over.and_then(|h| f.unit_at(h)) {
-        card(p, f, u);
+        card(p, g, f, u);
     }
     if ask {
         judge(p, g, f, s);
     }
     sentence(p, g, s);
+    shield(p, g, s);
     if let Some((o, t)) = s.over {
         verdict(p, g, f, o, t);
     } else if s.turn == 1 && g.t < TITLE && s.since < 3. {
@@ -701,7 +728,7 @@ fn side(f: &Fight, id: u32) -> u32 {
     if f.unit(id).is_some_and(|u| u.friend) { TEAL } else { CORAL }
 }
 /// Seconds the name of the goal stays up.
-const TITLE: f32 = 2.4;
+pub const TITLE: f32 = 2.4;
 /// HP that somebody loses when the turn ends.
 fn tonight(p: &mut Canvas, x: f32, y: f32, n: i32, c: u32) {
     p.rect(x, y, 70., 30., INK, 0.62);
@@ -1175,15 +1202,17 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             n => (format!("HP {hp} to {}", hp - n), CORAL),
         };
         p.loud(1420., 776., 25., c, 1., text);
-        if f.board.goal == Goal::Fire && next.fire > 0 {
+        if let Some(h) = next.brave.and_then(|id| f.unit(id)).map(|u| &u.hunter) {
+            p.loud(1420., 746., 20., GOLD, 1., format!("{} takes the blow for you", h.name));
+        } else if f.board.goal == Goal::Fire && next.fire > 0 {
             p.loud(1420., 746., 20., 0xffb35c, 1., format!("Fire {} to {}", f.fire, f.fire - next.fire));
         }
         if let Some((id, grows)) = next.meals.first() {
             let name = f.unit(*id).map_or("It".to_string(), |u| u.hunter.name.clone());
-            let y = if f.board.goal == Goal::Fire && next.fire > 0 { 720. } else { 746. };
+            let y = if next.brave.is_some() || f.board.goal == Goal::Fire && next.fire > 0 { 720. } else { 746. };
             p.loud(1420., y, 20., BONE, 1., format!("{name} eats and {}", if *grows { "evolves" } else { "heals" }));
         } else if next.drain > 0 {
-            p.loud(1420., if f.board.goal == Goal::Fire && next.fire > 0 { 720. } else { 746. }, 20., 0xcdb0ff, 1., format!("-{} AP next turn", next.drain));
+            p.loud(1420., if next.brave.is_some() || f.board.goal == Goal::Fire && next.fire > 0 { 720. } else { 746. }, 20., 0xcdb0ff, 1., format!("-{} AP next turn", next.drain));
         }
     }
     // Why this valley is not like the others.
@@ -1242,7 +1271,7 @@ pub fn portrait(p: &mut Canvas, class: usize, x: f32, y: f32, s: f32) {
 }
 
 /// The hunter under the cursor, told once and in full, on the side away from it.
-fn card(p: &mut Canvas, f: &Fight, u: &Unit) {
+fn card(p: &mut Canvas, g: &Game, f: &Fight, u: &Unit) {
     let h = &u.hunter;
     let x = if spot(u.at).x > 800. { 192. } else { 1408. };
     let mut lines: Vec<(&str, String, String)> = vec![];
@@ -1253,8 +1282,12 @@ fn card(p: &mut Canvas, f: &Fight, u: &Unit) {
         lines.push((skill_icon(h.body.skill()), s.name().to_string(), h.body.threat().into()));
     }
     let kin = h.parents.is_some();
-    let known = h.family() || h.felled > 0 || u.friend || h.loot.is_some();
-    let tall = 144. + lines.len() as f32 * 72. + if known { 26. } else { 0. };
+    // Who it is to you, in its most telling sentence.
+    let run = g.run();
+    let known = run.filter(|r| u.friend || kin || r.life(h.id).deeds.len() > 1).map(|r| if let Some(i) = &h.loot { format!("It has your {}.", i.name) } else if u.friend { r.now(h.id) } else { r.who(h.id).swap_remove(0) + if h.felled > 0 { " Worth 4 more XP." } else { "" } });
+    let tale = known.map_or(vec![], |t| wrap(&t, 36));
+    let mut tall = 144. + lines.len() as f32 * 72. + if tale.is_empty() { 0. } else { 26. + tale.len() as f32 * 21. };
+    if u.friend { tall += 26. }
     p.slab(x, 132. + tall * 0.5, 340., tall);
     let (l, mut y) = (x - 152., 160.);
     p.title_left(l, y, 25., if kin { BONE } else { MILK }, &h.name);
@@ -1279,15 +1312,17 @@ fn card(p: &mut Canvas, f: &Fight, u: &Unit) {
         p.prose(l + 54., y, 15., MILK, 34, -1, &text);
         y += 72.;
     }
-    if known {
-        let line = match () {
-            _ if let Some(i) = &h.loot => &format!("It has your {}.", i.name),
-            _ if h.felled > 0 => "It brought you down. Worth 4 more XP.",
-            _ if u.friend => "It walks with you.",
-            _ if kin => "Born of hunters you let live.",
-            _ => "You let this one live.",
-        };
-        p.left(l, y - 18., 16., if h.felled > 0 { CORAL } else { BONE }, line);
+    y -= 18.;
+    if u.friend && let Some(r) = run {
+        life::hearts(p, l + 28., y, 17., r.bond(h.id));
+        y += 26.;
+    }
+    if !tale.is_empty() {
+        for t in &tale {
+            p.left(l, y, 16., if h.felled > 0 { CORAL } else { BONE }, t);
+            y += 21.;
+        }
+        p.left(l, y + 2., 14., GRAY, "Right click for its story");
     }
 }
 
@@ -1337,6 +1372,47 @@ fn sentence(p: &mut Canvas, g: &Game, s: &Show) {
         p.glow(306., 821., 420., GOLD, 0.5 * span(t, 0.4, 0.05) * (1. - span(t, 0.46, 0.14)));
     }
 }
+/// The blow that would have been your last, and who took it.
+fn shield(p: &mut Canvas, g: &Game, s: &Show) {
+    let Some((a, foe, t)) = &s.brave else { return };
+    let (t, k) = (*t, span(*t, 0., 0.12) * (1. - span(*t, BRAVE - 0.3, 0.3)));
+    let hit = t - 0.62;
+    p.rect(800., 450., 5000., 3000., INK, 0.93 * k);
+    if hit > 0. && !g.save.still { p.off = vec2((t * 90.).sin(), (t * 71.).cos()) * 13. * (1. - span(hit, 0., 0.4)) }
+    p.glow(800., 470., 1100., GOLD, 0.34 * k);
+    let still = |mut f: Puppet, x: f32, y: f32, h: f32, face: f32| { (f.x, f.y, f.h, f.face, f.fade, f.light, f.flash, f.tint, f.lean) = (x, y, h, face, k, Vec3::ONE, (WHITE, 0.), WHITE, 0.); f };
+    // You, behind it.
+    let you = still(puppet(&s.hero, g, p.art), 1130., 655., 440., -1.);
+    p.puppet(&Puppet { tint: 0x9aa6b8, ..you });
+    // The one that meant to end it.
+    let lunge = span(t, 0.42, 0.2);
+    let mut f = still(puppet(foe, g, p.art), 330. + 150. * lunge * lunge - 60. * span(hit, 0.05, 0.4), 650., tall(foe, p.art) * 1.9, 1.);
+    (f.now, f.was, f.mix) = if hit > 0.5 { (Pose::Rest.frame(false), 0, 1.) } else if t > 0.42 { (Pose::Hit.frame(false), Pose::Wind.frame(false), span(t, 0.42, 0.08)) } else { (Pose::Wind.frame(false), 0, 1.) };
+    f.glow = (CORAL, 0.8);
+    p.puppet(&f);
+    // And the one in between.
+    let jump = span(t, 0.16, 0.42);
+    let mut f = still(puppet(a, g, p.art), 1330. - 560. * jump + 46. * span(hit, 0., 0.12), 668. - (jump * 3.14).sin() * 210., tall(a, p.art) * 2.1, -1.);
+    (f.now, f.was) = if hit > 0. { (Pose::Hurt.frame(false), Pose::Leap.frame(false)) } else { (Pose::Leap.frame(false), Pose::Rest.frame(false)) };
+    f.mix = if hit > 0. { span(hit, 0., 0.06) } else { span(t, 0.1, 0.08) };
+    f.flash = (WHITE, 1. - span(hit, 0., 0.25) - (hit < 0.) as i32 as f32);
+    f.glow = (GOLD, 1.);
+    p.puppet(&f);
+    if hit > 0. {
+        let big = 420. * ease(hit * 9.) + 120. * hit;
+        p.piece(STAR, 640., 500., big, big, 0.2, WHITE, 1. - span(hit, 0.14, 0.2));
+        for i in 0..16 {
+            let (a, b) = (toss(i) * 6.28, 180. + 420. * toss(i + 30));
+            let q = vec2(690., 510.) + Vec2::from_angle(a) * b * (1. - (-hit * 4.).exp()) + vec2(0., 160. * hit * hit);
+            let size = 34. + 30. * toss(i + 60);
+            p.piece(if i % 2 == 0 { LEAF } else { EMBER }, q.x, q.y, size, size, a + hit * 3., WHITE, 1. - span(hit, 0.35, 0.5));
+        }
+    }
+    let name = a.hunter.as_ref().map_or("", |h| &h.name);
+    p.whisper(800., 176., 54., GOLD, k * span(t, 0.3, 0.2), name);
+    p.whisper(800., 236., 27., BONE, k * span(hit, 0., 0.2), "throws itself in front of you.");
+    p.off = Vec2::ZERO;
+}
 /// Finish or spare.
 fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
     let id = f.kneeling[0];
@@ -1349,12 +1425,25 @@ fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
     (fig.x, fig.y, fig.h) = (800., 630., fig.h * 2.3);
     fig.glow = (BONE, 0.7);
     p.glow(800., 500., 720., 0xf2e2c0, 0.2);
-    p.puppet(&fig);
     let h = &u.hunter;
+    life::beast(p, run, h, fig);
     p.whisper(800., 178., 44., BONE, 1., format!("{} kneels", h.name));
     let hart = h.body == Body::Hart;
     if !hart {
         p.whisper(800., 222., 20., MILK, 1., title(h));
+        if run.bond(id) > 0 { life::hearts(p, 800., 258., 22., run.bond(id)) }
+    }
+    // Who it is to you, and what it has to say about it.
+    let mut line = 664.;
+    if let Some(w) = run.lore.pleas.iter().find(|w| w.who == id) {
+        for t in wrap(&format!("\"{}\"", w.text), 40) {
+            p.whisper(800., line, 25., GOLD, 1., t);
+            line += 32.;
+        }
+    }
+    for t in run.who(id).iter().flat_map(|t| wrap(t, 50)) {
+        p.whisper(800., line, 21., BONE, 1., t);
+        line += 28.;
     }
 
     let skill = h.body.skill();
@@ -1388,6 +1477,14 @@ fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             let up = f.hero.xp < need && f.hero.xp + xp >= need;
             p.center(x, y + 52., 17., if up { GOLD } else { GRAY }, if up { "Enough for a new level".to_string() } else { format!("{} of {need}", f.hero.xp + xp) });
             p.prose(x, y + 104., 19., MILK, 25, 0, if h.felled > 0 { "It brought you down once. Its line ends here." } else if h.family() { "Double, for blood you let live. Its line ends here." } else { "Its line ends here." });
+            // Who of yours has to watch.
+            for (j, m) in run.mourners(id).iter().take(2).enumerate() {
+                let Some(o) = run.known(m.0) else { continue };
+                let (text, y) = (format!("{} loses a heart", o.name), y + 160. + j as f32 * 25.);
+                let half = text.chars().count() as f32 * 4.1;
+                p.pic("ui/heart-broken", x - half - 6., y, 25., 22., WHITE, 1.);
+                p.center(x + 12., y, 17., CORAL, text);
+            }
             continue;
         }
         let mut row = y - 14.;
@@ -1429,6 +1526,7 @@ fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             say(p, "grove", "New blood for the Grove", BONE);
         }
     }
+    if !hart && run.life(id).deeds.len() > 1 { p.button(330., 706., 270., 56., "Its story", Cmd::Open(Menu::Life(id)), false); }
     // A lesson may cost you more than it brings.
     if lesson.is_some() && (full || taken) && !hart {
         let over = p.button(1270., 706., 270., 56., "Keep my skills", Cmd::Spare(KEEP), false);

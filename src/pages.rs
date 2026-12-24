@@ -601,6 +601,8 @@ pub fn grove(p: &mut Canvas, g: &Game) {
             }
         }
     }
+    p.button(150., 846., 190., 62., "Back", Cmd::Heroes, false);
+    if !s.stones.is_empty() { p.button(800., 846., 240., 66., "The stones", Cmd::Stones, true); }
     // What a fuller Grove turns up.
     let n = s.grove.len();
     p.whisper(1462., 142., 30., GOLD, 1., format!("{n} of {BLOODS}"));
@@ -750,7 +752,7 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
     let new = run.grove.len() - run.roots.min(run.grove.len());
     p.whisper(800., 754., 20., BONE, a, if new > 0 { format!("{new} new in the Grove, {} of {BLOODS}", run.grove.len()) } else { format!("The Grove: {} of {BLOODS}", run.grove.len()) });
     p.whisper(800., 784., 18., MILK, a, format!("{}Valleys {}     Falls {}     Finished {}     Spared {}     Level {}     Diary {} of {}", epithet(&run.hero).map_or(String::new(), |e| format!("{e}     ")), run.valleys, run.falls, run.finished, run.spared, run.hero.level, run.pages, PAGES.len()));
-    p.button(800., 842., 320., 76., "To the surface", Cmd::Home, true);
+    p.button(800., 842., 320., 76., "To the surface", Cmd::Stones, true);
 }
 
 pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
@@ -759,6 +761,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     match m {
         Menu::Bag => crate::village::bag(p, g),
         Menu::House(h) => crate::village::house(p, g, h),
+        Menu::Life(id) => crate::life::book(p, g, id),
         Menu::Pause => {
             p.card(800., 450., 470., 700., true);
             p.title(800., 170., 42., BONE, "Paused");

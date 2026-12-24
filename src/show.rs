@@ -35,6 +35,8 @@ impl Pose {
     }
 }
 
+/// How long you see who stands before you, in seconds.
+pub const BRAVE: f32 = 1.9;
 /// The sheet a hunter wears, and how tall its cell is drawn on the board.
 pub fn wear(h: &Hunter, art: &Art) -> (String, f32) {
     let body = ["fox", "shell", "moth", "boar", "toad", "newt", "hart"][h.body as usize];
@@ -385,6 +387,8 @@ pub struct Show {
     bare: Option<u32>,
     /// The judged one, large, for the moment after the choice.
     pub sentence: Option<(Actor, bool, f32, String)>,
+    /// Somebody stands between you and a blow, large: who, whose blow, and for how long.
+    pub brave: Option<(Actor, Actor, f32)>,
     /// Camera: a spring for blows, a slow push towards a place.
     pub cam: Vec2,
     cam_v: Vec2,
@@ -429,7 +433,7 @@ impl Show {
     pub fn new(f: &Fight) -> Self {
         let mut s = Self {
             hero: Actor::new(Who::Hero, None, f.at, f.hero.hp, f.hero.max_hp), units: vec![], queue: default(), wait: 0., stop: 0., floats: vec![],
-            bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, edge: 0, chain: 0, tempo: 1., chests: vec![], opened: vec![], hares: vec![], hopped: 9., meal: None, bare: None, sentence: None,
+            bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, edge: 0, chain: 0, tempo: 1., chests: vec![], opened: vec![], hares: vec![], hopped: 9., meal: None, bare: None, sentence: None, brave: None,
             cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1., eye: vec2(800., 450.), push_in: (1., 0.), dusk: 0., shake: 0., marks: vec![], night: false, tossed: false, lit: vec![], flames: vec![], spouts: vec![], gone: 0., swallowed: 0, carrying: false, fire: 0, block: 0, turn: 1, ap: 0, rest: vec![], xp: 0, purse: f.hero.xp as f32, ripe: 9., learnt: None, pulse: None,
             since: 0., over: None, sounds: vec![], dice: Dice(7),
         };
@@ -648,6 +652,10 @@ impl Show {
             if s.2 > 0.6 {
                 self.sentence = None;
             }
+        }
+        if let Some(b) = &mut self.brave {
+            b.2 += dt;
+            if b.2 > BRAVE { self.brave = None }
         }
         if let Some(s) = self.slam.take() {
             if self.actor(s.who).is_some_and(|a| a.travelling()) { self.slam = Some(s) } else { self.hit_wall(s) }
@@ -1139,7 +1147,7 @@ impl Show {
             // The one moment everything stops for: it jumps between you and the blow.
             Event::Shield(id, by) => {
                 let me = self.hero.at;
-                let foe = self.at(Who::Unit(by), f);
+                let foe = self.actor(Who::Unit(by)).map_or(me, |a| a.at);
                 let to = me + (foe - me).normalize_or(vec2(1., 0.)) * 62.;
                 if let Some(a) = self.actor(Who::Unit(id)) {
                     a.travel([to], 0.2, 90.);
@@ -1149,8 +1157,11 @@ impl Show {
                 }
                 self.rings.push(Ring { at: me, col: GOLD, size: 420., age: 0. });
                 self.burst(to - vec2(0., 60.), 26, 320., &[GOLD, BONE, WHITE], 420.);
-                self.say(me - vec2(0., 190.), "In front of you", GOLD, 30.);
-                self.shake = self.shake.max(1.);
+                // The board holds its breath while you see who it is.
+                if let (Some(a), Some(b)) = (self.units.iter().find(|a| a.id() == id), self.units.iter().find(|a| a.id() == by)) {
+                    self.brave = Some((Actor { hp: a.max_hp, ..a.clone() }, b.clone(), 0.));
+                    self.stop = BRAVE - 0.15;
+                }
                 self.cue("slam", 0.8, 0.9);
                 self.cue("short-bell", 0.6, 0.8);
                 0.75

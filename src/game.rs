@@ -1,5 +1,5 @@
 //! The page you are on, the descent you are in, and what your clicks mean.
-use crate::{battle, pages, paint::*, show::{Show, hero_sheet, wear}, village::{self, Place}};
+use crate::{battle, life, pages, paint::*, show::{Show, hero_sheet, wear}, village::{self, Place}};
 use bevy::{prelude::*, window::WindowMode};
 use nights_rules::{Event, *};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,8 @@ pub enum Cmd {
     Hero(usize),
     /// The garden of every blood you have spared, and who walks out of it with you.
     Grove,
+    /// Three lives of every winter, in stone.
+    Stones,
     With(Blood),
     Colder,
     Begin,
@@ -41,6 +43,7 @@ pub enum Cmd {
     Send(usize),
     WalkWith(Option<u32>),
     Free(u32),
+    Pet(u32),
     Sleep,
     Buy(usize),
     Sell(usize),
@@ -81,6 +84,8 @@ pub enum Fate {
 pub enum Menu {
     Bag,
     House(House),
+    /// The page about one of them.
+    Life(u32),
     Pause,
     Help,
     /// Starting over buries the descent you are in.
@@ -93,6 +98,7 @@ pub enum Page {
     Story(usize),
     Heroes,
     Grove,
+    Stones,
     Run,
 }
 
@@ -112,6 +118,8 @@ pub struct Save {
     pub hero: usize,
     /// Every blood you have ever spared.
     pub grove: Vec<Blood>,
+    /// The three best lives of every winter, the oldest first.
+    pub stones: Vec<Stone>,
     /// Who sets out with you next time.
     pub with: Option<Blood>,
     /// How cold the next descent is, and how cold it can get.
@@ -128,7 +136,7 @@ pub struct Save {
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, run: None }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], stones: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, run: None }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -216,6 +224,8 @@ pub struct Omen {
     pub at: Option<Hex>,
     /// Who will eat a hare, and whether it grows.
     pub meals: Vec<(u32, bool)>,
+    /// Who throws itself in front of you.
+    pub brave: Option<u32>,
     /// The board as it will be at your next turn.
     pub after: Option<Box<Fight>>,
 }
@@ -237,6 +247,7 @@ impl Omen {
                 Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) => by = Some(id),
                 Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Swallow(_) => by = None,
                 Event::Drain(n) => o.drain += n,
+                Event::Shield(id, _) => o.brave = Some(id),
                 Event::Break(h) => o.breaks.push(h),
                 Event::Eat(id, _, grew) => o.meals.push((id, grew)),
                 Event::Hurt(Who::Unit(id), n) => *o.hurt.entry(id).or_default() += n,
@@ -309,6 +320,10 @@ pub struct Game {
     /// Where you are in the village, and the beast you are thinking about there.
     pub place: Place,
     pub pick: Option<u32>,
+    /// Whom you petted last, and when.
+    pub petted: Option<(u32, f32)>,
+    /// Seconds since somebody began to say this: a line and who says it.
+    pub said: (Option<(u32, usize)>, f32),
     /// Seconds the cursor has rested on "End turn", or a key has been held to see tomorrow.
     pub peek: f32,
     /// The cursor still lies on End turn from the last press. It has to come back to ask for the preview.
@@ -332,7 +347,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -394,6 +409,7 @@ impl Game {
         if let Some(run) = &mut self.save.run {
             step(run);
             self.save.best = self.save.best.max(run.night);
+            if matches!(run.stage, Stage::End(_)) { self.save.stones.extend(run.stones()) }
             if matches!(run.stage, Stage::End(true)) {
                 self.save.wins += 1;
                 self.save.coldest = self.save.coldest.max((run.cold + 1).min(COLD.len()));
@@ -433,6 +449,7 @@ impl Game {
                 self.t = 0.;
             }
             Cmd::Grove => self.go(Page::Grove),
+            Cmd::Stones => self.go(Page::Stones),
             Cmd::With(b) => self.save.with = if self.save.with == Some(b) { None } else { Some(b) },
             Cmd::Colder => self.save.cold = (self.save.cold + 1) % (self.save.coldest + 1),
             Cmd::Begin => {
@@ -539,7 +556,14 @@ impl Game {
                 self.tend("step", |r| if let Some(id) = id { r.dispatch(id, e) });
             }
             Cmd::WalkWith(id) => self.tend("yelp", |r| r.walk_with(id)),
-            Cmd::Free(id) => self.tend("yelp", |r| r.free(id)),
+            Cmd::Free(id) => {
+                self.tend("yelp", |r| r.free(id));
+                self.menu = None;
+            }
+            Cmd::Pet(id) => {
+                self.petted = Some((id, self.now));
+                self.tend("yelp", |r| { r.pet(id); })
+            }
             Cmd::Sleep => {
                 self.sounds.push("can");
                 self.advance(Run::sleep)
@@ -628,6 +652,9 @@ impl Game {
         if self.menu.is_none() {
             self.t += dt;
         }
+        // Reading a page takes no time, and nobody speaks while the board still moves.
+        let word = self.run().and_then(|r| r.lore.word.as_ref()).map(|w| (w.who, w.line));
+        if self.said.0 != word || self.t < battle::TITLE && self.fight().is_some_and(|f| f.turn == 1) { self.said = (word, 0.) } else if self.idle() && self.menu.is_none() { self.said.1 += dt }
         self.asked = if self.idle() && self.fight().is_some_and(|f| !f.kneeling.is_empty()) { self.asked + dt } else { 0. };
         self.veil = (self.veil - dt * 2.4).max(0.);
         if let Some(r) = &mut self.refusal {
@@ -677,6 +704,7 @@ impl Game {
             (Page::Story(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
             (Page::Heroes, _) if hit(Escape) => Some(Cmd::Home),
             (Page::Grove, _) => (hit(Escape) || go).then_some(Cmd::Heroes),
+            (Page::Stones, r) => (hit(Escape) || go).then_some(if matches!(r, Some(Stage::End(_))) { Cmd::Home } else { Cmd::Grove }),
             (Page::Heroes, _) => digit.filter(|&d| d < 3).map(Cmd::Hero).or(go.then_some(Cmd::Begin)),
             (_, Some(Stage::Fight(f))) => {
                 if hit(Escape) {
@@ -719,7 +747,7 @@ impl Game {
             (_, Some(Stage::Meet(m))) => digit.filter(|&d| m.ways.get(d).is_some_and(|w| self.run().is_some_and(|r| r.can_pay(&w.0)))).map(|d| Cmd::Meet(Some(d))),
             (_, Some(Stage::Fire)) => digit.filter(|&d| d < 3 && (d != 1 || self.run().is_some_and(|r| r.beast.is_some()))).map(Cmd::Fire),
             (_, Some(Stage::Tale(t))) => digit.filter(|&d| self.run().is_some_and(|r| t.open(r, d))).map(Cmd::Tale),
-            (_, Some(Stage::End(_))) => go.then_some(Cmd::Home),
+            (_, Some(Stage::End(_))) => go.then_some(Cmd::Stones),
             _ => None,
         }
     }
@@ -801,6 +829,7 @@ pub fn frame(
         Page::Story(i) => village::story(&mut page, &g, i),
         Page::Heroes => pages::heroes(&mut page, &g),
         Page::Grove => pages::grove(&mut page, &g),
+        Page::Stones => life::stones(&mut page, &g),
         Page::Run => match g.run().map(|r| &r.stage) {
             Some(Stage::Fight(f)) => battle::draw(&mut page, &g, f),
             Some(Stage::Dusk(d)) => pages::dusk(&mut page, &g, d),
@@ -832,6 +861,7 @@ pub fn frame(
         g.pressed = None;
     }
     let still = g.pressed.is_some();
+    let alt = page.alt;
     let hot = page.hot.filter(|c| win.focused && !(still && matches!(c, Cmd::Walk(_) | Cmd::No(_))));
     if let Some((why, t)) = g.refusal {
         // Said in the place of the tooltip, so neither hides the other.
@@ -863,7 +893,7 @@ pub fn frame(
             g.early = None;
         }
     }
-    let back = mouse.just_pressed(MouseButton::Right).then_some(g.aim.map(Cmd::Aim)).flatten();
+    let back = mouse.just_pressed(MouseButton::Right).then_some(if matches!(g.menu, Some(Menu::Life(_))) { Some(Cmd::Close) } else { g.aim.map(Cmd::Aim).or(alt) }).flatten();
     if matches!(click, Some(Cmd::Walk(_) | Cmd::Use(..))) {
         g.pressed = Some(at);
     }

@@ -235,6 +235,8 @@ pub struct Canvas<'a> {
     pub mouse: Vec2,
     pub hot: Option<Cmd>,
     pub tip: Option<(String, String)>,
+    /// What the right button does here.
+    pub alt: Option<Cmd>,
     /// Moves everything that follows: screen shake, sliding cards.
     pub off: Vec2,
     /// A point that stays where it is while everything around it grows.
@@ -248,7 +250,7 @@ impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
         Self {
             // Letters are drawn at the size of the screen, in half steps so that resizing stays cheap.
-            view, dots: (dots * 2.).ceil().max(2.) / 2., art, mouse, z: 0., hot: None, tip: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.),
+            view, dots: (dots * 2.).ceil().max(2.) / 2., art, mouse, z: 0., hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.),
             pics: Vec::with_capacity(420), words: Vec::with_capacity(90), figures: Vec::with_capacity(60), light: None,
         }
     }
@@ -266,6 +268,7 @@ impl<'a> Canvas<'a> {
     pub fn cover(&mut self, a: f32) {
         self.hot = None;
         self.tip = None;
+        self.alt = None;
         self.rect(800., 450., 5000., 3000., INK, a);
     }
     fn place(&mut self, x: f32, y: f32) -> Transform {
@@ -389,6 +392,12 @@ impl<'a> Canvas<'a> {
         let image = self.art.get(name);
         self.paint(Sprite { image, flip_x: flip, color: Color::linear_rgb(l.x, l.y, l.z), custom_size: Some(vec2(w, h)), ..default() }, x, y, 0.);
     }
+    /// A speech bubble. Its tail hangs on the left, or on the right when flipped.
+    #[expect(clippy::too_many_arguments)]
+    pub fn paper(&mut self, x: f32, y: f32, w: f32, h: f32, flip: bool, a: f32) {
+        let image = self.art.get("ui/bubble");
+        self.paint(Sprite { image, flip_x: flip, color: Color::WHITE.with_alpha(a), custom_size: Some(vec2(w, h)), ..default() }, x, y, 0.);
+    }
     pub fn puppet(&mut self, p: &Puppet) {
         if p.fade <= 0. {
             return;
@@ -454,6 +463,10 @@ impl<'a> Canvas<'a> {
         for w in &mut self.words[start..] {
             w.tf.scale *= px / BASE;
         }
+    }
+    /// Dark ink on something bright. It can fade with the thing it stands on.
+    pub fn written(&mut self, x: f32, y: f32, px: f32, c: u32, a: f32, v: impl ToString) {
+        self.text(x, y, px, c, a, 0, 0, v)
     }
     /// Centred words that fade, for captions between scenes.
     pub fn whisper(&mut self, x: f32, y: f32, px: f32, c: u32, a: f32, v: impl ToString) {

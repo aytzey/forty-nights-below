@@ -334,6 +334,10 @@ impl Run {
     pub fn mine(&self) -> impl Iterator<Item = &Hunter> {
         self.beast.iter().chain(&self.other).map(|b| &b.0).chain(self.home.den.iter().map(|k| &k.h)).chain(self.home.away.iter().map(|a| &a.h))
     }
+    /// Anybody you have ever heard of, as they are now or were last.
+    pub fn known(&self, id: u32) -> Option<&Hunter> {
+        self.fight().and_then(|f| f.unit(id)).map(|u| &u.hunter).or_else(|| self.alive().chain(self.tree.iter().rev()).find(|h| h.id == id))
+    }
     /// The valley is entered: who stands there?
     pub(crate) fn greet(&mut self, hunts: Option<u32>) {
         let p = self.here();
