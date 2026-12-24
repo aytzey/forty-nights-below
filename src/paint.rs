@@ -1,14 +1,14 @@
 //! Immediate-mode painter: a page lists what it wants on screen every frame, pooled entities follow.
 //! Everything uses a 1600 x 900 page with y pointing down.
-use crate::game::Cmd;
+use crate::{game::Cmd, limb};
 use bevy::{
     asset::{AssetLoader, LoadContext, RenderAssetUsages, io::Reader},
     ecs::system::SystemParam,
     image::{CompressedImageFormats, ImageSampler, ImageType},
-    platform::collections::{HashMap, HashSet},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
-        AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+        AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, CompareFunction, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
     },
     shader::ShaderRef,
     sprite::Anchor,
@@ -70,9 +70,12 @@ pub struct Art {
     server: AssetServer,
     fonts: [Handle<Font>; 3],
     images: HashMap<String, Handle<Image>>,
-    /// Unit sheets that exist on disk.
-    sheets: HashSet<String>,
+    /// Unit sheets that exist on disk, and how many times as wide as high they are.
+    sheets: HashMap<String, f32>,
     quad: Handle<Mesh>,
+    /// A stiff card for a figure without bones, and the skeletons of the others.
+    card: Handle<Mesh>,
+    rigs: HashMap<String, limb::Rig>,
 }
 impl Art {
     pub fn get(&mut self, name: &str) -> Handle<Image> {
@@ -84,7 +87,15 @@ impl Art {
         h
     }
     pub fn sheet(&self, name: &str) -> bool {
-        self.sheets.contains(name)
+        self.sheets.contains_key(name)
+    }
+    /// Unit sheets grow: how many poses one has follows from its size.
+    fn cut(&self, sheet: &str) -> (f32, f32, f32) {
+        let (count, aspect, feet) = cut(sheet);
+        (self.sheets.get(sheet).map_or(count, |w| (w / aspect).round().max(1.)), aspect, feet)
+    }
+    fn body(&mut self, of: &Option<(String, u32)>, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
+        of.as_ref().and_then(|(s, i)| Some(self.rigs.get_mut(s)?.mesh(*i, meshes))).unwrap_or_else(|| self.card.clone())
     }
     /// Lets go of unit sheets that nobody on the page wears any more.
     pub fn keep(&mut self, worn: &[String]) {
@@ -119,12 +130,21 @@ pub struct Puppet {
     /// 0 whole, 1 burnt away.
     pub burn: f32,
     pub light: Vec3,
+    /// Its own clock. At 0 nothing moves by itself.
+    pub t: f32,
+    /// How far it lifts its head to look at something, in radians.
+    pub look: f32,
+    /// Which way everything loose trails, in pixels of the page.
+    pub drag: Vec2,
+    /// How far the body has moved off its feet.
+    pub feet: Vec2,
 }
 impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
             tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE,
+            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO,
         }
     }
 }
@@ -143,10 +163,28 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         _ => (7., 1.25, 0.961),
     }
 }
-/// The quad is a little larger than the cell so that sway and glow have room.
-const ROOM: f32 = 1.12;
+/// A card is a little larger than the cell so that sway and glow have room.
+const CARD_GRID: Vec4 = vec4(1.12, 1.12, -0.06, -0.06);
+/// Lays a skeleton into a figure that has one.
+fn bend(art: &Art, p: &Puppet, m: &mut PuppetMaterial) -> Option<(String, u32)> {
+    let rig = art.rigs.get(&p.sheet).filter(|r| r.poses() as f32 == m.frame.w.abs())?;
+    let (shown, bones) = rig.stand(p, if p.face < 0. { -1. } else { 1. });
+    (m.frame.x, m.frame.y, m.frame.z, m.bones) = (shown as f32, shown as f32, 1., bones);
+    (m.warp.x, m.warp.y) = (0., 0.);
+    (m.size.x, m.size.y) = (rig.wide, limb::CELL);
+    m.grid = vec4(limb::STEP / rig.wide, limb::STEP / limb::CELL, 0., 0.);
+    Some((p.sheet.clone(), shown))
+}
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IsShadow(bool);
+impl From<&PuppetMaterial> for IsShadow {
+    fn from(m: &PuppetMaterial) -> Self {
+        Self(m.glow.w < 0.)
+    }
+}
 #[derive(Asset, TypePath, AsBindGroup, Clone, PartialEq)]
+#[bind_group_data(IsShadow)]
 pub struct PuppetMaterial {
     #[uniform(0)]
     frame: Vec4,
@@ -158,16 +196,38 @@ pub struct PuppetMaterial {
     glow: Vec4,
     #[uniform(0)]
     warp: Vec4,
+    /// Size of a mesh square and its first corner, in parts of the cell.
+    #[uniform(0)]
+    grid: Vec4,
+    /// The cell in the pixels of the bones, where the feet are, and how far a shadow leans.
+    #[uniform(0)]
+    size: Vec4,
+    #[uniform(0)]
+    bones: limb::Bones,
     #[texture(1)]
     #[sampler(2)]
     sheet: Handle<Image>,
 }
 impl Material2d for PuppetMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/puppet.wesl".into()
+    }
     fn fragment_shader() -> ShaderRef {
         "shaders/puppet.wesl".into()
     }
     fn alpha_mode(&self) -> AlphaMode2d {
         AlphaMode2d::Blend
+    }
+    fn specialize(_: &Material2dPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: Material2dKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.0
+            && let Some(depth) = &mut d.depth_stencil
+        {
+            // Where a bent body folds over itself, its shadow is still only one shadow deep.
+            depth.depth_write_enabled = Some(true);
+            depth.depth_compare = Some(CompareFunction::Greater);
+        }
+        d.vertex.buffers = vec![layout.0.get_layout(&[limb::CORNER.at_shader_location(0), limb::BONE_OF.at_shader_location(1), limb::SHARE.at_shader_location(2)])?];
+        Ok(())
     }
 }
 
@@ -232,7 +292,8 @@ pub struct Canvas<'a> {
     pub art: &'a mut Art,
     pics: Vec<(Sprite, Transform)>,
     words: Vec<Words>,
-    figures: Vec<(PuppetMaterial, Transform)>,
+    /// With the pose of a skeleton, if it has one.
+    figures: Vec<(PuppetMaterial, Transform, Option<(String, u32)>)>,
     light: Option<(LightMaterial, Transform)>,
     pub mouse: Vec2,
     pub hot: Option<Cmd>,
@@ -381,14 +442,21 @@ impl<'a> Canvas<'a> {
     /// The shadow of a cut-out on the ground, away from the light at the upper right.
     #[expect(clippy::too_many_arguments)]
     pub fn cast(&mut self, sheet: &str, poses: f32, pose: u32, flip: bool, feet: f32, x: f32, y: f32, w: f32, h: f32, a: f32) {
-        let mut tf = self.place(x - 0.31 * h, y + 0.08 * h);
-        tf.scale = vec3(w + 0.62 * h, 0.24 * h, 1.);
+        let mut tf = self.place(x, y);
+        tf.scale = vec3(w, h, 1.) * self.lens.1;
         let sheet = self.art.get(sheet);
         let m = PuppetMaterial {
             frame: vec4(pose as f32, pose as f32, 1., poses * if flip { -1. } else { 1. }),
-            tint: vec4(0., 0., 0., a), flash: Vec4::ZERO, glow: vec4(0., 0., 0., -1.), warp: vec4(0.62 * h / w, feet, 0., 0.), sheet,
+            tint: vec4(0., 0., 0., a), flash: Vec4::ZERO, glow: vec4(0., 0., 0., -1.), warp: Vec4::ZERO, grid: CARD_GRID, size: vec4(1., 1., feet, 0.62 * h / w), bones: limb::STILL, sheet,
         };
-        self.figures.push((m, tf));
+        self.figures.push((m, tf, None));
+    }
+    /// The shadow a figure throws on the ground at `y`.
+    pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
+        let (count, aspect, feet) = self.art.cut(&p.sheet);
+        self.cast(&p.sheet, count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y, p.h * aspect, p.h, a);
+        let (m, _, body) = self.figures.last_mut().unwrap();
+        *body = bend(self.art, p, m);
     }
     pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3) {
         let image = self.art.get(name);
@@ -404,7 +472,7 @@ impl<'a> Canvas<'a> {
         if p.fade <= 0. {
             return;
         }
-        let (count, aspect, feet) = cut(&p.sheet);
+        let (count, aspect, feet) = self.art.cut(&p.sheet);
         let sheet = self.art.get(&p.sheet);
         let turn = Quat::from_rotation_z(-p.lean);
         let mut tf = self.place(p.x, p.y);
@@ -412,20 +480,27 @@ impl<'a> Canvas<'a> {
         let k = self.lens.1;
         tf.translation += turn * vec3(0., (feet - 0.5) * p.h * p.squash * k, 0.);
         tf.rotation = turn;
-        tf.scale = vec3(p.h * aspect * ROOM * wide * k, p.h * ROOM * p.squash * k, 1.);
+        tf.scale = vec3(p.h * aspect * wide * k, p.h * p.squash * k, 1.);
         let rgba = |c: u32, a: f32| {
             let l = ink(c).to_linear();
             vec4(l.red, l.green, l.blue, a)
         };
-        let m = PuppetMaterial {
-            frame: vec4(p.now as f32, p.was as f32, p.mix.clamp(0., 1.), count * if p.face < 0. { -1. } else { 1. }),
+        let mut m = PuppetMaterial {
+            frame: vec4(limb::have(count as u32, p.now) as f32, limb::have(count as u32, p.was) as f32, p.mix.clamp(0., 1.), count * if p.face < 0. { -1. } else { 1. }),
             tint: rgba(p.tint, p.fade.min(1.)) * p.light.extend(1.),
             flash: rgba(p.flash.0, p.flash.1.clamp(0., 1.)),
             glow: rgba(p.glow.0, p.glow.1.clamp(0., 1.)),
-            warp: vec4(p.sway, p.breath, p.grey, p.burn),
-            sheet,
+            warp: vec4(p.sway, p.breath, p.grey, p.burn), grid: CARD_GRID, size: vec4(1., 1., feet, 0.),
+            bones: limb::STILL, sheet,
         };
-        self.figures.push((m, tf));
+        let body = bend(self.art, p, &mut m);
+        if body.is_some() {
+            // Bones carry the lean and the squash, and the feet stay where they are.
+            tf = self.place(p.x, p.y);
+            tf.translation.y += (feet - 0.5) * p.h * k;
+            tf.scale = vec3(p.h * aspect * p.face.abs().max(0.12) * k, p.h * k, 1.);
+        }
+        self.figures.push((m, tf, body));
     }
 
     // ---- words
@@ -628,6 +703,7 @@ pub struct Painter<'w, 's> {
         Figure,
     >,
     figures: Hung<'w, 's, (&'static Figure, &'static mut MeshMaterial2d<PuppetMaterial>, &'static mut Mesh2d, &'static mut Transform, &'static mut Visibility), Stroke, Label>,
+    meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<PuppetMaterial>>,
     lights: ResMut<'w, Assets<LightMaterial>>,
     lit: Query<'w, 's, (&'static MeshMaterial2d<LightMaterial>, &'static mut Mesh2d, &'static mut Transform, &'static mut Visibility), (Without<Stroke>, Without<Label>, Without<Figure>)>,
@@ -655,7 +731,8 @@ impl Painter<'_, '_> {
         used = 0;
         for (n, mut mat, mut mesh, mut tf, mut vis) in &mut self.figures {
             used += 1;
-            if let Some((m, t)) = page.figures.get(n.0) {
+            if let Some((m, t, body)) = page.figures.get(n.0) {
+                mesh.set_if_neq(Mesh2d(page.art.body(body, &mut self.meshes)));
                 if self.materials.get(&mat.0).is_some_and(|old| old != m)
                     && let Some(mut old) = self.materials.get_mut(&mat.0)
                 {
@@ -671,9 +748,9 @@ impl Painter<'_, '_> {
                 vis.set_if_neq(Visibility::Hidden);
             }
         }
-        for (i, (m, t)) in page.figures.into_iter().enumerate().skip(used) {
+        for (i, (m, t, body)) in page.figures.into_iter().enumerate().skip(used) {
             let mat = self.materials.add(m);
-            self.commands.spawn((Figure(i), Mesh2d(page.art.quad.clone()), MeshMaterial2d(mat), t));
+            self.commands.spawn((Figure(i), Mesh2d(page.art.body(&body, &mut self.meshes)), MeshMaterial2d(mat), t));
         }
         match (self.lit.single_mut(), page.light) {
             (Ok((mat, mut mesh, mut tf, mut vis)), Some((m, t))) => {
@@ -732,13 +809,21 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, mut images: ResMu
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| Some(format!("units/{}", e.path().file_stem()?.to_str()?)))
+        .filter_map(|e| {
+            // The first bytes of a PNG hold its size.
+            let mut head = [0; 24];
+            std::io::Read::read_exact(&mut std::fs::File::open(e.path()).ok()?, &mut head).ok()?;
+            let size = |i: usize| u32::from_be_bytes(head[i..i + 4].try_into().unwrap()) as f32;
+            Some((format!("units/{}", e.path().file_stem()?.to_str()?), size(16) / size(20)))
+        })
         .collect();
     let mut art = Art {
         fonts: ["Lato-Bold", "Lato-Heavy", "NotoSerifDisplay-Bold"].map(|s| server.load(format!("fonts/{s}.ttf"))),
         images: default(),
         sheets,
         quad: meshes.add(Rectangle::new(1., 1.)),
+        card: meshes.add(limb::quad()),
+        rigs: std::fs::read(root.join("rig/figures.bin")).ok().and_then(|f| limb::load(&f)).unwrap_or_default(),
         server: server.clone(),
     };
     // Hexes by the band they fill, in texels from the edge.

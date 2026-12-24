@@ -1020,6 +1020,7 @@ pub fn meet(p: &mut Canvas, g: &Game, m: &Meet) {
     ground_shadow(p, 420., 700., size * 1.2, a);
     let mut f = figure(sheet, 420. - 120. * (1. - a), 712., size * 2.05, 1., g.now);
     (f.fade, f.glow) = (a, (BONE, 0.7));
+    if a < 1. { walk(&mut f, Some(m.who.body), 0.99 * a) }
     p.puppet(&f);
     p.whisper(420., 760., 28., GOLD, a, &m.who.name);
     p.whisper(420., 792., 17., MILK, a, crate::battle::title(&m.who));
