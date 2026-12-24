@@ -281,6 +281,6 @@ Real recordings, layered: ground under your feet, wood, stone, fire, water, ice.
 - **Danger.** In a fight the music has a calm part and a hot part. The hot one comes in below 45 % health, with a dying fire or with the dark, and leaves above 60 %. If ending the turn now would kill you, the music steps back and you hear your heart. It stops when you have found a way out.
 - **Places.** Each land has its air, its steps and its two pieces of music. Elders and the Hart have their own. Fire on the board crackles, and the dark howls once the night is over. The village has three pieces that take turns with a pause between them, and a trip has two.
 - **Moments.** A music box for a birth, a horn for a goal, a violin for a fall. The music makes room for them.
-- **Levels.** Music files at -18 LUFS, air at -24 to -28, blows on top. Four blows at once stay under full scale. All audio together stays under 60 MB, and a test keeps it there.
+- **Levels.** Music files at -18 LUFS, air at -24 to -28, blows on top. A crowd of blows is as loud as one great blow, not louder. All audio together stays under 60 MB, and a test keeps it there.
 
 `docs/CREDITS.md` names the source, author, licence and address of every file. A sound is one cue: `name.wav`, more takes as `name-2.wav`, one land's own as `name-frost.wav`. `src/sound.rs` finds them by name.

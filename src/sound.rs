@@ -10,7 +10,7 @@ const FAR: f32 = 11.;
 /// How loud the music, the air and a blow play at their loudest.
 const MUSIC: f32 = 0.42;
 const AIR: f32 = 0.5;
-const HIT: f32 = 0.7;
+const HIT: f32 = 0.64;
 /// While one of these sounds, the music steps back for so many seconds.
 const SOLO: [(&str, f32); 5] = [("born", 8.), ("zafer", 3.), ("triumph", 10.), ("fall", 11.), ("evolve", 3.)];
 
