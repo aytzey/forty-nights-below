@@ -742,6 +742,12 @@ pub fn map(p: &mut Canvas, g: &Game, roads: &[Road]) {
                 None => p.cap(q.x, q.y - 1., 19., INK, if e.twist.kind() { "+" } else { "!" }),
             }
         }
+        if let Some(x) = s.scene.filter(|_| live) {
+            let q = c + vec2(size * 0.5 - 8., -size * 0.5 + 4.);
+            p.rect(q.x, q.y, 74., 52., 0x05090d, 1.);
+            p.rect(q.x, q.y, 70., 48., GOLD, 1.);
+            p.pic(crate::battle::scene::scene_icon(x), q.x, q.y, 66., 44., WHITE, 1.);
+        }
         if next && ahead.len() > 1 { p.key(c.x - size * 0.5, c.y - size * 0.5, &(ahead.iter().position(|&a| a == i).unwrap() + 1).to_string()) }
     }
     portrait(p, run.hero.class as usize, at.x - 58., at.y + 52., 74.);
@@ -758,12 +764,16 @@ pub fn map(p: &mut Canvas, g: &Game, roads: &[Road]) {
     if let Some(e) = &s.echo {
         p.whisper(800., 707., 18., if e.twist.kind() { 0xa7e58a } else { CORAL }, 1., &e.why);
         p.whisper(800., 733., 16., MILK, 1., format!("{}: {}", e.twist.name(), e.twist.text()));
+    } else if let Some(x) = s.scene {
+        p.whisper(800., 707., 19., GOLD, 1., x.name());
+        p.whisper(800., 733., 17., MILK, 1., x.text());
     } else {
         p.whisper(800., 712., 16., GRAY, 1., note);
     }
     if let Some(r) = roads.iter().find(|r| r.stop == i) {
         let mut all = run.met(r);
         if !matches!(r.goal, Goal::Hart | Goal::Elder) && !r.hard && r.echo.is_none() { all.sort_by_key(|h| h.id) }
+        if s.scene == Some(Scene::Duel) { all = run.met(r)[..1].to_vec() }
         pack(p, g, &all, vec2(800., 856.), 0.6, g.t);
     }
     if t.at.is_some() {

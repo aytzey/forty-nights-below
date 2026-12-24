@@ -103,6 +103,9 @@ pub struct Run {
     pub due: bool,
     /// The goals of the last three valleys.
     pub recent: Vec<Goal>,
+    /// Their scenes.
+    #[serde(default)]
+    pub scenes: Vec<Option<Scene>>,
     /// First spared, first crowned: ids in the order you let them live in this region.
     pub line: Vec<u32>,
     /// Elders you let go. They stand with the Hart.
@@ -154,7 +157,7 @@ impl Run {
         rng.shuffle(&mut tales);
         let mut run = Self {
             seed, hero: Hero::new(class), night: 1, elders: 0, cold, tree: pack.iter().chain(beast.iter().map(|b| &b.0)).cloned().collect(), pack, beast,
-            stage: Stage::End(false), next, shape: 9, hard: false, lands, home: Home { built: [1, 1, 0, 0], amber: 10, ..Default::default() }, trip: Some(Trip { at: Some(0), ..Trip::single("The way down", 0, Goal::Alpha) }), sack: Sack::default(), echoes: vec![], pages: 0, spoils: None, due: false, recent: vec![], line: vec![], old: vec![], other: None, givers: vec![], hoard: vec![], finished: 0, spared: 0, valleys: 0, falls: 0, tales, news: vec![], grudge: 0, dusk: None, rival: None, killer: None,
+            stage: Stage::End(false), next, shape: 9, hard: false, lands, home: Home { built: [1, 1, 0, 0], amber: 10, ..Default::default() }, trip: Some(Trip { at: Some(0), ..Trip::single("The way down", 0, Goal::Alpha) }), sack: Sack::default(), echoes: vec![], pages: 0, spoils: None, due: false, recent: vec![], scenes: vec![], line: vec![], old: vec![], other: None, givers: vec![], hoard: vec![], finished: 0, spared: 0, valleys: 0, falls: 0, tales, news: vec![], grudge: 0, dusk: None, rival: None, killer: None,
             mercy: false, roots: grove.len(), grove, rng,
         };
         let board = Board::first(&mut run.rng);
@@ -237,6 +240,9 @@ impl Run {
         self.hard = road.hard;
         self.recent.insert(0, road.goal);
         self.recent.truncate(3);
+        let scene = self.trip.as_ref().and_then(|t| t.stops[road.stop].scene);
+        self.scenes.insert(0, scene);
+        self.scenes.truncate(3);
         self.night = if matches!(road.goal, Goal::Elder | Goal::Hart) { self.eve() } else { (self.night + road.nights).min(self.eve() - 1) };
         let depth = self.depth() + (road.goal == Goal::Hart) as i32;
         // Nobody stays small while you rest.
@@ -257,7 +263,7 @@ impl Run {
             _ => None,
         };
         let cub = (road.goal == Goal::Cage).then(|| caged.unwrap_or_else(|| self.cub()));
-        let cast = Cast { pack, beast: self.beast.clone(), other: self.other.clone(), cub, guest, ready: true };
+        let cast = Cast { pack, beast: self.beast.clone(), other: self.other.clone(), cub, guest, ready: true, scene };
         let mut f = Fight::new(self.hero.clone(), depth, road.board, cast, &mut self.rng);
         f.cold(self.cold);
         f.night += (self.home.level(House::Tower) > 0) as i32;
@@ -425,7 +431,7 @@ impl Run {
             }
         }
         for h in &f.finished { spoils.parts[h.body.gift() as usize % 6] += 1 + (h.stage() > 0) as i32 }
-        let mut alive: Vec<Hunter> = foes.into_iter().map(|u| u.hunter).chain(f.spared.iter().cloned()).collect();
+        let mut alive: Vec<Hunter> = foes.into_iter().map(|u| u.hunter).chain(f.play.iter().flat_map(|p| p.waiting.iter().cloned())).chain(f.spared.iter().cloned()).collect();
         let spared: Vec<u32> = f.spared.iter().map(|h| h.id).collect();
         let mut fell = None;
         match o {
@@ -638,8 +644,12 @@ impl Run {
         let mut shapes = [self.shape; 2];
         let roads = t.ahead().into_iter().filter(|&i| t.stops[i].kind.fight()).map(|i| {
             let s = &t.stops[i];
-            let strangers = self.strangers(1);
-            let board = Board::make(s.goal, shapes, t.land, &mut self.rng);
+            let mut strangers = self.strangers(1);
+            if s.scene == Some(Scene::Packs) {
+                let (tier, kinds) = (self.tier_on(self.night + 1), self.fauna());
+                strangers.extend((0..2).map(|_| wild(tier, &mut self.next, &mut self.rng, &kinds)));
+            }
+            let board = Board::staged(s.scene, s.goal, shapes, t.land, &mut self.rng);
             shapes[1] = board.shape;
             Road { goal: s.goal, hard: s.kind == Kind::Lair, strangers, board, nights: 1, stop: i, echo: s.echo.clone() }
         }).collect();

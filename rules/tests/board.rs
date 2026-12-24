@@ -31,10 +31,10 @@ fn boards_are_fair_and_different() {
     for goal in GOALS.into_iter().chain([Goal::Elder, Goal::Hart]) {
         for i in 0..600 {
             let region = i % 4;
-            let b = Board::make(goal, [(i % 9) as u8; 2], region, &mut rng);
+            let b = Board::make(goal, [(i % 14) as u8; 2], region, &mut rng);
             assert!(open(&b, b.start, None), "{goal:?} {i}");
             assert!(b.tiles.contains(&Tile::Ice) == (region == 2) && (region != 3 || b.tiles.contains(&Tile::Pit)));
-            assert_ne!(b.shape, (i % 9) as u8);
+            assert_ne!(b.shape, (i % 14) as u8);
             assert!(b.tiles.iter().any(|&t| t != Tile::Ground));
         }
     }

@@ -232,13 +232,37 @@ fn a_map_shows_who_you_meet_and_every_stop_can_be_reached() {
                 let met = run.met(road);
                 run.go(road.stop);
                 let f = run.fight().unwrap();
-                let foes: Vec<_> = f.units.iter().filter(|u| u.foe()).map(|u| u.hunter.clone()).collect();
+                let foes: Vec<_> = f.units.iter().filter(|u| u.foe()).map(|u| u.hunter.clone()).chain(f.play.iter().flat_map(|p| p.waiting.clone())).collect();
                 assert_eq!(met, foes, "seed {seed}");
                 let few = road.echo.as_ref().is_some_and(|e| matches!(e.twist, Twist::Fewer | Twist::Friend));
-                assert!(met.len() == if road.goal == Goal::Hart { 5 } else { room(run.depth()) } || few, "seed {seed}: {} at {:?}", met.len(), road.echo);
+                assert!(met.len() == if road.goal == Goal::Hart { 5 } else { room(run.depth()) + 2 * f.plays(Scene::Packs) as usize } || few, "seed {seed}: {} at {:?}", met.len(), road.echo);
             }
         }
     }
+}
+#[test]
+fn about_one_valley_in_three_has_a_scene() {
+    let (mut with, mut all) = (0, 0);
+    for seed in 0..40 {
+        let mut run = Run::new(Class::Lal, seed);
+        assert!(run.fight().unwrap().play.is_none(), "the first valley is plain");
+        let mut seen: Vec<Scene> = vec![];
+        for _ in 0..16 {
+            end(&mut run, Outcome::Goal);
+            if matches!(run.stage, Stage::End(_)) { break; }
+            on(&mut run);
+            let f = run.fight().unwrap();
+            if matches!(f.board.goal, Goal::Elder | Goal::Hart) { assert!(f.play.is_none()); continue; }
+            let scene = f.play.as_ref().map(|p| p.scene);
+            assert!(scene.is_none_or(|s| s.fits(f.board.goal)), "result: seed {seed}: {scene:?} on {:?}", f.board.goal);
+            assert!(scene.is_none_or(|s| !run.scenes[1..].contains(&Some(s))), "result: seed {seed}: {scene:?} again after {:?}", run.scenes);
+            (with, all) = (with + scene.is_some() as i32, all + 1);
+            if let Some(s) = scene.filter(|s| !seen.contains(s)) { seen.push(s) }
+        }
+        // Whatever way you take, you have seen a few of them by the end.
+        assert!(seen.len() > 1, "seed {seed}: {seen:?}");
+    }
+    assert!((0.28..0.44).contains(&(with as f32 / all as f32)), "result: {with} of {all}");
 }
 #[test]
 fn a_goal_pays_more_in_a_lair_and_a_point_for_the_hare() {
@@ -376,7 +400,8 @@ fn a_young_one_walks_with_you_and_its_blood_takes_root() {
         assert!(run.pack.len() <= room(run.depth()));
         run.proceed();
         on(&mut run);
-        assert!(run.fight().unwrap().units.iter().any(|u| u.friend && u.id() == young.id));
+        let f = run.fight().unwrap();
+        assert!(f.units.iter().any(|u| u.friend && u.id() == young.id) != f.plays(Scene::Duel), "a duel is between two");
         last = Some(young.id);
     }
 }

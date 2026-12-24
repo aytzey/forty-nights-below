@@ -147,7 +147,9 @@ pub struct Board {
     #[serde(default)]
     pub place: usize,
 }
-pub const SHAPES: u8 = 9;
+/// The last five are more than what stands on a field: they have an outline of their own.
+pub const SHAPES: u8 = 14;
+pub const RING: u8 = 10;
 
 impl Board {
     pub fn tile(&self, h: Hex) -> Tile {
@@ -187,10 +189,13 @@ impl Board {
     /// A board is a shape (what divides the ground), a goal laid across it and some loose cover.
     /// `region` gives the ground its nature: 2 has ice, 3 has pits where others have water.
     pub fn make(goal: Goal, avoid: [u8; 2], region: usize, rng: &mut Dice) -> Self {
-        let mut shape = rng.pick(SHAPES as usize) as u8;
+        let mut shape = if rng.pick(5) < 2 { 9 + rng.pick(5) } else { rng.pick(9) } as u8;
         while avoid.contains(&shape) {
             shape = (shape + 1) % SHAPES;
         }
+        Self::shaped(goal, shape, region, rng)
+    }
+    pub(crate) fn shaped(goal: Goal, shape: u8, region: usize, rng: &mut Dice) -> Self {
         let mut b = (0..200).map(|_| Self::attempt(goal, shape, rng)).find(Self::fair).unwrap_or_else(|| {
             // Every shape passes within a few tries; an empty field is still a legal board.
             Self { tiles: vec![Tile::Ground; CELLS], ..Self::attempt(goal, shape, rng) }
@@ -241,7 +246,8 @@ impl Board {
     fn attempt(goal: Goal, shape: u8, rng: &mut Dice) -> Self {
         let mut tiles = vec![Tile::Ground; CELLS];
         let mid = 1 > 0 && matches!(goal, Goal::Alpha | Goal::Elder | Goal::Hart | Goal::Lanterns | Goal::Stones);
-        let start = if mid { Hex(4, 2 + rng.pick(2) as i32) } else { Hex(if goal == Goal::Flight { 0 } else { rng.pick(2) as i32 }, 1 + rng.pick(4) as i32) };
+        // An outline leaves room for the pack only when you come from its side.
+        let start = if mid && shape > 8 { Hex(1, 2 + rng.pick(2) as i32) } else if mid { Hex(4, 2 + rng.pick(2) as i32) } else { Hex(if goal == Goal::Flight { 0 } else { rng.pick(2) as i32 }, 1 + rng.pick(4) as i32) };
         let gate = Hex(COLS - 1, 1 + rng.pick(4) as i32);
         let edge = |rng: &mut Dice, top: bool| if top { rng.pick(2) as i32 } else { 4 + rng.pick(2) as i32 };
         let sites = match goal {
@@ -338,6 +344,42 @@ impl Board {
                     if (2..8).contains(&n.0) && (0..ROWS).contains(&n.1) { h = n }
                 }
             }
+            // Two banks and a long bridge.
+            9 => {
+                let top = 1 + rng.pick(3) as i32;
+                for h in Hex::all().filter(|h| (2..7).contains(&h.0) && !(top..top + 2).contains(&h.1)) {
+                    put(h, Tile::Water);
+                }
+                put(Hex(4, top + flip as i32), Tile::Ground);
+            }
+            // A round island.
+            RING => {
+                let c = Hex(4, 2 + flip as i32);
+                for h in Hex::all().filter(|h| h.dist(c) > 2) {
+                    if h.dist(c) > 3 || rng.pick(5) < 3 { put(h, Tile::Water) }
+                }
+            }
+            // Two halves and a ford.
+            11 => {
+                let y = 1 + rng.pick(4) as i32;
+                for h in Hex::all().filter(|h| h.1 != y && (4..6).contains(&(h.0 + if flip { h.1 / 3 } else { (5 - h.1) / 3 }))) {
+                    put(h, Tile::Water);
+                }
+            }
+            // A lake with a shore around it.
+            12 => {
+                let c = Hex(4, 2 + flip as i32);
+                for h in Hex::all().filter(|&h| h.dist(c) < 2 || h.dist(c) == 2 && h.1 == c.1) {
+                    put(h, Tile::Water);
+                }
+            }
+            // A bay cuts deep into the field.
+            13 => {
+                for h in Hex::all().filter(|h| (3..7).contains(&h.0)) {
+                    if if flip { h.1 < 3 } else { h.1 > 2 } { put(h, Tile::Water) }
+                }
+                put(Hex(3, if flip { 2 } else { 3 }), Tile::Ground);
+            }
             // Standing stones.
             _ => {
                 for i in 0..6 {
@@ -347,7 +389,15 @@ impl Board {
         }
         for _ in 0..2 + rng.pick(3) {
             let t = [Tile::Rock, Tile::Thorn, Tile::Thorn, Tile::Water][rng.pick(4)];
-            put(Hex(2 + rng.pick(6) as i32, rng.pick(6) as i32), t);
+            let h = Hex(2 + rng.pick(6) as i32, rng.pick(6) as i32);
+            if shape < 9 || tiles[h.idx()] == Tile::Ground && t != Tile::Water { tiles[h.idx()] = t }
+        }
+        // Whatever lies out in the water gets a tongue of land.
+        if shape > 8 {
+            for &h in sites.iter().chain([&start, &gate]) {
+                let to = Hex::all().filter(|&n| n != h && tiles[n.idx()] == Tile::Ground && !sites.contains(&n) && n != start && n != gate).min_by_key(|&n| (h.dist(n), n)).unwrap();
+                h.line(to).iter().for_each(|n| tiles[n.idx()] = Tile::Ground);
+            }
         }
         for &h in sites.iter().chain([&start, &gate]) {
             tiles[h.idx()] = Tile::Ground;
@@ -357,10 +407,11 @@ impl Board {
     fn fair(&self) -> bool {
         let f = self.flood(self.start, false, |h| self.tile(h) == Tile::Thorn, |_| false);
         let ground: Vec<_> = Hex::all().filter(|&h| matches!(self.tile(h), Tile::Ground | Tile::Ice)).collect();
-        ground.len() >= CELLS * 64 / 100
+        ground.len() >= if self.shape > 8 { 19 } else { CELLS * 64 / 100 }
             && ground.len() <= CELLS * 93 / 100
             && ground.iter().filter(|&&h| f.steps(h).is_none()).count() == 0
             && self.sites.iter().chain([&self.gate]).all(|&h| f.steps(h).is_some_and(|n| n <= 16))
+            && ground.iter().filter(|h| h.dist(self.start) > 2).count() > 9
             && self.start.near().filter(|&h| self.tile(h) == Tile::Ground).count() >= 2
     }
 }

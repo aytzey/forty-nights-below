@@ -2,6 +2,7 @@
 use crate::{game::*, paint::*, show::{*, fx::*}};
 use bevy::prelude::*;
 use nights_rules::*;
+pub mod scene;
 
 /// The place, and the colour of what drifts through its air.
 fn place(f: &Fight) -> (&'static str, u32) {
@@ -96,6 +97,9 @@ fn shadow(p: &mut Canvas, a: &Actor, wide: f32) {
 
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let Some(s) = &g.show else { return };
+    // While the night plays, the ground is still the one before it.
+    let late = (s.stage.tiles != f.board.tiles).then(|| { let mut o = f.clone(); o.board.tiles.clone_from(&s.stage.tiles); o });
+    let f = late.as_ref().unwrap_or(f);
     let (ground, air) = place(f);
     let idle = g.idle() && g.menu.is_none();
     let ask = idle && !f.kneeling.is_empty();
@@ -150,6 +154,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let looked = over.and_then(|h| f.unit_at(h)).map(Unit::id).filter(|id| marks.iter().any(|m| m.0 == *id));
     let shaken = plan.is_some_and(|p| matches!(p.act, Act::Use(i, _) if f.skills()[i].skill == Skill::Quake));
     let light = ground_layer(p, g, f, s, ground, dark.min(1.), &marks, &reach);
+    scene::ground(p, g, f, s);
     for h in Hex::all() {
         let c = spot(h);
         let hex = |p: &mut Canvas, name: &str, k: f32, col: u32, a: f32| p.pic(name, c.x, c.y, HEX.x * k, HEX.y * k, col, a);
@@ -234,6 +239,14 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     stands.extend(f.board.sites.iter().enumerate().map(|(i, &h)| (spot(h).y - 1., Stand::Site(i))));
     stands.extend(s.hares.iter().map(|&h| (spot(h).y - 1., Stand::Hare(h))));
     stands.extend(s.chests.iter().map(|&h| (spot(h).y - 1., Stand::Chest(h, true))).chain(s.opened.iter().map(|&h| (spot(h).y - 2., Stand::Chest(h, false)))));
+    if let Some(q) = &s.stage.play {
+        match q.scene {
+            Scene::Sleeper => stands.push((spot(q.hexes[0]).y - 1., Stand::Old(q.hexes[0]))),
+            Scene::Burrow => stands.push((spot(q.hexes[0]).y - 3., Stand::Hole(q.hexes[0]))),
+            _ => {}
+        }
+    }
+    stands.extend(scene::stags(s).into_iter().map(|(at, now, face)| (at.y, Stand::Stag(at, now, face))));
     // Whoever is eating stands in a light of its own.
     let eating = s.meal.as_ref().filter(|m| m.1.is_some()).map(|m| m.0);
     stands.extend(s.units.iter().filter(|u| eating != Some(u.id())).map(|u| (u.at.y, Stand::Actor(u))));
@@ -248,14 +261,18 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let (kind, w, tall) = block(ground, k);
                 // A body has just been thrown against it.
                 let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
-                let q = c + s.jolt.1 * 10. * hit;
-                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62));
+                let up = s.stage.grown(h);
+                let q = c + s.jolt.1 * 10. * hit + vec2(0., (1. - up) * 60.);
+                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up);
             }
             Stand::Bush(h, n) => {
                 let (c, k) = (spot(h), salt(h, 11 + n as u64));
                 let (kind, w, tall, y) = [(["thorn1", "thorn2"][k % 2], 168., [0.62, 0.55][k % 2], 27.), ("thorn3", 156., 0.43, 49.)][n];
                 p.lit(&format!("kit/{ground}-{kind}"), c.x + (k / 5 % 14) as f32 - 7., c.y + y - w * tall * 0.5, w, w * tall, k / 3 % 2 == 0, light.at(c, 0.62));
             }
+            Stand::Old(h) => scene::old(p, g, s, h, &light),
+            Stand::Hole(h) => scene::hole(p, g, s, h, &light),
+            Stand::Stag(at, now, face) => scene::stag(p, g, at, now, face, &light),
             Stand::Gate => {
                 let c = spot(f.board.gate);
                 let open = s.carrying || f.board.goal == Goal::Flight;
@@ -305,6 +322,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     let k = if a.hero() { 0.9 } else { 0.76 };
                     p.pic("gen/ring", a.at.x, a.at.y, HEX.x * k, HEX.y * k, TEAL, if a.hero() { 0.85 } else { 0.7 });
                 }
+                let pack = scene::pack(s, a);
+                if let Some(c) = pack {
+                    p.pic("gen/hex", a.at.x, a.at.y, HEX.x * 0.8, HEX.y * 0.8, c, 0.35);
+                    p.pic("gen/ring", a.at.x, a.at.y, HEX.x * 0.8, HEX.y * 0.8, c, 1.);
+                }
                 if a.crowned && a.gone.is_none() {
                     p.glow(a.at.x, a.at.y, 190., GOLD, 0.3);
                 }
@@ -335,9 +357,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     if a.friend {
                         fig.glow = (TEAL, 0.75);
                     }
+                    if let Some(c) = pack { fig.glow = (c, 1.) }
                     if over == Some(a.hex) && aimed && !a.down() {
                         fig.glow = (GOLD, 1.);
-                    } else if play && (omen.blows.contains_key(&a.id()) || omen.burns.contains_key(&a.id())) {
+                    } else if play && pack.is_none() && (omen.blows.contains_key(&a.id()) || omen.burns.contains_key(&a.id())) {
                         fig.glow = (CORAL, 0.5 + 0.25 * pulse);
                     }
                 }
@@ -368,6 +391,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         && let Some(a) = s.units.iter().find(|a| a.id() == *id)
     {
         meal(p, g, a, old, *t);
+    }
+    if next.is_none() {
+        scene::ghosts(p, g, then, s, ground, &light);
+        if play { scene::pull(p, g, s) }
     }
     // Tomorrow, as ghosts.
     if let Some(n) = next {
@@ -507,6 +534,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     p.pic(&format!("kit/{ground}-front"), 800., 450., 1616., 909.6, WHITE, 1.);
     weather(p, g, ground, air);
+    scene::air(p, g, s);
     air_layer(p, s);
     p.off = Vec2::ZERO;
     p.lens.1 = 1.;
@@ -520,6 +548,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             (Some(i), _) => Some(Cmd::Aim(i)),
             (None, Some(u)) if u.friend => f.units.iter().filter(|u| u.friend).position(|o| o.id() == u.id()).map(|j| Cmd::Aim(BEAST + j)),
             (None, Some(_)) if foes.contains(&h) => Some(Cmd::Use(0, h)),
+            (None, None) if f.sleeper() == Some(h) => Some(if foes.contains(&h) { Cmd::Use(0, h) } else { Cmd::No("Let it sleep, or come closer.") }),
             (None, Some(u)) => Some(Cmd::No(match () {
                 _ if !f.ready(0) => "Not enough action points.",
                 _ if u.at.dist(f.at) > f.skills()[0].range() => "Out of reach.",
@@ -536,6 +565,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.loud(800., 738., 19., MILK, 0.9, "A moon-hare. Whoever eats it evolves. Alive at the end it is worth 1 XP.");
     } else if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && g.refusal.is_none() && g.save.taught | (f.turn > 1)) {
         let line = match f.board.tile(h) {
+            _ if let Some(l) = scene::tip(f, h) => l,
             Tile::Thorn => format!("Brambles take {THORN} HP from whoever enters."),
             Tile::Water => format!("Deep water: a hunter pushed in loses {WATER} HP and its blow."),
             Tile::Rock => format!("Stops steps and shots. A hunter pushed into it loses {SLAM} HP."),
@@ -554,6 +584,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.loud(800., 738., 19., MILK, 0.9, line);
     }
     hud(p, g, f, s, play);
+    if s.over.is_none() && !(s.turn == 1 && g.t < TITLE) { scene::chip(p, f, s) }
+    scene::rear(p, f, s);
     if let Some(u) = over.and_then(|h| f.unit_at(h)) {
         card(p, f, u);
     }
@@ -580,7 +612,15 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             },
             None => format!("Night {} of {NIGHTS}", g.run().map_or(1, |r| r.night)),
         };
-        p.whisper(800., 452., 22., GOLD, a, line);
+        if let Some(q) = &f.play {
+            // The one thing that is different here, with its picture.
+            p.rect(800., 240., 330. * a, 222. * a, 0x8f7446, a);
+            p.pic(scene::scene_icon(q.scene), 800., 240., 322. * a, 214. * a, WHITE, a);
+            p.whisper(800., 450., 27., GOLD, a, q.scene.name());
+            p.whisper(800., 482., 21., MILK, a, q.scene.text());
+        } else {
+            p.whisper(800., 452., 22., GOLD, a, line);
+        }
     }
 }
 /// What stands on a rock hex: a picture, how wide it is, and its height over its width.
@@ -765,6 +805,10 @@ enum Stand<'a> {
     Gate,
     Site(usize),
     Actor(&'a Actor),
+    /// What a scene brings: the sleeper, the burrow, a stag of the herd.
+    Old(Hex),
+    Hole(Hex),
+    Stag(Vec2, u32, f32),
 }
 
 fn site(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, i: usize, pulse: f32) {
@@ -849,8 +893,9 @@ fn plate(p: &mut Canvas, g: &Game, s: &Show, a: &Actor, at: Vec2, plan: Option<&
         }
     }
     p.glyph(Icon::Dot, x - 36., y, 25., 25., 0x05090d, 1.);
-    p.glyph(Icon::Dot, x - 36., y, 21., 21., if family { BONE } else { 0x2b4048 }, 1.);
-    p.cap(x - 36., y - 0.5, 14., if family { INK } else { MILK }, h.level);
+    let pack = scene::pack(s, a);
+    p.glyph(Icon::Dot, x - 36., y, 21., 21., pack.unwrap_or(if family { BONE } else { 0x2b4048 }), 1.);
+    p.cap(x - 36., y - 0.5, 14., if family || pack.is_some() { INK } else { MILK }, h.level);
     for (i, gift) in h.gift.into_iter().chain(h.second).enumerate() {
         p.badge(gift_icon(gift), x + if calm { -9. } else { 55. } + i as f32 * 27., y, 22., WHITE);
     }
@@ -1188,7 +1233,7 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
     }
     // Why this valley is not like the others.
     let echo = g.run().and_then(|r| r.trip.as_ref()).and_then(|t| t.stops.get(t.at?)).and_then(|s| s.echo.as_ref());
-    if let Some(e) = echo.filter(|_| f.turn < 3 && g.save.taught && s.over.is_none()) {
+    if let Some(e) = echo.filter(|_| f.turn < 3 && g.save.taught && s.over.is_none() && f.play.is_none()) {
         let a = span(g.t, 1.2, 0.5);
         if a > 0.9 {
             let w = e.why.chars().count().max(e.twist.name().len() + e.twist.text().len() + 2) as f32 * 8.6 + 40.;
@@ -1447,6 +1492,7 @@ fn verdict(p: &mut Canvas, g: &Game, f: &Fight, o: Outcome, t: f32) {
         Outcome::Goal if f.board.goal == Goal::Elder => ("The Elder is beaten", "", GOLD),
         Outcome::Goal => ("The valley is yours", "", GOLD),
         Outcome::Failed if f.board.goal == Goal::Fire => ("The fire is out", "No XP, no amber. The way stays open.", CORAL),
+        Outcome::Failed if f.plays(Scene::Duel) => ("It walks away", "No XP, no amber. The way stays open.", CORAL),
         Outcome::Failed => ("Nobody is left to break them", "No XP, no amber. The way stays open.", CORAL),
         Outcome::Dead if f.board.goal == Goal::Hart => ("You fall", "", CORAL),
         Outcome::Dead => ("You fall", "", CORAL),
@@ -1476,5 +1522,6 @@ fn verdict(p: &mut Canvas, g: &Game, f: &Fight, o: Outcome, t: f32) {
             line += &format!("     +{n} HP");
         }
         p.whisper(800., 474., 24., MILK, a, line);
+        if let Some(l) = f.told() { p.whisper(800., 506., 20., GOLD, a, l) }
     }
 }

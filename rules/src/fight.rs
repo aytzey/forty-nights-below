@@ -81,6 +81,23 @@ pub enum Event {
     Dark(i32),
     Turn(i32),
     Over(Outcome),
+    /// The wind blows that way.
+    Gust(usize),
+    /// The herd runs down these hexes.
+    Herd(Vec<Hex>, usize),
+    /// These hexes are something else from now on.
+    Turf(Vec<Hex>, Tile),
+    /// The old one wakes, and what it does then.
+    Rouse(Hex),
+    Roar(Hex),
+    /// Somebody comes out of the burrow, or can't.
+    Emerge(u32, Hex),
+    Stuck(Hex),
+    /// The duel is over and nobody has won it.
+    Parted,
+    /// An Elder has lost half its blood and marks what only it can do. Then it does it.
+    Rear(u32, Vec<Hex>),
+    Great(u32, Vec<Hex>),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
@@ -137,11 +154,17 @@ pub struct Unit {
     /// What poison does to it for the rest of the valley, with Rot.
     #[serde(default)]
     pub rot: i32,
+    /// Which of two packs it runs with.
+    #[serde(default)]
+    pub side: u8,
+    /// An Elder at half its blood: 1 once it has reared, 2 when that is behind you.
+    #[serde(default)]
+    pub reared: u8,
 }
 impl Unit {
     pub fn new(hunter: Hunter, at: Hex, friend: bool) -> Self {
         let max_hp = hunter.max_hp();
-        Self { hunter, at, hp: max_hp, max_hp, blow: None, dazed: false, crowned: false, friend, sent: false, poison: 0, broken: 0, rot: 0 }
+        Self { hunter, at, hp: max_hp, max_hp, blow: None, dazed: false, crowned: false, friend, sent: false, poison: 0, broken: 0, rot: 0, side: 0, reared: 0 }
     }
     pub fn id(&self) -> u32 {
         self.hunter.id
@@ -168,7 +191,7 @@ impl Unit {
         self.hunter.range() + skill.is_some() as i32
     }
     /// Too big to be lost in a pit.
-    fn big(&self) -> bool {
+    pub(crate) fn big(&self) -> bool {
         self.crowned || self.hunter.body == Body::Hart
     }
 }
@@ -191,6 +214,7 @@ pub struct Cast {
     pub guest: Option<Hunter>,
     /// The hunters have already marked their first blows when you arrive.
     pub ready: bool,
+    pub scene: Option<Scene>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -265,7 +289,12 @@ pub struct Fight {
     flood: bool,
     /// Your first hit is still to come.
     pub fresh: bool,
-    dice: Dice,
+    #[serde(default)]
+    pub play: Option<Play>,
+    /// Hunters the scene has beaten, what it took from you, and hunters beaten by their own.
+    #[serde(default)]
+    pub tally: [i32; 3],
+    pub(crate) dice: Dice,
 }
 
 /// What ending the turn would do.
@@ -280,7 +309,7 @@ pub struct Forecast {
 impl Fight {
     pub fn new(hero: Hero, depth: i32, board: Board, cast: Cast, rng: &mut Dice) -> Self {
         let mut free: Vec<Hex> = Hex::all()
-            .filter(|&h| board.tile(h) == Tile::Ground && h.dist(board.start) >= if depth == 1 { 4 } else { 3 } && h != board.gate && !board.sites.contains(&h))
+            .filter(|&h| (board.tile(h) == Tile::Ground || board.shape > 8 && board.tile(h) == Tile::Ice) && h.dist(board.start) >= if depth == 1 && board.shape < 9 { 4 } else { 3 } && h != board.gate && !board.sites.contains(&h))
             .collect();
         rng.shuffle(&mut free);
         let post = board.sites.last().copied().unwrap_or(Hex(6, 3));
@@ -352,6 +381,8 @@ impl Fight {
             hero,
             depth,
             snuffed: vec![],
+            play: None,
+            tally: [0; 3],
             dice: Dice(rng.draw()),
         };
         if let Some((beast, limps)) = cast.beast {
@@ -364,6 +395,7 @@ impl Fight {
             f.join(guest, f.at, false);
         }
         f.hop();
+        if let Some(s) = cast.scene { f.set(s) }
         if cast.ready && f.board.goal != Goal::Fire {
             for id in f.order() {
                 f.prowl(id, &mut vec![]);
@@ -374,12 +406,12 @@ impl Fight {
     }
     /// A moon-hare comes out near you when there is none. Hunters that eat one grow an age.
     fn hop(&mut self) {
-        if !self.hares.is_empty() || self.board.goal == Goal::Hart || self.alone() {
+        if !self.hares.is_empty() || self.board.goal == Goal::Hart || self.alone() || self.plays(Scene::Duel) || self.plays(Scene::Edge) {
             return;
         }
         let gone = self.swallowed().1 + 2 * (self.board.goal == Goal::Flight) as i32;
         let mut all: Vec<Hex> = Hex::all()
-            .filter(|&h| !self.taken(h) && !self.chests.contains(&h) && self.board.tile(h) == Tile::Ground && !self.burning(h) && !self.spouts.contains(&h) && !self.board.sites.contains(&h) && h != self.board.gate && h.dist(self.at) >= 2 && h.0 >= gone)
+            .filter(|&h| !self.taken(h) && !self.chests.contains(&h) && self.board.tile(h) == Tile::Ground && !self.burning(h) && !self.spouts.contains(&h) && !self.play.as_ref().is_some_and(|p| p.hexes.contains(&h)) && !self.board.sites.contains(&h) && h != self.board.gate && h.dist(self.at) >= 2 && h.0 >= gone)
             .collect();
         all.sort_by_key(|&h| {
             let foe = self.units.iter().filter(|u| u.foe()).map(|u| u.at.dist(h)).min().unwrap_or(9).min(3);
@@ -430,7 +462,7 @@ impl Fight {
     }
     /// What colder descents change inside a fight.
     pub fn cold(&mut self, n: usize) {
-        self.night -= (n > 3) as i32;
+        self.night -= (n > 3 && !self.plays(Scene::Duel)) as i32;
         for u in self.units.iter_mut().filter(|u| n > 4 && u.foe() && u.big() && self.board.goal != Goal::Alpha) {
             u.max_hp = u.max_hp * 4 / 3;
             u.hp = u.max_hp;
@@ -450,7 +482,7 @@ impl Fight {
     pub fn unit(&self, id: u32) -> Option<&Unit> {
         self.units.iter().find(|u| u.id() == id)
     }
-    fn get(&mut self, id: u32) -> &mut Unit {
+    pub(crate) fn get(&mut self, id: u32) -> &mut Unit {
         self.units.iter_mut().find(|u| u.hunter.id == id).unwrap()
     }
     pub fn unit_at(&self, h: Hex) -> Option<&Unit> {
@@ -458,7 +490,7 @@ impl Fight {
     }
     /// Someone or something stands here.
     pub fn taken(&self, h: Hex) -> bool {
-        h == self.at || self.unit_at(h).is_some() || self.fire_at() == Some(h) || self.stone(h).is_some() || self.hares.contains(&h)
+        h == self.at || self.unit_at(h).is_some() || self.fire_at() == Some(h) || self.stone(h).is_some() || self.hares.contains(&h) || self.sleeper() == Some(h)
     }
     /// Your own beasts make way for you, but you can't stop on them.
     fn yours(&self, h: Hex) -> bool {
@@ -516,7 +548,7 @@ impl Fight {
     pub fn furnish(&mut self, chests: usize, twist: Option<Twist>) {
         let free = |f: &Self| {
             let gone = 3 * (f.board.goal == Goal::Flight) as i32;
-            Hex::all().filter(move |&h| f.board.tile(h) == Tile::Ground && !f.taken(h) && !f.chests.contains(&h) && !f.board.sites.contains(&h) && h != f.board.gate && h.dist(f.at) >= 2 && h.0 >= gone).collect::<Vec<_>>()
+            Hex::all().filter(move |&h| f.board.tile(h) == Tile::Ground && !f.taken(h) && !f.chests.contains(&h) && !f.play.as_ref().is_some_and(|p| p.scene == Scene::Burrow && p.hexes.contains(&h)) && !f.board.sites.contains(&h) && h != f.board.gate && h.dist(f.at) >= 2 && h.0 >= gone).collect::<Vec<_>>()
         };
         match twist {
             Some(Twist::Early) => self.night = (self.night - 2).max(2),
@@ -609,7 +641,7 @@ impl Fight {
     }
     /// Nobody is left to stop you: walking is free and the dark holds its breath.
     pub fn alone(&self) -> bool {
-        !self.units.iter().any(Unit::foe)
+        !self.units.iter().any(Unit::foe) && self.coming().is_empty()
     }
     pub fn held(&self, h: Hex) -> bool {
         self.units.iter().any(|u| u.foe() && !u.dazed && u.at.dist(h) == 1)
@@ -645,8 +677,9 @@ impl Fight {
             Skill::Switch => any.map(|u| u.at).filter(|&h| self.board.tile(h).stands()).collect(),
             Skill::Quake => if foes.count() > 0 { vec![self.at] } else { vec![] },
             Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= 2 && !self.taken(h) && self.board.tile(h).stands()).collect(),
-            Skill::Hammer => foes.map(|u| u.at).collect(),
-            Skill::Shoot | Skill::Moonfire | Skill::Dust => foes.filter(|u| self.board.sees(self.at, u.at)).map(|u| u.at).collect(),
+            Skill::Hammer => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).collect(),
+            Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h)).collect(),
+            Skill::Dust => foes.filter(|u| self.board.sees(self.at, u.at)).map(|u| u.at).collect(),
             Skill::Tongue => foes
                 .filter(|u| u.at.dist(self.at) > 1 && self.board.sees(self.at, u.at) && self.landing(self.at, u.at).is_some())
                 .map(|u| u.at)
@@ -756,7 +789,7 @@ impl Fight {
         Ok(())
     }
     /// The hero has arrived on a hex: thorns, flames, Seed, cage, lanterns, gate.
-    fn touch(&mut self, ev: &mut Vec<Event>) {
+    pub(crate) fn touch(&mut self, ev: &mut Vec<Event>) {
         if self.sore(self.at) {
             let n = THORN * (self.board.tile(self.at) == Tile::Thorn) as i32 + FLAME * (self.burning(self.at) && !self.hero.boon(Boon::Cinder)) as i32;
             self.wound(None, n, ev);
@@ -797,7 +830,7 @@ impl Fight {
             _ => {}
         }
     }
-    fn close(&mut self, o: Outcome, ev: &mut Vec<Event>) {
+    pub(crate) fn close(&mut self, o: Outcome, ev: &mut Vec<Event>) {
         if self.over.is_none() {
             self.over = Some(o);
             ev.push(Event::Over(o));
@@ -837,6 +870,10 @@ impl Fight {
         let ram = k.has(Gift::Tusks) as i32;
         if !matches!(s, Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Pounce | Skill::Charge) {
             ev.push(Event::Cast(Who::Hero, s, from, at));
+        }
+        if self.sleeper() == Some(at) {
+            self.rouse(ev);
+            return Ok(());
         }
         // Whoever was struck, for the gift the skill carries.
         let mut struck: Vec<u32> = vec![];
@@ -987,7 +1024,7 @@ impl Fight {
             ev.push(Event::Burn(spots));
         }
     }
-    fn daze(&mut self, id: u32, ev: &mut Vec<Event>) {
+    pub(crate) fn daze(&mut self, id: u32, ev: &mut Vec<Event>) {
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.up() && !u.dazed) else { return };
         (u.dazed, u.blow) = (true, None);
         let foe = !u.friend;
@@ -1038,13 +1075,13 @@ impl Fight {
         }
     }
     /// What the ground does to a unit: more to hunters the deeper you are.
-    fn scald(&mut self, id: u32, n: i32, ev: &mut Vec<Event>) {
+    pub(crate) fn scald(&mut self, id: u32, n: i32, ev: &mut Vec<Event>) {
         if let Some(u) = self.unit(id) {
             self.harm(id, if u.friend { n } else { self.deep(n) }, ev);
         }
     }
     /// Thrown or pushed onto water, thorns, flames or into a pit. `back` is where it came from.
-    fn sink(&mut self, id: u32, back: Hex, ev: &mut Vec<Event>) {
+    pub(crate) fn sink(&mut self, id: u32, back: Hex, ev: &mut Vec<Event>) {
         let u = self.unit(id).unwrap();
         if u.hunter.flies() {
             return;
@@ -1105,7 +1142,7 @@ impl Fight {
         }
     }
     /// Pushes a hunter. A wall or a body stops it and hurts; water swallows its next turn; ice carries it on.
-    fn shove(&mut self, id: u32, dir: usize, n: i32, ev: &mut Vec<Event>) {
+    pub(crate) fn shove(&mut self, id: u32, dir: usize, n: i32, ev: &mut Vec<Event>) {
         let Some(u) = self.unit(id).filter(|u| u.up()) else { return };
         let (from, fly) = (u.at, u.hunter.flies());
         let (mut at, mut back, mut crash, mut bump, mut left) = (from, from, Crash::None, None, n);
@@ -1150,6 +1187,7 @@ impl Fight {
                     self.daze(id, ev);
                 }
             }
+            if self.sleeper() == Some(at.step(dir)) { self.rouse(ev) }
             if let Some(b) = bump {
                 if self.hero.boon(Boon::Domino) && left > 0 && self.unit(b).is_some_and(|u| u.foe()) {
                     self.shove(b, dir, left, ev);
@@ -1226,7 +1264,7 @@ impl Fight {
             self.close(if mine { Outcome::Goal } else { Outcome::Failed }, ev);
         }
     }
-    fn wound(&mut self, by: Option<u32>, n: i32, ev: &mut Vec<Event>) {
+    pub(crate) fn wound(&mut self, by: Option<u32>, n: i32, ev: &mut Vec<Event>) {
         if self.over.is_some() {
             return;
         }
@@ -1266,7 +1304,7 @@ impl Fight {
         let fly = me.hunter.flies();
         // Nobody walks into thorns, flames or the dark on purpose.
         let gone = self.swallowed().1;
-        let bad = |h: Hex| !fly && self.hot(h) || !me.friend && self.spouts.contains(&h);
+        let bad = |h: Hex| !fly && self.hot(h) || !me.friend && (self.spouts.contains(&h) || !fly && self.cracked().contains(&h));
         let map = self.board.flood(me.at, fly, |h| self.taken(h) || bad(h), |_| false);
         // Your beast keeps off the hexes you need yourself, and nobody sits down on the Seed or in the cage.
         let shut = matches!(self.board.goal, Goal::Seed | Goal::Cage) && !self.carrying;
@@ -1352,11 +1390,13 @@ impl Fight {
         let mut order: Vec<_> = self.units.iter().filter(|u| u.up()).map(|u| (-u.hunter.speed(), u.id())).collect();
         order.sort();
         let asleep: Vec<_> = self.units.iter().filter(|u| u.dazed).map(|u| u.id()).collect();
+        let down = self.kneeling.len();
         for &(_, id) in &order {
             if self.over.is_none() && self.unit(id).is_some_and(Unit::up) {
                 self.unleash(id, ev);
             }
         }
+        self.tally[2] += (self.kneeling.len() - down) as i32;
         for id in asleep {
             if self.unit(id).is_some_and(Unit::up) {
                 self.get(id).dazed = false;
@@ -1364,6 +1404,7 @@ impl Fight {
             }
         }
         self.swallow(ev);
+        self.perform(ev);
         for id in self.order() {
             if !self.hasty && self.over.is_none() && self.unit(id).is_some_and(|u| u.up() && !u.dazed) {
                 self.prowl(id, ev);
@@ -1378,6 +1419,8 @@ impl Fight {
             return;
         }
         self.well_up();
+        self.herd();
+        self.veer();
         self.turn += 1;
         self.rest.iter_mut().for_each(|r| *r = (*r - 1).max(0));
         for u in self.units.iter_mut().filter(|u| u.friend) {
@@ -1461,6 +1504,8 @@ impl Fight {
             return;
         }
         let foes: Vec<Hex> = self.units.iter().filter(|u| u.foe()).map(|u| u.at).collect();
+        // The rest may still be down the burrow.
+        if foes.is_empty() { return; }
         for _ in 0..2 {
             let c = foes[self.dice.pick(foes.len())].step(self.dice.pick(6));
             let d = self.dice.pick(6);
@@ -1476,7 +1521,8 @@ impl Fight {
         u.blow.map_or(vec![], |b| self.shape(u, u.at, b))
     }
     fn shape(&self, u: &Unit, at: Hex, b: Blow) -> Vec<Hex> {
-        let body = |h: Hex| h == self.at || self.hares.contains(&h) || self.fire_at() == Some(h) || self.stone(h).is_some() || self.unit_at(h).is_some_and(|o| o.id() != u.id());
+        if u.reared == 1 { return self.great(u, at) }
+        let body = |h: Hex| h == self.at || self.sleeper() == Some(h) || self.hares.contains(&h) || self.fire_at() == Some(h) || self.stone(h).is_some() || self.unit_at(h).is_some_and(|o| o.id() != u.id());
         let open = |h: Hex| h.valid() && self.board.tile(h) != Tile::Rock;
         // A straight line that ends at the first body, or runs through all of them.
         let line = |len: i32, through: bool, dry: bool| {
@@ -1536,6 +1582,7 @@ impl Fight {
     fn unleash(&mut self, id: u32, ev: &mut Vec<Event>) {
         let me = self.unit(id).unwrap().clone();
         let Some(mut b) = me.blow else { return };
+        if me.reared == 1 { return self.rage(&me, ev) }
         let mut marks = self.shape(&me, me.at, b);
         let n = self.force(&me, b);
         let who = Who::Unit(id);
@@ -1628,8 +1675,11 @@ impl Fight {
         }
     }
     /// Whoever stands on `h` takes it: you, the fire, a stone or another hunter.
-    fn land(&mut self, by: u32, h: Hex, n: i32, dir: usize, ev: &mut Vec<Event>) {
+    pub(crate) fn land(&mut self, by: u32, h: Hex, n: i32, dir: usize, ev: &mut Vec<Event>) {
         let Some(me) = self.unit(by).filter(|_| self.over.is_none()).cloned() else { return };
+        if self.sleeper() == Some(h) {
+            return self.rouse(ev);
+        }
         if let Some(i) = self.stone(h) {
             self.lit[i] = true;
             ev.push(Event::Break(h));
@@ -1684,7 +1734,7 @@ impl Fight {
             self.shove_hero(dir, 1, ev);
         }
     }
-    fn shove_hero(&mut self, dir: usize, n: i32, ev: &mut Vec<Event>) {
+    pub(crate) fn shove_hero(&mut self, dir: usize, n: i32, ev: &mut Vec<Event>) {
         if self.hero.has(Relic::Acorn) {
             return;
         }
@@ -1730,10 +1780,16 @@ impl Fight {
     /// Moves to where its next blow threatens its prey most, and marks it.
     fn prowl(&mut self, id: u32, ev: &mut Vec<Event>) {
         let me = self.unit(id).unwrap().clone();
+        if self.rears(&me) {
+            let u = self.get(id);
+            (u.blow, u.reared) = (Some(Blow { skill: None, dir: 0, far: 0, aim: None }), 1);
+            let marks = self.marks(self.unit(id).unwrap());
+            return ev.push(Event::Rear(id, marks));
+        }
         // You or the fire, whichever is closer. Your beast only when it is right in the way.
         let mine = self.units.iter().filter(|u| u.up() && u.friend && u.at.dist(me.at) < 3).map(|u| (u.at, 2));
         let mad = self.hero.boon(Boon::Fever) && me.poison + me.rot > 0;
-        let kin = self.units.iter().filter(|u| mad && u.foe() && u.id() != id).map(|u| (u.at, 0));
+        let kin = self.units.iter().filter(|u| (mad || u.side != me.side) && u.foe() && u.id() != id).map(|u| (u.at, 0));
         let prey = [self.at].into_iter().chain(self.fire_at()).map(|h| (h, 0)).chain(self.hares.iter().filter(|_| !me.crowned).map(|&h| (h, 0))).chain(mine).chain(kin).min_by_key(|&(h, n)| h.dist(me.at) + n).unwrap().0;
         let fly = me.hunter.flies();
         let (map, near) = self.roam(&me);
@@ -1748,9 +1804,9 @@ impl Fight {
                 }
                 // Hexes you could step to that nobody covers yet; friends that would be hit.
                 let cover = marks.iter().filter(|&&m| m != prey && m.dist(self.at) <= 2 && !self.taken(m) && !red.contains(&m)).count() as i32;
-                let friends = marks.iter().filter(|&&m| self.unit_at(m).is_some_and(|u| u.foe() && u.id() != id)).count() as i32;
+                let friends = marks.iter().filter(|&&m| self.sleeper() == Some(m) || self.unit_at(m).is_some_and(|u| u.foe() && u.id() != id && u.side == me.side)).count() as i32;
                 let place = if me.hunter.range() > 1 { 3 * h.dist(prey) } else { 4 * (h.dist(self.at) == 1) as i32 - h.dist(site) };
-                let v = 3 * self.force(&me, b) + 4 * cover - if mad { 0 } else { 14 * friends } - 18 * red.contains(&h) as i32 + place;
+                let v = 3 * self.force(&me, b) + 4 * cover - if mad { 0 } else { 14 * friends } - 18 * red.contains(&h) as i32 - 40 * (!fly && self.cracked().contains(&h)) as i32 + place;
                 let key = (v * 10 - n, h, Some(b));
                 if best.as_ref().is_none_or(|o| (key.0, std::cmp::Reverse(key.1)) > (o.0, std::cmp::Reverse(o.1))) {
                     best = Some(key);
@@ -1761,7 +1817,7 @@ impl Fight {
             let lamp = |h: Hex| self.board.goal == Goal::Lanterns && self.board.sites.iter().zip(&self.lit).any(|(s, &l)| l && *s == h && !self.snuffed.contains(s));
             let way = self.board.flood(prey, fly, |h| !fly && self.board.tile(h) == Tile::Thorn, |_| false);
             let cut = |h: Hex| if prey == self.at { h.dist(site) } else { 0 };
-            let to = near.iter().min_by_key(|&&(h, n)| (!lamp(h), red.contains(&h), way.steps(h).unwrap_or(40 + h.dist(prey)) * 2 + cut(h), n, h));
+            let to = near.iter().min_by_key(|&&(h, n)| (!fly && self.cracked().contains(&h), !lamp(h), red.contains(&h), way.steps(h).unwrap_or(40 + h.dist(prey)) * 2 + cut(h), n, h));
             (to.map_or(me.at, |k| k.0), None)
         });
         self.get(id).at = to;

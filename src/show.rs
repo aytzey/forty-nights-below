@@ -6,6 +6,8 @@ use bevy::prelude::*;
 use nights_rules::{Event, *};
 use std::collections::VecDeque;
 
+pub mod scene;
+use scene::Staged;
 pub const HEX: Vec2 = vec2(154., 118.);
 /// Centre of a hex on the page.
 pub fn spot(h: Hex) -> Vec2 {
@@ -109,6 +111,8 @@ pub struct Actor {
     pub crowned: bool,
     /// Fights for you.
     pub friend: bool,
+    /// Which of two packs it runs with.
+    pub side: u8,
     /// Off balance: the next hit counts double. And for how long it has been.
     pub open: bool,
     pub opened: f32,
@@ -125,7 +129,7 @@ impl Actor {
             who, hunter, hex, hp, max_hp, lag: hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., lift: 0., pose: Pose::Rest,
             was: Pose::Rest, mix: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, last: at,
             glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
-            stretch: 0., spring: 0., dazed: false, winding: false, crowned: false, friend: false, open: false, opened: 0., eye: None, gone: None,
+            stretch: 0., spring: 0., dazed: false, winding: false, crowned: false, friend: false, side: 0, open: false, opened: 0., eye: None, gone: None,
         }
     }
     pub fn hero(&self) -> bool {
@@ -422,6 +426,7 @@ pub struct Show {
     /// Seconds since the last turn began.
     pub since: f32,
     pub over: Option<(Outcome, f32)>,
+    pub stage: Staged,
     pub sounds: Vec<Cue>,
     dice: Dice,
 }
@@ -431,7 +436,7 @@ impl Show {
             hero: Actor::new(Who::Hero, None, f.at, f.hero.hp, f.hero.max_hp), units: vec![], queue: default(), wait: 0., stop: 0., floats: vec![],
             bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, edge: 0, chain: 0, tempo: 1., chests: vec![], opened: vec![], hares: vec![], hopped: 9., meal: None, bare: None, sentence: None,
             cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1., eye: vec2(800., 450.), push_in: (1., 0.), dusk: 0., shake: 0., marks: vec![], night: false, tossed: false, lit: vec![], flames: vec![], spouts: vec![], gone: 0., swallowed: 0, carrying: false, fire: 0, block: 0, turn: 1, ap: 0, rest: vec![], xp: 0, purse: f.hero.xp as f32, ripe: 9., learnt: None, pulse: None,
-            since: 0., over: None, sounds: vec![], dice: Dice(7),
+            since: 0., over: None, stage: Staged::new(f), sounds: vec![], dice: Dice(7),
         };
         s.sync(f);
         s
@@ -462,7 +467,7 @@ impl Show {
             a.open = u.open();
             a.dazed = u.dazed;
             a.winding = u.blow.is_some();
-            (a.crowned, a.friend) = (u.crowned, u.friend);
+            (a.crowned, a.friend, a.side) = (u.crowned, u.friend, u.side);
         }
         self.mark(f);
         (self.night, self.xp) = (false, f.hero.xp);
@@ -476,6 +481,8 @@ impl Show {
         self.hares.clone_from(&f.hares);
         self.chests.clone_from(&f.chests);
         self.swallowed = f.swallowed().0;
+        self.stage.tiles.clone_from(&f.board.tiles);
+        self.set_stage(f);
         (self.carrying, self.fire, self.block, self.turn) = (f.carrying, f.fire, f.block, f.turn);
         if self.over.is_none() {
             self.over = f.over.map(|o| (o, 0.));
@@ -557,7 +564,7 @@ impl Show {
         self.wait = (self.wait - slow).max(0.);
         while self.wait <= 0.
             // The pack moves together. Everything else waits for whoever is on the way.
-            && self.queue.front().is_some_and(|e| matches!(e, Event::Walk(Who::Unit(_), _) | Event::Mark(..)) || !self.travelling())
+            && self.queue.front().is_some_and(|e| matches!(e, Event::Walk(Who::Unit(_), _) | Event::Mark(..)) || self.swept() && self.slam.is_none() && matches!(e, Event::Shove(.., Crash::None)) || !self.travelling())
             && let Some(e) = self.queue.pop_front()
         {
             self.wait = self.begin(e, f);
@@ -566,6 +573,7 @@ impl Show {
         self.units.iter_mut().for_each(|u| u.update(slow, dt));
         self.live(dt, was);
         self.since += dt;
+        self.stage.update(slow);
         self.gone += (self.swallowed as f32 - self.gone) * (1. - (-dt * 5.).exp());
         self.shake = (self.shake - dt * 2.6).max(0.);
         self.marks.iter_mut().for_each(|m| m.2 += slow);
@@ -859,7 +867,7 @@ impl Show {
                     a.look = face;
                     a.act(&[(0., Pose::Hurt), (0.26, Pose::Rest)]);
                 }
-                self.cue("kay", 0.3, 1.);
+                if !self.swept() { self.cue("kay", 0.3, 1.) }
                 self.puff(fx::DUST, was + vec2(0., 16.), (50., 105.), 0.5, 0., 0.26);
                 if !self.night {
                     self.mark(f);
@@ -882,6 +890,7 @@ impl Show {
                             a.hex = edge;
                         }
                     }
+                    Crash::None if self.swept() => return 0.,
                     Crash::None => {}
                 }
                 0.05
@@ -1278,6 +1287,7 @@ impl Show {
             }
             Event::Turn(n) => {
                 self.turn = n;
+                self.set_stage(f);
                 self.tally(f);
                 self.since = 0.;
                 self.cue("dawn", 0.3, 1.);
@@ -1303,6 +1313,7 @@ impl Show {
                 }
                 0.5
             }
+            e => self.begin_scene(e, f),
         }
     }
     /// Wind up, strike, and hand over at the moment of impact.
@@ -1358,7 +1369,7 @@ mod tests {
     /// Plays a whole descent through the picture: it must always settle on what the rules say.
     #[test]
     fn the_picture_ends_where_the_rules_do() {
-        for seed in 0..16 {
+        for seed in 0..40 {
             // From the second valley on there are other goals, other ground and a beast of your own.
             let mut run = Run::set_out(Class::Boran, seed, vec![], (seed % 2 == 0).then_some((Body::Newt, Some(Gift::Wings))), 0);
             run.hero.max_hp = 300;
@@ -1372,7 +1383,10 @@ mod tests {
                         Stage::Boon(_) => run.choose_boon(0),
                         Stage::Relic(_) => run.choose_relic(0),
                         Stage::Home => run.depart(seed as usize % run.home.trips.len()),
-                        Stage::Map(_) => run.go(run.trip.as_ref().unwrap().ahead()[0]),
+                        Stage::Map(_) => {
+                            run.force(SCENES[seed as usize % 7]);
+                            run.go(run.trip.as_ref().unwrap().ahead()[0])
+                        }
                         Stage::Meet(_) => run.choose_meet(None),
                         Stage::Fire => run.choose_fire(0),
                         Stage::Tale(t) => run.choose_tale(!t.open(&run, 0) as usize),
@@ -1380,7 +1394,15 @@ mod tests {
                     }
                 }
             }
-            if let Stage::Fight(f) = &mut run.stage { f.hero.tools = vec![TOOLS[seed as usize % 6], TOOLS[(seed as usize + 1) % 6]] }
+            if let Stage::Fight(f) = &mut run.stage {
+                f.hero.tools = vec![TOOLS[seed as usize % 6], TOOLS[(seed as usize + 1) % 6]];
+                // Every eighth is an Elder with half its blood gone.
+                if seed % 8 == 0 {
+                    f.board.goal = Goal::Elder;
+                    let u = f.units.iter_mut().find(|u| u.crowned).unwrap();
+                    (u.hunter.body, u.max_hp, u.hp) = (BODIES[seed as usize / 8], 80, 40);
+                }
+            }
             let mut show = Show::new(run.fight().unwrap());
             let mut dice = Dice(seed);
             for _ in 0..220 {
@@ -1413,6 +1435,7 @@ mod tests {
                 assert_eq!((show.hero.hex, show.hero.hp, show.hero.at), (f.at, f.hero.hp, spot(f.at)));
                 assert_eq!((&show.lit, show.spouts.len(), show.flames.len()), (&f.lit, f.spouts.len(), f.flames.len()));
                 assert_eq!((&show.hares, &show.chests), (&f.hares, &f.chests));
+                assert_eq!((&show.stage.tiles, show.stage.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))), (&f.board.tiles, f.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))));
                 assert_eq!((show.ap, show.xp, show.marks.len()), (f.ap, f.hero.xp, f.units.iter().filter(|u| u.blow.is_some()).count()));
                 for u in &f.units {
                     let a = show.units.iter().find(|a| a.id() == u.id()).unwrap();
