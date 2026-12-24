@@ -44,7 +44,7 @@ After every valley one thing you did there is drawn and put on a stop ahead, wit
 | What you did | What waits |
 | --- | --- |
 | spared somebody | it fights beside you |
-| finished somebody | its child, parent or sibling waits, a level up |
+| finished somebody | its child, parent or sibling waits, a level up. Mostly this, if it has any |
 | fell | the one who beat you, with your best piece |
 | carried the Seed home | hares everywhere |
 | broke the stones | springs burst every turn |

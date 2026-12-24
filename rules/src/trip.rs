@@ -311,7 +311,7 @@ impl Run {
                 _ => None,
             });
             if let Some((k, what)) = kin {
-                add(Twist::Avenger, format!("You finished {}. {} is its {what}.", x.name, k.name), Some(k), 4);
+                add(Twist::Avenger, format!("You finished {}. {} is its {what}.", x.name, k.name), Some(k), 9);
             }
         }
         for s in f.spared.iter().filter(|s| s.body != Body::Hart && self.old.iter().all(|o| o.id != s.id)) {
