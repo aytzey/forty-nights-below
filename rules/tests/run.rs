@@ -834,3 +834,13 @@ fn a_level_always_has_a_way_on() {
     }
     assert!(run.hero.level > 20 && matches!(run.stage, Stage::Dusk(_) | Stage::Home | Stage::Page(_)), "{:?}", run.hero.level);
 }
+
+/// Whoever finishes everybody can still look at the night of the Elder.
+#[test]
+fn an_elder_without_a_pack_can_be_looked_at() {
+    let mut run = Run::new(Class::Lal, 3);
+    run.pack.clear();
+    run.line.clear();
+    let road = Road { goal: Goal::Elder, hard: false, strangers: vec![], board: Board::first(&mut Dice(1)), nights: 1, stop: 0, echo: None };
+    assert!(run.met(&road).is_empty());
+}

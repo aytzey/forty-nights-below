@@ -701,7 +701,17 @@ pub fn ways(p: &mut Canvas, g: &Game) {
 fn summons(p: &mut Canvas, g: &Game, run: &Run, t: &Trip) {
     let goal = t.stops[0].goal;
     let met = run.met(&Road { goal, hard: false, strangers: vec![], board: Board::first(&mut Dice(1)), nights: 1, stop: 0, echo: None });
-    let old = &met[0];
+    let Some(old) = met.first() else {
+        // Nobody of the old pack is left to be one.
+        p.whisper(800., 122., 44., GOLD, 1., "A stranger is coming up");
+        p.whisper(800., 168., 20., MILK, 1., "You finished everybody who could have led them.");
+        p.glow(800., 440., 800., GOLD, 0.3);
+        p.badge("elder", 800., 440., 200., 0x9a9a9a);
+        p.button(800., 806., 320., 80., "Face it", Cmd::Trip(0), true);
+        back(p);
+        things(p, run, 400., 838.);
+        return you(p, g, run);
+    };
     let hart = goal == Goal::Hart;
     p.whisper(800., 122., 44., GOLD, 1., if hart { "The last night".to_string() } else { format!("{} is coming up", old.name) });
     p.whisper(800., 168., 20., MILK, 1., if hart { "Everybody you let live is watching." } else if old.family() { "You let it live. Now it leads the pack, and wears two gifts." } else { goal.text() });

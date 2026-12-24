@@ -332,6 +332,8 @@ impl Run {
                 pack.truncate(room(self.depth()) - 1);
                 pack.insert(0, h);
             }
+            // You have finished everybody, and whoever comes instead is still on its way.
+            if pack.is_empty() { return pack; }
             let gifts: Vec<_> = pack[1..].iter().flat_map(|h| [h.gift, Some(h.body.gift())]).flatten().collect();
             let old = &mut pack[0];
             old.level = old.level.max(least + 2) + self.grudge;

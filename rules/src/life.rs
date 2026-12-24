@@ -542,7 +542,10 @@ impl Run {
             Some((n, Deed::Met(p))) if *n < self.night => all.push(format!("You met on night {n}, {}.", at(*p))),
             _ => {}
         }
-        if all.is_empty() { all.push("You've never met before.".into()) }
+        if all.is_empty() {
+            all.push("You've never met before.".into());
+            if f.board.goal == Goal::Elder && f.unit(id).is_some_and(|u| u.crowned) { all.push("The others followed it all the same.".into()) }
+        }
         if all.len() < 2 && h.glory > 0 { all.push(format!("It took {} HP from you tonight.", h.glory)) }
         all.truncate(2);
         all

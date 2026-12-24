@@ -827,7 +827,7 @@ pub fn frame(
         }
         // The rooms of the village stand ready before you walk in.
         if matches!(run.stage, Stage::Home) {
-            ["in-den", "in-market", "in-forge", "map"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
+            ["in-den", "in-market", "in-forge", "map", "life"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
         }
     }
 

@@ -1526,7 +1526,7 @@ fn judge(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             say(p, "grove", "New blood for the Grove", BONE);
         }
     }
-    if !hart && run.life(id).deeds.len() > 1 { p.button(330., 706., 270., 56., "Its story", Cmd::Open(Menu::Life(id)), false); }
+    if !hart && run.life(id).deeds.first().is_some_and(|d| d.0 < run.night) { p.button(330., 706., 270., 56., "Its story", Cmd::Open(Menu::Life(id)), false); }
     // A lesson may cost you more than it brings.
     if lesson.is_some() && (full || taken) && !hart {
         let over = p.button(1270., 706., 270., 56., "Keep my skills", Cmd::Spare(KEEP), false);
