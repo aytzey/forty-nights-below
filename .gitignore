@@ -2,3 +2,9 @@ dipkok
 dipkok.new
 target
 __pycache__/
+dist/
+engine/Binaries/
+engine/Intermediate/
+engine/Saved/
+engine/DerivedDataCache/
+engine/Content/

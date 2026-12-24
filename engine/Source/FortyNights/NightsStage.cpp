@@ -1,0 +1,279 @@
+#include "NightsStage.h"
+#include "Camera/CameraComponent.h"
+#include "Components/AudioComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/ObjectLibrary.h"
+#include "Engine/Texture2D.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameUserSettings.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
+#include "NightsSheet.h"
+#include "Sound/SoundWave.h"
+#include "TextureResource.h"
+
+namespace
+{
+	/** The game's page is 1600 x 900, wider or higher windows see more of it. */
+	constexpr float Wide = 1600, High = 900;
+	/** Units from the camera to the page. */
+	constexpr float Far = 3000;
+	/** Thirty paintings arrive at once when a valley opens. So many bytes a frame reach the GPU. */
+	constexpr int64 Budget = 24 << 20;
+	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
+	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
+		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
+	const FName SheetName("Sheet"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp" };
+	FLinearColor Four(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
+}
+
+ANightsMode::ANightsMode() { DefaultPawnClass = nullptr; }
+void ANightsMode::StartPlay()
+{
+	Super::StartPlay();
+	GetWorld()->SpawnActor<ANightsStage>();
+}
+
+ANightsStage::ANightsStage()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	Sheet = CreateDefaultSubobject<UNightsSheet>("Sheet");
+	Sheet->SetupAttachment(RootComponent);
+	Eye = CreateDefaultSubobject<UCameraComponent>("Eye");
+	Eye->SetupAttachment(RootComponent);
+	Eye->SetRelativeLocation(FVector(-Far, 0, 0));
+	Eye->bConstrainAspectRatio = false;
+	// The paintings bring their own light and colour: the camera only adds the glow of what is brighter than white.
+	FPostProcessSettings& P = Eye->PostProcessSettings;
+	P.bOverride_AutoExposureMethod = P.bOverride_AutoExposureBias = P.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	P.AutoExposureMethod = AEM_Manual;
+	P.AutoExposureBias = 0;
+	P.AutoExposureApplyPhysicalCameraExposure = false;
+	P.bOverride_ToneCurveAmount = P.bOverride_ExpandGamut = P.bOverride_BlueCorrection = true;
+	P.ToneCurveAmount = P.ExpandGamut = P.BlueCorrection = 0;
+	P.bOverride_BloomIntensity = P.bOverride_BloomThreshold = P.bOverride_VignetteIntensity = P.bOverride_MotionBlurAmount = true;
+	P.BloomIntensity = 0.6f;
+	P.BloomThreshold = 1;
+	P.VignetteIntensity = P.MotionBlurAmount = 0;
+	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light") })
+		Layers.Add(ConstructorHelpers::FObjectFinder<UMaterialInterface>(Name).Object);
+	Sheet->Paints = Layers;
+}
+
+void ANightsStage::BeginPlay()
+{
+	Super::BeginPlay();
+	UObjectLibrary* Library = UObjectLibrary::CreateLibrary(USoundWave::StaticClass(), false, false);
+	Library->LoadAssetsFromPath(TEXT("/Game/Audio"));
+	TArray<USoundWave*> All;
+	Library->GetObjects(All);
+	for (USoundWave* W : All)
+	{
+		// A piece that fades in begins at nothing, and has to play all the same.
+		W->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
+		Waves.Add(W->GetFName(), W);
+	}
+	// Beside the program when it is installed, in the source tree otherwise.
+	FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
+	if (!IFileManager::Get().DirectoryExists(*Art)) Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
+	Game = nights_open(TCHAR_TO_UTF8(*Art));
+	if (APlayerController* Who = GetWorld()->GetFirstPlayerController())
+	{
+		Who->SetViewTarget(this);
+		Who->bShowMouseCursor = true;
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Who->SetInputMode(Mode);
+	}
+}
+void ANightsStage::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Game) nights_close(Game);
+	Game = nullptr;
+	Super::EndPlay(Reason);
+}
+
+void ANightsStage::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	if (!Game) return;
+	const NightsInput In = Hands(Dt);
+	const float Scale = FMath::Max(FMath::Min(In.Size[0] / Wide, In.Size[1] / High), 0.01f);
+	Eye->SetFieldOfView(FMath::RadiansToDegrees(2 * FMath::Atan(In.Size[0] / Scale / 2 / Far)));
+	NightsPage Page;
+	nights_frame(Game, &In, &Page);
+	Sound(Page);
+	Pictures();
+	Paint(Page);
+	if (Page.Quit) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	if (Page.FullScreen != Full && !GIsEditor)
+	{
+		Full = Page.FullScreen;
+		UGameUserSettings* S = GEngine->GetGameUserSettings();
+		S->SetFullscreenMode(Full ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+		if (Full) S->SetScreenResolution(S->GetDesktopResolution());
+		else S->SetScreenResolution(FIntPoint(1440, 810));
+		S->ApplyResolutionSettings(false);
+	}
+}
+
+NightsInput ANightsStage::Hands(float Dt) const
+{
+	NightsInput In{};
+	In.Dt = Dt;
+	In.Mouse[0] = In.Mouse[1] = -9999;
+	FVector2D Size(Wide, High);
+	if (GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+	In.Size[0] = FMath::Max(Size.X, 1.);
+	In.Size[1] = FMath::Max(Size.Y, 1.);
+	const APlayerController* Who = GetWorld()->GetFirstPlayerController();
+	if (!Who) return In;
+	Who->GetMousePosition(In.Mouse[0], In.Mouse[1]);
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); I++)
+		if (Keys[I].IsValid() && Who->WasInputKeyJustPressed(Keys[I])) In.Hit |= 1u << I;
+	In.Look = Who->IsInputKeyDown(EKeys::Tab) || Who->IsInputKeyDown(EKeys::LeftShift) || Who->IsInputKeyDown(EKeys::RightShift);
+	In.Left = Who->IsInputKeyDown(EKeys::LeftMouseButton);
+	In.LeftHit = Who->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+	In.RightHit = Who->WasInputKeyJustPressed(EKeys::RightMouseButton);
+	In.Focused = FSlateApplication::Get().IsActive();
+	return In;
+}
+
+void ANightsStage::Pictures()
+{
+	NightsPicture P;
+	for (int64 Sent = 0; Sent < Budget && nights_picture(Game, &P);)
+	{
+		if (P.What == ENightsPicture::Gone)
+		{
+			Images.Remove(P.Id);
+			continue;
+		}
+		if (P.What == ENightsPicture::Patch)
+		{
+			const FNightsImage* Image = Images.Find(P.Id);
+			if (!Image) continue;
+			const int64 Bytes = int64(P.W) * P.H * 4;
+			uint8* Copy = static_cast<uint8*>(FMemory::Malloc(Bytes));
+			FMemory::Memcpy(Copy, P.Bytes, Bytes);
+			FUpdateTextureRegion2D* Where = new FUpdateTextureRegion2D(P.X, P.Y, 0, 0, P.W, P.H);
+			Image->Texture->UpdateTextureRegions(0, 1, Where, P.W * 4, 4, Copy, [](uint8* Data, const FUpdateTextureRegion2D* R) { FMemory::Free(Data); delete R; });
+			Sent += Bytes;
+			continue;
+		}
+		UTexture2D* T = UTexture2D::CreateTransient(P.W, P.H, PF_R8G8B8A8);
+		T->SRGB = true;
+		T->Filter = TF_Trilinear;
+		T->AddressX = T->AddressY = TA_Clamp;
+		T->NeverStream = true;
+		const uint8* From = P.Bytes;
+		for (uint32 I = 0, W = P.W, H = P.H; I < P.Copies; I++, W /= 2, H /= 2)
+		{
+			if (I) T->GetPlatformData()->Mips.Add(new FTexture2DMipMap(W, H));
+			FTexture2DMipMap& Mip = T->GetPlatformData()->Mips[I];
+			const int64 Bytes = int64(W) * H * 4;
+			Mip.BulkData.Lock(LOCK_READ_WRITE);
+			FMemory::Memcpy(Mip.BulkData.Realloc(Bytes), From, Bytes);
+			Mip.BulkData.Unlock();
+			From += Bytes;
+		}
+		T->UpdateResource();
+		Sent += From - P.Bytes;
+		FNightsImage& Image = Images.Add(P.Id);
+		Image.Texture = T;
+		Image.Paint = UMaterialInstanceDynamic::Create(Layers[int32(ENightsLayer::Picture)], this);
+		Image.Paint->SetTextureParameterValue(SheetName, T);
+	}
+}
+
+void ANightsStage::Paint(const NightsPage& Page)
+{
+	TUniquePtr<FNightsFrame> F = MakeUnique<FNightsFrame>();
+	F->Corners.SetNumUninitialized(Page.CornerCount);
+	for (uint32 I = 0; I < Page.CornerCount; I++)
+	{
+		const NightsCorner& C = Page.Corners[I];
+		FDynamicMeshVertex& V = F->Corners[I];
+		V.Position = FVector3f(0, C.At[0] - Wide / 2, High / 2 - C.At[1]);
+		V.SetTangents(FVector3f(0, 1, 0), FVector3f(0, 0, -1), FVector3f(-1, 0, 0));
+		V.Color = FColor::White;
+		V.TextureCoordinate[0] = FVector2f(C.Uv[0], C.Uv[1]);
+		V.TextureCoordinate[1] = FVector2f(C.Col[0], C.Col[1]);
+		V.TextureCoordinate[2] = FVector2f(C.Col[2], C.Col[3]);
+		V.TextureCoordinate[3] = FVector2f::ZeroVector;
+	}
+	F->Faces = TArray<uint32>(Page.Faces, Page.FaceCount);
+	F->Pieces.Reserve(Page.PieceCount);
+	int32 Worn[2] = {};
+	for (uint32 I = 0; I < Page.PieceCount; I++)
+	{
+		const NightsPiece& P = Page.Pieces[I];
+		const FNightsImage* Image = Images.Find(P.Image);
+		// Still being read.
+		if (!Image || !P.Count) continue;
+		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light ? Layers[int32(P.Kind)] : Image->Paint;
+		if (P.Kind == ENightsLayer::Figure || P.Kind == ENightsLayer::Shadow)
+		{
+			const int32 Row = P.Kind == ENightsLayer::Shadow;
+			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Rack = Coats[Row];
+			if (Worn[Row] == Rack.Num()) Rack.Add(UMaterialInstanceDynamic::Create(Layers[int32(P.Kind)], this));
+			UMaterialInstanceDynamic* Coat = Rack[Worn[Row]++];
+			Coat->SetTextureParameterValue(SheetName, Image->Texture);
+			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp };
+			for (int32 K = 0; K < 4; K++) Coat->SetVectorParameterValue(CoatNames[K], Four(Values[K]));
+			Wears = Coat;
+		}
+		F->Pieces.Add({ int32(P.First), int32(P.Count), Wears->GetRenderProxy() });
+	}
+	Sheet->Show(MoveTemp(F));
+}
+
+USoundWave* ANightsStage::Wave(const char* Name)
+{
+	const TObjectPtr<USoundWave>* W = Waves.Find(FName(UTF8_TO_TCHAR(Name)));
+	return W ? W->Get() : nullptr;
+}
+void ANightsStage::Sound(const NightsPage& Page)
+{
+	TSet<uint32> Wanted;
+	for (uint32 I = 0; I < Page.LoopCount; I++)
+	{
+		const NightsLoop& L = Page.Loops[I];
+		Wanted.Add(L.Id);
+		TObjectPtr<UAudioComponent>& Plays = Loops.FindOrAdd(L.Id);
+		if (!Plays)
+		{
+			USoundWave* W = Wave(L.Name);
+			if (!W) continue;
+			W->bLooping = L.Round;
+			Plays = UGameplayStatics::CreateSound2D(this, W, L.Volume, 1, 0, nullptr, false, false);
+			if (!Plays) continue;
+			Plays->OnAudioFinishedNative.AddUObject(this, &ANightsStage::Played);
+			Plays->Play();
+		}
+		Plays->SetVolumeMultiplier(L.Volume);
+		if (Plays->bIsPaused != L.Paused) Plays->SetPaused(L.Paused);
+	}
+	for (auto It = Loops.CreateIterator(); It; ++It)
+	{
+		if (Wanted.Contains(It.Key())) continue;
+		if (UAudioComponent* Plays = It.Value())
+		{
+			Plays->OnAudioFinishedNative.RemoveAll(this);
+			Plays->Stop();
+			Plays->DestroyComponent();
+		}
+		It.RemoveCurrent();
+	}
+	for (uint32 I = 0; I < Page.CallCount; I++)
+		if (USoundWave* W = Wave(Page.Calls[I].Name)) UGameplayStatics::PlaySound2D(this, W, Page.Calls[I].Volume, Page.Calls[I].Speed);
+}
+void ANightsStage::Played(UAudioComponent* Who)
+{
+	if (const uint32* Id = Loops.FindKey(Who); Id && Game) nights_played(Game, *Id);
+}

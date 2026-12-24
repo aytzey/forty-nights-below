@@ -1,0 +1,69 @@
+"""Makes everything in Content from its sources: the four materials and the sounds. Run by build.sh in the editor without a window.
+Content is never edited by hand: change the shader or the sound file and run this again."""
+import glob, os, unreal
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+mel, tools, lib = unreal.MaterialEditingLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.EditorAssetLibrary
+Out = unreal.CustomMaterialOutputType
+
+
+def material(name, blend, code, coat=(), sheet=True):
+    path = f"/Game/Paint/{name}"
+    if lib.does_asset_exist(path):
+        lib.delete_asset(path)
+    m = tools.create_asset(name, "/Game/Paint", unreal.Material, unreal.MaterialFactoryNew())
+    for k, v in dict(blend_mode=blend, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True, disable_depth_test=True, use_translucency_vertex_fog=False,
+                     translucency_pass=unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF).items():
+        m.set_editor_property(k, v)
+    add = lambda cls, y: mel.create_material_expression(m, cls, -900, y)
+    c = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 0)
+    pins = [("Uv", 0), ("ColA", 1), ("ColB", 2)]
+    names = [p[0] for p in pins] + (["Sheet"] if sheet else []) + list(coat)
+    c.set_editor_property("inputs", [unreal.CustomInput(input_name=n) for n in names])
+    c.set_editor_property("output_type", Out.CMOT_FLOAT4)
+    c.set_editor_property("include_file_paths", ["/Nights/Figure.ush"])
+    c.set_editor_property("code", "const float4 Tint = float4(ColA, ColB);\n" + code)
+    for i, (n, at) in enumerate(pins):
+        t = add(unreal.MaterialExpressionTextureCoordinate, i * 100)
+        t.set_editor_property("coordinate_index", at)
+        assert mel.connect_material_expressions(t, "", c, n), n
+    if sheet:
+        t = add(unreal.MaterialExpressionTextureObjectParameter, 300)
+        t.set_editor_property("parameter_name", "Sheet")
+        t.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+        assert mel.connect_material_expressions(t, "", c, "Sheet")
+    for i, n in enumerate(coat):
+        t = add(unreal.MaterialExpressionVectorParameter, 400 + i * 100)
+        t.set_editor_property("parameter_name", n)
+        assert mel.connect_material_expressions(t, "RGBA", c, n), n
+    alpha = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -150, 150)
+    for k in "rgba":
+        alpha.set_editor_property(k, k == "a")
+    rgb = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -150, 0)
+    for k in "rgba":
+        rgb.set_editor_property(k, k != "a")
+    assert mel.connect_material_expressions(c, "", alpha, "") and mel.connect_material_expressions(c, "", rgb, "")
+    assert mel.connect_material_property(rgb, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    assert mel.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(m)
+    lib.save_asset(path)
+
+
+soft, coat = unreal.BlendMode.BLEND_TRANSLUCENT, ("Frame", "Flash", "Glow", "Warp")
+material("Picture", soft, "return Sheet.Sample(SheetSampler, Uv) * Tint;")
+material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Frame, Flash, Glow, Warp);", coat)
+material("Shadow", soft, "return NightsShadow(Sheet, SheetSampler, Uv, Tint, Frame, Warp);", ("Frame", "Warp"))
+material("Light", unreal.BlendMode.BLEND_MODULATE, "return float4(Tint.rgb, 1);", sheet=False)
+
+files = [f for f in sorted(glob.glob(f"{ROOT}/assets/audio/*")) if f.endswith((".ogg", ".wav"))]
+old = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
+jobs = []
+for f in old:
+    t = unreal.AssetImportTask()
+    for k, v in dict(filename=f, destination_path="/Game/Audio", automated=True, replace_existing=True, save=True).items():
+        t.set_editor_property(k, v)
+    jobs.append(t)
+tools.import_asset_tasks(jobs)
+missing = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
+assert not missing, missing
+unreal.log(f"Nights: 4 materials, {len(old)} of {len(files)} sounds are new")

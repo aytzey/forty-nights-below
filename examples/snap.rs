@@ -1,5 +1,6 @@
 //! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
-//! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name
+//! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
+//!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! The save is $XDG_DATA_HOME/dipkok/nights-13.json, as in the game.
 use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
 use std::collections::HashMap;
@@ -31,7 +32,7 @@ fn step(a: f32, b: f32, x: f32) -> f32 {
     k * k * (3. - 2. * k)
 }
 fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
-/// engine/Paint/figure.hlsl in Rust.
+/// engine/Shaders/Figure.ush in Rust.
 fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: usize) -> [f32; 4] {
     let (n, f) = (p.coat.frame[3].abs(), &p.coat.frame);
     let cell = |u: f32, v: f32, pose: f32| -> [f32; 4] {
@@ -83,13 +84,17 @@ struct Stage {
     wide: usize,
     hands: Input,
     folder: String,
+    /// Milliseconds the game thought about the last frame, without the painting here.
+    took: f32,
 }
 impl Stage {
     fn tick(&mut self) {
         self.hands.size = [self.wide as f32, self.wide as f32 * 0.5625];
         self.hands.focused = true;
         self.hands.dt = 1. / 60.;
+        let t = std::time::Instant::now();
         unsafe { nights_frame(self.n, &self.hands, &mut self.page) };
+        self.took = t.elapsed().as_secs_f32() * 1000.;
         (self.hands.hit, self.hands.left_hit, self.hands.right_hit) = (0, false, false);
         let mut p = Picture { what: What::Gone, id: 0, name: std::ptr::null(), x: 0, y: 0, w: 0, h: 0, copies: 0, bytes: std::ptr::null() };
         while unsafe { nights_picture(self.n, &mut p) } {
@@ -174,7 +179,7 @@ fn main() {
     use KeyCode::*;
     let mut a = std::env::args().skip(1);
     let folder = a.next().expect("a folder for the pictures");
-    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder };
+    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, took: 0. };
     for step in a {
         let (what, v) = step.split_once('=').unwrap_or((&step, ""));
         let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7)].into_iter().find(|k| k.0 == what);
@@ -187,6 +192,27 @@ fn main() {
             "rclick" => s.hands.right_hit = true,
             "hold" => { s.hands.left = true; s.run(v.parse().unwrap()); s.hands.left = false }
             "look" => s.hands.look = v == "1",
+            "monkey" => {
+                let (seed, seconds) = v.split_once(',').unwrap();
+                let (mut dice, mut took) = (nights_rules::Dice(seed.parse().unwrap()), vec![]);
+                for i in 0..seconds.parse::<usize>().unwrap() * 60 {
+                    if i % 9 == 0 {
+                        s.hands.mouse = [dice.pick(1600), dice.pick(900)].map(|v| v as f32 * s.wide as f32 / 1600.);
+                        s.hands.left_hit = dice.pick(2) == 0;
+                        s.hands.right_hit = dice.pick(12) == 0;
+                        s.hands.left = dice.pick(4) == 0;
+                        s.hands.look = dice.pick(8) == 0;
+                        // Every key but full screen.
+                        if dice.pick(3) == 0 { s.hands.hit = 1 << dice.pick(17) }
+                    }
+                    s.tick();
+                    took.push(s.took);
+                }
+                took.sort_by(f32::total_cmp);
+                println!("monkey {seed}: half under {:.2} ms, 99 of 100 under {:.2} ms, worst {:.1} ms", took[took.len() / 2], took[took.len() * 99 / 100], took[took.len() - 1]);
+                (s.hands.left, s.hands.look) = (false, false);
+                continue
+            }
             "snap" => { s.snap(v); continue }
             _ => panic!("what is {step}?"),
         }
