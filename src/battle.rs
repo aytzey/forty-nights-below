@@ -85,6 +85,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         breath: if tense { (t * 6.5 + phase).sin() * 0.026 } else if alive { (t * if weak { 1.5 } else { 2.3 } + phase).sin() * 0.034 } else { 0.008 * (t * 1.4).sin() },
         flash: (a.flash_col, a.flash * 0.75),
         grey: if a.dazed { 0.55 } else { 0. },
+        t: 1. + t * if a.dazed { 0.4 } else { 1. } + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
     }
 }
@@ -278,16 +279,17 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let came = (s.hopped / 0.42).min(1.);
                 let mut hare = Puppet {
                     sheet: "props/hare".into(), x: c.x, y: c.y + 24., h: 156., face: if c.x > s.hero.at.x { -1. } else { 1. }, glow: (0x0a1116, 1.), light: light.at(c, 1.),
-                    breath: (g.now * 3.1).sin() * 0.03, ..default()
+                    breath: (g.now * 3.1).sin() * 0.03, t: g.now + c.x, ..default()
                 };
-                hare.now = match () {
-                    _ if came < 1. => 2,
-                    _ if scared => 3,
-                    // Now and then it sits up and listens.
-                    _ if (g.now * 0.23 + salt(h, 9) as f32 * 0.17).fract() < 0.3 => 1,
-                    _ => 0,
+                // Now and then it sits up and listens.
+                let ear = (g.now * 0.23 + salt(h, 9) as f32 * 0.17).fract() * 4.35;
+                (hare.now, hare.was, hare.mix) = match () {
+                    _ if came < 1. => (2, 2, 1.),
+                    _ if scared => (3, 3, 1.),
+                    _ if s.hopped < 0.6 => (0, 2, (s.hopped - 0.42) / 0.18),
+                    _ if ear < 1.3 => (1, 0, (ear / 0.16).min(1.)),
+                    _ => (0, 1, ((ear - 1.3) / 0.2).min(1.)),
                 };
-                hare.was = hare.now;
                 if came < 1. {
                     hare.x -= (1. - came) * 150. * hare.face;
                     hare.y -= (came * std::f32::consts::PI).sin() * 58.;
@@ -339,13 +341,6 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                         fig.glow = (GOLD, 1.);
                     } else if play && (omen.blows.contains_key(&a.id()) || omen.burns.contains_key(&a.id())) {
                         fig.glow = (CORAL, 0.5 + 0.25 * pulse);
-                    }
-                }
-                // A smear behind everything fast.
-                if a.speed.length() > 620. && a.gone.is_none() {
-                    for (k, fade) in [(0.02, 0.16), (0.01, 0.34)] {
-                        let back = a.speed * k;
-                        p.puppet(&Puppet { x: fig.x - back.x, y: fig.y - back.y, fade: fade * fig.fade, glow: (WHITE, 0.), ..fig.clone() });
                     }
                 }
                 p.puppet(&fig);
@@ -646,8 +641,7 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
     }
     for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
         let fig = puppet(a, g, p.art);
-        let (n, aspect) = if a.hero() { (9., 560. / 512.) } else if fig.sheet == "units/hart" { (7., 1.) } else { (7., 1.25) };
-        p.cast(&fig.sheet, n, fig.now, fig.face < 0., 0.961, fig.x, a.at.y + 20., fig.h * aspect, fig.h, 0.8);
+        p.shade(&fig, a.at.y + 20., 0.8);
     }
     let (day, night) = match place {
         "frost" => (vec3(1.05, 1.1, 1.22), vec3(0.17, 0.27, 0.48)),
@@ -731,17 +725,11 @@ fn meal(p: &mut Canvas, g: &Game, a: &Actor, old: &Hunter, t: f32) {
         p.piece(WHIRL, x, y - 40., 220. + 520. * w, 170. + 330. * w, g.now * 0.8, WHITE, 1. - span(bloom, 0.3, 0.4));
         p.glyph(Icon::Halo, x, y - 40., 620. * w, 380. * w, BONE, 1. - w);
     }
-    // Its old and its new body flicker faster and faster until the new one stays.
-    let flicker = (-0.46..0.).contains(&bloom) && ((0.46 + bloom) * (0.46 + bloom) * 38.) as i32 % 2 == 1;
-    let mut me = a.clone();
-    me.hunter = Some(if bloom >= 0. || flicker { new } else { old }.clone());
-    shadow(p, &me, tall(&me, p.art) * 0.62);
-    let mut f = puppet(&me, g, p.art);
-    let lit = if bloom < 0. { (1. + bloom / 0.46).clamp(0., 1.) } else { (1. - bloom / 0.4).max(0.) };
-    (f.flash, f.glow) = ((BONE, lit), (BONE, 0.5 + 0.5 * lit));
-    if bloom > 0. {
-        f.squash = 1. + 0.18 * (bloom * 14.).sin() * (-bloom * 4.5).exp();
-    }
+    let crown_ = if a.crowned { 1.24 } else { 1. };
+    let [old, big] = [old, new].map(|h| wear(h, p.art)).map(|(s, h)| (s, h * crown_));
+    let mut f = puppet(a, g, p.art);
+    evolve(&mut f, old, big, bloom);
+    shadow(p, a, f.h * 0.62);
     p.puppet(&f);
     let show = k * span(bloom, 0.02, 0.15);
     let top = (y - f.h * crown(Some(new)) - 22.).max(196.);
@@ -801,7 +789,7 @@ fn site(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, i: usize, pulse: f32) {
             p.pic("props/cage", c.x, c.y - 45., 144., 170., WHITE, 1.);
             if let Some(h) = &f.cub {
                 let (sheet, size) = wear(h, p.art);
-                p.puppet(&Puppet { sheet, x: c.x, y: c.y + 14., h: size * 0.62, face: -1., breath: (g.now * 5.).sin() * 0.03, ..default() });
+                p.puppet(&Puppet { sheet, x: c.x, y: c.y + 14., h: size * 0.62, face: -1., breath: (g.now * 5.).sin() * 0.03, t: g.now, look: 0.12, ..default() });
                 p.pic("props/cage", c.x, c.y - 45., 144., 170., WHITE, 0.42);
             }
         }
@@ -1136,7 +1124,7 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         }
         p.rect(x, y - lift, 72., 72., 0x16323a, 1.);
         let (sheet, size) = wear(&u.hunter, p.art);
-        p.puppet(&Puppet { sheet, x, y: y + 27. - lift, h: size * 0.54, face: 1., grey: if ready { 0. } else { 0.8 }, tint: if ready { WHITE } else { 0x7a858c }, ..default() });
+        p.puppet(&Puppet { sheet, x, y: y + 27. - lift, h: size * 0.54, face: 1., grey: if ready { 0. } else { 0.8 }, tint: if ready { WHITE } else { 0x7a858c }, t: g.now + x, breath: (g.now * 2.2 + x).sin() * 0.025, ..default() });
         p.pic("ui/slot", x, y - lift, 90., 90., if on { WHITE } else if ready { 0xbfeee6 } else { 0x7f7a70 }, 1.);
         p.pic("ui/gem", x, y + 39. - lift, 21., 21., if ready { WHITE } else { 0x8a8a8a }, 1.);
         p.key(x - 36., y - 36. - lift, &(skills.len() + j + 1).to_string());
@@ -1313,8 +1301,11 @@ fn sentence(p: &mut Canvas, g: &Game, s: &Show) {
     } else {
         // It gets up, looks at you, and is gone.
         let run = ((t - 0.2) / 0.36).max(0.);
-        let up = if run > 0. { Pose::Leap } else { Pose::Rest };
-        (fig.now, fig.was, fig.mix) = (up.frame(false), Pose::Down.frame(false), (t / 0.06).min(1.));
+        scene(&mut fig, false, t, &[(-1., 0.1, Pose::Down), (0., 0.16, Pose::Rest)]);
+        if run > 0. {
+            walk(&mut fig, a.hunter.as_ref().map(|h| h.body), run * 3.2);
+            fig.drag = vec2(-60. * run.min(1.), 0.);
+        }
         fig.face = if run > 0. { 1. } else { -1. };
         fig.x += 1150. * run * run;
         fig.y -= (run.min(1.) * 3.14).sin() * 110.;

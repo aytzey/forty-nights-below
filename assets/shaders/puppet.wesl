@@ -1,5 +1,5 @@
-// A painted cut-out: two poses to mix, a bend that grows from the feet up, and light on top.
-import bevy_sprite_render::mesh2d::vertex_output::VertexOutput;
+// A painted cut-out that bends at its joints. Without bones it is a card: two poses to mix, a bend that grows from the feet up.
+import bevy_sprite_render::mesh2d::{functions as mesh_functions, vertex_output::VertexOutput};
 @if(SRGB_OUTPUT)
 import bevy_render::color_operations::linear_to_srgb;
 
@@ -9,10 +9,39 @@ struct Puppet {
     flash: vec4<f32>,
     glow: vec4<f32>,
     warp: vec4<f32>, // sway, breath, grey, burn
+    grid: vec4<f32>, // size of a mesh square and its first corner, in parts of the cell
+    size: vec4<f32>, // the cell in the pixels of the bones, where the feet are, how far a shadow leans
+    bones: array<vec4<f32>, 32>,
 }
 @group(2) @binding(0) var<uniform> p: Puppet;
 @group(2) @binding(1) var sheet: texture_2d<f32>;
 @group(2) @binding(2) var smooth_sampler: sampler;
+
+@vertex
+fn vertex(@builtin(instance_index) i: u32, @location(0) corner: vec4<u32>, @location(1) bones: vec4<u32>, @location(2) shares: vec4<f32>) -> VertexOutput {
+    var out: VertexOutput;
+    out.uv = vec2<f32>(corner.xy) * p.grid.xy + p.grid.zw;
+    let at = vec3<f32>(out.uv * p.size.xy, 1.0);
+    var to = vec2<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let b = bones[k] * 2u;
+        to += shares[k] * vec2<f32>(dot(p.bones[b].xyz, at), dot(p.bones[b + 1u].xyz, at));
+    }
+    to /= p.size.xy;
+    var q = vec2<f32>(to.x - 0.5, 0.5 - to.y);
+    if (p.frame.w < 0.0) {
+        q.x = -q.x;
+    }
+    if (p.glow.a < 0.0) {
+        // A shadow is the same body laid down to the lower left.
+        let up = p.size.z - to.y;
+        q = vec2<f32>(q.x - p.size.w * up, -0.2 * up);
+    }
+    out.world_position = mesh_functions::mesh2d_position_local_to_world(mesh_functions::get_world_from_local(i), vec4<f32>(q, 0.0, 1.0));
+    out.position = mesh_functions::mesh2d_position_world_to_clip(out.world_position);
+    out.instance_index = i;
+    return out;
+}
 
 fn cell(uv: vec2<f32>, pose: f32) -> vec4<f32> {
     let n = abs(p.frame.w);
@@ -39,21 +68,18 @@ fn cloud(q: vec2<f32>) -> f32 {
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if (p.glow.a < 0.0) {
-        // A shadow: the picture laid down to the lower left, softer the farther it falls.
-        let up = (in.uv.y - 0.166) / 0.834;
-        let x = in.uv.x * (1.0 + p.warp.x) - p.warp.x + p.warp.x * up;
-        let at = vec2<f32>(select(x, 1.0 - x, p.frame.w < 0.0), p.warp.y * (1.0 - up));
-        let soft = 0.006 + 0.02 * max(up, 0.0);
-        var a = cell(at, p.frame.x).a * 0.28;
+        // Softer the farther it falls.
+        let soft = 0.006 + 0.02 * max(p.size.z - in.uv.y, 0.0);
+        var a = cell(in.uv, p.frame.x).a * 0.28;
         for (var i = 0; i < 6; i++) {
-            a += cell(at + soft * vec2<f32>(cos(f32(i) * 1.047), sin(f32(i) * 1.047)), p.frame.x).a * 0.12;
+            a += cell(in.uv + soft * vec2<f32>(cos(f32(i) * 1.047), sin(f32(i) * 1.047)), p.frame.x).a * 0.12;
+        }
+        if (a < 0.02) {
+            discard;
         }
         return vec4<f32>(0.0, 0.0, 0.0, a * p.tint.a);
     }
-    var uv = (in.uv - 0.5) * 1.12 + 0.5;
-    if (p.frame.w < 0.0) {
-        uv.x = 1.0 - uv.x;
-    }
+    var uv = in.uv;
     let up = clamp(0.96 - uv.y, 0.0, 1.0);
     uv.x += p.warp.x * up * up;
     uv.y = 0.96 - (0.96 - uv.y) * (1.0 - p.warp.y * smoothstep(0.0, 0.5, up));
@@ -68,7 +94,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let luma = dot(rgb, vec3<f32>(0.3, 0.59, 0.11));
     rgb = mix(rgb, vec3<f32>(luma) * vec3<f32>(0.72, 0.8, 0.95), p.warp.z) * p.tint.rgb;
     // Light from the upper right finds the edge of the paper.
-    let away = body(uv + vec2<f32>(0.011, -0.013)).a;
+    let away = body(uv + vec2<f32>(0.011 * sign(p.frame.w), -0.013)).a;
     rgb += vec3<f32>(1.0, 0.8, 0.5) * clamp(c.a - away, 0.0, 1.0) * 0.45 * p.tint.rgb;
     rgb = mix(rgb, p.flash.rgb, p.flash.a);
     rgb = mix(rgb, vec3<f32>(1.6, 0.62, 0.16), rim);

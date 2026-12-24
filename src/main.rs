@@ -1,5 +1,7 @@
 mod battle;
+mod film;
 mod game;
+mod limb;
 mod pages;
 mod paint;
 mod show;
@@ -64,6 +66,7 @@ fn main() {
         )
         .add_plugins((Material2dPlugin::<paint::PuppetMaterial>::default(), Material2dPlugin::<paint::LightMaterial>::default()))
         .add_systems(Startup, paint::setup)
-        .add_systems(Update, (game::frame, sound::play).chain())
+        .add_systems(Update, (game::frame, sound::play).chain().run_if(|| std::env::var_os("NIGHTS_FILM").is_none()))
+        .add_systems(Update, film::roll.run_if(|| std::env::var_os("NIGHTS_FILM").is_some()))
         .run();
 }

@@ -8,7 +8,7 @@ const CLASSES: [Class; 3] = [Class::Lal, Class::Boran, Class::Saye];
 /// A figure that only breathes.
 pub fn figure(sheet: String, x: f32, y: f32, h: f32, face: f32, t: f32) -> Puppet {
     let k = x * 0.013;
-    Puppet { sheet, x, y, h, face, sway: (t * 1.5 + k).sin() * 0.025, breath: (t * 2.1 + k).sin() * 0.02, ..default() }
+    Puppet { sheet, x, y, h, face, sway: (t * 1.5 + k).sin() * 0.025, breath: (t * 2.1 + k).sin() * 0.02, t: if t > 0. { t + k } else { 0. }, ..default() }
 }
 pub fn ground_shadow(p: &mut Canvas, x: f32, y: f32, w: f32, a: f32) {
     p.glyph(Icon::Dot, x, y - 2., w, w * 0.2, 0x020507, 0.5 * a);
@@ -62,10 +62,7 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
         f.tint = if on || over { WHITE } else { 0x8794a8 };
         if on {
             // A short show of what the hero does.
-            let k = g.t % 4.2;
-            let pose = |t: f32| if (0.5..0.95).contains(&t) { 1 } else if (0.95..1.4).contains(&t) { 2 } else { 0 };
-            (f.now, f.was) = (pose(k), pose(k - 0.09));
-            f.mix = [0.5f32, 0.95, 1.4].iter().map(|b| ((k - b) / 0.09).clamp(0., 1.)).rfind(|&m| m > 0.).unwrap_or(1.);
+            scene(&mut f, true, g.t % 4.2, &[(-1., 0.1, Pose::Rest), (0.5, 0.16, Pose::Wind), (0.95, 0.06, Pose::Hit), (1.4, 0.24, Pose::Rest)]);
             f.glow = (GOLD, 0.6);
         }
         p.puppet(&f);
@@ -105,7 +102,7 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
 
 /// When the child of the night stands there, and when the scene is told.
 const BORN: f32 = 0.75;
-const TOLD: f32 = 1.9;
+const TOLD: f32 = 3.;
 pub fn dusk_length(d: &Dusk) -> f32 {
     if d.born.is_empty() { 0. } else { TOLD }
 }
@@ -116,7 +113,7 @@ pub fn next_beat(_: &Dusk, t: f32) -> f32 {
 /// Sounds of the scene and when they are due.
 pub fn dusk_cues(d: &Dusk) -> Vec<(f32, &'static str)> {
     if !d.born.is_empty() {
-        return vec![(BORN + 0.5, "yelp"), (TOLD, "long-bell")];
+        return vec![(BORN + 0.78, "step"), (BORN + 1.85, "yelp"), (TOLD, "long-bell")];
     }
     let mut v = vec![(0.05, "step"), (0.3, "step")];
     // The bloom of the sound lies 0.9 s in.
@@ -128,7 +125,7 @@ fn evolved(d: &Dusk) -> impl Iterator<Item = u32> {
     d.grown.iter().filter(|g| g.1.stage() > g.0.stage()).map(|g| g.1.id)
 }
 fn evolve_at(i: usize) -> f32 {
-    1. + 0.45 * i as f32
+    1.5 + 0.6 * i as f32
 }
 /// The two who will have a child: the ones you picked, or the likeliest pair.
 pub fn parents(run: &Run, pair: (Option<u32>, Option<u32>)) -> Option<(Hunter, Hunter)> {
@@ -179,8 +176,7 @@ fn stander(p: &mut Canvas, g: &Game, d: &Dusk, h: &Hunter, x: f32, y: f32, k: f3
     let a = span(g.t, 0., 0.5);
     let old = d.grown.iter().find(|o| o.1.id == h.id && o.1.stage() > o.0.stage()).filter(|_| d.born.is_empty());
     let bloom = old.map_or(9., |_| g.t - evolve_at(evolved(d).position(|id| id == h.id).unwrap_or(0)));
-    let flicker = (-0.5..0.).contains(&bloom) && ((0.5 + bloom) * (0.5 + bloom) * 30.) as i32 % 2 == 1;
-    let (sheet, size) = wear(if bloom < 0. && !flicker { &old.unwrap().0 } else { h }, p.art);
+    let (sheet, size) = wear(h, p.art);
     let size = size * k;
     let x = x - (1. - a) * 130. * face;
     ground_shadow(p, x, y, size * 0.62, a);
@@ -191,15 +187,18 @@ fn stander(p: &mut Canvas, g: &Game, d: &Dusk, h: &Hunter, x: f32, y: f32, k: f3
         p.whisper(x, y - size - 8., 26., GOLD, 1. - span(bloom, 0.5, 0.2), "Evolved!");
     }
     let mut f = figure(sheet, x, y + 8., size, face, g.now);
-    if g.t < 0.5 {
-        f.now = [4, 5][(g.t / 0.14) as usize % 2];
-        f.was = f.now;
-    }
-    f.fade = a;
-    f.flash = (BONE, if bloom < 0. { (1. + bloom / 0.5).clamp(0., 1.) } else { (1. - bloom / 0.4).max(0.) });
     if let Some(c) = rim {
         f.glow = (c, 0.85);
     }
+    if let Some(o) = old.filter(|_| bloom < 1.3) {
+        let (was, small) = wear(&o.0, p.art);
+        let new = (f.sheet.clone(), size);
+        evolve(&mut f, (was, small * k), new, bloom);
+    }
+    if g.t < 0.5 {
+        walk(&mut f, Some(h.body), 1.99 * a);
+    }
+    f.fade = a;
     p.puppet(&f);
 }
 
@@ -322,10 +321,23 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
         for (id, x, face) in [(a, 420., 1.), (b, 1180., -1.)] {
             let Some(h) = find(id).or(d.stranger.as_ref().filter(|s| s.id == id)) else { continue };
             let (sheet, size) = wear(h, p.art);
-            let (x, fade) = (x - face * 60. * up, 1. - up);
+            // They come together over the light, bow to what lies there, jump when it falls and step back at last.
+            let near = span(t, 0., BORN - 0.15);
+            let back = span(t, TOLD - 0.6, 0.55);
+            let (x, fade) = (x - face * 90. * (1. - near) + face * 24. * near - face * 90. * back, 1. - up);
             ground_shadow(p, x, 700., size, fade);
             let mut f = figure(sheet, x, 708., size * 1.42, face, g.now);
-            f.lean = 0.08 * face * span(birth, 0.1, 0.3);
+            let late = if face > 0. { 0. } else { 0.07 };
+            scene(&mut f, false, birth - late, &[(-9., 0.1, Pose::Rest), (-0.1, 0.5, Pose::Wind), (0.78, 0.1, Pose::Rest), (1.9, 0.16, Pose::Call), (2.4, 0.2, Pose::Rest)]);
+            let fright = ((birth - late - 0.78) / 0.26).clamp(0., 1.);
+            f.y -= (fright * 3.14).sin() * 20.;
+            f.squash = thump(birth - late - 1.04, 0.1);
+            f.look = -0.3 * near * (1. - span(birth, 1.8, 0.2));
+            if near < 1. {
+                walk(&mut f, Some(h.body), 1.99 * near);
+            } else if back > 0. && back < 1. {
+                walk(&mut f, Some(h.body), 1.99 * (1. - back));
+            }
             (f.fade, f.glow) = (fade, (BONE, 0.7 * span(t, 0., 0.3)));
             p.puppet(&f);
             for i in 0..9 {
@@ -342,14 +354,23 @@ fn birth(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk) {
         p.glow(800., y - 90., 800. * k, 0xfff0cf, 0.55 * (1. - 0.5 * burst));
         p.glyph(Icon::Halo, 800., y - 60., 720. * burst, 420. * burst, BONE, 1. - burst);
         let (sheet, size) = wear(child, p.art);
-        ground_shadow(p, 800., y, size * 1.1, k);
-        let mut f = figure(sheet, 800., y + 8., size * 1.75 * (0.3 + 0.7 * k), -1., g.now);
-        f.flash = (BONE, 1. - span(birth, 0.05, 0.45));
+        // Curled up in the light; it tries to stand, falls on its face, stands, shakes itself, walks to one of them and calls.
+        let gone = (span(birth, 1.32, 0.42) - span(birth, 2.2, 0.35)) * 74.;
+        ground_shadow(p, 800. - gone, y, size * 1.1, k);
+        let mut f = figure(sheet, 800. - gone, y + 8., size * 1.75 * (0.45 + 0.55 * k), -1., g.now);
+        f.flash = (BONE, 1. - span(birth, 0.1, 0.5));
         f.glow = (BONE, 0.9);
-        f.squash = 1. + 0.2 * (birth * 12.).sin() * (-birth * 4.).exp();
-        // First steps: two hops, a look at its parent, then one at you.
-        f.y -= ((birth - 0.4) * 7.).clamp(0., std::f32::consts::TAU).sin().abs() * 26.;
-        f.face = if (0.8..1.2).contains(&birth) { 1. } else { -1. };
+        scene(&mut f, false, birth, &[(-9., 0.1, Pose::Down), (0.42, 0.22, Pose::Rest), (0.7, 0.1, Pose::Down), (1.02, 0.2, Pose::Rest), (1.85, 0.14, Pose::Call), (2.15, 0.16, Pose::Rest)]);
+        f.lean = (birth * 23.).sin() * 0.09 * span(birth, 0.45, 0.1) * (1. - span(birth, 0.64, 0.08));
+        f.squash = thump(birth, 0.14) * thump(birth - 0.79, 0.2) * thump(birth - 1.2, 0.08);
+        f.drag = vec2((birth * 46.).sin() * 70. * span(birth, 1.16, 0.05) * (1. - span(birth, 1.28, 0.06)), 0.);
+        if (1.32..1.74).contains(&birth) {
+            walk(&mut f, Some(child.body), 1.99 * span(birth, 1.32, 0.42));
+        } else if (2.2..2.55).contains(&birth) {
+            f.face = 1.;
+            walk(&mut f, Some(child.body), 0.99 * span(birth, 2.2, 0.35));
+        }
+        f.look = 0.35 * span(birth, 0.5, 0.2) * (1. - span(birth, 0.7, 0.05)) + 0.2 * span(birth, 1.3, 0.2);
         p.puppet(&f);
     }
     let a = span(birth, 0.25, 0.35);
@@ -489,6 +510,9 @@ pub fn pack(p: &mut Canvas, g: &Game, pack: &[Hunter], mid: Vec2, k: f32, t: f32
         ground_shadow(p, x, y, size * k * 0.62, a);
         let mut f = figure(sheet, x + (1. - a) * 70., y + 6. * k, size * k, -1., g.now);
         f.fade = a;
+        if a < 1. {
+            walk(&mut f, Some(h.body), 0.99 * a);
+        }
         if h.felled > 0 {
             f.glow = (CORAL, 0.7);
         } else if h.family() {

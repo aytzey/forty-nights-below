@@ -28,11 +28,91 @@ pub enum Pose {
     Step,
     Pass,
     Stride,
+    /// The moments between those: legs gathered, pushing off, head up and calling. A hero's are deep in the
+    /// right step, high on the toes, deep in the left step.
+    Tuck,
+    Push,
+    Call,
 }
 impl Pose {
     pub fn frame(self, hero: bool) -> u32 {
-        if hero { self as u32 } else { [0, 1, 2, 2, 6, 3, 4, 5, 4][self as usize] }
+        if hero { self as u32 } else { [0, 1, 2, 2, 6, 3, 4, 5, 4, 7, 8, 9][self as usize] }
     }
+    /// Blows and falls gather speed. Everything else shoots a little over the mark and settles.
+    fn ease(self, k: f32) -> f32 {
+        match self {
+            Pose::Hit | Pose::Down => k * k,
+            _ => 1. + 2.2 * (k - 1.).powi(3) + 1.2 * (k - 1.).powi(2),
+        }
+    }
+    /// Seconds a body takes to get there.
+    fn quick(self) -> f32 {
+        match self {
+            Pose::Hit => 0.05,
+            Pose::Hurt => 0.06,
+            Pose::Leap => 0.08,
+            Pose::Wind => 0.1,
+            Pose::Down => 0.24,
+            Pose::Rest => 0.17,
+            _ => 0.13,
+        }
+    }
+}
+/// The legs after so many hexes, two hexes to a full round: from one pose to the next, and how far.
+pub fn gait(body: Option<Body>, hexes: f32) -> (Pose, Pose, f32) {
+    use Pose::*;
+    let round: &[Pose] = match body {
+        None => &[Push, Step, Tuck, Pass, Push, Stride, Call, Pass],
+        // Wings up, level, down and level again.
+        Some(Body::Moth) => &[Push, Tuck, Pass, Tuck],
+        Some(Body::Toad) => &[Tuck, Push, Step, Pass],
+        // One leg after the other, close to the ground.
+        Some(Body::Shell | Body::Newt) => &[Push, Tuck, Pass, Step],
+        _ => &[Push, Step, Pass, Tuck],
+    };
+    let n = round.len();
+    let k = hexes * n as f32 * 0.5;
+    let i = k as usize;
+    (if i == 0 { Rest } else { round[(i - 1) % n] }, round[i % n], k.fract())
+}
+
+/// Poses by the clock, for a scene: each starts at its second, in order, and takes so long to get into.
+pub fn scene(f: &mut Puppet, hero: bool, t: f32, script: &[(f32, f32, Pose)]) {
+    let i = script.iter().rposition(|s| s.0 <= t).unwrap_or(0);
+    let (from, long, pose) = script[i];
+    let k = ((t - from) / long).clamp(0., 1.);
+    (f.now, f.was, f.mix) = (pose.frame(hero), script[i.saturating_sub(1)].2.frame(hero), pose.ease(k));
+}
+/// Knees that give after a landing, so many seconds ago.
+pub fn thump(t: f32, much: f32) -> f32 {
+    if t < 0. { 1. } else { 1. - much * (t * 17.).sin() * (-t * 7.).exp() }
+}
+/// Walks a figure of a page: legs after so many hexes.
+pub fn walk(f: &mut Puppet, body: Option<Body>, hexes: f32) {
+    let (was, now, mix) = gait(body, hexes);
+    (f.was, f.now, f.mix) = (was.frame(body.is_none()), now.frame(body.is_none()), mix);
+}
+/// Growing up, `bloom` seconds before or after the new body breaks out. It bows, lifts off the ground, swells with
+/// three heartbeats and turns to light, opens as somebody else, lands and calls. `old` and `new` are sheet and height.
+pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32) {
+    let k = |from: f32, len: f32| ((bloom - from) / len).clamp(0., 1.);
+    let soft = |k: f32| k * k * (3. - 2. * k);
+    if bloom < 0. {
+        let beat = |at: f32| (-((bloom - at) / 0.055).powi(2)).exp();
+        let swell = 0.07 * beat(-0.56) + 0.1 * beat(-0.34) + 0.13 * beat(-0.13) + 0.04 * soft(k(-0.7, 0.7));
+        (f.sheet, f.h) = (old.0, old.1 + (new.1 - old.1).max(0.) * soft(k(-0.5, 0.5)) + old.1 * swell);
+        f.x += (bloom * 260.).sin() * 2.6 * k(-0.7, 0.6);
+    } else {
+        (f.sheet, f.h) = (new.0, new.1 * (1. + 0.16 * (-bloom * 7.).exp()));
+        f.squash *= thump(bloom - 0.27, 0.15);
+    }
+    let air = soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2));
+    f.y -= 34. * air;
+    f.drag = vec2(0., -46. * soft(k(-0.6, 0.3)) * (1. - k(0., 0.12))) + vec2(0., 60. * k(0.08, 0.1) * (1. - k(0.27, 0.2)));
+    scene(f, false, bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.34, Pose::Down), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
+    f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.42)));
+    f.glow = (BONE, (0.5 + 0.5 * k(-0.6, 0.5)) * (1. - k(0.5, 0.4)));
+    f.grey = 0.;
 }
 
 /// The sheet a hunter wears, and how tall its cell is drawn on the board.
@@ -71,12 +151,16 @@ pub struct Actor {
     from: Vec2,
     k: f32,
     hop: f32,
-    /// Hexes walked so far, for the legs.
+    /// Hexes walked so far, for the legs, and how it stood before the first step.
     gone_by: f32,
+    stem: Pose,
     pub lift: f32,
     pub pose: Pose,
     pub was: Pose,
     pub mix: f32,
+    /// How much of the time between the two poses is over, and how long it takes.
+    done: f32,
+    melt: f32,
     script: VecDeque<(f32, Pose)>,
     pub face: f32,
     look: f32,
@@ -85,8 +169,15 @@ pub struct Actor {
     goal: Vec2,
     pace: f32,
     pub lunge: Vec2,
-    /// Pixels a second, for the smear.
+    /// Pixels a second.
     pub speed: Vec2,
+    /// Everything loose hangs behind the body on a spring: where, how fast.
+    pub drag: (Vec2, Vec2),
+    /// How far the body leans off its planted feet.
+    pub feet: Vec2,
+    /// Where the eyes go, and how far the head is lifted for it.
+    gaze: Option<Vec2>,
+    pub nod: f32,
     last: Vec2,
     /// Something to look at, and for how long.
     glance: (Vec2, f32),
@@ -122,8 +213,8 @@ impl Actor {
         let look = if who == Who::Hero { 1. } else { -1. };
         let at = spot(hex);
         Self {
-            who, hunter, hex, hp, max_hp, lag: hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., lift: 0., pose: Pose::Rest,
-            was: Pose::Rest, mix: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, last: at,
+            who, hunter, hex, hp, max_hp, lag: hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
+            was: Pose::Rest, mix: 1., done: 1., melt: 0.1, script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO, gaze: None, nod: 0., last: at,
             glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
             stretch: 0., spring: 0., dazed: false, winding: false, crowned: false, friend: false, open: false, opened: 0., eye: None, gone: None,
         }
@@ -141,11 +232,20 @@ impl Actor {
         if self.down() { Pose::Down } else if self.winding || self.aiming { Pose::Wind } else { Pose::Rest }
     }
     fn strike(&mut self, p: Pose) {
-        if self.pose != p {
-            self.was = std::mem::replace(&mut self.pose, p);
-            // Only a body that settles melts from pose to pose. Everything quick is a cut.
-            self.mix = if matches!(p, Pose::Rest | Pose::Wind | Pose::Down) { 0. } else { 1. };
+        if self.pose == p {
+            return;
         }
+        if self.was == p && self.done < 1. {
+            // Back the way it came.
+            (self.was, self.done) = (self.pose, 1. - self.done);
+        } else {
+            // Stopped halfway, it goes on from the painting you see.
+            if self.mix >= 0.5 {
+                self.was = self.pose;
+            }
+            self.done = 0.;
+        }
+        (self.pose, self.melt) = (p, p.quick());
     }
     fn act(&mut self, script: &[(f32, Pose)]) {
         self.script = script.iter().copied().collect();
@@ -170,6 +270,8 @@ impl Actor {
         self.leg = leg;
         self.k = 0.;
         self.hop = hop;
+        self.stem = if self.mix < 0.5 { self.was } else { self.pose };
+        self.gone_by = 0.;
         if let Some(&p) = self.path.back() {
             self.toward(p);
         }
@@ -185,7 +287,10 @@ impl Actor {
         self.flash = (self.flash - real * 15.).max(0.);
         self.opened += real;
         self.sting = (self.sting - dt * 3.6).max(0.);
-        self.mix = (self.mix + dt / 0.045).min(1.);
+        // What a blow does to a body goes on while everything else holds still.
+        let time = if matches!(self.pose, Pose::Hit | Pose::Hurt) { real } else { dt };
+        self.done = (self.done + time / self.melt).min(1.);
+        self.mix = self.pose.ease(self.done);
         if let Some(s) = self.script.front_mut() {
             s.0 -= dt;
             if s.0 <= 0. {
@@ -202,11 +307,17 @@ impl Actor {
                 self.toward(self.glance.0);
             }
         } else if self.walking() {
-            // Two hexes to a full walk: right foot, passing, left foot, passing.
+            let half = if self.hero() { 4 } else { 2 };
+            let steps = |hexes: f32| (hexes * half as f32) as usize;
+            let before = steps(self.gone_by);
             self.gone_by += dt / self.leg;
-            let step = [Pose::Step, Pose::Pass, Pose::Stride, Pose::Pass][(self.gone_by * 2.) as usize % 4];
-            self.footfall |= step == Pose::Pass && self.pose != Pose::Pass;
-            self.strike(step);
+            let now = steps(self.gone_by);
+            self.footfall |= now != before && now % half == 1;
+            (self.was, self.pose, self.mix) = gait(self.hunter.as_ref().map(|h| h.body), self.gone_by);
+            if self.was == Pose::Rest {
+                self.was = self.stem;
+            }
+            self.done = self.mix;
         }
         self.jig.0 = (self.jig.0 - dt).max(0.);
         self.lift = (self.jig.0 / HOP * std::f32::consts::PI).sin() * self.jig.1;
@@ -239,6 +350,15 @@ impl Actor {
             self.speed = (self.at + self.lunge - vec2(0., self.lift) - self.last) / dt;
             self.last = self.at + self.lunge - vec2(0., self.lift);
         }
+        // Tails, ears and cloaks: a soft spring that is pulled back by every movement and swings past.
+        let pull = (self.speed * -0.035).clamp_length_max(60.);
+        let (off, v) = &mut self.drag;
+        *v += ((pull - *off) * 300. - *v * 14.) * dt.min(0.034);
+        *off += *v * dt.min(0.034);
+        // Drawing back or knocked back, the feet stay planted.
+        self.feet = if matches!(self.pose, Pose::Wind | Pose::Hurt) && self.path.is_empty() { self.lunge.clamp_length_max(24.) } else { self.feet * (-dt * 26.).exp() };
+        let up = self.gaze.map(|p| p - self.at + vec2(0., 70.)).filter(|d| d.x * self.look > 20. && !self.down()).map_or(0., |d| (-d.y).atan2(d.x.abs()).clamp(-0.45, 0.45));
+        self.nod += (up - self.nod) * (1. - (-dt * 9.).exp());
         // A damped spring carries every squash.
         self.spring += (-self.stretch * 260. - self.spring * 13.) * dt;
         self.stretch = (self.stretch + self.spring * dt).clamp(-0.3, 0.3);
@@ -250,8 +370,8 @@ impl Actor {
 }
 
 /// How long a meal takes, and when the new body stands there.
-pub const MEAL: f32 = 1.35;
-pub const BLOOM: f32 = 0.62;
+pub const MEAL: f32 = 2.05;
+pub const BLOOM: f32 = 0.95;
 /// The small bounce of a step. Leaps go higher, shoves lower.
 const WALK: f32 = 9.;
 const HOP: f32 = 0.24;
@@ -562,6 +682,7 @@ impl Show {
         {
             self.wait = self.begin(e, f);
         }
+        self.watch();
         self.hero.update(slow, dt);
         self.units.iter_mut().for_each(|u| u.update(slow, dt));
         self.live(dt, was);
@@ -618,6 +739,16 @@ impl Show {
         }
         if !self.busy() && (was || self.units.len() != f.units.len()) {
             self.sync(f);
+        }
+    }
+    /// Heads follow whoever moves. The pack keeps an eye on you, or on what it is about to bite.
+    fn watch(&mut self) {
+        let hero = self.hero.at;
+        let mover = [&self.hero].into_iter().chain(&self.units).find(|a| a.travelling()).map(|a| (a.who, a.at));
+        for a in self.units.iter_mut().chain([&mut self.hero]) {
+            let own = if a.glance.1 > 0. { Some(a.glance.0) } else if a.winding { a.eye } else { None };
+            let idle = (a.who != Who::Hero).then_some(hero);
+            a.gaze = own.or(mover.filter(|m| m.0 != a.who).map(|m| m.1)).or(idle);
         }
     }
     /// Everything that isn't an event: the camera, feet, landings, and a pack that can't stand still.
@@ -687,7 +818,7 @@ impl Show {
             match (kind * 5.) as i32 {
                 0 | 1 => a.glance(hero, 1.2),
                 2 => a.spring = 2.2,
-                3 if !a.winding => a.act(&[(0., Pose::Pass), (0.14, Pose::Rest), (0.16, Pose::Pass), (0.14, Pose::Rest)]),
+                3 if !a.winding => a.act(&[(0., Pose::Pass), (0.2, Pose::Rest), (0.24, Pose::Pass), (0.2, Pose::Rest)]),
                 _ => a.hop(7.),
             }
         }
@@ -1123,8 +1254,7 @@ impl Show {
                 if let Some(a) = self.actor(Who::Unit(id)) {
                     a.hp = 0;
                     a.winding = false;
-                    a.script.clear();
-                    a.strike(Pose::Down);
+                    a.act(&[(0., Pose::Hurt), (0.1, Pose::Down)]);
                     a.spring = -2.4;
                 }
                 self.marks.retain(|m| m.0 != id);
