@@ -1,6 +1,5 @@
 //! The page you are on, the descent you are in, and what your clicks mean.
-use crate::{battle, life, pages, paint::*, show::{Show, hero_sheet, wear}, sound::{Mood, voice}, village::{self, Place}};
-use bevy::{prelude::*, window::WindowMode};
+use crate::{battle, kit::*, life, pages, paint::*, show::{Show, hero_sheet, wear}, sound::{Mood, voice}, village::{self, Place}};
 use nights_rules::{Event, *};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, io::ErrorKind, path::{Path, PathBuf}};
@@ -299,7 +298,6 @@ pub struct Plan {
     pub omen: Omen,
 }
 
-#[derive(Resource)]
 pub struct Game {
     pub save: Save,
     pub page: Page,
@@ -352,6 +350,8 @@ pub struct Game {
     early: Option<(Vec2, bool, f32)>,
     /// The last save did not reach the disk.
     pub unsaved: bool,
+    /// You want to leave.
+    pub quit: bool,
     path: PathBuf,
 }
 impl Game {
@@ -365,7 +365,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, quit: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -463,7 +463,7 @@ impl Game {
         if !matches!(run.stage, Stage::End(_)) { run.remember() }
         self.save.past = run.folk.past;
     }
-    pub fn command(&mut self, c: Cmd, exit: &mut MessageWriter<AppExit>) {
+    pub fn command(&mut self, c: Cmd) {
         self.sounds.extend(match c {
             Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_) => None,
             Cmd::Place(Place::Village) => Some("shut"),
@@ -525,7 +525,7 @@ impl Game {
             }
             Cmd::Quit => {
                 self.store();
-                exit.write(AppExit::Success);
+                self.quit = true;
             }
             Cmd::Open(m) => self.menu = Some(m),
             Cmd::Close => self.menu = None,
@@ -579,7 +579,7 @@ impl Game {
             Cmd::Finish => self.act(Act::Finish),
             Cmd::Spare(i) => self.act(Act::Spare(i)),
             Cmd::Next if let Page::Story(i) = self.page => {
-                if i + 1 < STORY.len() { self.go(Page::Story(i + 1)) } else { self.command(Cmd::Skip, exit) }
+                if i + 1 < STORY.len() { self.go(Page::Story(i + 1)) } else { self.command(Cmd::Skip) }
             }
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Page(_)) => self.advance(Run::proceed),
@@ -805,7 +805,7 @@ impl Game {
         }
     }
     /// What a key does here.
-    fn key(&self, keys: &ButtonInput<KeyCode>) -> Option<Cmd> {
+    fn key(&self, keys: &Input) -> Option<Cmd> {
         use KeyCode::*;
         let hit = |k| keys.just_pressed(k);
         let digit = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7].into_iter().position(hit);
@@ -884,28 +884,19 @@ impl Game {
     }
 }
 
-#[expect(clippy::too_many_arguments)]
-pub fn frame(
-    mut g: ResMut<Game>,
-    mut painter: Painter,
-    mut art: ResMut<Art>,
-    time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut win: Single<&mut Window>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    let dt = time.delta_secs().min(0.08);
-    let look = [KeyCode::Tab, KeyCode::ShiftLeft, KeyCode::ShiftRight].into_iter().any(|k| keys.pressed(k));
+/// One frame: what you did, what it leads to, and the page as it looks now.
+pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
+    let dt = hands.dt.min(0.08);
+    let look = hands.look;
     let there = g.hot == Some(Cmd::End);
     g.left = if g.show.as_ref().is_some_and(|s| s.busy()) { true } else { g.left && there };
     g.peek = if !g.idle() { 0. } else if look { g.peek.max(REST_ON) + dt } else if there && !g.left { g.peek + dt } else { 0. };
     // Holding the button hurries the pack along.
-    let haste = mouse.pressed(MouseButton::Left) && g.show.as_ref().is_some_and(|s| s.busy());
+    let haste = hands.left && g.show.as_ref().is_some_and(|s| s.busy());
     g.update(if haste { dt * 2.5 } else { dt });
-    let size = win.resolution.size();
+    let size = Vec2::from(hands.size).max(Vec2::ONE);
     let scale = (size.x / 1600.).min(size.y / 900.).max(0.01);
-    let at = win.cursor_position().map_or(Vec2::splat(-500.), |p| (p - size * 0.5) / scale + vec2(800., 450.));
+    let at = (Vec2::from(hands.mouse) - size * 0.5) / scale + vec2(800., 450.);
 
     // The cursor is on something you could do: work out where it leads, once.
     let act = match g.hot.filter(|_| g.idle()) {
@@ -942,7 +933,7 @@ pub fn frame(
             Stage::Meet(m) => vec![&m.who],
             _ => run.pack.iter().chain(run.beast.iter().map(|b| &b.0)).chain(run.home.den.iter().map(|k| &k.h)).chain(run.home.tidings.iter().filter_map(|t| t.who.as_ref())).collect(),
         };
-        let mut worn: Vec<String> = cast.into_iter().map(|h| wear(h, &art).0).collect();
+        let mut worn: Vec<String> = cast.into_iter().map(|h| wear(h, art).0).collect();
         worn.push(hero_sheet(run.hero.class));
         art.keep(&worn);
         for w in &worn {
@@ -959,42 +950,42 @@ pub fn frame(
         }
     }
 
-    let mut page = Canvas::new(&mut art, at, size / scale, scale);
+    let mut page = Canvas::new(art, at, size / scale, scale);
     match g.page {
-        Page::Title => pages::title(&mut page, &g),
-        Page::Story(i) => village::story(&mut page, &g, i),
-        Page::Heroes => pages::heroes(&mut page, &g),
-        Page::Grove => pages::grove(&mut page, &g),
-        Page::Stones => life::stones(&mut page, &g),
+        Page::Title => pages::title(&mut page, g),
+        Page::Story(i) => village::story(&mut page, g, i),
+        Page::Heroes => pages::heroes(&mut page, g),
+        Page::Grove => pages::grove(&mut page, g),
+        Page::Stones => life::stones(&mut page, g),
         Page::Run => match g.run().map(|r| &r.stage) {
-            Some(Stage::Fight(f)) => battle::draw(&mut page, &g, f),
-            Some(Stage::Dusk(d)) => pages::dusk(&mut page, &g, d),
-            Some(Stage::Boon(b)) => pages::boon(&mut page, &g, b),
-            Some(Stage::Relic(r)) => pages::relic(&mut page, &g, r),
+            Some(Stage::Fight(f)) => battle::draw(&mut page, g, f),
+            Some(Stage::Dusk(d)) => pages::dusk(&mut page, g, d),
+            Some(Stage::Boon(b)) => pages::boon(&mut page, g, b),
+            Some(Stage::Relic(r)) => pages::relic(&mut page, g, r),
             Some(Stage::Home) => match g.place {
-                Place::Village => village::village(&mut page, &g),
-                Place::Den => village::den(&mut page, &g),
-                Place::Market => village::market(&mut page, &g),
-                Place::Forge => village::forge(&mut page, &g),
-                Place::Ways => village::ways(&mut page, &g),
+                Place::Village => village::village(&mut page, g),
+                Place::Den => village::den(&mut page, g),
+                Place::Market => village::market(&mut page, g),
+                Place::Forge => village::forge(&mut page, g),
+                Place::Ways => village::ways(&mut page, g),
             },
-            Some(Stage::Map(r)) => village::map(&mut page, &g, r),
-            Some(Stage::Spoils(s)) => village::spoils(&mut page, &g, s),
-            Some(Stage::Meet(m)) => village::meet(&mut page, &g, m),
-            Some(Stage::Tinker(_)) => village::tinker(&mut page, &g),
-            Some(Stage::Fire) => village::fire(&mut page, &g),
-            Some(Stage::Page(i)) => village::page(&mut page, &g, *i),
-            Some(Stage::Tale(t)) => pages::tale(&mut page, &g, *t),
-            Some(Stage::End(won)) => pages::end(&mut page, &g, *won),
-            None => pages::title(&mut page, &g),
+            Some(Stage::Map(r)) => village::map(&mut page, g, r),
+            Some(Stage::Spoils(s)) => village::spoils(&mut page, g, s),
+            Some(Stage::Meet(m)) => village::meet(&mut page, g, m),
+            Some(Stage::Tinker(_)) => village::tinker(&mut page, g),
+            Some(Stage::Fire) => village::fire(&mut page, g),
+            Some(Stage::Page(i)) => village::page(&mut page, g, *i),
+            Some(Stage::Tale(t)) => pages::tale(&mut page, g, *t),
+            Some(Stage::End(won)) => pages::end(&mut page, g, *won),
+            None => pages::title(&mut page, g),
         },
     }
     match g.menu {
         Some(Menu::Talk(f)) => {
             page.cover(0.3);
-            village::talk(&mut page, &g, f);
+            village::talk(&mut page, g, f);
         }
-        Some(m) => pages::menu(&mut page, &g, m),
+        Some(m) => pages::menu(&mut page, g, m),
         None => {}
     }
     // After a click the board has changed under a mouse that hasn't moved. That is no wish yet.
@@ -1003,7 +994,7 @@ pub fn frame(
     }
     let still = g.pressed.is_some();
     let alt = page.alt;
-    let hot = page.hot.filter(|c| win.focused && !(still && matches!(c, Cmd::Walk(_) | Cmd::No(_))));
+    let hot = page.hot.filter(|c| hands.focused && !(still && matches!(c, Cmd::Walk(_) | Cmd::No(_))));
     if let Some((why, t)) = g.refusal {
         // Said in the place of the tooltip, so neither hides the other.
         page.tip = None;
@@ -1016,14 +1007,14 @@ pub fn frame(
     }
     let veil = ease(g.veil);
     page.rect(800., 450., 5000., 3000., INK, veil);
-    painter.draw(page);
+    let sheet = page.sheet;
     g.hot = hot;
 
-    let mut click = mouse.just_pressed(MouseButton::Left).then_some(hot).flatten();
+    let mut click = hands.left_hit.then_some(hot).flatten();
     // What you ask for while your last move still plays is done as soon as it has.
     if g.show.as_ref().is_some_and(|s| s.mine()) {
-        let end = keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::Space);
-        if end || mouse.just_pressed(MouseButton::Left) {
+        let end = hands.just_pressed(KeyCode::KeyE) || hands.just_pressed(KeyCode::Space);
+        if end || hands.left_hit {
             g.early = Some((at, end, 0.));
         }
     }
@@ -1034,28 +1025,24 @@ pub fn frame(
             g.early = None;
         }
     }
-    let back = mouse.just_pressed(MouseButton::Right).then_some(if matches!(g.menu, Some(Menu::Life(_))) { Some(Cmd::Close) } else { g.aim.map(Cmd::Aim).or(alt) }).flatten();
+    let back = hands.right_hit.then_some(if matches!(g.menu, Some(Menu::Life(_))) { Some(Cmd::Close) } else { g.aim.map(Cmd::Aim).or(alt) }).flatten();
     if matches!(click, Some(Cmd::Walk(_) | Cmd::Use(..))) {
         g.pressed = Some(at);
     }
     // The way down is open: a click takes it.
-    if mouse.just_pressed(MouseButton::Left) && let Some(o) = g.show.as_mut().and_then(|s| s.over.as_mut()).filter(|o| o.1 > 0.7) {
+    if hands.left_hit && let Some(o) = g.show.as_mut().and_then(|s| s.over.as_mut()).filter(|o| o.1 > 0.7) {
         o.1 = 99.;
     }
     // A click on nothing hurries you up the stairs.
-    let hurry = click.is_none() && mouse.just_pressed(MouseButton::Left) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
-    let key = g.key(&keys);
+    let hurry = click.is_none() && hands.left_hit || hands.just_pressed(KeyCode::Enter) || hands.just_pressed(KeyCode::Space);
+    let key = g.key(hands);
     if hurry && g.menu.is_none() && g.page == Page::Run && g.town.climbs() {
-        let g = &mut *g;
         if let Some(r) = &g.save.run { g.town.skip(r) }
     }
-    if let Some(c) = click.or(back).or(key).filter(|_| win.focused && g.veil < 0.6 && g.settled()) {
-        g.command(c, &mut exit);
+    if let Some(c) = click.or(back).or(key).filter(|_| hands.focused && g.veil < 0.6 && g.settled()) {
+        g.command(c);
     }
-    let mode = if g.save.full { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
-    if win.mode != mode {
-        win.mode = mode;
-    }
+    sheet
 }
 
 #[cfg(test)]

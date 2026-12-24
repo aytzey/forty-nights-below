@@ -1,0 +1,196 @@
+//! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
+//! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name
+//! The save is $XDG_DATA_HOME/dipkok/nights-13.json, as in the game.
+use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
+use std::collections::HashMap;
+
+struct Tex {
+    copies: Vec<(usize, usize, Vec<u8>)>,
+}
+impl Tex {
+    /// Straight colour in linear light, taken from the copy whose texels are as large as the screen's pixels.
+    fn at(&self, u: f32, v: f32, level: usize) -> [f32; 4] {
+        let (w, h, px) = &self.copies[level.min(self.copies.len() - 1)];
+        let (x, y) = (u * *w as f32 - 0.5, v * *h as f32 - 0.5);
+        let (i, j, fx, fy) = (x.floor(), y.floor(), x - x.floor(), y - y.floor());
+        let mut c = [0.; 4];
+        for (di, dj, k) in [(0., 0., (1. - fx) * (1. - fy)), (1., 0., fx * (1. - fy)), (0., 1., (1. - fx) * fy), (1., 1., fx * fy)] {
+            let o = ((j + dj).clamp(0., *h as f32 - 1.) as usize * w + (i + di).clamp(0., *w as f32 - 1.) as usize) * 4;
+            for n in 0..3 { c[n] += linear(px[o + n]) * k }
+            c[3] += px[o + 3] as f32 / 255. * k;
+        }
+        c
+    }
+}
+fn linear(v: u8) -> f32 {
+    static T: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    T.get_or_init(|| std::array::from_fn(|i| { let v = i as f32 / 255.; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } }))[v as usize]
+}
+fn step(a: f32, b: f32, x: f32) -> f32 {
+    let k = ((x - a) / (b - a)).clamp(0., 1.);
+    k * k * (3. - 2. * k)
+}
+fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+/// engine/Paint/figure.hlsl in Rust.
+fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: usize) -> [f32; 4] {
+    let (n, f) = (p.coat.frame[3].abs(), &p.coat.frame);
+    let cell = |u: f32, v: f32, pose: f32| -> [f32; 4] {
+        if !(0. ..=1.).contains(&u) || !(0. ..=1.).contains(&v) { return [0.; 4] }
+        let c = t.at((pose + u.clamp(0.004, 0.996)) / n, v.clamp(0.004, 0.996), level);
+        [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]]
+    };
+    let (a, b) = (cell(u, v, f[1]), if f[2] > 0. { cell(u, v, f[0]) } else { [0.; 4] });
+    std::array::from_fn(|i| mix(a[i], b[i], f[2]))
+}
+fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: usize) -> [f32; 4] {
+    let (warp, flash, glow) = (&p.coat.warp, &p.coat.flash, &p.coat.glow);
+    if p.kind == Layer::Shadow {
+        let soft = 0.006 + 0.02 * (warp[0] - v).max(0.);
+        let mut a = body(t, p, u, v, level)[3] * 0.28;
+        for i in 0..6 { a += body(t, p, u + soft * (i as f32 * 1.047).cos(), v + soft * (i as f32 * 1.047).sin(), level)[3] * 0.12 }
+        return [0., 0., 0., a * tint[3]];
+    }
+    let up = (0.96 - v).clamp(0., 1.);
+    u += warp[0] * up * up;
+    v = 0.96 - (0.96 - v) * (1. - warp[1] * step(0., 0.5, up));
+    let c = body(t, p, u, v, level);
+    let mut rgb: [f32; 3] = std::array::from_fn(|i| c[i] / c[3].max(0.001));
+    let luma = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+    let away = body(t, p, u + 0.011 * p.coat.frame[3].signum(), v - 0.013, level)[3];
+    for i in 0..3 {
+        rgb[i] = mix(rgb[i], luma * [0.72, 0.8, 0.95][i], warp[2]) * tint[i];
+        rgb[i] += [1., 0.8, 0.5][i] * (c[3] - away).clamp(0., 1.) * 0.45 * tint[i];
+        rgb[i] = mix(rgb[i], flash[i], flash[3]);
+    }
+    let mut a = c[3];
+    if glow[3] > 0. {
+        let halo = (0..12).map(|i| {
+            let (turn, big) = (i as f32 * 0.5236, i % 2 == 0);
+            let far = if big { 0.014 } else { 0.0075 };
+            body(t, p, u + turn.cos() * 0.85 * far, v + turn.sin() * far, level)[3] * if big { 0.6 } else { 1. }
+        }).fold(0., f32::max);
+        let edge = halo * (1. - a) * glow[3];
+        for i in 0..3 { rgb[i] = mix(rgb[i], glow[i], edge / (a + edge).max(0.001)) }
+        a += edge;
+    }
+    [rgb[0], rgb[1], rgb[2], a * tint[3]]
+}
+
+struct Stage {
+    n: *mut Nights,
+    page: Page,
+    tex: HashMap<u32, Tex>,
+    wide: usize,
+    hands: Input,
+    folder: String,
+}
+impl Stage {
+    fn tick(&mut self) {
+        self.hands.size = [self.wide as f32, self.wide as f32 * 0.5625];
+        self.hands.focused = true;
+        self.hands.dt = 1. / 60.;
+        unsafe { nights_frame(self.n, &self.hands, &mut self.page) };
+        (self.hands.hit, self.hands.left_hit, self.hands.right_hit) = (0, false, false);
+        let mut p = Picture { what: What::Gone, id: 0, name: std::ptr::null(), x: 0, y: 0, w: 0, h: 0, copies: 0, bytes: std::ptr::null() };
+        while unsafe { nights_picture(self.n, &mut p) } {
+            let read = |len: usize, at: usize| unsafe { std::slice::from_raw_parts(p.bytes.add(at), len) };
+            match p.what {
+                What::Gone => { self.tex.remove(&p.id); }
+                What::New => {
+                    let (mut w, mut h, mut at, mut copies) = (p.w as usize, p.h as usize, 0, vec![]);
+                    for _ in 0..p.copies { copies.push((w, h, read(w * h * 4, at).to_vec())); at += w * h * 4; (w, h) = (w / 2, h / 2) }
+                    self.tex.insert(p.id, Tex { copies });
+                }
+                What::Patch => {
+                    let (w, _, to) = &mut self.tex.get_mut(&p.id).expect("a patch for a sheet that is there").copies[0];
+                    for j in 0..p.h as usize {
+                        let o = ((p.y as usize + j) * *w + p.x as usize) * 4;
+                        to[o..o + p.w as usize * 4].copy_from_slice(read(p.w as usize * 4, j * p.w as usize * 4));
+                    }
+                }
+            }
+        }
+    }
+    fn snap(&mut self, name: &str) {
+        // Whatever is still being read belongs in the picture.
+        for _ in 0..60 { std::thread::sleep(std::time::Duration::from_millis(12)); self.hands.dt = 0.; self.tick() }
+        let (w, h) = (self.wide, self.wide * 9 / 16);
+        let k = w as f32 / 1600.;
+        let slice = |p: *const Corner, n| unsafe { std::slice::from_raw_parts(p, n as usize) };
+        let corners = slice(self.page.corners, self.page.corner_count);
+        let faces = unsafe { std::slice::from_raw_parts(self.page.faces, self.page.face_count as usize) };
+        let pieces = unsafe { std::slice::from_raw_parts(self.page.pieces, self.page.piece_count as usize) };
+        println!("{name}: {} pieces, {} corners, {} faces", pieces.len(), corners.len(), faces.len() / 3);
+        let mut out = vec![[0f32; 3]; w * h];
+        let rows = h.div_ceil(12);
+        std::thread::scope(|s| for (strip, out) in out.chunks_mut(rows * w).enumerate() {
+            let tex = &self.tex;
+            s.spawn(move || {
+                let y0 = strip * rows;
+                let lines = out.len() / w;
+                for p in pieces {
+                    let Some(t) = tex.get(&p.image) else { continue };
+                    for f in faces[p.first as usize..(p.first + p.count) as usize].chunks(3) {
+                        let c = [0, 1, 2].map(|i| corners[f[i] as usize]);
+                        let q = c.map(|c| [c.at[0] * k, c.at[1] * k]);
+                        let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+                        if area.abs() < 1e-6 { continue }
+                        let (lo, hi) = ([0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MAX, f32::min)), [0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MIN, f32::max)));
+                        let (ya, yb) = ((lo[1].floor().max(y0 as f32)) as usize, (hi[1].ceil().min((y0 + lines) as f32)).max(0.) as usize);
+                        let texels = (c[1].uv[0] - c[0].uv[0]).hypot(c[1].uv[1] - c[0].uv[1]) * t.copies[0].0 as f32 / if p.kind == Layer::Picture { 1. } else { p.coat.frame[3].abs().max(1.) };
+                        let level = (texels / (q[1][0] - q[0][0]).hypot(q[1][1] - q[0][1]).max(0.01)).log2().round().max(0.) as usize;
+                        for y in ya..yb {
+                            for x in lo[0].floor().max(0.) as usize..hi[0].ceil().clamp(0., w as f32) as usize {
+                                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                                let e = |a: usize, b: usize| ((q[b][0] - q[a][0]) * (py - q[a][1]) - (q[b][1] - q[a][1]) * (px - q[a][0])) / area;
+                                let s = [e(1, 2), e(2, 0), e(0, 1)];
+                                // A pixel on the seam of two faces belongs to one of them.
+                                if s.iter().any(|&v| v < 0.) || s.iter().enumerate().any(|(i, &v)| v == 0. && { let (a, b) = ((i + 1) % 3, (i + 2) % 3); let d = [(q[b][0] - q[a][0]) * area.signum(), (q[b][1] - q[a][1]) * area.signum()]; !(d[1] < 0. || d[1] == 0. && d[0] > 0.) }) { continue }
+                                let of = |g: &dyn Fn(&Corner) -> f32| s[0] * g(&c[0]) + s[1] * g(&c[1]) + s[2] * g(&c[2]);
+                                let col: [f32; 4] = std::array::from_fn(|i| of(&|c| c.col[i]));
+                                let to = &mut out[(y - y0) * w + x];
+                                if p.kind == Layer::Light { for i in 0..3 { to[i] = (to[i] * col[i]).min(1.) } continue }
+                                let (u, v) = (of(&|c| c.uv[0]), of(&|c| c.uv[1]));
+                                let c = if p.kind == Layer::Picture { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level) };
+                                for i in 0..3 { to[i] = mix(to[i], c[i], c[3].min(1.)).clamp(0., 1.) }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+        let srgb = |v: f32| ((if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1. / 2.4) - 0.055 }) * 255. + 0.5) as u8;
+        let bytes: Vec<u8> = out.iter().flat_map(|c| c.map(srgb)).collect();
+        let mut e = png::Encoder::new(std::fs::File::create(format!("{}/{name}.png", self.folder)).unwrap(), w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.set_compression(png::Compression::Fast);
+        e.write_header().unwrap().write_image_data(&bytes).unwrap();
+    }
+    fn run(&mut self, seconds: f32) {
+        for _ in 0..(seconds * 60.).ceil() as usize { self.tick() }
+    }
+}
+fn main() {
+    use KeyCode::*;
+    let mut a = std::env::args().skip(1);
+    let folder = a.next().expect("a folder for the pictures");
+    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder };
+    for step in a {
+        let (what, v) = step.split_once('=').unwrap_or((&step, ""));
+        let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7)].into_iter().find(|k| k.0 == what);
+        match what {
+            _ if key.is_some() => s.hands.hit = 1 << key.unwrap().1 as u32,
+            "wide" => s.wide = v.parse().unwrap(),
+            "wait" => { s.run(v.parse().unwrap()); continue }
+            "to" => { let (x, y) = v.split_once(',').unwrap(); s.hands.mouse = [x, y].map(|v| v.parse::<f32>().unwrap() * s.wide as f32 / 1600.) }
+            "click" => s.hands.left_hit = true,
+            "rclick" => s.hands.right_hit = true,
+            "hold" => { s.hands.left = true; s.run(v.parse().unwrap()); s.hands.left = false }
+            "look" => s.hands.look = v == "1",
+            "snap" => { s.snap(v); continue }
+            _ => panic!("what is {step}?"),
+        }
+        s.run(0.1);
+    }
+    unsafe { nights_close(s.n) };
+}

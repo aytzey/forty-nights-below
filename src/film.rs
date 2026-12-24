@@ -1,19 +1,11 @@
 //! Film strips for whoever works on the figures: NIGHTS_FILM="8; fox-2 idle; fox-2 4 5; lal 0 1" lays moments side by side.
 //! The first number says how many to a row. Two poses show the way from one to the other; idle, walk and fight speak for themselves.
-//! NIGHTS_SLOW=0.1 plays the whole game that slowly.
-use crate::paint::*;
-use bevy::prelude::*;
+use crate::{kit::*, paint::*};
 
-pub fn slow(mut time: ResMut<Time<Virtual>>) {
-    if let Some(k) = std::env::var("NIGHTS_SLOW").ok().and_then(|k| k.parse().ok()) {
-        time.set_relative_speed(k);
-    }
-}
-pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
-    let Ok(script) = std::env::var("NIGHTS_FILM") else { return };
-    let size = win.resolution.size();
+pub fn roll(art: &mut Art, script: &str, hands: &Input) -> Sheet {
+    let size = Vec2::from(hands.size).max(Vec2::ONE);
     let scale = (size.x / 1600.).min(size.y / 900.);
-    let mut p = Canvas::new(&mut art, Vec2::ZERO, size / scale, scale);
+    let mut p = Canvas::new(art, Vec2::ZERO, size / scale, scale);
     p.rect(800., 450., 1600., 900., 0x60786f, 1.);
     let mut rows = script.split(';').map(str::trim).filter(|r| !r.is_empty());
     let n: usize = rows.next().and_then(|r| r.parse().ok()).unwrap_or(8);
@@ -41,5 +33,5 @@ pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
             p.puppet(&f);
         }
     }
-    painter.draw(p);
+    p.sheet
 }

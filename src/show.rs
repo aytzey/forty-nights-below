@@ -2,7 +2,7 @@
 use crate::{paint::*, sound::{Mood, voice}};
 /// What hunters lose to each other.
 pub const EMBERS: u32 = 0xffb35c;
-use bevy::prelude::*;
+use crate::kit::*;
 use nights_rules::{Event, *};
 use std::collections::VecDeque;
 

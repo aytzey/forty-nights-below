@@ -1,18 +1,13 @@
 //! Skeletons under the painted figures. A sheet has a handful of painted moments; everything between two of them,
 //! and every breath, look and swing on top, is one of them bent at its joints. tools/rig.py makes the skeletons.
-use crate::paint::Puppet;
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues, VertexFormat},
-    platform::collections::HashMap,
-    prelude::*,
-};
-use std::f32::consts::PI;
+use crate::{kit::*, paint::Puppet};
+use std::{collections::HashMap, f32::consts::PI};
 
-/// Corner of the grid, the four bones that hold it, and how firmly.
-pub const CORNER: MeshVertexAttribute = MeshVertexAttribute::new("Puppet_Corner", 0x4e42_0001, VertexFormat::Uint8x4);
-pub const BONE_OF: MeshVertexAttribute = MeshVertexAttribute::new("Puppet_Bones", 0x4e42_0002, VertexFormat::Uint8x4);
-pub const SHARE: MeshVertexAttribute = MeshVertexAttribute::new("Puppet_Shares", 0x4e42_0003, VertexFormat::Unorm8x4);
+/// The painted skin of one pose, cut into small squares: corner of the grid, the four bones that hold it, and how firmly.
+pub struct Skin {
+    pub corners: Vec<[u8; 10]>,
+    pub faces: Vec<u32>,
+}
 /// Pixels between two corners. A cell is 512 pixels high.
 pub const STEP: f32 = 10.;
 pub const CELL: f32 = 512.;
@@ -59,8 +54,7 @@ const HERO: [(usize, usize); 14] = [(0, 1), (2, 3), (2, 4), (5, 6), (6, 7), (0, 
 type Joints = [Vec2; JOINTS];
 struct Frame {
     at: Joints,
-    corners: Vec<[u8; 10]>,
-    mesh: Option<Handle<Mesh>>,
+    skin: Skin,
 }
 pub struct Rig {
     kind: Kind,
@@ -300,9 +294,8 @@ impl Rig {
         }
     }
 
-    pub fn mesh(&mut self, frame: u32, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
-        let f = &mut self.frames[frame as usize];
-        f.mesh.get_or_insert_with(|| meshes.add(sew(&f.corners))).clone()
+    pub fn skin(&self, frame: u32) -> &Skin {
+        &self.frames[frame as usize].skin
     }
 }
 /// How far a hand is from the line of the weapon.
@@ -314,25 +307,20 @@ fn off_line(q: &Joints, hand: usize) -> f32 {
 /// Bones of a hero when the legs have changed places.
 const CROSSED: [usize; 14] = [0, 1, 2, 3, 4, 7, 8, 5, 6, 9, 10, 11, 12, 13];
 
-fn sew(corners: &[[u8; 10]]) -> Mesh {
+fn sew(corners: Vec<[u8; 10]>) -> Skin {
     let at: HashMap<(u8, u8), u32> = corners.iter().enumerate().map(|(i, c)| ((c[0], c[1]), i as u32)).collect();
     let mut faces = vec![];
-    for c in corners {
+    for c in &corners {
         let (x, y) = (c[0], c[1]);
         if let (Some(&a), Some(&b), Some(&c), Some(&d)) = (at.get(&(x, y)), at.get(&(x + 1, y)), at.get(&(x, y + 1)), at.get(&(x + 1, y + 1))) {
             faces.extend([a, b, c, b, d, c]);
         }
     }
-    let four = |k: usize| corners.iter().map(|c| [c[k], c[k + 1], c[k + 2], c[k + 3]]).collect::<Vec<_>>();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(CORNER, VertexAttributeValues::Uint8x4(corners.iter().map(|c| [c[0], c[1], 0, 0]).collect()))
-        .with_inserted_attribute(BONE_OF, VertexAttributeValues::Uint8x4(four(2)))
-        .with_inserted_attribute(SHARE, VertexAttributeValues::Unorm8x4(four(6)))
-        .with_inserted_indices(Indices::U32(faces))
+    Skin { corners, faces }
 }
 /// One square for everything that has no bones.
-pub fn quad() -> Mesh {
-    sew(&[[0, 0], [1, 0], [0, 1], [1, 1]].map(|[x, y]| [x, y, 0, 0, 0, 0, 255, 0, 0, 0]))
+pub fn quad() -> Skin {
+    sew([[0, 0], [1, 0], [0, 1], [1, 1]].map(|[x, y]| [x, y, 0, 0, 0, 0, 255, 0, 0, 0]).to_vec())
 }
 
 /// Reads assets/rig/figures.bin. Without it everybody is a stiff card, as in 12.0.
@@ -359,7 +347,7 @@ pub fn load(file: &[u8]) -> Option<HashMap<String, Rig>> {
             }
             let n = two(take(2)?);
             let corners = take(n * 10)?.chunks(10).map(|c| c.try_into().unwrap()).collect();
-            rig.frames.push(Frame { at, corners, mesh: None });
+            rig.frames.push(Frame { at, skin: sew(corners) });
         }
         all.insert(name, rig);
     }
@@ -372,7 +360,6 @@ mod tests {
     /// Every sheet, from every pose to every other: a painted moment stays as painted, and no bone flies off in between.
     #[test]
     fn bones_hold_the_paint_together() {
-        // The art is not in git: a bare checkout has nothing to look at.
         let Ok(file) = std::fs::read("assets/rig/figures.bin") else { return };
         let rigs = load(&file).expect("a whole file");
         let mut worst = (0., String::new());

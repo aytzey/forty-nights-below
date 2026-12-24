@@ -1,6 +1,6 @@
 //! Every page that isn't the board.
 use crate::{battle::*, game::*, paint::*, show::*};
-use bevy::prelude::*;
+use crate::kit::*;
 use nights_rules::*;
 
 const CLASSES: [Class; 3] = [Class::Lal, Class::Boran, Class::Saye];

@@ -1,6 +1,6 @@
 //! Somebody's life on the page: the book about it, its hearts and its scar, what it says, and the stones in the Grove.
 use crate::{battle::{gift_icon, title}, game::*, pages::*, paint::*, show::*};
-use bevy::prelude::*;
+use crate::kit::*;
 use nights_rules::*;
 
 /// Ink on old paper.

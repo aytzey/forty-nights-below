@@ -1,6 +1,6 @@
 use crate::{game::{Game, Page}, show::Cue, village::Place};
-use bevy::{audio::Volume, platform::collections::HashMap, prelude::*};
 use nights_rules::{Body, Fight, Goal, Hunter, Outcome, Stage};
+use std::collections::HashMap;
 
 const LANDS: [&str; 4] = ["hollow", "grotto", "frost", "brink"];
 /// Seconds of quiet between two pieces, for one piece to melt into the next, and until you hear from far away again.
@@ -81,11 +81,11 @@ pub fn danger(f: &Fight, was: bool) -> bool {
     (f.hero.hp as f32) < f.hero.max_hp as f32 * low || dark || f.board.goal == Goal::Fire && (f.fire as f32) < f.max_fire as f32 * low
 }
 /// `name` in the land you stand in, or `name` as it is everywhere.
-fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<Handle<AudioSource>>)>, name: &str, land: Option<&str>) -> Option<&'a Handle<AudioSource>> {
+fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<String>)>, name: &str, land: Option<&str>) -> Option<&'a str> {
     let here = land.map(|l| format!("{name}-{l}")).filter(|n| kept.contains_key(n));
     let (turn, all) = kept.get_mut(here.as_deref().unwrap_or(name))?;
     *turn += 1;
-    all.get(*turn % all.len())
+    all.get(*turn % all.len()).map(String::as_str)
 }
 /// Air and the music of a fight have no end. The other pieces are played to theirs.
 fn runs_on(name: &str) -> bool {
@@ -104,18 +104,32 @@ fn stem(file: &str) -> &str {
 }
 
 /// What plays under everything: music, air, and your heart.
-#[derive(Component)]
 pub struct Loop {
-    name: &'static str,
+    /// The engine knows it by this.
+    pub id: u32,
+    pub name: &'static str,
     /// From silence to full, 0 to 1.
     level: f32,
     /// How loud full is.
     loud: f32,
+    pub volume: f32,
+    pub paused: bool,
+    /// It begins again by itself.
+    pub round: bool,
+    /// Its end has been heard.
+    pub over: bool,
 }
-#[derive(Default)]
+/// A short sound: the file, how loud, and how fast.
+pub struct Once {
+    pub file: String,
+    pub volume: f32,
+    pub speed: f32,
+}
 pub struct Ear {
     /// Every short sound with its takes, and which take was the last.
-    kept: HashMap<String, (usize, Vec<Handle<AudioSource>>)>,
+    kept: HashMap<String, (usize, Vec<String>)>,
+    pub playing: Vec<Loop>,
+    next: u32,
     /// Which piece of a set is on, by the first of the set.
     turn: HashMap<&'static str, usize>,
     quiet: f32,
@@ -126,24 +140,19 @@ pub struct Ear {
     back: f32,
     far: f32,
 }
-pub fn play(
-    mut g: ResMut<Game>,
-    server: Res<AssetServer>,
-    mut commands: Commands,
-    time: Res<Time>,
-    mut playing: Query<(Entity, &mut Loop, Option<&mut AudioSink>)>,
-    mut ear: Local<Ear>,
-) {
-    let (ear, dt) = (&mut *ear, time.delta_secs().min(0.1));
-    // Every short sound stays in memory, so a blow is heard in the frame it lands.
-    if ear.kept.is_empty() {
-        (ear.far, ear.back) = (FAR, 1.);
+impl Ear {
+    pub fn new() -> Self {
         let mut files: Vec<String> = std::fs::read_dir(crate::assets().join("audio")).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| short(n)).collect();
         files.sort();
+        let mut kept: HashMap<String, (usize, Vec<String>)> = HashMap::new();
         for n in files {
-            ear.kept.entry(stem(&n).into()).or_default().1.push(server.load(format!("audio/{n}")));
+            kept.entry(stem(&n).into()).or_default().1.push(n.split('.').next().unwrap().into());
         }
+        Self { kept, playing: vec![], next: 0, turn: HashMap::new(), quiet: 0., set: "", hot: false, solo: 0., back: 1., far: FAR }
     }
+}
+pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
+    let dt = dt.min(0.1);
     let fight = g.fight().filter(|_| g.page == Page::Run);
     // The rules know how the night ends before you have seen it. The music doesn't tell.
     if !g.show.as_ref().is_some_and(|s| s.busy()) {
@@ -154,7 +163,7 @@ pub fn play(
     let heart = g.save.sound && g.omen.dead && g.idle() && g.asked == 0.;
 
     // ---- what should sound now
-    let set = if g.save.music { pieces(&g, ear.hot) } else { &[] };
+    let set = if g.save.music { pieces(g, ear.hot) } else { &[] };
     let mut wanted: Vec<(&'static str, f32)> = vec![];
     if let Some(&first) = set.first() {
         if ear.set != first {
@@ -162,17 +171,17 @@ pub fn play(
         }
         let turn = ear.turn.entry(first).or_default();
         let name = set[*turn % set.len()];
-        if playing.iter().any(|(_, l, s)| l.name == name && s.is_some_and(|s| s.empty())) {
+        if ear.playing.iter().any(|l| l.name == name && l.over) {
             *turn += 1;
             ear.quiet = BREATH;
         }
         ear.quiet -= dt;
-        if ear.quiet <= 0. || playing.iter().any(|(_, l, _)| l.name == name) {
+        if ear.quiet <= 0. || ear.playing.iter().any(|l| l.name == name) {
             wanted.push((name, MUSIC));
         }
     }
     if g.save.sound {
-        wanted.extend(airs(&g).into_iter().filter(|a| a.1 > 0.).map(|a| (a.0, a.1 * AIR)));
+        wanted.extend(airs(g).into_iter().filter(|a| a.1 > 0.).map(|a| (a.0, a.1 * AIR)));
     }
     if heart {
         wanted.push(("heart", HIT));
@@ -181,33 +190,25 @@ pub fn play(
     let back = if ear.solo > 0. { 0.2 } else if heart || g.asked > 0. { 0.45 } else { 1. };
     ear.back += (back - ear.back) * (1. - (-dt * 3.).exp());
 
-    for (id, mut l, sink) in &mut playing {
+    let mut playing = std::mem::take(&mut ear.playing);
+    playing.retain_mut(|l| {
         let goal = wanted.iter().position(|w| w.0 == l.name).map(|i| wanted.swap_remove(i).1);
-        let Some(mut sink) = sink else {
-            if goal.is_none() { commands.entity(id).despawn() }
-            continue;
-        };
         let fast = if l.name == "heart" { 4. } else { 1. };
         l.level = (l.level + if goal.is_some() { dt } else { -dt } * fast / MELT).clamp(0., 1.);
         if let Some(loud) = goal {
             l.loud += (loud - l.loud) * (1. - (-dt * 1.5).exp());
         }
         let song = l.name.starts_with("music");
-        sink.set_volume(Volume::Linear((l.level * std::f32::consts::FRAC_PI_2).sin() * l.loud * if song { ear.back } else { 1. }));
-        if sink.empty() {
-            commands.entity(id).despawn();
-        } else if l.level == 0. && goal.is_none() {
-            // A piece waits and goes on where it was, but a new fight starts its music anew.
-            if song && (!runs_on(l.name) || calm(l.name) == set.first().map_or("", |n| calm(n))) { sink.pause() } else { commands.entity(id).despawn() }
-        } else if sink.is_paused() {
-            sink.play();
-        }
-    }
+        l.volume = (l.level * std::f32::consts::FRAC_PI_2).sin() * l.loud * if song { ear.back } else { 1. };
+        // A piece waits and goes on where it was, but a new fight starts its music anew.
+        l.paused = l.level == 0. && goal.is_none();
+        !l.over && (!l.paused || song && (!runs_on(l.name) || calm(l.name) == set.first().map_or("", |n| calm(n))))
+    });
     for (name, loud) in wanted {
-        let how = if runs_on(name) { PlaybackSettings::LOOP } else { PlaybackSettings::ONCE };
-        let file = if name == "heart" { "audio/heart.wav".into() } else { format!("audio/{name}.ogg") };
-        commands.spawn((Loop { name, level: 0., loud }, AudioPlayer::new(server.load(file)), how.with_volume(Volume::Linear(0.))));
+        ear.next += 1;
+        playing.push(Loop { id: ear.next, name, level: 0., loud, volume: 0., paused: false, round: runs_on(name), over: false });
     }
+    ear.playing = playing;
 
     // ---- what sounds once
     let on = g.save.sound;
@@ -226,22 +227,36 @@ pub fn play(
     due.dedup_by_key(|c| c.0);
     // A crowd of sounds in one moment is as loud as one great blow, not louder.
     let room = HIT * (1.1 / due.iter().map(|c| c.1).sum::<f32>()).min(1.);
+    let mut heard = vec![];
     for (name, loud, speed) in due.into_iter().filter(|_| on) {
         if let Some(s) = SOLO.iter().find(|s| s.0 == name) {
             ear.solo = s.1;
         }
-        let Some(h) = pick(&mut ear.kept, name, land) else { continue };
-        commands.spawn((AudioPlayer::new(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(loud * room)).with_speed(speed)));
+        heard.extend(pick(&mut ear.kept, name, land).map(|file| Once { file: file.into(), volume: loud * room, speed }));
     }
+    heard
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::audio::{Decodable, Source};
     use std::collections::HashSet;
     fn files() -> Vec<String> {
         std::fs::read_dir(crate::assets().join("audio")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect()
+    }
+    fn decode(name: &str, bytes: Vec<u8>) -> (u32, usize, Vec<f32>) {
+        let file = std::io::Cursor::new(bytes);
+        if name.ends_with(".wav") {
+            let mut w = hound::WavReader::new(file).unwrap();
+            let s = w.spec();
+            let top = (1u32 << (s.bits_per_sample - 1)) as f32;
+            let all = if s.sample_format == hound::SampleFormat::Float { w.samples::<f32>().map(|v| v.unwrap()).collect() } else { w.samples::<i32>().map(|v| v.unwrap() as f32 / top).collect() };
+            return (s.sample_rate, s.channels as usize, all);
+        }
+        let mut o = lewton::inside_ogg::OggStreamReader::new(file).unwrap();
+        let mut all = vec![];
+        while let Some(p) = o.read_dec_packet_itl().unwrap() { all.extend(p.iter().map(|&v| v as f32 / 32768.)) }
+        (o.ident_hdr.audio_sample_rate, o.ident_hdr.audio_channels as usize, all)
     }
     /// A sound that is asked for and isn't there would simply stay silent. Nobody would ever tell us.
     #[test]
@@ -266,10 +281,9 @@ mod tests {
                     for f in part {
                         let bytes = std::fs::read(crate::assets().join("audio").join(f)).unwrap();
                         sizes.fetch_add(bytes.len(), std::sync::atomic::Ordering::Relaxed);
-                        let sound = AudioSource { bytes: bytes.into() }.decoder();
-                        assert_eq!(sound.sample_rate().get(), 44100, "{f}");
-                        let wide = sound.channels().get() as usize;
-                        let all: Vec<f32> = sound.step_by(wide).collect();
+                        let (rate, wide, sound) = decode(f, bytes);
+                        assert_eq!(rate, 44100, "{f}");
+                        let all: Vec<f32> = sound.into_iter().step_by(wide).collect();
                         let (a, b) = (all[0], all[all.len() - 1]);
                         if short(f) || !runs_on(stem(f)) {
                             assert!(a.abs() < 0.02 && b.abs() < 0.02, "{f} starts at {a} and ends at {b}");

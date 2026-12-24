@@ -1,7 +1,7 @@
 //! The village moves: people at their work, beasts in the straw, and you on the stairs.
 //! Nothing here is a rule. It only shows what the rules already know.
 use crate::{pages::*, paint::*, show::*, village::*};
-use bevy::prelude::*;
+use crate::kit::*;
 use nights_rules::*;
 
 /// A place on the painting, in its own pixels.

@@ -1,6 +1,6 @@
 //! The board, the figures on it and the few things you need to know.
 use crate::{game::*, life, paint::*, show::{*, fx::*}};
-use bevy::prelude::*;
+use crate::kit::*;
 use nights_rules::*;
 pub mod scene;
 
