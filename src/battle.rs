@@ -578,6 +578,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 Some(mother) => format!("{}, child of {}, is here", h.name, mother.name),
                 None => format!("{} is here", h.name),
             },
+            None if g.run().is_some_and(|r| r.valleys == 0) && let Some(u) = f.units.iter().find(|u| u.friend && u.hunter.minas()) => format!("{} wears Mina's scarf. They're hunting it.", u.hunter.name),
             None => format!("Night {} of {NIGHTS}", g.run().map_or(1, |r| r.night)),
         };
         p.whisper(800., 452., 22., GOLD, a, line);
@@ -1199,10 +1200,13 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
     }
     if !g.save.taught && play && g.t > TITLE {
         let red: Vec<Hex> = f.units.iter().flat_map(|u| f.marks(u)).collect();
+        let idle = f.units.iter().find(|u| u.friend && u.up() && u.blow.is_none() && !u.dazed);
+        let send = idle.map_or(String::new(), |u| format!("Click {}, then a hex. It fights for you.", u.hunter.name));
         let line = match f.turn {
             _ if g.peek > REST_ON => "",
             _ if g.aim.is_some() => "Click a golden hex.",
             1 if red.contains(&f.at) => "They strike where you stand. Make them hit each other.",
+            2 if idle.is_some() => &send,
             _ if !g.omen.meals.is_empty() => "What eats, grows. Stop it, or stand in the way.",
             _ if red.contains(&f.at) => "Step away, or push them. Their red hexes move along.",
             _ if f.ready(0) && f.units.iter().any(|u| u.foe() && u.open() && f.targets(0).contains(&u.at)) => "A golden ring: your next hit counts double.",
@@ -1283,6 +1287,7 @@ fn card(p: &mut Canvas, f: &Fight, u: &Unit) {
         let line = match () {
             _ if let Some(i) = &h.loot => &format!("It has your {}.", i.name),
             _ if h.felled > 0 => "It brought you down. Worth 4 more XP.",
+            _ if u.friend && h.minas() => "It wears Mina's scarf.",
             _ if u.friend => "It walks with you.",
             _ if kin => "Born of hunters you let live.",
             _ => "You let this one live.",
@@ -1458,7 +1463,9 @@ fn verdict(p: &mut Canvas, g: &Game, f: &Fight, o: Outcome, t: f32) {
         let who = f.last.and_then(|id| f.unit(id)).map_or("The dark".into(), |u| u.hunter.name.clone());
         let (nights, levels) = run.toll(f.board.goal);
         let mut line = format!("{who} brought you down.");
-        if nights > 0 {
+        if let Some(cub) = run.beast.as_ref().filter(|b| b.0.minas()) {
+            line += &format!(" {} drags you up the stairs. {}.", cub.0.name, if nights == 1 { "One night is gone".into() } else { format!("{nights} nights are gone") });
+        } else if nights > 0 {
             line += &format!(" You wake at home {nights} night{} later.", if nights == 1 { "" } else { "s" });
         }
         if levels > 0 {

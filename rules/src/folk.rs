@@ -112,7 +112,7 @@ impl Gives {
         match self {
             Gives::Trust => format!("{} trusts you more.", f.name()),
             Gives::Amber(n) => format!("{n} amber."),
-            Gives::Tool(t) => format!("A {}.", t.name().to_lowercase()),
+            Gives::Tool(t) => { let one = t.one(); format!("{}{}.", one[..1].to_uppercase(), &one[1..]) }
             Gives::Parts(g, n) => format!("{n} x {}.", part_name(*g).to_lowercase()),
             Gives::Item(i) => format!("{}.", i.name),
             Gives::Friend => "It will help you once.".into(),

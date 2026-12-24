@@ -452,7 +452,7 @@ impl Run {
             Job::Gear => {
                 let lines = 1 + self.rng.pick(2) + (e.nights > 3) as usize;
                 let item = Item { past: format!("{} carried it out of {place}.", h.name), ..Item::make(&mut self.rng, power, lines, None, None) };
-                tell(&h, format!("{} found something in {place}.", h.name), Some(Good::Item(item.clone())), true);
+                tell(&h, format!("{} found {} in {place}.", h.name, item.name), Some(Good::Item(item.clone())), true);
                 self.home.stash.push(item);
             }
             Job::Parts(g) => {
@@ -483,7 +483,7 @@ impl Run {
         }
         if temper(&h) == Temper::Curious && self.rng.pick(2) == 0 {
             let t = TOOLS[self.rng.pick(6)];
-            self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} also had this in its mouth.", h.name), got: Some(Good::Tool(t)), good: true });
+            self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} also had {} in its mouth.", h.name, t.one()), got: Some(Good::Tool(t)), good: true });
             self.pocket(t);
         }
         self.home.den.push(Kin { h, tired: 0 });
@@ -500,6 +500,7 @@ impl Run {
     pub fn sleep(&mut self) {
         if self.stage_home() && self.night + 1 < self.eve() {
             self.night += 1;
+            self.home.tidings.clear();
             self.bed();
             self.folk.since = Since { slept: true, built: self.folk.since.built, ..Default::default() };
             self.dawn();

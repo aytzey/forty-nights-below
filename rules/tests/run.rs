@@ -653,8 +653,7 @@ fn an_errand_brings_something_or_a_cage() {
         let was = run.home.clone();
         run.dispatch(500, 0);
         assert!(run.home.den.is_empty() && run.home.errands.len() == 2 && run.home.full() == (run.home.beds() == 1));
-        run.sleep();
-        (0..e.nights).for_each(|_| run.sleep());
+        for _ in 0..=e.nights { if !run.home.away.is_empty() { run.sleep() } }
         assert!(run.home.away.is_empty() && run.home.tidings.iter().any(|t| t.who.as_ref().is_some_and(|w| w.id == 500)));
         if run.home.caught.iter().any(|c| c.0.id == 500) {
             caught += 1;

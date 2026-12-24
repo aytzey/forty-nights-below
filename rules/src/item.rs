@@ -178,6 +178,10 @@ impl Tool {
     pub fn name(self) -> &'static str {
         ["Honey cake", "Moon salt", "Smoke jar", "Fire pot", "Hare bait", "Lamp oil"][self as usize]
     }
+    /// The way you would say it.
+    pub fn one(self) -> &'static str {
+        ["a honey cake", "some moon salt", "a smoke jar", "a fire pot", "some hare bait", "some lamp oil"][self as usize]
+    }
     pub fn text(self) -> &'static str {
         [
             "Heals a third of your HP.",

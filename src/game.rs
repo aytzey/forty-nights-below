@@ -129,11 +129,13 @@ pub struct Save {
     /// The beginning of the story has been seen, and so many pages of the diary.
     pub told: bool,
     pub pages: usize,
+    /// What people at home remember of earlier winters.
+    pub past: Past,
     pub run: Option<Run>,
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, run: None }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, past: default(), run: None }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -425,6 +427,12 @@ impl Game {
         self.sounds.push(sound);
         self.store();
     }
+    /// The winter goes, what people know of you stays.
+    fn part(&mut self) {
+        let Some(mut run) = self.save.run.take() else { return };
+        if !matches!(run.stage, Stage::End(_)) { run.remember() }
+        self.save.past = run.folk.past;
+    }
     pub fn command(&mut self, c: Cmd, exit: &mut MessageWriter<AppExit>) {
         if !matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_)) {
             self.sounds.push("sec");
@@ -447,12 +455,14 @@ impl Game {
             Cmd::With(b) => self.save.with = if self.save.with == Some(b) { None } else { Some(b) },
             Cmd::Colder => self.save.cold = (self.save.cold + 1) % (self.save.coldest + 1),
             Cmd::Begin => {
+                self.part();
                 let class = [Class::Lal, Class::Boran, Class::Saye][self.save.hero.min(2)];
                 let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
                 let s = &mut self.save;
                 let with = s.with.filter(|b| s.grove.contains(b));
                 let mut run = Run::set_out(class, seed, s.grove.clone(), with, s.cold.min(s.coldest));
                 run.pages = s.pages;
+                run.folk.past = s.past.clone();
                 if !std::mem::replace(&mut s.opened[class as usize], true) && run.cold == 0 {
                     run.open();
                 }
@@ -462,7 +472,7 @@ impl Game {
             }
             Cmd::Home => {
                 if self.run().is_some_and(|r| matches!(r.stage, Stage::End(_))) {
-                    self.save.run = None;
+                    self.part();
                 }
                 self.store();
                 self.go(Page::Title)
@@ -570,6 +580,7 @@ impl Game {
                 self.tend("step", |r| if let Some(id) = id { r.dispatch(id, e) });
             }
             Cmd::WalkWith(id) => self.tend("yelp", |r| r.walk_with(id)),
+            Cmd::Free(id) if self.run().and_then(Run::minas).is_some_and(|h| h.id == id) => self.refuse("It walks once round the village and lies down again."),
             Cmd::Free(id) => self.tend("yelp", |r| r.free(id)),
             Cmd::Sleep => {
                 self.sounds.push("can");
@@ -596,7 +607,14 @@ impl Game {
                 self.tend("seviye", |r| r.choose_forged(i));
                 self.menu = Some(Menu::Bag);
             }
-            Cmd::Deliver(i) => self.tend("coin", |r| { r.deliver(i); }),
+            Cmd::Deliver(i) => {
+                let was = self.run().map(|r| r.folk.trust);
+                self.tend("coin", |r| { r.deliver(i); });
+                if let Some(Menu::Talk(f)) = self.menu {
+                    let more = self.run().map(|r| r.folk.trust) != was;
+                    (self.reply, self.spoke) = (Some((village::THANKS[f as usize].into(), if more { Gives::Trust.text(f) } else { String::new() })), 0.);
+                }
+            }
             Cmd::Trip(i) => self.advance(|r| {
                 r.depart(i);
                 // An Elder leaves you no map to study.

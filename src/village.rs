@@ -274,7 +274,7 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
     // It comes up with a small jump.
     let jump = works.map_or(0., |t| { let k = span(t, 2.3, 0.6); (k * 3.14).sin() * 0.06 * (1. - k * 0.5) });
     show(p, n, new, 1. + jump, over);
-    if h == House::Forge && n > 0 && new >= 1. { crate::town::smoke(p, g.now, at.x + w * 0.24, at.y - tall * 0.99, 1.) }
+    if h == House::Forge && n > 0 && new >= 1. { crate::town::smoke(p, g.now, at.x + w * 0.2, at.y - tall * 0.95, 0.8) }
     if let Some(t) = works {
         let a = span(t, 0.2, 0.4) * (1. - span(t, 2.5, 0.4));
         let s = tall.max(w) * 0.98;
@@ -287,7 +287,7 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
                 for j in 0..5 {
                     let a = j as f32 * 1.3 + i as f32;
                     let d = 20. + 60. * k;
-                    p.glyph(Icon::Dot, at.x + a.cos() * d * 1.2, at.y - 26. - a.sin().abs() * d * 0.7, 26. + 34. * k, 24. + 28. * k, 0xd8cdb8, 0.4 * (1. - k));
+                    p.pic("gen/glow", at.x + a.cos() * d * 1.2, at.y - 26. - a.sin().abs() * d * 0.7, 70. + 80. * k, 60. + 70. * k, 0xd8cdb8, 0.7 * (1. - k));
                 }
                 p.glow(at.x - 34., at.y - 30., 80., 0xffb45a, 0.9 * (1. - k));
             }
@@ -298,7 +298,7 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
     for i in 0..3 * (n > 0) as usize {
         p.glyph(Icon::Dot, label.x + (i as f32 - 1.) * 15., label.y + 25., 11., 11., if i < n { GOLD } else { 0x3a4650 }, 1.);
     }
-    if open && calls(run, h) && run.folk.wish != 1 { mark(p, at.x + w * 0.42, at.y - tall * 0.92, g.now + at.x) }
+    if open && calls(run, h) && run.folk.wish == 0 { mark(p, at.x + w * 0.42, at.y - tall * 0.92, g.now + at.x) }
 }
 pub fn village(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
@@ -316,17 +316,17 @@ pub fn village(p: &mut Canvas, g: &Game) {
     p.rect(100., 112., 130., 46., INK, 0.7);
     amber(p, 66., 112., 28., BONE, home.amber);
     if p.inside(100., 112., 120., 44.) { p.tip = Some(("Amber".into(), "The village lives on it. Valleys, errands and the market bring it.".into())) }
-    // What is still open, and what came back.
-    let told = home.tidings.iter().filter(|_| g.town.quiet()).map(|t| (if t.good { 0xa7e58a } else { CORAL }, t.text.clone()));
+    // What is still open, and news of whoever can't tell it.
+    let here = |id: u32| home.den.iter().map(|k| &k.h).chain(run.beast.iter().chain(&run.other).map(|b| &b.0)).any(|h| h.id == id);
+    let told = home.tidings.iter().filter(|t| !t.who.as_ref().is_some_and(|w| here(w.id))).map(|t| (if t.good { 0xa7e58a } else { CORAL }, t.text.clone()));
     let out = home.away.iter().map(|a| (MILK, format!("{} is back in {}", a.h.name, nights((a.back - run.night).max(1)))));
     let caged = home.caught.iter().map(|(h, land, till)| (CORAL, format!("{} is caged in {}, {} left", h.name, LANDS[*land].replace("The ", "the "), nights(till - run.night))));
-    let vows = FOLK.iter().filter(|f| run.vow(**f) > 0).map(|&f| (GOLD, VOWS[f as usize][run.vow(f) as usize - 1].to_string()));
-    for (k, (c, line)) in told.chain(out).chain(caged).chain(vows).take(7).enumerate() {
+    for (k, (c, line)) in told.chain(out).chain(caged).take(7).enumerate() {
         let y = 154. + k as f32 * 27.;
-        p.rect(44. + line.chars().count() as f32 * 3.9, y, line.chars().count() as f32 * 7.8 + 18., 26., INK, 0.66);
-        p.left(46., y - 1., 15., c, line);
+        p.rect(44. + line.chars().count() as f32 * 4., y, line.chars().count() as f32 * 8. + 18., 26., INK, 0.66);
+        p.left(46., y - 1., 16., c, line);
     }
-    g.town.talk(p);
+    if g.menu.is_none() { g.town.talk(p) }
     if g.menu.is_none() && g.town.quiet() { wish(p, g, run) }
     things(p, run, 165., 842.);
     let down = p.button(800., 838., 340., 80., "Go down", Cmd::Place(Place::Ways), !run.folk.dig && !(1..3).contains(&run.folk.wish));
@@ -335,6 +335,12 @@ pub fn village(p: &mut Canvas, g: &Game) {
         if run.folk.dig { p.glow(1450., 842., 420., GOLD, 0.35 + 0.15 * (g.now * 3.).sin()) }
         let over = p.button(1450., 842., 230., 62., "Sleep a night", Cmd::Sleep, run.folk.dig);
         if over { p.tip = Some(("Sleep a night".into(), "Errands go on and the market has new things. The pack below grows too.".into())) }
+    }
+    let dark = g.town.dark();
+    if dark > 0. {
+        p.tip = None;
+        p.rect(800., 450., 5000., 3000., INK, dark);
+        p.whisper(800., 440., 44., BONE, dark * span(g.town.t, 0., 0.15), format!("Night {} of {NIGHTS}", run.night));
     }
 }
 /// The one small thing somebody would like from you next.
@@ -368,6 +374,9 @@ fn say(p: &mut Canvas, y: f32, text: &str, brings: &str, c: u32, cmd: Cmd) {
     let room = brings.chars().count() as f32 * 7.6;
     p.left(x + w * 0.5 - 18. - room, y - 1., 15.5, c, brings);
 }
+pub const THANKS: [&str; 4] = [
+    "You remembered. Most people only nod.", "Good. That's... yes. Good. Here.", "Paid in full. Don't tell anybody I smiled.", "You did it! I told everybody you would!",
+];
 /// Face to face: who it is, what they say, and what you can answer.
 pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
     let Some(run) = g.run() else { return };
@@ -387,16 +396,17 @@ pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
         for (k, it) in run.folk.chest.iter().enumerate() { gear_card(p, g, run, it, 570. + k as f32 * 330., 440., k, Some(Cmd::Chest(k))) }
         return;
     }
-    p.slab(800., 660., 1180., 392.);
-    face(p, 352., 640., 268.);
-    p.title(352., 804., 26., GOLD, f.name());
-    for k in 0..3 { p.glyph(Icon::Dot, 334. + k as f32 * 18., 832., 13., 13., if k < run.folk.trust[i] as i32 { GOLD } else { 0x3a4650 }, 1.) }
-    if p.inside(352., 822., 200., 50.) { p.tip = Some(("Trust".into(), format!("{} So does filling what they ask for.", LIKES[i]))) }
+    p.slab(800., 676., 1180., 360.);
+    face(p, 352., 652., 262.);
+    p.title(352., 812., 26., GOLD, f.name());
+    for k in 0..3 { p.glyph(Icon::Dot, 334. + k as f32 * 18., 838., 13., 13., if k < run.folk.trust[i] as i32 { GOLD } else { 0x3a4650 }, 1.) }
+    if p.inside(352., 826., 200., 50.) { p.tip = Some(("Trust".into(), format!("{} So does filling what they ask for.", LIKES[i]))) }
     let cub = run.minas().map_or("The cub".to_string(), |h| h.name.clone());
     let part = part_name(run.leftover()).to_lowercase();
     let wish = run.wish().filter(|w| w.0 == f && g.reply.is_none()).map(|_| run.folk.wish);
     let scene = run.scene(f).filter(|_| g.reply.is_none());
-    let says: Vec<String> = match (&g.reply, &scene, wish) {
+    let order = run.home.orders.iter().enumerate().find(|(_, o)| o.folk == f);
+    let mut says: Vec<String> = match (&g.reply, &scene, wish) {
         (Some((text, _)), ..) => vec![text.clone()],
         (_, _, Some(2)) if run.folk.dig => vec![format!("{cub} is down there already. It'll be back by morning, all mud. Go to sleep!")],
         (_, _, Some(2)) => vec!["There's old amber under the roots, right by the stairs. Nobody small enough ever went.".into(), format!("{cub} can smell it. It's only one night, and nothing bites there. I asked.")],
@@ -405,38 +415,50 @@ pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
         (_, Some(s), _) => s.says.clone(),
         _ => vec![run.home.talk.get(i).cloned().unwrap_or_default()],
     };
-    let mut y = 500.;
-    for (k, v) in says.iter().enumerate() {
-        let a = span(g.spoke, 0.05 + 0.3 * k as f32, 0.35);
-        for l in wrap(v, 74) { p.whisper_left(512., y, 21., BONE, a, l); y += 28.; }
-        y += 12.;
+    if let (None, None, None, Some((_, o))) = (&g.reply, &scene, wish, order) {
+        // The market says it about them, they say it themselves.
+        says.push(["wants", "needs", "bets"].iter().fold(o.text().replacen(f.name(), "I", 1), |t, w| t.replacen(w, &w[..w.len() - 1], 1)));
     }
-    let (first, second, third) = (700., 752., 822.);
+    let (first, second, third) = (712., 764., 816.);
+    // One short sentence gets a larger voice, and all of it sits in the middle of the free space.
+    let size = if says.len() < 2 && says[0].len() < 60 { 28. } else { 23. };
+    let lines: Vec<Vec<String>> = says.iter().map(|v| wrap(v, (1600. / size) as usize)).collect();
+    let tall = lines.iter().map(|l| l.len() as f32 * size * 1.35 + 10.).sum::<f32>() - 10.;
+    let mut y = 598. - tall * 0.5 + size * 0.7;
+    for (k, l) in lines.iter().enumerate() {
+        let a = span(g.spoke, 0.05 + 0.3 * k as f32, 0.35);
+        for l in l { p.whisper_left(512., y, size, BONE, a, l); y += size * 1.35; }
+        y += 10.;
+    }
     if let Some((_, gain)) = &g.reply {
-        if !gain.is_empty() { p.whisper_left(512., y + 10., 19., GOLD, span(g.spoke, 0.4, 0.3), gain) }
+        p.whisper_left(512., 764., 20., GOLD, span(g.spoke, 0.4, 0.3), gain);
         return say(p, third, "Good.", "", GOLD, Cmd::Close);
     }
     if let Some(s) = &scene {
-        for (k, (text, gives, _)) in s.ways.iter().enumerate() { say(p, [first + 20., second + 22.][k], text, &gives.text(f), GOLD, Cmd::Answer(k)) }
-        return p.whisper(930., 832., 15., GRAY, 1., "One story a night. Escape, and it waits.");
+        for (k, (text, gives, _)) in s.ways.iter().enumerate() { say(p, [first, second][k], text, &gives.text(f), GOLD, Cmd::Answer(k)) }
+        return say(p, third, "Tell me another time.", "One story a night.", GRAY, Cmd::Close);
     }
     match wish {
         Some(2) if !run.folk.dig => say(p, second, &format!("Off you go, {cub}."), &format!("{DIG} amber by morning"), GOLD, Cmd::SendCub),
         Some(3) => say(p, second, "Let's build it.", &format!("{} amber, you have {}", BUILD[0], run.home.amber), if run.home.amber >= BUILD[0] { GOLD } else { CORAL }, if run.home.amber >= BUILD[0] { Cmd::Build(House::Forge) } else { Cmd::No("Not enough amber.") }),
         Some(4) => say(p, second, "I'll take them.", &format!("2 x {part}"), GOLD, Cmd::TakeParts),
         _ => {
-            if let Some((k, o)) = run.home.orders.iter().enumerate().find(|(_, o)| o.folk == f) {
-                let can = run.fills(o).is_some();
+            let mut note = match run.vow(f) {
+                0 if run.folk.trust[i] < 3 => (GRAY, LIKES[i].to_string()),
+                0 => (GRAY, String::new()),
+                n => (GOLD, VOWS[i][n as usize - 1].to_string()),
+            };
+            if let Some((k, o)) = order {
                 let pay = o.item.as_ref().map_or(format!("{} amber", o.amber), |i| i.name.clone());
-                say(p, first, &if can { format!("{} Here.", o.text()) } else { o.text() }, &if can { pay } else { format!("{pay}, until night {}", o.till) }, if can { GOLD } else { GRAY }, if can { Cmd::Deliver(k) } else { Cmd::No("Not yet.") });
+                if run.fills(o).is_some() { say(p, first, "Here you are.", &pay, GOLD, Cmd::Deliver(k)) } else { note = (GRAY, if o.till < NIGHTS { format!("Worth {pay} until night {}.", o.till) } else { format!("Worth {pay}.") }) }
             }
+            if run.folk.wish == 0 { p.whisper_left(512., 712. - 48. * order.is_some_and(|o| run.fills(o.1).is_some()) as i32 as f32, 17., note.0, 1., note.1) }
             let h = [House::Tower, House::Forge, House::Market, House::Den][i];
             let inside = run.home.level(h) > 0 && h != House::Tower;
             say(p, second, ["Let me see the tower.", "Show me the forge.", "Show me what you have.", "Let me see the Den."][i], "", GOLD, if inside { Cmd::Place([Place::Den, Place::Market, Place::Forge, Place::Village][h as usize]) } else { Cmd::Open(Menu::House(h)) });
-            if run.folk.wish == 0 && run.vow(f) == 0 && run.folk.trust[i] < 3 { p.whisper_left(512., 640., 16., GRAY, 1., LIKES[i]) }
         }
     }
-    say(p, third - 4., if wish == Some(2) && run.folk.dig { "Good night, Bly." } else if wish.is_some() { "Not now." } else { "See you." }, "", GOLD, Cmd::Close);
+    say(p, third, if wish == Some(2) && run.folk.dig { "Good night, Bly." } else if wish.is_some() { "Not now." } else { "See you." }, "", GOLD, Cmd::Close);
 }
 pub fn den(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };

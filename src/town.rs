@@ -21,8 +21,10 @@ const TALL: f32 = 148.;
 const YARD: Vec2 = at(1235., 655.);
 /// Where everybody works, and how tall they are beside you.
 const POSTS: [(Vec2, f32); 4] = [(at(790., 262.), 0.74), (at(1212., 392.), 1.06), (at(470., 385.), 1.), (at(545., 668.), 0.7)];
-/// The free half of the Den's platform.
-const STRAW: (Vec2, Vec2) = (at(560., 635.), vec2(78., 27.));
+/// Where the beasts of the Den spend an evening: most of them in the straw, the rest wherever it smells good.
+const HAUNTS: [(Vec2, Vec2); 7] = [
+    (at(530., 655.), vec2(34., 12.)), (at(610., 620.), vec2(34., 10.)), (at(545., 612.), vec2(30., 8.)), (at(1345., 662.), vec2(30., 9.)), (at(420., 432.), vec2(34., 7.)), (at(1290., 436.), vec2(30., 7.)), (at(1100., 632.), vec2(26., 7.)),
+];
 
 fn nearest(p: Vec2) -> usize {
     (0..NODES.len()).min_by(|&a, &b| NODES[a].distance(p).total_cmp(&NODES[b].distance(p))).unwrap()
@@ -151,13 +153,15 @@ pub struct Town {
     trust: [(u8, f32); 4],
     /// You were carried.
     fell: bool,
+    /// It is the morning after a night at home.
+    slept: bool,
     pub sounds: Vec<&'static str>,
 }
 impl Default for Town {
     fn default() -> Self {
         Self {
             key: (-1, -1), dice: Dice(7), t: 0., folk: POSTS.iter().map(|p| Walker::new(p.0, 1.)).collect(), you: Walker::new(YARD, -1.), beasts: vec![], words: vec![],
-            works: None, trust: [(0, 9.); 4], fell: false, sounds: vec![],
+            works: None, trust: [(0, 9.); 4], fell: false, slept: false, sounds: vec![],
         }
     }
 }
@@ -168,9 +172,10 @@ impl Town {
     fn roll(&mut self, from: f32, to: f32) -> f32 {
         from + (to - from) * self.dice.pick(1000) as f32 / 1000.
     }
-    fn spot(&mut self) -> Vec2 {
+    fn spot(&mut self, i: usize) -> Vec2 {
         let (a, r) = (self.roll(0., 6.28), self.roll(0.1, 1.));
-        STRAW.0 + vec2(a.cos(), a.sin()) * STRAW.1 * r.sqrt()
+        let (at, wide) = HAUNTS[i % HAUNTS.len()];
+        at + vec2(a.cos(), a.sin()) * wide * r.sqrt()
     }
     /// The village comes up: you climb the stairs, or it is simply the next morning.
     pub fn enter(&mut self, run: &Run) {
@@ -182,14 +187,14 @@ impl Town {
             w.start(Doing::Work, 5. + i as f32 * 2.);
         }
         let since = &run.folk.since;
-        self.fell = climbs && since.foe.is_some();
+        (self.fell, self.slept) = (climbs && since.foe.is_some(), since.slept);
         let pace = if self.fell { 170. } else { 250. };
         if climbs { self.you.at = STAIRS[0]; self.you.go(up(YARD + vec2(46., 0.)), pace) }
         // Whoever has something to tell comes up after you, one by one.
         let mut later = if climbs { 3.4 } else { 0.5 };
         let own: Vec<u32> = run.beast.iter().chain(&run.other).map(|b| b.0.id).collect();
-        for h in all(run) {
-            let place = if let Some(i) = own.iter().position(|&o| o == h.id) { YARD + vec2(-34. - 74. * i as f32, 2. + 6. * i as f32) } else { self.spot() };
+        for (n, h) in all(run).into_iter().enumerate() {
+            let place = if let Some(i) = own.iter().position(|&o| o == h.id) { YARD + vec2(-34. - 74. * i as f32, 2. + 6. * i as f32) } else { self.spot(n - own.len()) };
             let mut w = Walker::new(place, 1.);
             let news: Vec<&Tiding> = run.home.tidings.iter().filter(|t| t.who.as_ref().is_some_and(|w| w.id == h.id)).collect();
             if !news.is_empty() {
@@ -219,7 +224,7 @@ impl Town {
             for i in 0..4 { self.folk[i].start(Doing::Greet, 3.4 + i as f32 * 0.4) }
             // Bly can't wait, and on the first evening Edda stands at the stairs.
             if run.folk.calls.contains(&Folk::Bly) { self.folk[3].go(route(POSTS[3].0, at(1050., 662.)), 270.) }
-            if run.folk.wish == 1 { self.folk[0].at = at(1070., 668.); self.folk[0].face = -1. }
+            if run.folk.wish == 1 { self.folk[0].at = at(1112., 664.); self.folk[0].face = 1. }
         }
     }
     /// You don't have to watch.
@@ -275,7 +280,7 @@ impl Town {
         let own: Vec<u32> = run.beast.iter().chain(&run.other).map(|b| b.0.id).collect();
         for h in &here {
             if !self.beasts.iter().any(|b| b.0.id == h.id && !b.1.leaves) {
-                let place = self.spot();
+                let place = self.spot(here.len() - own.len() - 1);
                 self.beasts.push(((*h).clone(), Walker::new(place, 1.)));
             }
         }
@@ -291,22 +296,27 @@ impl Town {
             if w.t < 0. { w.t = (w.t + dt).min(0.); self.beasts[k].1 = w; continue; }
             let done = w.step(dt);
             let with = own.iter().position(|&o| o == h.id);
+            let bed = here.iter().position(|o| o.id == h.id).unwrap_or(0).saturating_sub(own.len());
             let place = with.map(|i| YARD + vec2(-34. - 74. * i as f32, 2. + 6. * i as f32));
             if let Some(p) = place.filter(|p| w.at.distance(*p) > 60. && !w.moves()) { w.go(route(w.at, p), 170.) }
-            else if with.is_none() && !gone && !w.moves() && w.at.distance(STRAW.0) > 130. { let p = self.spot(); w.go(route(w.at, p), 120.) }
+            else if with.is_none() && !gone && !w.moves() && w.at.distance(HAUNTS[bed % HAUNTS.len()].0) > 130. { let p = self.spot(bed); w.go(route(w.at, p), 120.) }
             else if done && !gone {
-                let friend = self.beasts.iter().position(|b| b.0.id != h.id && !own.contains(&b.0.id) && b.1.doing != Doing::Nap && !b.1.moves());
+                let friend = self.beasts.iter().position(|b| b.0.id != h.id && !own.contains(&b.0.id) && b.1.doing != Doing::Nap && !b.1.moves() && b.1.at.distance(w.at) < 160.);
                 match self.dice.pick(8) {
                     0 | 1 => { let n = self.roll(8., 16.); w.start(Doing::Nap, n) }
                     2 if with.is_none() && friend.is_some() => { let to = self.beasts[friend.unwrap()].1.at + vec2(-46., 4.); w.go(vec![to], 150.); (w.doing, w.till) = (Doing::Play, 1.6) }
                     3 | 4 => w.start(Doing::Play, 1.2),
-                    5 | 6 if with.is_none() => { let p = self.spot(); w.go(vec![p], 46.); w.till = 2. }
+                    5 | 6 if with.is_none() => { let p = self.spot(bed); w.go(vec![p], 46.); w.till = 2. }
                     _ => { let n = self.roll(2., 6.); w.start(Doing::Stand, n); w.face = if self.dice.pick(2) == 0 { 1. } else { -1. } }
                 }
             }
             self.beasts[k].1 = w;
         }
         self.beasts.retain(|b| !b.1.leaves || b.1.moves());
+    }
+    /// How much of the night is still over everything.
+    pub fn dark(&self) -> f32 {
+        if self.slept { 1. - span(self.t, 0.5, 0.7) } else { 0. }
     }
     /// Everybody has said what they came for.
     pub fn quiet(&self) -> bool {
@@ -374,8 +384,10 @@ impl Town {
                     if own && !w.moves() { f.glow = (TEAL, 0.55) }
                     if p.inside(x, y - 26., 64., 62.) {
                         f.glow = (BONE, 0.8);
+                        // What it told you when it came up can be asked again.
+                        let news: String = home.tidings.iter().filter(|t| t.who.as_ref().is_some_and(|w| w.id == h.id)).map(|t| format!("\n{}", t.text)).collect();
                         let more = if h.minas() { "\nIt always finds the way home." } else { "" };
-                        p.tip = Some((format!("{}, {}", h.name, temper(h).name().to_lowercase()), told(h) + more));
+                        p.tip = Some((format!("{}, {}", h.name, temper(h).name().to_lowercase()), told(h) + more + &news));
                     }
                     p.puppet(&f);
                 }
@@ -446,8 +458,8 @@ fn climb(y: f32) -> f32 {
 pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
     for i in 0..4 {
         let a = (now * 0.16 + i as f32 * 0.25).fract();
-        let s = (14. + 40. * a) * k;
-        p.glyph(Icon::Dot, x + (a * 5. + i as f32).sin() * 7. + a * 26., y - a * 84. * k, s, s * 0.9, 0xc9d3dc, 0.16 * (a * 3.14).sin());
+        let s = (40. + 90. * a) * k;
+        p.pic("gen/glow", x + (a * 5. + i as f32).sin() * 7. + a * 26., y - a * 84. * k, s, s * 0.9, 0xc9d3dc, 0.4 * (a * 3.14).sin());
     }
 }
 #[expect(clippy::too_many_arguments)]
@@ -457,7 +469,9 @@ fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>
     let tall = lines.len() as f32 * 22. + if name.is_empty() { 20. } else { 40. };
     let tall = if got.is_some() { tall.max(72.) } else { tall };
     let x = head.x.clamp(wide * 0.5 + 16., 1584. - wide * 0.5);
-    let mut y = (head.y - 16. - tall * 0.5).max(tall * 0.5 + 66.);
+    // The wish has the right corner.
+    let lid = if x + wide * 0.5 > 1160. { 172. } else { 66. };
+    let mut y = (head.y - 16. - tall * 0.5).max(tall * 0.5 + lid);
     // Nobody talks across somebody else.
     while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(vec2(x, y), vec2(wide + 8., tall + 8.))).is_empty()) { y = r.min.y - tall * 0.5 - 14. }
     taken.push(Rect::from_center_size(vec2(x, y), vec2(wide, tall)));

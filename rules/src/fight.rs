@@ -396,7 +396,7 @@ impl Fight {
     /// Alpha first. Bodies, where they stand and where they look; whoever looks at you has marked you.
     pub fn scene(class: Class) -> (Hex, [(Body, Hex, usize); 3], &'static [Hex]) {
         match class {
-            Class::Lal => (Hex(3, 3), [(Body::Shell, Hex(2, 3), 0), (Body::Fox, Hex(4, 3), 3), (Body::Moth, Hex(7, 1), 3)], &[Hex(5, 1), Hex(1, 1), Hex(5, 5), Hex(7, 4), Hex(8, 2), Hex(2, 5)]),
+            Class::Lal => (Hex(3, 3), [(Body::Shell, Hex(2, 3), 0), (Body::Fox, Hex(4, 3), 3), (Body::Moth, Hex(7, 1), 3)], &[Hex(5, 1), Hex(1, 1), Hex(5, 5), Hex(8, 4), Hex(8, 2), Hex(2, 5)]),
             Class::Boran => (Hex(3, 3), [(Body::Toad, Hex(4, 3), 3), (Body::Fox, Hex(2, 3), 0), (Body::Moth, Hex(7, 5), 3)], &[Hex(5, 5), Hex(1, 1), Hex(5, 1), Hex(7, 3), Hex(8, 5), Hex(2, 5)]),
             Class::Saye => (Hex(3, 3), [(Body::Boar, Hex(6, 2), 3), (Body::Toad, Hex(4, 3), 3), (Body::Fox, Hex(2, 3), 0)], &[Hex(5, 5), Hex(1, 1), Hex(4, 1), Hex(7, 4), Hex(8, 1), Hex(1, 5)]),
         }
