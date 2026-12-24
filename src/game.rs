@@ -1,5 +1,5 @@
 //! The page you are on, the descent you are in, and what your clicks mean.
-use crate::{battle, life, pages, paint::*, show::{Show, hero_sheet, wear}, village::{self, Place}};
+use crate::{battle, life, pages, paint::*, show::{Show, hero_sheet, wear}, sound::{Mood, voice}, village::{self, Place}};
 use bevy::{prelude::*, window::WindowMode};
 use nights_rules::{Event, *};
 use serde::{Deserialize, Serialize};
@@ -422,7 +422,15 @@ impl Game {
     }
     fn refuse(&mut self, why: &'static str) {
         self.refusal = Some((why, 0.));
-        self.sounds.push("kay");
+        self.sounds.push("no");
+    }
+    /// One of your own at home, or one of the family scene, answers you.
+    fn cry(&mut self, id: u32, m: Mood) {
+        let Some(run) = &self.save.run else { return };
+        let dusk = if let Stage::Dusk(d) = &run.stage { &d.grown[..] } else { &[] };
+        let h = run.home.den.iter().map(|k| &k.h).chain(dusk.iter().map(|g| &g.1)).chain(&run.pack).find(|h| h.id == id);
+        let said = h.map(|h| voice(h, m));
+        self.cues.extend(said.map(|(name, speed)| (name, 0.45, speed)));
     }
     fn advance(&mut self, step: impl FnOnce(&mut Run)) {
         if let Some(run) = &mut self.save.run {
@@ -456,9 +464,16 @@ impl Game {
         self.save.past = run.folk.past;
     }
     pub fn command(&mut self, c: Cmd, exit: &mut MessageWriter<AppExit>) {
-        if !matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_)) {
-            self.sounds.push("sec");
-        }
+        self.sounds.extend(match c {
+            Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_) => None,
+            Cmd::Place(Place::Village) => Some("shut"),
+            Cmd::Place(Place::Den | Place::Market | Place::Forge) => Some("door"),
+            Cmd::Place(_) | Cmd::Open(Menu::Help | Menu::House(_)) => Some("paper"),
+            Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
+            Cmd::Open(Menu::Bag) => Some("wear"),
+            Cmd::Trip(_) | Cmd::Stop(_) | Cmd::Turn | Cmd::GoHome => Some("leave"),
+            _ => Some("sec"),
+        });
         match c {
             Cmd::Resume => self.go(Page::Run),
             Cmd::Heroes if self.menu.is_none() && self.page != Page::Grove && self.run().is_some_and(|r| !matches!(r.stage, Stage::End(_))) => self.menu = Some(Menu::Bury),
@@ -581,6 +596,9 @@ impl Game {
                 let host = match at { Place::Den => Some(Folk::Bly), Place::Market => Some(Folk::Tamsin), Place::Forge => Some(Folk::Orrin), _ => None };
                 if let (Some(r), Some(f)) = (&mut self.save.run, host) { r.hear(f) }
                 self.veil = 0.5;
+                // Somebody is always glad that you came.
+                let near = self.run().map_or(vec![], |r| r.home.den.iter().map(|k| k.h.id).chain(r.pack.iter().map(|h| h.id)).collect::<Vec<_>>());
+                if at == Place::Den && !near.is_empty() { self.cry(near[self.now as usize % near.len()], Mood::Happy) }
             }
             Cmd::Talk(f) => {
                 (self.menu, self.reply, self.spoke, self.t) = (Some(Menu::Talk(f)), None, 0., 0.);
@@ -604,24 +622,32 @@ impl Game {
                 self.tend("coin", Run::take_leftover);
                 self.menu = None;
             }
-            Cmd::Pick(id) => self.pick = Some(id),
+            Cmd::Pick(id) => {
+                self.cry(id, Mood::Happy);
+                self.pick = Some(id)
+            }
             Cmd::Send(e) => {
                 let id = self.run().and_then(|r| village::picked(self, r));
                 self.pick = None;
                 self.tend("step", |r| if let Some(id) = id { r.dispatch(id, e) });
             }
-            Cmd::WalkWith(id) => self.tend("yelp", |r| r.walk_with(id)),
+            Cmd::WalkWith(id) => {
+                if let Some(id) = id { self.cry(id, Mood::Happy) }
+                self.tend("wear", |r| r.walk_with(id))
+            }
             Cmd::Free(id) if self.run().and_then(Run::minas).is_some_and(|h| h.id == id) => self.refuse("It walks once round the village and lies down again."),
             Cmd::Free(id) => {
-                self.tend("yelp", |r| r.free(id));
+                self.cry(id, Mood::Call);
+                self.tend("shut", |r| r.free(id));
                 self.menu = None;
             }
             Cmd::Pet(id) => {
                 self.petted = Some((id, self.now));
-                self.tend("yelp", |r| { r.pet(id); })
+                self.cry(id, Mood::Happy);
+                self.tend("wear", |r| { r.pet(id); })
             }
             Cmd::Sleep => {
-                self.sounds.push("can");
+                self.sounds.push("birds");
                 self.advance(Run::sleep)
             }
             Cmd::Buy(i) => {
@@ -630,10 +656,11 @@ impl Game {
             }
             Cmd::Sell(i) => self.tend("coin", |r| r.sell(i)),
             Cmd::SellPart(g) => self.tend("coin", |r| r.sell_part(g)),
-            Cmd::Wear(i) => self.tend("yeni", |r| r.wear(i)),
+            Cmd::Wear(i) => self.tend("wear", |r| r.wear(i)),
             Cmd::Unwear(i) => self.tend("sec", |r| r.unwear(i)),
             Cmd::Build(h) => {
-                self.tend("coin", |r| { r.build(h); });
+                if h == House::Tower { self.cues.push(("long-bell", 0.5, 1.)) }
+                self.tend("build", |r| { r.build(h); });
                 (self.menu, self.place) = (None, Place::Village);
                 self.town.build(h);
             }
@@ -663,7 +690,11 @@ impl Game {
                 self.place = Place::Ways;
             }
             Cmd::Stop(i) => self.advance(|r| r.go(i)),
-            Cmd::GoHome => self.advance(Run::go_home),
+            Cmd::GoHome => {
+                // The bell calls you in, if there is one.
+                if self.run().is_some_and(|r| r.home.level(House::Tower) > 0) { self.cues.push(("long-bell", 0.4, 1.)) }
+                self.advance(Run::go_home)
+            }
             Cmd::Proceed => self.advance(Run::proceed),
             Cmd::Meet(i) => {
                 self.sounds.push(if i.is_some() { "yeni" } else { "step" });
@@ -681,8 +712,14 @@ impl Game {
                 self.sounds.push("seviye");
                 self.advance(|r| r.choose_relic(i))
             }
-            Cmd::Mother(id) => self.pair = if self.pair.0 == Some(id) { (None, None) } else { (Some(id), None) },
-            Cmd::Father(id) => self.pair.1 = if self.pair.1 == Some(id) { None } else { Some(id) },
+            Cmd::Mother(id) => {
+                self.cry(id, Mood::Happy);
+                self.pair = if self.pair.0 == Some(id) { (None, None) } else { (Some(id), None) }
+            }
+            Cmd::Father(id) => {
+                self.cry(id, Mood::Happy);
+                self.pair.1 = if self.pair.1 == Some(id) { None } else { Some(id) }
+            }
             Cmd::Mate(fate) => {
                 let Some(run) = self.run() else { return };
                 let pair = pages::parents(run, self.pair).map(|(a, b)| (a.id, b.id));
@@ -741,8 +778,14 @@ impl Game {
             return;
         }
         if let Some(Stage::Dusk(d)) = self.save.run.as_ref().map(|r| &r.stage) {
-            let due = pages::dusk_cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1);
-            self.sounds.extend(due);
+            // The first cry is the child's own, and the bell is a small one that agrees with the music box.
+            let child = d.born.first().map_or(("yelp", 1.), |h| voice(h, Mood::Happy));
+            let due = pages::dusk_cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t);
+            self.cues.extend(due.map(|c| match c.1 {
+                "yelp" => (child.0, 0.5, child.1),
+                "long-bell" => ("short-bell", 0.4, 1.),
+                other => (other, 0.5, 1.),
+            }));
         }
         let Some(Stage::Fight(f)) = self.save.run.as_ref().map(|r| &r.stage) else { return };
         let Some(show) = &mut self.show else { return };
