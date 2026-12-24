@@ -267,7 +267,11 @@ The choice between two roads is now the trip map. Rest on the road is the fire. 
 
 One hand: the cover painting. Every land is one painted plate with its own rocks, brambles, water and a front layer that lies over the lower edge. A light falls from where the sun or moon stands in the plate, and lamps, fires and lanterns light whoever is near. The light fades turn by turn, so you see the dark coming.
 
-Characters are painted cut-outs with a dark outline, animated by pose changes, squash, lunge, sway and hit flash. Fixed camera, whole board in view, 9 × 6 large hexes.
+Characters are painted cut-outs with a dark outline. Ten to twelve painted poses carry the big moments. A skeleton bends the paint between them, so legs walk, tails and ears trail, heads follow whoever moves and chests breathe. Two rules keep it crisp: there is never a crossfade between two paintings, only a cut halfway, and paint bends only so far; what has a longer way to go jumps at the cut. Whoever lies down is a heap that sinks and does not bend. Eyes do not blink: that needs the place of the eye in more than five hundred paintings.
+
+A new sheet needs its bones: `python3 tools/rig.py fit <sheet>`, a look with `rig.py look`, corrections in `tools/joints.py`, then `rig.py build` writes `assets/rig/figures.bin`. A sheet without bones is a stiff card. `NIGHTS_FILM="9; fox-2 walk; fox-2 fight" ./dipkok` lays the moments side by side, `NIGHTS_SLOW=0.2` plays the game in slow motion.
+
+Fixed camera, whole board in view, 9 × 6 large hexes.
 
 **Colour ownership:** gold = something you can do; coral red = something that will hurt you; bone white = family and evolution; teal = your own reach. Nothing else uses them at full strength.
 
