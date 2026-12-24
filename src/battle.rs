@@ -155,7 +155,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let looked = over.and_then(|h| f.unit_at(h)).map(Unit::id).filter(|id| marks.iter().any(|m| m.0 == *id));
     let shaken = plan.is_some_and(|p| matches!(p.act, Act::Use(i, _) if f.skills()[i].skill == Skill::Quake));
     let light = ground_layer(p, g, f, s, ground, dark.min(1.), &marks, &reach);
-    scene::ground(p, g, f, s);
+    scene::ground(p, g, f, s, play && omen.rouse && next.is_none());
     for h in Hex::all() {
         let c = spot(h);
         let hex = |p: &mut Canvas, name: &str, k: f32, col: u32, a: f32| p.pic(name, c.x, c.y, HEX.x * k, HEX.y * k, col, a);
@@ -243,7 +243,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if let Some(q) = &s.stage.play {
         match q.scene {
             Scene::Sleeper => stands.push((spot(q.hexes[0]).y - 1., Stand::Old(q.hexes[0]))),
-            Scene::Burrow => stands.push((spot(q.hexes[0]).y - 3., Stand::Hole(q.hexes[0]))),
+            Scene::Burrow => stands.extend(q.hexes.iter().map(|&h| (spot(h).y - 3., Stand::Hole(h)))),
             _ => {}
         }
     }
@@ -362,7 +362,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     if let Some(c) = pack { fig.glow = (c, 1.) }
                     if over == Some(a.hex) && aimed && !a.down() {
                         fig.glow = (GOLD, 1.);
-                    } else if play && pack.is_none() && (omen.blows.contains_key(&a.id()) || omen.burns.contains_key(&a.id())) {
+                    } else if play && (omen.blows.contains_key(&a.id()) || omen.burns.contains_key(&a.id())) {
                         fig.glow = (CORAL, 0.5 + 0.25 * pulse);
                     }
                 }
@@ -1048,7 +1048,7 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
     if p.inside(800., 40., 430., 62.) {
         p.tip = Some((f.board.goal.name().into(), f.board.goal.text().into()));
     }
-    let nights = if f.board.goal == Goal::Fire { NIGHT } else { f.night };
+    let nights = if f.board.goal == Goal::Fire { f.vigil() } else { f.night };
     if f.board.goal == Goal::Flight {
         let n = f.swallowed().1;
         p.loud(800., 94., 21., 0xbfaeff, 1., if n == 0 { "The dark is not here yet. Run!".to_string() } else if n == 1 { "The dark takes the first column this turn".to_string() } else { format!("The dark takes the first {n} columns this turn") });
@@ -1231,6 +1231,7 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             _ if next.dead => ("You would fall".to_string(), CORAL),
             _ if next.done => ("The goal would be reached".to_string(), GOLD),
             _ if next.fire >= f.fire && f.fire_at().is_some() => ("The fire would die".to_string(), CORAL),
+            _ if next.lost => (if f.plays(Scene::Duel) { "It would walk away" } else { "Nobody would break the stones" }.to_string(), CORAL),
             0 => ("You take no harm".to_string(), TEAL),
             n if n < 0 => (format!("HP {hp} to {}", hp - n), 0xa7e58a),
             n => (format!("HP {hp} to {}", hp - n), CORAL),

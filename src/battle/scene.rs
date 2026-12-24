@@ -15,7 +15,7 @@ const DRAUGHT: u32 = 0xd6ecff;
 const HOOVES: u32 = 0xffc878;
 
 /// What will happen here tonight, painted on the ground.
-pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
+pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, rouse: bool) {
     let Some(q) = &s.stage.play else { return };
     let t = g.now;
     match q.scene {
@@ -38,9 +38,10 @@ pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             }
             outline(p, &q.hexes, 0xff9a3c, 0.8);
         }
-        Scene::Burrow if !q.waiting.is_empty() => outline(p, &q.hexes, SIDES[0], 0.6 + 0.3 * (t * 3.).sin()),
-        Scene::Sleeper if q.awake => {
-            let near = f.threatened();
+        Scene::Burrow if !q.waiting.is_empty() => outline(p, &q.hexes[..1], SIDES[0], 0.6 + 0.3 * (t * 3.).sin()),
+        // It is awake, or somebody's blow will see to that.
+        Scene::Sleeper if q.awake || rouse => {
+            let near = f.roar();
             for &h in &near { p.pic("gen/hex", spot(h).x, spot(h).y, HEX.x * 0.99, HEX.y * 0.99, 0xff4a2c, 0.2) }
             outline(p, &near, 0xff4a2c, 0.95);
         }
@@ -104,7 +105,7 @@ pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
 }
 /// A hole in the ground, and whoever looks out of it.
 pub fn hole(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
-    let (c, n) = (spot(h), s.stage.play.as_ref().map_or(0, |q| q.waiting.len()));
+    let (c, n) = (spot(h), s.stage.play.as_ref().filter(|q| q.hexes[0] == h).map_or(0, |q| q.waiting.len()));
     let full = n > 0;
     p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75));
     for i in 0..n.min(3) {

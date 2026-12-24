@@ -284,7 +284,7 @@ impl Run {
         let hunts = echo.as_ref().filter(|e| e.twist == Twist::Avenger).and_then(|e| e.who.as_ref()).map(|w| w.id);
         let mut f = Fight::new(self.hero.clone(), depth, road.board, cast, &mut self.rng);
         f.cold(self.cold);
-        f.night += (self.home.level(House::Tower) > 0) as i32 + (self.vow(Folk::Edda) == 1) as i32;
+        if !f.plays(Scene::Duel) { f.night += (self.home.level(House::Tower) > 0) as i32 + (self.vow(Folk::Edda) == 1) as i32 }
         if road.goal == Goal::Elder {
             // Somebody watched it sleep, or it heard the bell.
             for _ in 0..std::mem::take(&mut self.home.stalked) as i32 + (self.home.level(House::Tower) > 2) as i32 {
@@ -314,6 +314,10 @@ impl Run {
         let mut pack = self.pack.clone();
         pack.extend(road.strangers.iter().cloned());
         pack.iter_mut().for_each(|h| h.level = h.level.max(least));
+        // Out of a burrow come the young ones as well.
+        if self.trip.as_ref().is_some_and(|t| t.stops[road.stop].scene == Some(Scene::Burrow)) {
+            pack.iter_mut().rev().take(SWARM).for_each(|h| h.level = (least * 2 / 3).max(1));
+        }
         if road.goal == Goal::Hart {
             // Four stand beside the Hart, the Elders you let go first.
             pack.retain(|h| self.old.iter().all(|o| o.id != h.id));
@@ -702,6 +706,10 @@ impl Run {
             if s.scene == Some(Scene::Packs) {
                 let (tier, kinds) = (self.tier_on(self.night + 1), self.fauna());
                 strangers.extend((0..2).map(|_| wild(tier, &mut self.next, &mut self.rng, &kinds)));
+            }
+            if s.scene == Some(Scene::Burrow) {
+                let kinds = self.fauna();
+                strangers.extend((0..SWARM).map(|_| wild(1, &mut self.next, &mut self.rng, &kinds)));
             }
             let board = Board::staged(s.scene, s.goal, shapes, t.land, &mut self.rng);
             shapes[1] = board.shape;

@@ -232,13 +232,15 @@ fn a_map_shows_who_you_meet_and_every_stop_can_be_reached() {
                 if let Stage::Home = run.stage { run.depart(0) }
                 let Stage::Map(r) = run.stage.clone() else { panic!() };
                 let Some(road) = r.last() else { let i = run.trip.as_ref().unwrap().ahead()[0]; run.go(i); continue };
-                let met = run.met(road);
+                let mut met = run.met(road);
                 run.go(road.stop);
                 let f = run.fight().unwrap();
-                let foes: Vec<_> = f.units.iter().filter(|u| u.foe()).map(|u| u.hunter.clone()).chain(f.play.iter().flat_map(|p| p.waiting.clone())).collect();
+                let mut foes: Vec<_> = f.units.iter().filter(|u| u.foe()).map(|u| u.hunter.clone()).chain(f.play.iter().flat_map(|p| p.waiting.clone())).collect();
+                // Out of a burrow the leader comes last.
+                if f.plays(Scene::Burrow) { [&mut met, &mut foes].into_iter().for_each(|v| v.sort_by_key(|h| h.id)) }
                 assert_eq!(met, foes, "seed {seed}");
                 let few = road.echo.as_ref().is_some_and(|e| matches!(e.twist, Twist::Fewer | Twist::Friend));
-                assert!(met.len() == if road.goal == Goal::Hart { 5 } else { room(run.depth()) + 2 * f.plays(Scene::Packs) as usize } || few, "seed {seed}: {} at {:?}", met.len(), road.echo);
+                assert!(met.len() == if road.goal == Goal::Hart { 5 } else { room(run.depth()) + 2 * f.plays(Scene::Packs) as usize + SWARM * f.plays(Scene::Burrow) as usize } || few, "seed {seed}: {} at {:?}", met.len(), road.echo);
             }
         }
     }
@@ -250,7 +252,7 @@ fn about_one_valley_in_three_has_a_scene() {
         let mut run = Run::new(Class::Lal, seed);
         assert!(run.fight().unwrap().play.is_none(), "the first valley is plain");
         let mut seen: Vec<Scene> = vec![];
-        for _ in 0..16 {
+        for n in 0..16 {
             end(&mut run, Outcome::Goal);
             if matches!(run.stage, Stage::End(_)) { break; }
             on(&mut run);
@@ -261,6 +263,8 @@ fn about_one_valley_in_three_has_a_scene() {
             assert!(scene.is_none_or(|s| !run.scenes[1..].contains(&Some(s))), "result: seed {seed}: {scene:?} again after {:?}", run.scenes);
             (with, all) = (with + scene.is_some() as i32, all + 1);
             if let Some(s) = scene.filter(|s| !seen.contains(s)) { seen.push(s) }
+            // Somebody you know may take its place once.
+            assert!(n < 2 || !seen.is_empty() || run.scenes.len() < 3 || f.play.is_some() || run.trip.as_ref().unwrap().stops.iter().any(|s| s.echo.as_ref().is_some_and(|e| e.who.is_some())), "seed {seed}: no scene by valley {}", n + 2);
         }
         // Whatever way you take, you have seen a few of them by the end.
         assert!(seen.len() > 1, "seed {seed}: {seen:?}");

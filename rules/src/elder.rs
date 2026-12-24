@@ -6,11 +6,11 @@ impl Body {
     pub fn rage(self) -> (&'static str, &'static str) {
         [
             ("It calls its young", "They come out where the ground is marked."),
-            ("It breaks the ground", "Rocks come up where the ground is marked."),
+            ("It breaks the ground", "Rocks come up around it. Whoever is near is hit."),
             ("It spreads its dust", "Whoever it sees falls asleep. Hide behind something."),
             ("It breaks out", "It strikes all six ways, to the end."),
-            ("It calls the swamp", "Water comes up where the ground is marked."),
-            ("It sheds its skin", "The ring around it burns all night."),
+            ("It calls the swamp", "Water comes up around it. Whoever is near is hit."),
+            ("It sheds its skin", "Whoever is near is hit. The ring burns until morning."),
             ("It shakes its crown", "Only right beside it are you safe."),
         ][self as usize]
     }
@@ -31,9 +31,10 @@ impl Fight {
         let corner = |d: usize| at.step(d).step(d);
         match u.hunter.body {
             Body::Fox => [0, 3, 1, 4, 2, 5].map(corner).into_iter().filter(|&h| h.valid() && self.board.tile(h).stands()).take(2).collect(),
-            Body::Shell => (0..6).map(corner).filter(open).collect(),
-            Body::Toad => (0..6).map(|d| at.step(d).step((d + 1) % 6)).filter(open).collect(),
-            Body::Newt => Hex::all().filter(|h| h.dist(at) == 2).filter(open).collect(),
+            // Right beside it is no hiding place.
+            Body::Shell => (0..6).flat_map(|d| [corner(d), at.step(d)]).filter(open).collect(),
+            Body::Toad => (0..6).flat_map(|d| [at.step(d).step((d + 1) % 6), at.step(d)]).filter(open).collect(),
+            Body::Newt => Hex::all().filter(|h| (1..3).contains(&h.dist(at))).filter(open).collect(),
             Body::Boar => (0..6).flat_map(|d| std::iter::successors(Some(at.step(d)), move |h| Some(h.step(d))).take_while(open).collect::<Vec<_>>()).collect(),
             // Somebody in between hides you as well as a rock does.
             Body::Moth => Hex::all().filter(|h| (1..6).contains(&h.dist(at))).filter(open).filter(|&h| {
@@ -81,6 +82,8 @@ impl Fight {
                     }
                 }
                 if self.over.is_some() { return }
+                // The ground only changes two steps away, or it would shut itself in.
+                marks.retain(|h| h.dist(me.at) == 2);
                 match body {
                     Body::Shell => self.raise(&marks, Tile::Rock, ev),
                     Body::Toad => self.raise(&marks, Tile::Water, ev),

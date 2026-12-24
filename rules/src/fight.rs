@@ -298,7 +298,7 @@ pub struct Fight {
     pub fresh: bool,
     #[serde(default)]
     pub play: Option<Play>,
-    /// Hunters the scene has beaten, what it took from you, and hunters beaten by their own.
+    /// Hunters the scene has beaten, what it took from you, and hunters beaten by the other pack.
     #[serde(default)]
     pub tally: [i32; 3],
     pub(crate) dice: Dice,
@@ -555,6 +555,10 @@ impl Fight {
         let ways = self.ways();
         Hex::all().filter_map(|h| Some((h, self.pick(&ways, h)?.0))).filter(|&(h, n)| h != self.at && n <= self.ap).collect()
     }
+    /// With nobody left to fight, your beast makes room on the hex you still need.
+    fn yields(&self, h: Hex) -> bool {
+        self.yours(h) && self.alone() && self.next_site() == Some(h)
+    }
     /// The price and the hexes of the walk to `to`.
     pub fn route(&self, to: Hex) -> Option<(i32, Vec<Hex>)> {
         let ways = self.ways();
@@ -645,11 +649,11 @@ impl Fight {
     }
     /// Around the brambles and flames, and through them. Leaving a hunter's side costs one more.
     fn ways(&self) -> [Flood; 2] {
-        [true, false].map(|clean| self.board.flood(self.at, false, |h| self.taken(h) && (!self.yours(h) || self.board.sites.contains(&h)) || clean && self.sore(h), |h| self.held(h)))
+        [true, false].map(|clean| self.board.flood(self.at, false, |h| self.taken(h) && (!self.yours(h) || self.board.sites.contains(&h)) && !self.yields(h) || clean && self.sore(h), |h| self.held(h)))
     }
     /// The way without a scratch if you can pay for it, the short one otherwise.
     fn pick<'a>(&self, ways: &'a [Flood; 2], to: Hex) -> Option<(i32, &'a Flood)> {
-        if self.yours(to) {
+        if self.yours(to) && !self.yields(to) {
             return None;
         }
         let price = |w: &Flood| w.steps(to).map(|n| if self.alone() { 0 } else { (n - self.stride).max(0) });
@@ -789,8 +793,12 @@ impl Fight {
         let mut done = vec![path[0]];
         for &h in &path[1..] {
             done.push(h);
-            self.at = h;
             let mut more = vec![];
+            if self.yields(h) && let Some(id) = self.unit_at(h).map(|u| u.id()) {
+                self.get(id).at = self.at;
+                more.push(Event::Walk(Who::Unit(id), vec![h, self.at]));
+            }
+            self.at = h;
             self.touch(&mut more);
             if !more.is_empty() {
                 ev.push(Event::Walk(Who::Hero, std::mem::replace(&mut done, vec![h])));
@@ -1261,7 +1269,7 @@ impl Fight {
     fn decided(&self) -> bool {
         match self.board.goal {
             Goal::Alpha | Goal::Elder | Goal::Hart => !self.units.iter().any(|u| u.foe() && u.big()),
-            Goal::Fire => self.turn > NIGHT || self.alone(),
+            Goal::Fire => self.turn > self.vigil() || self.alone(),
             Goal::Stones => self.lit.iter().all(|&l| l),
             Goal::Seed | Goal::Lanterns | Goal::Flight | Goal::Cage => false,
         }
@@ -1415,13 +1423,13 @@ impl Fight {
         let mut order: Vec<_> = self.units.iter().filter(|u| u.up()).map(|u| (-u.hunter.speed(), u.id())).collect();
         order.sort();
         let asleep: Vec<_> = self.units.iter().filter(|u| u.dazed).map(|u| u.id()).collect();
-        let down = self.kneeling.len();
         for &(_, id) in &order {
-            if self.over.is_none() && self.unit(id).is_some_and(Unit::up) {
+            if self.over.is_none() && let Some(u) = self.unit(id).filter(|u| u.up()) {
+                let (foe, side, down) = (!u.friend, u.side, self.kneeling.len());
                 self.unleash(id, ev);
+                self.tally[2] += self.kneeling[down..].iter().filter(|&&k| foe && self.unit(k).is_some_and(|k| k.side != side)).count() as i32;
             }
         }
-        self.tally[2] += (self.kneeling.len() - down) as i32;
         for id in asleep {
             if self.unit(id).is_some_and(Unit::up) {
                 self.get(id).dazed = false;

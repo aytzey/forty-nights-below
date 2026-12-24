@@ -8,6 +8,9 @@ pub const TRAMPLE: i32 = 5;
 pub const ROAR: i32 = 8;
 /// Moons over a duel.
 pub const DUEL: i32 = 3;
+/// Moons over a siege, and the young ones that come with it.
+pub const SIEGE: i32 = 10;
+pub const SWARM: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Scene {
@@ -23,7 +26,7 @@ pub const SCENES: [Scene; 7] = [Scene::Wind, Scene::Herd, Scene::Edge, Scene::Sl
 
 impl Scene {
     pub fn name(self) -> &'static str {
-        ["The wind", "The herd", "Bad ground", "The sleeper", "Two packs", "The burrow", "A duel"][self as usize]
+        ["The wind", "The herd", "Bad ground", "The sleeper", "Two packs", "The siege", "A duel"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [
@@ -32,7 +35,7 @@ impl Scene {
             "Cracked hexes fall when the turn ends.",
             "Hit the old one, and it hits everybody near.",
             "They hunt each other as gladly as you.",
-            "One more comes out every turn. Stand on the hole.",
+            "One more every turn. Stand on the hole with eyes.",
             "Just you and it, until the last moon sets.",
         ][self as usize]
     }
@@ -40,7 +43,7 @@ impl Scene {
     pub fn fits(self, g: Goal) -> bool {
         match self {
             Scene::Edge | Scene::Duel => g == Goal::Alpha,
-            Scene::Burrow => matches!(g, Goal::Fire | Goal::Seed | Goal::Cage | Goal::Lanterns),
+            Scene::Burrow => g == Goal::Fire,
             Scene::Herd | Scene::Sleeper => matches!(g, Goal::Alpha | Goal::Seed | Goal::Cage | Goal::Lanterns),
             Scene::Wind | Scene::Packs => matches!(g, Goal::Alpha | Goal::Seed | Goal::Cage | Goal::Lanterns | Goal::Stones),
         }
@@ -53,7 +56,7 @@ pub struct Play {
     pub scene: Scene,
     /// Wind and herd: the way they go when this turn ends.
     pub dir: usize,
-    /// Herd: the row. Edge: what falls next. Sleeper and burrow: where they are.
+    /// Herd: the row. Edge: what falls next. Sleeper: where it lies. Burrow: its holes, tonight's first.
     pub hexes: Vec<Hex>,
     /// Somebody has hit the sleeper.
     pub awake: bool,
@@ -105,11 +108,27 @@ impl Fight {
     pub fn cracked(&self) -> &[Hex] {
         self.play.as_ref().filter(|p| p.scene == Scene::Edge).map_or(&[], |p| &p.hexes)
     }
+    /// It has done all it will ever do here.
+    pub fn spent(&self) -> bool {
+        self.play.as_ref().is_some_and(|p| match p.scene {
+            Scene::Edge => self.turn > 3,
+            Scene::Burrow => p.waiting.is_empty(),
+            _ => false,
+        })
+    }
+    /// How many turns the fire has to last.
+    pub fn vigil(&self) -> i32 {
+        if self.plays(Scene::Burrow) { SIEGE } else { NIGHT }
+    }
+    /// Where the sleeper strikes once it is awake.
+    pub fn roar(&self) -> Vec<Hex> {
+        self.sleeper().map_or(vec![], |at| Hex::all().filter(|h| (1..3).contains(&h.dist(at)) && self.board.tile(*h) != Tile::Rock).collect())
+    }
     /// Hexes the scene strikes when this turn ends.
     pub fn threatened(&self) -> Vec<Hex> {
         match &self.play {
             Some(p) if matches!(p.scene, Scene::Herd | Scene::Edge) => p.hexes.clone(),
-            Some(p) if p.scene == Scene::Sleeper && p.awake => Hex::all().filter(|h| (1..3).contains(&h.dist(p.hexes[0])) && self.board.tile(*h) != Tile::Rock).collect(),
+            Some(p) if p.scene == Scene::Sleeper && p.awake => self.roar(),
             _ => vec![],
         }
     }
@@ -127,9 +146,24 @@ impl Fight {
             })
         };
         match scene {
-            Scene::Sleeper | Scene::Burrow => {
+            Scene::Sleeper => {
                 let Some(h) = spot(self) else { return };
                 p.hexes = vec![h];
+            }
+            // Three holes round the fire, so nobody can sit on all of them.
+            Scene::Burrow => {
+                let from = self.fire_at().unwrap_or(self.at);
+                let mut all: Vec<Hex> = Hex::all().filter(|&h| self.board.tile(h) == Tile::Ground && !self.taken(h) && !self.board.sites.contains(&h) && h != self.board.gate && (2..5).contains(&h.dist(from))).collect();
+                self.dice.shuffle(&mut all);
+                for h in all {
+                    if p.hexes.len() < 3 && p.hexes.iter().all(|o| o.dist(h) > 2) { p.hexes.push(h) }
+                }
+                self.night += SIEGE - NIGHT;
+                // It has to feed on more to last that long.
+                self.max_fire *= 2;
+                self.fire = self.max_fire;
+                // The weakest first, the leader last.
+                self.units.sort_by_key(|u| (!u.friend, u.max_hp, u.id()));
             }
             // The two packs come from two sides.
             Scene::Packs => {
@@ -160,6 +194,13 @@ impl Fight {
             // Three turns are enough for half a leader.
             for u in &mut self.units {
                 u.max_hp = (u.max_hp + 1) / 2;
+                u.hp = u.max_hp;
+            }
+        }
+        // The ground won't wait for all of its blood.
+        if scene == Scene::Edge {
+            for u in self.units.iter_mut().filter(|u| u.crowned) {
+                u.max_hp = u.max_hp * 2 / 3;
                 u.hp = u.max_hp;
             }
         }
@@ -220,7 +261,7 @@ impl Fight {
             Scene::Edge => {
                 if !p.hexes.is_empty() { self.crumble(p.hexes, ev) }
                 let next = self.turn + 1;
-                self.play.as_mut().unwrap().hexes = Hex::all().filter(|&h| next % 2 == 0 && next < 6 && rim(h) == next / 2 - 1 && self.board.tile(h) != Tile::Pit).collect();
+                self.play.as_mut().unwrap().hexes = Hex::all().filter(|&h| next < 4 && rim(h) == next - 2 && self.board.tile(h) != Tile::Pit).collect();
             }
             Scene::Sleeper if p.awake => {
                 let at = p.hexes[0];
@@ -246,6 +287,7 @@ impl Fight {
                     ev.push(Event::Emerge(hunter.id, h));
                     self.units.push(Unit::new(hunter, h, false));
                 }
+                self.play.as_mut().unwrap().hexes.rotate_left(1);
             }
             Scene::Duel if self.turn >= self.night && self.kneeling.is_empty() => {
                 ev.push(Event::Parted);
@@ -298,8 +340,7 @@ impl Fight {
         let count = |n: i32| ["Nobody", "One", "Two", "Three", "Four", "Five", "Six"].get(n as usize).copied().unwrap_or("A lot");
         let [by_scene, _, by_kin] = self.tally;
         let line = match self.play.as_ref().map(|p| p.scene) {
-            Some(Scene::Duel) if self.over == Some(Outcome::Failed) => "It turned its back on you and left.".into(),
-            Some(Scene::Duel) => format!("You settled it in {}.", ["one turn", "two turns", "three turns"][(self.turn as usize).clamp(1, 3) - 1]),
+            Some(Scene::Duel) => format!("You settled it in {}.", ["one turn", "two turns", "three turns", "four turns", "five turns"][(self.turn as usize).clamp(1, 5) - 1]),
             Some(Scene::Burrow) if !self.coming().is_empty() => format!("{} never got out of the burrow.", count(self.coming().len() as i32)),
             Some(Scene::Packs) if by_kin > 0 => format!("{} of them fell to the other pack.", count(by_kin)),
             Some(Scene::Wind) if by_scene > 0 => format!("The wind finished {} for you.", count(by_scene).to_lowercase()),
@@ -307,8 +348,6 @@ impl Fight {
             Some(Scene::Edge) if by_scene > 0 => format!("{} of them went down with the ground.", count(by_scene)),
             Some(Scene::Sleeper) if by_scene > 0 => format!("The old one settled it with {} of them.", count(by_scene).to_lowercase()),
             _ if self.hero.hp <= 5 => format!("You walked out with {} HP left.", self.hero.hp),
-            _ if by_kin > 1 => format!("{} of them were beaten by their own.", count(by_kin)),
-            _ if self.turn < 3 => "It was over before it began.".into(),
             _ => return None,
         };
         Some(line)

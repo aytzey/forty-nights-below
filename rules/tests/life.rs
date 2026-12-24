@@ -69,7 +69,8 @@ fn true_of(old: &Run, new: &Run, ev: &[Event], id: u32, d: &Deed) -> bool {
         Deed::Won(g, p) => over == Some(Outcome::Goal) && beside(old) && old.fight().unwrap().board.goal == *g && land(old) == *p,
         Deed::Down => over == Some(Outcome::Goal) && beside(old) && land(old) == 5,
         Deed::Beside(x, p) => over == Some(Outcome::Goal) && beside(old) && unit(old, *x).is_some_and(|u| u.friend) && land(old) == *p,
-        Deed::Fell(p) => ev.contains(&Event::Fell(id)) && beside(old) && unit(new, id).is_none() && land(old) == *p,
+        // Dragged into the cage at night, you may let somebody out who falls before morning.
+        Deed::Fell(p) => ev.contains(&Event::Fell(id)) && (beside(old) || ev.iter().any(|e| matches!(e, Event::Free(i, _) if *i == id))) && unit(new, id).is_none() && land(old) == *p,
         Deed::Shield(by) => ev.contains(&Event::Shield(id, *by)) && beside(old) && old.bond(id) == HEARTS && unit(old, *by).is_some_and(|u| !u.friend) && new.fight().unwrap().hero.hp > 0,
         Deed::Dug(n, p) => errand().is_some_and(|a| a.errand.job == Job::Amber && a.errand.land == *p) && told(&n.to_string()),
         Deed::Found(i, p) => errand().is_some_and(|a| a.errand.job == Job::Gear && a.errand.land == *p) && new.home.stash.iter().any(|s| s.name.contains(i.as_str())),

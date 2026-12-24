@@ -122,7 +122,7 @@ impl Goal {
         [
             "Take the Sunseed to the gate. Carrying it costs 1 AP a turn.",
             "Walk onto all three. Hunters can put each one out once.",
-            "It must last six turns, or until no hunter stands. They go for it too.",
+            "It must last until the last moon sets, or until no hunter stands. They go for it too.",
             "You can't break the three stones, only beasts can. Make their blows land there.",
             "The night swallows two columns a turn. Reach the gate.",
             "Open the cage, then reach the gate. If it lives, it may follow you.",

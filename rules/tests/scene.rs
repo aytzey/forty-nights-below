@@ -8,7 +8,7 @@ const RIGHT: usize = 0;
 
 /// An open field with a scene on it and hunters where the test wants them.
 fn stage(scene: Option<Scene>, goal: Goal, foes: &[(Body, Hex)]) -> Fight {
-    let sites = if goal == Goal::Seed { vec![Hex(8, 5)] } else { vec![] };
+    let sites = match goal { Goal::Seed => vec![Hex(8, 5)], Goal::Fire => vec![Hex(3, 3)], _ => vec![] };
     let board = Board { tiles: vec![Tile::Ground; CELLS], goal, start: Hex(0, 3), sites, gate: Hex(8, 3), shape: 0, place: 0 };
     let pack = foes.iter().enumerate().map(|(i, f)| hunter(i as u32 * 2, f.0, 1)).collect();
     let mut f = Fight::new(Hero::new(Class::Boran), 1, board, Cast { pack, scene, ..Default::default() }, &mut Dice(1));
@@ -73,7 +73,8 @@ fn cracked_ground_falls_with_whoever_stands_on_it() {
     assert!(f.board.tile(Hex(8, 0)) == Tile::Pit && f.board.tile(Hex(1, 1)) == Tile::Ground);
     assert!(f.kneeling == [4], "the boar is beaten, the moth flies");
     assert!(f.at.dist(Hex(0, 0)) < 3 && f.board.tile(f.at).stands() && before - f.hero.hp >= FALL);
-    // It stops at ten hexes.
+    // The next ring goes right after, and it stops at ten hexes.
+    assert!(f.cracked().len() == 18 && !f.spent());
     for _ in 0..6 {
         f.hero.hp = 90;
         while f.act(Act::Finish).is_ok() {}
@@ -114,13 +115,16 @@ fn two_packs_hunt_each_other() {
 }
 #[test]
 fn a_body_on_the_burrow_keeps_it_shut() {
-    let mut f = stage(Some(Scene::Burrow), Goal::Seed, &[(Body::Toad, Hex(8, 0)), (Body::Toad, Hex(7, 0)), (Body::Toad, Hex(6, 0)), (Body::Toad, Hex(8, 1))]);
-    // A third of them is up here, and at least one.
+    let mut f = stage(Some(Scene::Burrow), Goal::Fire, &[(Body::Toad, Hex(8, 0)), (Body::Toad, Hex(7, 0)), (Body::Shell, Hex(6, 0)), (Body::Toad, Hex(8, 1))]);
+    // A third of them is up here, and at least one. The strongest comes last.
     assert_eq!((f.units.len(), f.coming().len()), (2, 2));
-    let hole = f.play.as_ref().unwrap().hexes[0];
-    let next = f.coming()[0].id;
+    assert!(f.coming()[1].body == Body::Shell);
+    let holes = f.play.as_ref().unwrap().hexes.clone();
+    let (hole, next) = (holes[0], f.coming()[0].id);
+    assert!(holes.len() == 3 && holes.iter().all(|h| holes.iter().all(|o| h == o || h.dist(*o) > 2)));
     let open = f.forecast();
     assert!(open.events.contains(&Event::Emerge(next, hole)) && open.after.coming().len() == 1);
+    assert_eq!(open.after.play.unwrap().hexes, [holes[1], holes[2], hole], "the next one comes out of the next hole");
     f.at = hole;
     let shut = f.forecast();
     assert!(shut.events.contains(&Event::Stuck(hole)) && shut.after.coming().len() == 2);
@@ -146,6 +150,44 @@ fn a_duel_ends_after_three_turns_either_way() {
     assert!(f.over.is_none());
     let last = f.forecast();
     assert!(last.events.contains(&Event::Parted) && last.after.over == Some(Outcome::Failed));
+}
+
+#[test]
+fn a_siege_lasts_ten_turns() {
+    let mut f = stage(Some(Scene::Burrow), Goal::Fire, &[(Body::Toad, Hex(8, 0)), (Body::Toad, Hex(7, 0))]);
+    assert_eq!((f.vigil(), f.night), (SIEGE, SIEGE));
+    for t in 1..=SIEGE {
+        assert!(f.over.is_none(), "over on turn {t}");
+        f.units.iter_mut().for_each(|u| u.dazed = true);
+        (f.hero.hp, f.fire) = (90, 90);
+        f.act(Act::End).unwrap();
+    }
+    assert!(f.over == Some(Outcome::Goal));
+    // Without a burrow it is six.
+    let f = stage(None, Goal::Fire, &[(Body::Toad, Hex(8, 0))]);
+    assert_eq!((f.vigil(), f.night), (NIGHT, NIGHT));
+}
+#[test]
+fn only_the_other_pack_counts_as_the_other_pack() {
+    for (friend, side, n) in [(false, 1, 1), (false, 0, 0), (true, 0, 0)] {
+        let mut f = stage(Some(Scene::Packs), Goal::Seed, &[(Body::Boar, Hex(3, 1)), (Body::Fox, Hex(4, 1)), (Body::Fox, Hex(8, 0))]);
+        for u in &mut f.units { (u.side, u.blow) = (0, None) }
+        let u = &mut f.units[0];
+        (u.friend, u.side, u.blow) = (friend, side, Some(Blow { skill: None, dir: RIGHT, far: 1, aim: None }));
+        f.units[1].hp = 1;
+        f.act(Act::End).unwrap();
+        assert!(f.kneeling == [2] && f.tally[2] == n, "friend {friend}, side {side}: {:?}", f.tally);
+    }
+}
+#[test]
+fn your_beast_makes_room_when_nobody_is_left() {
+    let mut f = stage(None, Goal::Seed, &[(Body::Toad, Hex(5, 5)), (Body::Fox, Hex(8, 3))]);
+    (f.units[1].friend, f.carrying, f.at) = (true, true, Hex(7, 3));
+    assert!(f.route(f.board.gate).is_none(), "not while you fight");
+    f.units.remove(0);
+    let ev = f.act(Act::Walk(f.board.gate)).unwrap();
+    assert!(f.over == Some(Outcome::Goal) && f.units[0].at == Hex(7, 3));
+    assert!(ev.contains(&Event::Walk(Who::Unit(2), vec![Hex(8, 3), Hex(7, 3)])));
 }
 
 /// An Elder of this body with a hair more than half its blood, and one of its own on the far side.
@@ -235,7 +277,16 @@ fn every_elder_does_its_own_thing() {
     let ring = reared(&mut f);
     f.at = Hex(0, 0);
     let after = f.forecast().after;
-    assert!(ring.iter().filter(|h| **h != f.at).all(|h| after.burning(*h) || after.taken(*h)));
+    let far = |h: &&Hex| h.dist(f.units[0].at) == 2;
+    assert!(ring.iter().filter(far).all(|h| after.burning(*h)) && !ring.iter().filter(|h| !far(h)).any(|h| after.burning(*h)));
+    // Right beside these three is no hiding place, and nothing comes up there.
+    for body in [Body::Shell, Body::Toad, Body::Newt] {
+        let mut f = elder(body, Hex(5, 3));
+        reared(&mut f);
+        f.at = f.units[0].at.step(LEFT);
+        let night = f.forecast();
+        assert!(night.loss > 0 && night.after.board.tile(f.at) == Tile::Ground && !night.after.burning(f.at), "{body:?}");
+    }
     // Near the Hart you are safe, and nowhere else.
     let mut f = elder(Body::Hart, Hex(4, 3));
     reared(&mut f);

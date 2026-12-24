@@ -269,13 +269,14 @@ impl Run {
         if matches!(prize, Prize::Kin(_)) {
             stops.last_mut().unwrap().goal = Goal::Cage;
         }
-        // One valley in three has a scene, never one you have just seen, and never more than three plain valleys in a row.
+        // One valley in three has a scene, never one you have just seen, and never more than three plain valleys in a row. The first of a winter comes sooner.
+        let most = if self.scenes.iter().all(Option::is_none) { 2 } else { 3 };
         let kept = stops.len() - matches!(prize, Prize::Kin(_)) as usize;
         let mut plain = vec![self.scenes.iter().take_while(|s| s.is_none()).count(); stops.len()];
         for i in 0..stops.len() {
             let back = stops.iter().zip(&plain).filter(|(p, _)| p.next.contains(&i));
             if let Some(n) = back.map(|(p, n)| if p.scene.is_some() { 0 } else { n + p.kind.fight() as usize }).max() { plain[i] = n }
-            if !stops[i].kind.fight() || plain[i] < 3 && rng.pick(6) > 0 { continue }
+            if !stops[i].kind.fight() || plain[i] < most && rng.pick(6) > 0 { continue }
             let new: Vec<Scene> = SCENES.into_iter().filter(|&x| !self.scenes.contains(&Some(x)) && !stops.iter().any(|s| s.scene == Some(x)) && (i < kept || x.fits(stops[i].goal))).collect();
             if new.is_empty() { continue }
             let x = new[rng.pick(new.len())];

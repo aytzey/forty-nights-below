@@ -220,6 +220,10 @@ pub struct Omen {
     pub drain: i32,
     /// The goal will be reached before the night is over.
     pub done: bool,
+    /// You will leave with nothing: the duel is over, or nobody is left to break the stones.
+    pub lost: bool,
+    /// Something will wake the sleeper.
+    pub rouse: bool,
     /// What each hunter will take from you, and from the fire.
     pub blows: HashMap<u32, i32>,
     pub burns: HashMap<u32, i32>,
@@ -241,7 +245,7 @@ pub struct Omen {
 impl Omen {
     pub fn read(f: &Fight) -> Self {
         let c = f.forecast();
-        let mut o = Self { loss: c.loss, fire: c.fire_loss, dead: c.after.over == Some(Outcome::Dead), done: c.after.over == Some(Outcome::Goal), ..default() };
+        let mut o = Self { loss: c.loss, fire: c.fire_loss, dead: c.after.over == Some(Outcome::Dead), done: c.after.over == Some(Outcome::Goal), lost: c.after.over == Some(Outcome::Failed), ..default() };
         o.at = Some(c.after.at).filter(|&h| h != f.at);
         let mut by: Option<u32> = None;
         for e in c.events {
@@ -258,6 +262,7 @@ impl Omen {
                 Event::Drain(n) => o.drain += n,
                 Event::Shield(id, _) => o.brave = Some(id),
                 Event::Break(h) => o.breaks.push(h),
+                Event::Rouse(_) => o.rouse = true,
                 Event::Eat(id, _, grew) => o.meals.push((id, grew)),
                 Event::Hurt(Who::Unit(id), n) => *o.hurt.entry(id).or_default() += n,
                 Event::Hurt(who, n) => {
