@@ -178,7 +178,7 @@ One child a night.
 - **You spared nobody:** the two that hurt you most have it, and you only watch. It runs with the pack.
 - **Nobody is alive:** no child. Wild hunters move in.
 
-The child keeps the gift its first parent already wears, so blood with two gifts takes two generations. A child of those you spared walks with you or goes home to the Den. Without a free bed it runs with the pack.
+Close family never have a child together. The child keeps the gift its first parent already wears, so blood with two gifts takes two generations. A child of those you spared walks with you or goes home to the Den. Without a free bed it runs with the pack.
 
 The next pack is the child first, then those you spared, then whoever hurt you most. No body fills more than half of it. Wild hunters take the empty places. Packs have 3 hunters on nights 1 to 5, 4 to night 10, 5 to night 25 and 6 from then on.
 

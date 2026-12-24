@@ -553,10 +553,11 @@ impl Run {
         self.dusk = Some(d);
         self.proceed();
     }
-    /// Who can be the second parent for `a`: everyone alive, your beast and the stranger.
+    /// Who can be the second parent for `a`: everyone alive, your beast and the stranger, but nobody of its close family.
     pub fn fathers(&self, a: u32) -> Vec<Hunter> {
         let Stage::Dusk(d) = &self.stage else { return vec![] };
-        d.grown.iter().map(|g| &g.1).chain(self.beast.iter().chain(&self.other).map(|b| &b.0)).chain(&d.stranger).filter(|h| h.id != a).cloned().collect()
+        let me = d.grown.iter().map(|g| &g.1).find(|h| h.id == a);
+        d.grown.iter().map(|g| &g.1).chain(self.beast.iter().chain(&self.other).map(|b| &b.0)).chain(&d.stranger).filter(|h| h.id != a && me.is_none_or(|m| kin(m, h).is_none())).cloned().collect()
     }
     /// The night's one child. Without a choice of yours the pack makes it: the two that hurt you most.
     pub fn mate(&mut self, pick: Option<(u32, u32)>) {

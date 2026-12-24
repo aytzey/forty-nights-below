@@ -311,7 +311,7 @@ fn a_life_reads_well_and_three_are_carved_in_stone() {
         let run = winter(seed, |_, _, _| {});
         for (&id, l) in &run.lore.lives {
             let story = run.story(id, 9);
-            assert!(story.len() == l.deeds.len().min(9) && story.windows(2).all(|w| w[0].0 <= w[1].0));
+            assert!(story.is_empty() == l.deeds.is_empty() && story.len() <= 9 && story.windows(2).all(|w| w[0].0 <= w[1].0 && w[0] != w[1]));
             for (_, t) in &story { assert!(t.len() < 76 && t.ends_with('.') && !t.contains("  "), "{t}") }
             assert!(run.now(id).ends_with('.') && l.bond <= HEARTS);
         }

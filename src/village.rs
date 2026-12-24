@@ -452,9 +452,9 @@ pub fn den(p: &mut Canvas, g: &Game) {
             p.button(720., 840., 250., 66., "Stay home", if home.full() { Cmd::No("No bed is free.") } else { Cmd::WalkWith(None) }, false);
         }
         let done = run.lore.petted && run.bond(id) < HEARTS;
-        let over = p.button(944., 840., 170., 60., if done { "Tomorrow" } else { "Pet it" }, if done { Cmd::No("You've petted somebody already.") } else { Cmd::Pet(id) }, false);
+        let over = p.button(960., 840., 206., 60., if done { "Tomorrow" } else { "Pet it" }, if done { Cmd::No("You've petted somebody already.") } else { Cmd::Pet(id) }, false);
         if over && !done && run.bond(id) < HEARTS { p.tip = Some(("Pet it".into(), "It gets a heart. You have time for one each visit.".into())) }
-        p.button(1140., 840., 190., 60., "Its story", Cmd::Open(Menu::Life(id)), false);
+        p.button(1174., 840., 190., 60., "Its story", Cmd::Open(Menu::Life(id)), false);
     }
     back(p);
     improve(p, run, House::Den);

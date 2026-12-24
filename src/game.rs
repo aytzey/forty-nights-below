@@ -322,6 +322,8 @@ pub struct Game {
     /// Where you are in the village, and the beast you are thinking about there.
     pub place: Place,
     pub pick: Option<u32>,
+    /// Where the Grove leads back to: the winter you are in, or the choice of a hero.
+    pub way_out: Cmd,
     /// Which stones you are looking at, the youngest first.
     pub leaf: usize,
     /// Whom you petted last, and when.
@@ -351,7 +353,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -452,7 +454,11 @@ impl Game {
                 self.save.hero = i;
                 self.t = 0.;
             }
-            Cmd::Grove => self.go(Page::Grove),
+            Cmd::Grove => {
+                // From the stones you come back to where you first came from.
+                if self.page != Page::Stones { self.way_out = if self.page == Page::Run { Cmd::Resume } else { Cmd::Heroes } }
+                self.go(Page::Grove)
+            }
             Cmd::Stones => {
                 self.leaf = 0;
                 self.go(Page::Stones)
@@ -711,7 +717,7 @@ impl Game {
             (Page::Title, r) => go.then_some(if r.is_some_and(|r| !matches!(r, Stage::End(_))) { Cmd::Resume } else { Cmd::Heroes }),
             (Page::Story(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
             (Page::Heroes, _) if hit(Escape) => Some(Cmd::Home),
-            (Page::Grove, _) => (hit(Escape) || go).then_some(Cmd::Heroes),
+            (Page::Grove, _) => (hit(Escape) || go).then_some(self.way_out),
             (Page::Stones, r) => (hit(Escape) || go).then_some(if matches!(r, Some(Stage::End(_))) { Cmd::Home } else { Cmd::Grove }),
             (Page::Heroes, _) => digit.filter(|&d| d < 3).map(Cmd::Hero).or(go.then_some(Cmd::Begin)),
             (_, Some(Stage::Fight(f))) => {

@@ -137,6 +137,7 @@ pub fn kin(a: &Hunter, b: &Hunter) -> Option<&'static str> {
     let i = !she(b.id) as usize;
     match () {
         _ if a.id == b.id => None,
+        _ if a.parents.is_some_and(|p| p.1 == b.id && she(p.0) == she(p.1)) => Some(["other mother", "other father"][i]),
         _ if of(a, b) => Some(["mother", "father"][i]),
         _ if of(b, a) => Some(["daughter", "son"][i]),
         _ if near() => Some(["sister", "brother"][i]),
@@ -230,7 +231,7 @@ impl Deed {
             Deed::LetGo => all(&["You opened the Den, and it went.", "You sent it back to the wild."]),
             Deed::Trained => all(&["You trained together by a fire.", "You taught it something by a fire."]),
             Deed::Gifted(g) => vec![format!("It sat down with strangers, and got {}.", gift_word(*g))],
-            Deed::Child(c, x) => vec![format!("It had a child with {}: {}.", who(*x), who(*c)), format!("{} is its child. {} is the {}.", who(*c), who(*x), if she(*x) { "mother" } else { "father" })],
+            Deed::Child(c, x) => vec![format!("It had a child with {}: {}.", who(*x), who(*c)), format!("{} is its child. {} is the {}{}.", who(*c), who(*x), if she(*x) == she(id) { "other " } else { "" }, if she(*x) { "mother" } else { "father" })],
             Deed::Stood => all(&["On the last night it stood with the Hart.", "It stood beside the White Hart, against you."]),
             Deed::Down => all(&["It went all the way down with you.", "It was with you at the Heart."]),
         }
@@ -512,7 +513,10 @@ impl Run {
         best.sort_by_key(|&i| (i > 0, -l.deeds[i].1.weight() - 4 * (i + 1 == l.deeds.len()) as i32, std::cmp::Reverse(i)));
         best.truncate(room);
         best.sort();
-        best.into_iter().map(|i| (l.deeds[i].0, tell(id, l.deeds[i].0, &l.deeds[i].1))).collect()
+        let mut told: Vec<_> = best.into_iter().map(|i| (l.deeds[i].0, tell(id, l.deeds[i].0, &l.deeds[i].1))).collect();
+        // Two hares in one night are one line.
+        told.dedup();
+        told
     }
     /// Who it is to you, now that it kneels: two sentences at most.
     pub fn who(&self, id: u32) -> Vec<String> {

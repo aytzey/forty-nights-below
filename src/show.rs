@@ -654,8 +654,10 @@ impl Show {
             }
         }
         if let Some(b) = &mut self.brave {
+            let lands = b.2 < 0.62 && b.2 + dt >= 0.62;
             b.2 += dt;
             if b.2 > BRAVE { self.brave = None }
+            if lands { self.cue("slam", 0.9, 0.85) }
         }
         if let Some(s) = self.slam.take() {
             if self.actor(s.who).is_some_and(|a| a.travelling()) { self.slam = Some(s) } else { self.hit_wall(s) }
@@ -1162,7 +1164,6 @@ impl Show {
                     self.brave = Some((Actor { hp: a.max_hp, ..a.clone() }, b.clone(), 0.));
                     self.stop = BRAVE - 0.15;
                 }
-                self.cue("slam", 0.8, 0.9);
                 self.cue("short-bell", 0.6, 0.8);
                 0.75
             }

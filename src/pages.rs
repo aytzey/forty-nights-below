@@ -601,7 +601,7 @@ pub fn grove(p: &mut Canvas, g: &Game) {
             }
         }
     }
-    p.button(150., 846., 190., 62., "Back", Cmd::Heroes, false);
+    p.button(150., 846., 190., 62., "Back", g.way_out, false);
     if !s.stones.is_empty() { p.button(800., 846., 240., 66., "The stones", Cmd::Stones, true); }
     // What a fuller Grove turns up.
     let n = s.grove.len();
@@ -792,11 +792,12 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
                 ("ui/skull", "Finish a beaten hunter for XP. Its line ends."),
                 ("ui/sprout", "Spare it to learn its skill. At dusk you choose who it has a child with, and the child is yours."),
                 ("goods/home", "Beasts in the Den run errands while you are below. The better one fits, the better its chance."),
+                ("ui/heart", "Come home together, or pet a beast, and it grows a heart. At three it takes a blow for you, once a trip."),
                 ("goods/chest", "On a trip you carry a sack. If you fall it is lost, and a hunter takes the best piece. You may go home after any stop."),
             ];
             for (i, (icon, text)) in rows.into_iter().enumerate() {
-                let y = 226. + i as f32 * 54.5;
-                p.pic(icon, 450., y, 45., 45., WHITE, 1.);
+                let y = 218. + i as f32 * 50.;
+                p.pic(icon, 450., y, 42., 42., WHITE, 1.);
                 let up = if wrap(text, 72).len() > 1 { 11.5 } else { 0. };
                 p.prose(494., y - up, 17.5, MILK, 72, -1, text);
             }
