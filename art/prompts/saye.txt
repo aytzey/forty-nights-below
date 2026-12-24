@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same character, same size, same face, same costume, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep cloak, hair and weapon close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact character: keep her face, skin, hair, circlet, earrings and shawl. The SECOND image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy its character.
+
+Character: SAYE, a tall slender witch. Warm brown skin, violet eyes, long white hair in one thick braid with a gold ring that falls to her waist, loose white strands around the face, gold circlet with a big amethyst, long gold earrings, bright violet knitted shawl with small gold diamond pattern, dark indigo layered robe with ragged leaf-shaped hems and thin gold trim, silver moon clasp on the belt, soft dark boots. No staff, no weapon, no hat, empty expressive hands.
+
+Proportions: heroic but compact, about 5 heads tall, head and hands slightly large, so the face and the eyes read clearly when the figure is only 150 pixels high. Bold simple silhouette, few large shapes, no fussy small detail. She is a tall, narrow, pointed silhouette; the violet shawl and white hair are the brightest shapes.
+
+All poses in side three-quarter view FACING RIGHT, two arms, two hands, two legs:
+1. READY: standing calm and upright, chin raised, one hand holding the shawl, the other low with fingers slightly spread, face fully visible.
+2. WIND-UP: knees slightly bent, both hands held before the chest around a small solid ball of violet-silver moonlight, painted as a compact crisp crescent swirl with a clear edge, no soft haze, eyes on it.
+3. STRIKE: both arms thrust forward to the right, palms open, body leaning after them, braid and robe blown back, a few short crisp silver-violet crescent shards at the palms, no beam.
+4. LEAP: in mid-air gliding to the right, knees bent, both feet clearly off the ground, arms spread for balance, shawl, robe and braid streaming to the left. Painted higher in its cell than the standing poses.
+5. HURT: recoiling backwards to the left, still facing right, forearms crossed in front of the face as a guard, eyes squeezed, braid swinging.
+6. FALLEN: down on both knees, head bowed, shoulders slumped, open hands lying on her thighs, braid hanging forward, robe pooled around her.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

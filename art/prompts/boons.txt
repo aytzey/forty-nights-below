@@ -1,0 +1,24 @@
+One opaque painted sheet, 1536x1024 landscape: twelve separate square game icons in an exact, perfectly regular grid of 4 columns x 3 rows. Every cell is the same size (384 wide, 341 high) and the cells sit directly against each other: no gaps, no gutters, no frames, no borders, no rounded corners, no lines between cells. Read left to right, top row first.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook hand, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second attached image shows the same hand painting deep teal-navy darkness. Do not copy their characters.
+
+Every icon is a bold, simple emblem painting that must read at 48 pixels: ONE clear subject, big, filling about 75% of its cell, centred in the middle of its cell, high contrast and bright saturated colour, against a plain dark teal-navy backdrop painted right to the cell's edges with only soft brush grain and a faint glow behind the subject. The backdrop is the same dark teal-navy in all twelve cells. No subject touches or crosses into another cell; keep the important shape inside the central square of the cell. No small details, no scenery, no second subject.
+
+The twelve subjects:
+Row 1:
+1. VIGOR: a strong full heart shape built from overlapping red and gold leaves.
+2. MIGHT: one clenched fist raised, brown skin, leather wrist wrap, golden light bursting from behind the knuckles.
+3. STRIDE: a pair of running legs in tall brown leather boots, one long stride to the right, pale swirls of wind trailing behind; only the legs, cut off above the knee by a flutter of red cloth.
+4. FOCUS: one calm open eye, teal iris, set in a thick round gold ring.
+Row 2:
+5. WARD: a chest armour plate made of overlapping slabs of pale birch bark with gold seams.
+6. ZEAL: one blazing eight-pointed golden star with white-hot heart and short flames.
+7. SWIFT: one huge bushy ember-fox tail, orange-red, its tip glowing yellow gold, curved upward.
+8. SHELL: one thick domed tortoise-shell plate of grey-green stone, carved with a simple hexagon pattern, a few gold lines.
+Row 3:
+9. WINGS: a pair of open violet moth wings seen from above, pale eye spots, gold-leaf veins, no body.
+10. TUSKS: two big ivory boar tusks crossed like swords, bound with a bronze ring in the middle.
+11. VENOM: one large bright poison-green drop with a glossy highlight, falling.
+12. WIND-UP WARNING: a fierce glowing amber eye with a slit pupil, cracked like a hot stone, amber light shining out through the cracks; menacing and urgent.
+
+Opaque, painted edge to edge. No text, no letters, no numbers, no border, no frame, no user interface, no white margins.

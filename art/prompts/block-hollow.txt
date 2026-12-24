@@ -1,0 +1,15 @@
+Six separate terrain pieces for a hex board game on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Each piece is centred in its own cell with at least 12% empty margin on every side. Nothing touches or crosses into another cell or the sheet edge.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy its character. The second attached image is the battlefield these pieces will stand on: match its palette and its high three-quarter camera, but make the pieces a clear step LIGHTER or higher in contrast than its floor so that they read at a glance.
+
+The six pieces:
+1. A LOW WIDE BOULDER, wider than tall: weathered warm grey-tan stone with patches of bright moss and one fallen amber leaf.
+2. A TALL STANDING BLOCKER, taller than wide: a broken ancient tree stump with torn wooden spikes at the top, pale tan wood, dark brown bark, a small shelf mushroom.
+3. A DIFFERENT TALL BLOCKER: a dead leafless twisted tree with pale grey-brown bark and a few last amber leaves.
+4. A flat THORN PATCH lying on the ground, seen from the same high three-quarter angle, filling the shape of a horizontally stretched, squashed hexagon with a vertex at the left and at the right, about 1.4 times as wide as tall: low dark tangled briar covering the whole shape, with many small sharp bone-white thorn tips. Brown-black and olive briar.
+5. A flat POOL OF DEEP WATER lying on the ground, seen from the same angle, exactly the same squashed hexagon shape and size as piece 4: dark deep still water filling most of the shape, one or two quiet pale highlights, with a thin natural stone rim. Grey-tan mossy rim stones, dark green-teal water.
+6. A SMALL harmless TUFT of ground plants, only about half as large as the other pieces: ferny grass with two small amber leaves.
+
+Pieces 1, 2, 3 and 6 are upright objects with a flat bottom that can stand on a board. Every piece is solid and complete, with a clean edge.
+
+Fully transparent background. No ground tile under the pieces, no cast shadow, no characters, no animals, no faces, no glow, no text, no numbers, no border, no grid lines, no extra effects. No red or coral.

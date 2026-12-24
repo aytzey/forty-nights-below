@@ -1,0 +1,15 @@
+One finished, fully opaque game background painting, landscape 16:9 (1536x864 or larger, wide format), edge to edge, no border.
+
+The attached image is the STYLE to match exactly: hand-painted gouache storybook illustration, angular torn-paper planes of colour, visible brush grain, small gold-leaf accents, deep shadows, light from the upper right. Copy only its hand and materials, NOT its characters: no wolf, no deer, no girl, no animals.
+
+Subject: an empty BATTLEFIELD BACKDROP for a turn-based hex game, in the manner of the classic Heroes of Might and Magic 3 battle screen. Camera high, looking down at a steep three-quarter angle, level horizon.
+
+LAYOUT, very important:
+- The top 20% of the picture is scenery: a moonlit frozen root forest: tall frost-covered twisted giant roots in violet-blue, ice bells and icicles hanging from them, a pale cold moon glow in mist far behind.
+- Everything below that, the lower 80%, is ONE large, flat, EMPTY, open floor that reaches both side edges: wind-packed snow and frozen earth, muted blue-grey, clearly darker than fresh snow, middle-dark value, never white.
+- The floor is quiet and evenly lit: low contrast, slightly desaturated, darker middle value, only soft broad brush planes and faint fine texture. No objects on it, no stones, no plants, no paths, no puddles, no light beams, no bright spots, no strong shadows, no pattern. Hexes and bright characters will be drawn on top of it, so it must stay calm like a stage.
+- Only the two bottom corners and thin side edges may hold a few very dark foreground frosted roots and brittle dark branches as a frame. The bottom centre stays empty floor.
+
+Colour: muted slate blue-grey floor with a hint of violet, violet-blue roots, pale ice, a few thin gold-leaf accents. The scenery is lit and rich, the floor is subdued. No red or coral anywhere on the floor.
+
+No characters, no animals, no figures, no text, no letters, no numbers, no grid, no hexagons, no user interface, no border.

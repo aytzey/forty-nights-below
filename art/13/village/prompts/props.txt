@@ -1,0 +1,13 @@
+Six small props for a painted 2D game on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Each prop is centred in its own 512x512 cell with at least 14% empty margin on every side. Nothing touches or crosses into another cell or the sheet edge.
+
+Match the painting style of the FIRST attached image (a character of the same game) exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The SECOND attached image is the winter village on giant antlers where these props stand: same light, same wood, same colours. Bold simple silhouettes that read at 60 pixels.
+
+All props seen from slightly above and from the front, standing on flat ground:
+1. ANVIL: a dark iron anvil on a cut tree stump, one glowing orange-hot bar lying across it.
+2. STRAW: a low heap of golden straw with a wooden bowl half sunk into it.
+3. CART: a small two-wheeled wooden trader's cart, packed high with sacks, rolled cloth and one copper kettle, tied down with rope, its handles resting on the ground.
+4. SOUP: a small black soup kettle hanging from three sticks over a little fire.
+5. SCAFFOLD: a simple wooden scaffold: four thin poles, two rows of planks, a short ladder leaning on it, a rope with a bucket. Open, one can look through it.
+6. BOARDS: a neat stack of new wooden boards with a small open box of nails on top.
+
+Fully transparent background. No people, no ground, no snow patch, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same person, same size, same face, same clothes, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep hair, cloth and tools close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact person: keep face, hair, skin, clothes and colours. The SECOND image is another character of the same game and only the painting STYLE and the drawing of full figures to match: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy that character.
+
+Character: TAMSIN, a sharp-eyed trader woman of about thirty with dark brown skin and black curls. A tall red and cream striped scarf wound round her hair with tassels, gold hoop earrings, many rings, a long wine-red coat with a high collar and small gold leaves, tiny scales, coins and keys hanging from the coat, cream blouse, dark trousers, elegant laced boots.
+
+Proportions: storybook figure, about 5 heads tall, slim, very upright, head and hands slightly large, so the face reads clearly when the figure is only 110 pixels high. Bold simple silhouette, few large shapes, no fussy small detail.
+
+All poses in side three-quarter view FACING RIGHT, full figure from head to shoes, two arms, two legs:
+1. STANDING: one hand on her hip, the other tossing up a coin at chest height, one eyebrow raised.
+2. WEIGHING: she holds a small pair of brass scales up in front of her face with one hand and looks at them with narrowed eyes, the other hand holding something small and golden.
+3. WRITING: she writes with a quill into a small open ledger that lies on her forearm, eyes down, lips pursed.
+4. GREETING: she looks up to the right, one hand raised with two fingers in a cool little wave, a half smile, the closed ledger under the other arm.
+5. RIGHT STRIDE: walking to the right, long quick elegant steps, coat swinging, the closed ledger under one arm, right leg forward with the heel landing, left leg stretched back on its toes.
+6. LEFT STRIDE: the opposite moment of the same walk, left leg forward with the heel landing, right leg stretched back on its toes. The two strides must clearly show opposite legs in front.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

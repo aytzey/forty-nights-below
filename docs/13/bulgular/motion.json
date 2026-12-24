@@ -1,0 +1,88 @@
+{
+ "verdict": "Half gone. Evolution, birth, sparing, kneeling, moth flight and idle now look alive. Paint stays crisp: no crossfade, no ghosts in the 21 sheets I filmed.\n\nPoses still switch in one frame; the body only settles afterwards. In a fight at normal speed I could hardly tell 13 from 12.0, because each hex still takes 0.15 s. The Hart's farewell, the last picture of the game, is the weakest scene: it turns like a playing card and glides away on one stepping leg. Boran breaks visibly when he runs.\n\nFrame times match 12.0: median 16.7 ms, p99 20-22 ms in busy frames for both, six runs each on two crowded saves. Load average was 12-19, so \"under 17 ms alone\" is NOT proven. No panic in any run; the diff changes no rule or save format, and I found no panic path or state you can't leave.\n\nLimits: the lab binary (05:05) is older than the last commit (05:08), so I redrew Boran from the current source to confirm his faults. I didn't run random input.\n\nMy recordings take 2.1 GB in /tmp/claude-1000/dipkok-work/labs/motion/review, and / has 3.6 GB free. Deleting was refused to me, so a person must clear that folder.",
+ "findings": [
+  {
+   "severity": "important",
+   "title": "The spared Hart turns like a playing card seen from its edge",
+   "evidence": "src/battle.rs:1343 `fig.face += (1. - fig.face) * span(t, 1.8, 0.3)` runs the width through zero (floor 0.12, src/paint.rs:468). Save labs/motion/saves/7/311-n40-kneel-Hart-open.json, key 2. The biggest figure in the game shrinks to a vertical ribbon for about 0.3 s: /tmp/claude-1000/dipkok-work/labs/motion/review/rec/hart13s-turn.png (0.33-0.67), at real speed rec/hart13-rt.png (1.850-1.950).",
+   "fix": "Don't turn it on stage. Let it walk off the way it already looks (go to the left), or flip `face` in one frame at the pose cut to Pass, when the body changes anyway."
+  },
+  {
+   "severity": "important",
+   "title": "The Hart's walk home is a glide: one front leg goes up and down, the hind legs never step, the antlers change shape at every step",
+   "evidence": "src/battle.rs, walks_home: the script alternates only Pass and Rest (2.05 to 3.65 s) while x grows 250 px/s; the comment promises \"one leg after the other\". rec/hart13s-walk.png: same front leg each time, feet slide, and the wide crown of Rest cuts to the smaller swept-back crown of Pass each time. 12.0 is gone in about 0.5 s with one leap (rec/hart12-ov.png), so it never showed this.",
+   "fix": "Use the existing `walk(&mut fig, Some(Body::Hart), ...)` gait (Push, Step, Pass, Tuck) for the distance covered, as spared beasts and the newborn already do. Then film it again, because the antlers of those four poses must be checked too."
+  },
+  {
+   "severity": "important",
+   "title": "Boran breaks in his run: square shield, forearm cut through, hammer head crushed",
+   "evidence": "Pose 9 to 7 in `stand()`, src/limb.rs:122-180. Seen in the game build in s2/z-boran-walk.png (middle figure). Redrawn from the current source at commit 89ad07e: s2/head-boran-9-7.png, 2nd figure (mix 0.49) and 3rd (0.51). My mesh check gives 23% badly stretched cells, the worst move of all 53 figures (next is 17%). It comes once per run cycle, about 2 frames at 60 fps, in every walk of one of the three heroes. All pictures are under /tmp/claude-1000/dipkok-work/labs/motion/review.",
+   "fix": "Leave the hands of a running hero with the chest of the shown painting: for hero && walk && i > 1, use share 0 in `reach`, as is already done for arms outside the walk. Only the legs need to travel. Not compiled or tested by me."
+  },
+  {
+   "severity": "important",
+   "title": "In a fight at normal speed the new legs are hardly seen",
+   "evidence": "src/show.rs:966 `a.travel(path, 0.15, WALK)`, the same 0.15 s per hex as 12.0 (src/show.rs:826 there). Heroes show 4 poses per hex, about 2 frames each; beasts 2 per hex, about 4.5 frames. The pack's whole walk is over in about 0.5 s. rec/w13-ov.png and rec/w12-ov.png (same save, same keys, real speed) look nearly the same.",
+   "fix": "Raise the time per hex to about 0.22 s for walks of up to 3 hexes and keep 0.15 for longer ones. The number is a guess: try it by hand before keeping it."
+  },
+  {
+   "severity": "important",
+   "title": "\"Limps home\" is a stiff picture that slides off the board",
+   "evidence": "src/show.rs:1278-1286 (Event::Fell): travel 420 px in 0.8 s with hop 20, held in one Hurt pose, so the legs never run. Save saves12/1/054-n9-turn-Flight-open.json, key e: rec/fell13a-limp.png, a fox rears up and is pushed 420 px to the left without moving a leg. The code is unchanged from 12.0 (src/show.rs:1139). It is the moment you lose your own beast, and the words say it limps.",
+   "fix": "Hold Hurt for about 0.2 s, then walk off with the normal gait: use WALK as the hop and a slower time, about 1.2 s."
+  },
+  {
+   "severity": "small",
+   "title": "The newborn flips to its mirror image twice in the last half second of the birth",
+   "evidence": "src/pages.rs:369-371: `f.face = 1.` only while 2.2..2.55, -1 before and after. Save labs/motion/saves/21/153-n20-dusk.json, Return, Return: rec/birth13s-flip.png (0.367 to 0.400) shows the first full mirror cut; rec/birth13s-ov.png (13.200 to 13.617) the second. It is at its largest there, alone before the moon.",
+   "fix": "Let it stay where it called, or walk back without the turn: remove the 2.2..2.55 branch and the `- span(birth, 2.2, 0.35)` in `gone`."
+  },
+  {
+   "severity": "small",
+   "title": "Boran's hammer head bends into a spike while he falls",
+   "evidence": "Pose 4 to 5 (Hurt to Down). Redrawn from the current source: s2/head-boran-4-5.png, first three figures (mix 0.2 to 0.49), so it lasts until the cut at about 170 ms of the 240 ms fall. Also in the game build: s2/z-boran-fall.png columns 2-4.",
+   "fix": "In `grip()` keep the weapon rigid with the hand while the shown pose is the old one and the new pose is Down: there it lies on the ground, so it must not be pulled there."
+  },
+  {
+   "severity": "small",
+   "title": "The winged newt's wings swell and shrink with its tail, all the time",
+   "evidence": "s2/newt-wings.png, row 1, columns 1 and 5. Measured over 40 s of idle, its painted area swings between 0.90 and 1.10 of the original, the widest of all 53 figures (typically 0.96-1.04). Next are newt-shell and newt-tusks, 0.945-1.056. The wing paint hangs on the tail bones.",
+   "fix": "Bind the wing paint of newt-wings to the chest bone in the rig tool and rebuild figures.bin. Until then, halve the idle tail swing for the newts."
+  },
+  {
+   "severity": "small",
+   "title": "Wings of fox, toad, newt and boar pop open and shut in one frame",
+   "evidence": "s2/fox-wings.png, s2/toad-wings.png, s2/newt-wings.png, rows 2 and 3: folded in most walk poses, spread only in Pass, so they flash once per step; the same jump comes at wind-up. The paintings disagree, the skeleton can't bridge it.",
+   "fix": "Leave Pass out of the gait of winged non-moths and use the two or three poses whose wings agree."
+  },
+  {
+   "severity": "small",
+   "title": "Small tears at single cuts",
+   "evidence": "All in /tmp/claude-1000/dipkok-work/labs/motion/review/s2: z-fox3-walk.png column 2, hind foot smeared; newt-3.png row 7 columns 2-4, a piece of tail flame floats over the neck on a thread; toad-wings.png column 4 of the move from rest to hurt, front foot hangs on a thin line; shell-3.png and shell-wings.png, feet sink under the ground line. Each lasts a few frames and is hard to see at board size.",
+   "fix": "For these moves set the limb's share to 0, so it jumps with the cut instead of stretching. Do it only for the ones you can see at board size."
+  },
+  {
+   "severity": "small",
+   "title": "In the yard nine beasts walk inside each other and one stands in the air",
+   "evidence": "src/village.rs:276-291. Save labs/motion/saves/21/280-n39-home.json, Return twice: rec/yard13b-z.png. The front left turtle has its feet beside the deck, over the gorge; the rest is one heap in which no walk can be read. 12.0 has the same heap (rec/yard12b-ov.png).",
+   "fix": "Show at most four or five in the yard (your companions first, the others are in the Den) and move the left column 34 px to the right."
+  }
+ ],
+ "best": [
+  "No crossfade: one crisp painting at a time, with the skeleton bending it. No blur or ghosts in the 21 sheets filmed.",
+  "Moth flight: real wing beats, good even in slow motion (rec/w13s-moth.png).",
+  "Evolution at dusk and in the fight: it gathers, turns to light, bursts out larger with leaves and calls (rec/dusk13s-evo.png, rec/evo13s-moth.png).",
+  "The birth: the child lies in the light, tries to stand, falls on its face, stands, shakes itself and calls while the parents watch (rec/birth13-rt.png).",
+  "An ordinary spared beast gets up, turns to light and runs off on real legs, and its skill flies into your bar (rec/spare13s-ov.png).",
+  "The Hart gets up and calls before it leaves: the idea and the 4 seconds are right, only turn and walk are wrong.",
+  "The hero's fall: he drops to his knees, hammer and shield beside him (rec/dead13s-hero.png). The kneeling old moth with its wings on the ground.",
+  "Idle life: tails, ears, cloaks and antennae follow, and shadows follow the body.",
+  "No cost against 12.0 in two crowded saves; without figures.bin or a skeleton a figure falls back to a stiff card instead of crashing (read in the code)."
+ ],
+ "cut": [
+  "The Hart's turn on stage: it adds nothing and costs the scene its dignity.",
+  "The newborn's walk back to the middle after its call: two mirror flips for 74 pixels.",
+  "Pass as a walk pose for winged foxes, toads, newts and boars: it only makes the wings flash.",
+  "More than five beasts in the yard at once: the heap hides the walk that was made for it."
+ ]
+}

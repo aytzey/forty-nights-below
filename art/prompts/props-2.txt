@@ -1,0 +1,12 @@
+Five separate game props on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first; the sixth cell (bottom right) stays completely empty. Each prop is centred in its own 512x512 cell with at least 12% empty margin on every side. Nothing touches or crosses into another cell or the sheet edge.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Paint objects only, no characters.
+
+All props in the same three-quarter view from slightly above, bold simple silhouettes that read when only 80 pixels high, bright and saturated:
+1. IDOL: a waist-high carved standing stone, pale warm grey, rounded top, thick and heavy, one big spiral of bright gold leaf carved in its front, a little moss at its foot.
+2. IDOL BROKEN: exactly the same stone smashed: only a low jagged stump is left standing, with the lower part of the gold spiral, and a heap of angular rubble chunks round its foot.
+3. CAGE: a round domed cage woven of thick pale bone-coloured roots, waist-high, shut, dark inside, with a knot of roots as its lock.
+4. CAGE OPEN: exactly the same cage, same size, burst open: the front roots are broken and bent outward, a wide opening, empty inside.
+5. FLAME: a low patch of burning ground, WIDE AND FLAT, about two and a half times as wide as it is tall: scorched black earth with many low orange and gold flames all over it.
+
+Fire, flames and light are painted as solid crisp torn-paper shapes with a clear edge, never as soft haze or a halo around the prop. Fully transparent background. No ground, no grass, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

@@ -1,0 +1,9 @@
+Repaint the FIRST attached image as one finished, fully opaque game background, landscape 16:9, edge to edge, no border. Keep its composition, camera, palette, the white antler-root arches, the half-sunk sleeping golden sun in the centre, the bronze leaves and the dark foreground corners. The second attached image shows the hand to match: gouache storybook illustration, angular torn-paper planes, visible brush grain; do not copy its characters.
+
+The ONLY changes:
+1. The scenery now ends in a hard straight horizontal cut, like a wall. Remove that line: the white antler-roots must grow INTO the floor, their feet spreading forward as uneven low roots and half-buried root ends at different depths, with soft brown shadow and a little haze between them, so floor and scenery are one continuous space. The sun sinks behind a soft uneven rise of dark earth, not behind a ruler line. Everything of the scenery stays in the top 23% of the picture.
+2. The floor is a little less orange: dark bronze-umber, slightly desaturated, softly and evenly lit, no stripes.
+
+The floor stays EMPTY, calm, low contrast, darker middle value, reaching both side edges: hexes and bright characters will be drawn on it. No objects on it, no paths, no bright spots, no strong shadows, no pattern.
+
+No characters, no animals, no text, no letters, no grid, no hexagons, no user interface, no border.

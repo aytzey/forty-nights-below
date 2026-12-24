@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same person, same size, same face, same clothes, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep hair, cloth and tools close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact person: keep face, hair, skin, clothes and colours. The SECOND image is another character of the same game and only the painting STYLE and the drawing of full figures to match: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy that character.
+
+Character: BLY, a freckled boy of about ten. Messy red hair with straw in it, a small bandage on his nose, a tiny pale baby moth sitting on his head, a patched grey-brown coat far too large for him that reaches below his knees with the sleeves rolled up in thick cuffs, one big wooden button, short trousers, one sock slipped down, big boots.
+
+Proportions: storybook figure, about 3.8 heads tall, thin, all elbows and knees, head and hands slightly large, so the face reads clearly when the figure is only 110 pixels high. Bold simple silhouette, few large shapes, no fussy small detail.
+
+All poses in side three-quarter view FACING RIGHT, full figure from head to shoes, two arms, two legs:
+1. STANDING: hands lost in the long sleeves, weight on one leg, looking curiously to the right, a straw in the corner of his mouth.
+2. FORKING STRAW: a wooden pitchfork with a small bundle of straw on it, held in both hands and swung to the right, leaning back against the weight.
+3. CROUCHING: squatting low on his heels, both arms stretched forward to the right with open hands, calling a small animal to him, grinning.
+4. GREETING: he looks up to the right and waves with his whole arm, on tiptoe, the sleeve flapping, mouth wide open.
+5. RIGHT STRIDE: walking to the right, running, really, coat flying behind him, arms out, right leg forward with the heel landing, left leg stretched back on its toes.
+6. LEFT STRIDE: the opposite moment of the same walk, left leg forward with the heel landing, right leg stretched back on its toes. The two strides must clearly show opposite legs in front.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

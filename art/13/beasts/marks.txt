@@ -1,0 +1,14 @@
+One sheet with a fully TRANSPARENT background, 1536x1024 landscape: six separate painted game marks in an exact, perfectly regular grid of 3 columns x 2 rows (each cell 512 x 512). Every mark sits exactly in the middle of its cell and never touches another cell. Real alpha, no backdrop, no glow, no shadow.
+
+The attached image is the cover of the same game and the STYLE to match: hand-painted gouache storybook illustration, angular torn-paper planes of colour, visible brush grain, sparse small gold-leaf accents, crisp thin dark outline.
+
+Row 1:
+1. HEART: one plump simple heart in warm maple-leaf red with a thin gold edge and one bright highlight, very bold and simple, readable at 24 pixels, about 400 pixels large.
+2. EMPTY HEART: the same heart in exactly the same size and shape, but only as an empty hollow outline of dull grey-brown, dark see-through inside, clearly "missing".
+3. BROKEN HEART: the same heart in dull red with one jagged crack through it.
+Row 2:
+4. SCAR: three long parallel healed claw scars, slightly curved, slanted from the upper right to the lower left, in pale pinkish cream with a thin darker edge, tapering at both ends, about 360 pixels long. Healed old skin marks, no blood, nothing red.
+5. PAW HAND: a small open human hand in a mustard-yellow mitten, palm down, as if petting an animal, seen from the side.
+6. SPEECH MARK: a small round speech bubble of cream parchment with a thin dark outline and a short pointed tail at the bottom, empty inside.
+
+No text, no letters, no numbers, no frame, no border.

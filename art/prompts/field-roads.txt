@@ -1,0 +1,13 @@
+One finished, fully opaque game background painting, landscape 16:9 (wide format), edge to edge, no border.
+
+The attached image is the STYLE to match exactly: hand-painted gouache storybook illustration, angular torn-paper planes of colour, visible brush grain, small gold-leaf accents, deep shadows. Copy only its hand and materials, NOT its characters: no wolf, no deer, no girl, no village.
+
+Subject: the background for choosing between two roads. A dim underground fork among giant tree roots, seen from the front at standing height: one broad root, dark and wide like the trunk of a cathedral pillar, stands in the middle and splits the way in two. On the far left a tunnel of roots goes DOWN into the depth with a faint warm amber glow at its end; on the far right a tunnel of roots goes DOWN into the depth with a faint cool teal glow at its end. Both glows are small and soft and sit near the left and right edges.
+
+LAYOUT, very important:
+- The wide middle of the picture (from about 18% to 82% of the width) is dark, quiet and low in contrast: two large cards will be placed there side by side. No bright spots, no detail that asks for attention there.
+- Detail and light only near the far left and far right edges, and a little along the top.
+
+Colour: near-black navy and umber roots, muted, with one small amber glow left and one small teal glow right, thin gold-leaf veins in the roots. No red.
+
+No characters, no animals, no figures, no signs, no text, no letters, no cards, no user interface, no border.

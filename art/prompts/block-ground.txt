@@ -1,0 +1,9 @@
+Two separate terrain pieces for a hex board game on one transparent sheet, 1536x1024 landscape, side by side: one in the left half, one in the right half, same size, both centred on the same height. Each piece has at least 8% empty margin on every side. Nothing touches or crosses into the other half or the sheet edge.
+
+The first attached image is the LAYOUT, the STYLE and the exact SHAPE: two hexagon tiles side by side. Paint your two pieces over them: same places, same size, exactly the same outline, exactly the same high camera angle. The outline is a POINTED-TOP hexagon, about 1.3 times as wide as tall: one corner at the middle of the TOP, one corner at the middle of the BOTTOM, and short straight vertical edges at the left and at the right. Same hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, crisp thin dark outline. Replace everything that is inside the outline.
+
+The two pieces:
+1. ICE (left half): one flat sheet of clear hard PALE BLUE ICE that fills the whole hexagon right to its edges, light and bright, with a few long white cracks running across it, some broad paler facets and a thin white frosted edge. It is solid, smooth and frozen: clearly not water, no stone rim, no waves, no dark centre.
+2. PIT (right half): a black bottomless HOLE that fills most of the hexagon, pure black in the middle, with a rim of broken dark grey-violet rock edges whose inner walls drop straight down into the dark; a faint thin line of teal light runs along the inner edge of the rock. Clearly a deep hole, no water, no reflections.
+
+Fully transparent background. No cast shadow, no characters, no animals, no plants, no text, no numbers, no border, no grid lines, no extra effects.

@@ -1,0 +1,17 @@
+Six flat ground patches for a hex board game on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows. Each patch is centred in its own cell with generous empty margin. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is a SHAPE GUIDE, not a style: six plain silhouettes. Each patch must have exactly the shape, size and position of the silhouette in its cell: a hexagon with ONE CORNER AT THE TOP MIDDLE and ONE CORNER AT THE BOTTOM MIDDLE and two short VERTICAL sides at the left and right, squashed so that it is about 1.4 times as wide as tall. Do not rotate it. Do not make it flatter or wider.
+
+The SECOND attached image shows the exact MATERIAL, colours and hand of the same six patches, but in a wrong shape: keep its materials, palette and painting style, change only the outline shape to the guide. The THIRD attached image is the overall style: hand-painted gouache storybook cut-out, angular torn-paper planes, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right. Do not copy its character.
+
+All patches lie flat on the ground, seen from a high three-quarter camera.
+Top row, THORN PATCHES, low dark tangled briar covering the whole hexagon, with many sharp clearly visible bone-white thorn tips; the outer edge is made by the briar itself and follows the hexagon loosely:
+1. hollow: brown-black and olive briar, a few small olive leaves.
+2. grotto: blue-black and dark green sea-briar with dark leaves.
+3. frost: dark violet-black frozen briar with pale frost.
+Bottom row, POOLS OF DEEP WATER, dark still water filling the hexagon inside a thin irregular rim of low natural stones, one or two quiet pale highlights:
+4. hollow: grey-tan mossy rim stones, dark green-teal water.
+5. grotto: pale slate rim stones with a little moss, very deep blue-black water.
+6. frost: snow-dusted grey rim stones, very deep indigo water with a thin broken ice edge.
+
+Fully transparent background. No cast shadow, no characters, no animals, no glow, no text, no numbers, no border, no grid lines, no extra effects. No red or coral.

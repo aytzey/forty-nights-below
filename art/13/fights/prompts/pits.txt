@@ -1,0 +1,9 @@
+Two separate terrain pieces for a hex board game on one transparent sheet, 1536x1024 landscape, side by side: one in the left half, one in the right half. Nothing touches or crosses into the other half or the sheet edge.
+
+The FIRST attached image is the LAYOUT and the exact SHAPE: two pointed-top hexagons, wider than tall. Paint your two pieces over them: same places, same size, exactly the same outer outline, same high three-quarter camera. The SECOND image shows finished pieces of the same kind for other places of the game: match their hand and their rim, above all the RIGHT one, a bottomless pit. The THIRD and the FOURTH show the grounds your pits are cut into.
+
+Both pieces are bottomless holes CUT DOWN INTO the ground, seen from above at an angle. Because we look from the front, the INNER WALL of the far side (the upper three sides) is visible and drops into pure black; on the near side (the lower three sides) we only see a thin lip and the dark inner edge under it.
+1. LEFT, a pit in the FROST (third image): rim of broken pale blue ice and snow, walls of blue-grey ice and dark slate with a few icicles that drop into pure black, a faint cold gleam deep on the far wall.
+2. RIGHT, a pit in the GROTTO (fourth image): rim of wet dark green moss, small ferns and pale limestone, walls of dark teal-grey wet rock that drop into pure black, a faint turquoise gleam deep on the far wall.
+
+The rim fills the hexagon exactly to its outline, at most one tenth of the width, no part sticks out further than a few pixels. Fully transparent background, no cast shadow outside, no water, no characters, no text, no numbers, no grid, no border.

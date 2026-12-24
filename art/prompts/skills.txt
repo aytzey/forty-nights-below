@@ -1,0 +1,24 @@
+One opaque painted sheet, 1536x1024 landscape: twelve separate square game icons in an exact, perfectly regular grid of 4 columns x 3 rows. Every cell is the same size (384 wide, 341 high) and the cells sit directly against each other: no gaps, no gutters, no frames, no borders, no rounded corners, no lines between cells. Read left to right, top row first.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook hand, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second attached image shows the same hand painting deep teal-navy darkness. Do not copy their characters.
+
+Every icon is a bold, simple emblem painting that must read at 48 pixels: ONE clear subject, big, filling about 75% of its cell, centred in the middle of its cell, high contrast and bright saturated colour, against a plain dark teal-navy backdrop painted right to the cell's edges with only soft brush grain and a faint glow behind the subject. The backdrop is the same dark teal-navy in all twelve cells. No subject touches or crosses into another cell; keep the important shape inside the central square of the cell. No small details, no scenery, no second subject.
+
+The twelve subjects:
+Row 1:
+1. SHOOT: one golden arrow with a broad leaf-shaped golden head and cream feathers, flying diagonally to the upper right with a short streak of gold light behind it.
+2. TUMBLE: a red cloak swirling in a leaping spiral, an empty hooded crimson cloak curled in mid-air like a comma, gold leaf edge.
+3. HAMMER: a heavy bronze war hammer, big square head, striking down with a burst of golden sparks at its face.
+4. BRACE: a round teal shield seen from the front with a gold rim and one gold-leaf branch emblem across it.
+Row 2:
+5. MOONFIRE: a crescent moon made of silver and violet flame, its flames licking upward.
+6. SWITCH: two thick curved arrows of light chasing each other in a circle, one violet, one gold.
+7. POUNCE: an orange-red ember fox in mid-leap, facing right, jaws open, front claws out, only head, chest and front paws large in the cell.
+8. QUAKE: one massive stony tortoise foot stamping down on the ground, bright amber cracks spreading from under it.
+Row 3:
+9. DUST: one large pale violet moth wing with an eye spot, shedding a stream of silver dust from its lower edge.
+10. CHARGE: a dark brown boar head in profile rushing right, huge curved ivory tusks forward, short streaks of speed behind.
+11. TONGUE: a long thick pink toad tongue curling out from a green toad mouth at the left and ending in a round sticky curl.
+12. EMPTY: a paw-print shaped hollow carved deep into dark brown wood, empty, dim, no glow; the quietest and darkest of the twelve.
+
+Opaque, painted edge to edge. No text, no letters, no numbers, no border, no frame, no user interface, no white margins.

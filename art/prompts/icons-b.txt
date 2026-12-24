@@ -1,0 +1,24 @@
+One opaque painted sheet, 1536x1024 landscape: twelve separate square game icons in an exact, perfectly regular grid of 4 columns x 3 rows. Every cell is the same size (384 wide, 341 high) and the cells sit directly against each other: no gaps, no gutters, no frames, no borders, no rounded corners, no lines between cells. Read left to right, top row first.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook hand, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second attached image shows the same hand painting deep teal-navy darkness. Do not copy their characters.
+
+Every icon is a bold, simple emblem painting that must read at 48 pixels: ONE clear subject, big, filling about 75% of its cell, centred in the middle of its cell, high contrast and bright saturated colour, against a plain dark teal-navy backdrop painted right to the cell's edges with only soft brush grain and a faint glow behind the subject. The backdrop is the same dark teal-navy in all twelve cells. No subject touches or crosses into another cell; keep the important shape inside the central square of the cell. No small details, no scenery, no second subject.
+
+The twelve subjects:
+Row 1:
+1. BLAZE: a line of three fierce tall flames side by side, orange, gold and red, burning from one dark ground line.
+2. EMBER: one big glowing coal, black crust with red-orange cracks, a small flame standing on top.
+3. COLD: one large six-pointed ice-blue snow crystal, thick and simple.
+4. SCAR: three long parallel red claw marks torn across a dark wooden board.
+Row 2:
+5. GROVE: one round bright tree with a full crown of gold leaves and a pale trunk.
+6. REST: a small camp fire with a rolled red and brown wool blanket lying in front of it.
+7. YOUNG: a small beast cub curled up asleep, a simple silhouette in warm gold with a big brush tail over its nose.
+8. ICE: one thick broken slab of pale blue ice, seen at an angle, with a few white cracks.
+Row 3:
+9. PIT: a black bottomless round hole in dark rock ground, seen from slightly above, its rim glowing bright teal.
+10. ELDER: a heavy crown of great pale antlers rising from a thick gold band.
+11. ROOT: a round tunnel made of thick brown twisted roots, with bright warm golden light shining at its far end.
+12. BLANK: nothing at all, only the plain dark teal-navy backdrop with soft brush grain, no subject, no glow.
+
+Opaque, painted edge to edge. No text, no letters, no numbers, no border, no frame, no user interface, no white margins.

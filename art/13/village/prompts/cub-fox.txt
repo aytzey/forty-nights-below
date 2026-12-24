@@ -1,0 +1,7 @@
+Repaint the FIRST attached image with one single addition. It is a transparent game sheet, 1536x1024 landscape, 2 columns x 2 rows: four poses of ONE creature, an ember fox: orange-red leaf-tuft fur, cream chest, charcoal legs, ember tail.
+
+Keep everything exactly as it is: the same four poses in the same four places, same size, same anatomy, same face, same colours, same painting technique (hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows), the same empty margins. Do not redesign, move or resize anything.
+
+The ONLY addition, in ALL four poses: the creature wears a mustard-yellow woollen scarf, the scarf of the girl in the SECOND attached image. It is wound once, snug and thick, round the neck right behind the head, knotted at the side that faces us, with two short frayed ends hanging or blowing back to the left. One tiny gold-leaf twig on the scarf. The colour is a warm strong mustard yellow (about #E0A52B) with darker ochre folds and the same crisp thin dark outline as the creature, so that it reads at once at 100 pixels. It follows the pose: it hangs when the creature sits or lies, it streams back when it leaps. The scarf ends stay close to the body and never leave the quarter.
+
+Fully transparent background. No girl, no ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

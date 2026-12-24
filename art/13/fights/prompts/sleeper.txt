@@ -1,0 +1,13 @@
+Four poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 2 columns x 2 rows, read left to right, top row first. Same creature, same size, same colours, same outline in every pose. Each pose is centred in its own quarter with at least 12% empty margin on every side. Nothing touches or crosses into another quarter or the sheet edge.
+
+The FIRST attached image shows another beast of the same game: match its hand, its cut-paper planes, its three-quarter side camera and its finish, but paint a completely different creature. The SECOND image shows this creature as a small picture on a card: same bear, same moss, same gold spirals.
+
+The creature: THE OLD ONE, a gigantic ancient bear, far heavier than any other beast, with shaggy grey-brown fur in large angular torn-paper planes, moss, ferns and small mushrooms growing over its shoulders and back, two tiny young birch trees with golden leaves on its hump, sparse gold-leaf spirals in the fur of its flank, pale old scars on the muzzle, long ivory claws, amber eyes. Crisp thin dark outline, warm light from the upper right, deep shadows. Its silhouette is one big low hill.
+
+All poses in side three-quarter view FACING RIGHT (the head is at the right side of each pose):
+1. ASLEEP: curled up like a hill, belly on the ground, huge head resting on its front paws, eyes closed, peaceful. Wider than tall.
+2. WOKEN: still lying, but the head is lifted and turned towards us, both eyes wide open and blazing amber, lips drawn back, ears flat, very angry.
+3. RISEN: reared up on its hind legs, both front paws raised high above its head with the claws spread, mouth open in a roar.
+4. SLAM: crashing down, both front paws planted wide on the ground, shoulders low, head thrust forward, roaring.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

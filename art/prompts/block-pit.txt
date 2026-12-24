@@ -1,0 +1,7 @@
+One terrain piece for a hex board game on one transparent sheet, 1536x1024 landscape, centred, about 1150 wide, with empty margin on every side.
+
+The first attached image is the exact piece to repaint: the PIT, a black bottomless hole with a rim of broken dark grey-violet rock in a pointed-top hexagon. Keep its outline, its high camera angle, its rock rim and its pure black middle exactly. Same hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, crisp thin dark outline.
+
+The ONLY change: teal light from below. The inner rock walls that drop into the hole are now clearly visible all the way round, a bit taller, their facets lit in glowing TEAL that is brightest right under the rock rim and fades to pure black downward. The teal ring must read when the piece is only 120 pixels wide. The middle of the hole stays large and pure black: a deep hole, no water, no reflections.
+
+Fully transparent background. No cast shadow, no characters, no animals, no plants, no text, no numbers, no border, no grid lines, no extra effects.

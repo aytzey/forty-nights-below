@@ -1,0 +1,4 @@
+One tall empty card frame for a game interface, portrait orientation, filling a 1024x1536 canvas with a 30 px margin.
+The face is a very dark teal-navy lacquer, almost flat, with a faint painted texture and a slightly lighter centre. It must stay empty and calm: text goes there.
+The border is narrow, about 40 px: a thin tarnished gold rim wrapped by slim pale roots, with a small cluster of three golden oak leaves in each of the four corners. The straight sides between the corners are plain and regular, so they can be stretched.
+Style: match the reference icons exactly: painted fantasy storybook gouache with crisp dark ink outlines, faceted brush planes, warm gold leaf highlights, deep teal-navy shadows. Front view, perfectly flat and symmetrical, evenly lit from the top. Game user-interface asset. No text, no letters, no numbers, no drop shadow on the background. Fully transparent background with real alpha.

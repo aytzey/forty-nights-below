@@ -1,0 +1,15 @@
+Eight separate game props on one transparent sheet, 1536x1024 landscape, exactly 4 columns x 2 rows, read left to right, top row first. Each prop is centred in its own 384x512 cell with at least 12% empty margin on every side. Nothing touches or crosses into another cell or the sheet edge.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Paint objects only, no characters.
+
+All props in the same three-quarter view from slightly above, bold simple silhouettes that read when only 80 pixels high, bright and saturated:
+1. SUNSEED: a glowing golden seed the size of a human head, almond shaped, with a bright warm core, cradled in curled green and gold leaves.
+2. GATE CLOSED: a tall arch of twisted pale bone-coloured roots with a small bronze bell hanging on top of the arch, its opening filled completely with tangled dark roots.
+3. GATE OPEN: exactly the same arch and bell, same size, same roots, but the opening is clear and filled with a solid sheet of warm golden dawn light.
+4. LANTERN UNLIT: a waist-high standing bronze and glass lantern on a gnarled root post, dark cold blue-grey glass, no flame.
+5. LANTERN LIT: exactly the same lantern and post, same size, with a warm gold flame inside and glowing amber glass.
+6. BONFIRE: a strong tall fire of orange and gold angular flames on stacked logs inside a ring of grey stones.
+7. BONFIRE DYING: exactly the same logs and ring of stones, same size, charred logs with only three small low flames and red embers.
+8. CROWN: a small crown made of gold leaves, floating, seen slightly from above, no head under it.
+
+Fire, flames and light are painted as solid crisp torn-paper shapes with a clear edge, never as soft haze or a halo around the prop. Fully transparent background. No ground, no grass, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

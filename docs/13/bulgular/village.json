@@ -1,0 +1,127 @@
+{
+ "verdict": "Mostly gone, but only for the first fall. Win or lose the first valley, you now come home with a beast you care about, a gift from Mina, something to do, and a village worth looking at. The dig, Orrin building the forge and the scarf really work.\n\nIt comes back one valley later. In my skip-everything run the second fall landed on night 9: level 1, Mina's gift stolen, no forge. The only way down was an Elder with 126 HP, showing \"You would fall\" on turn 1.\n\nThe best moment is also told wrong. The text says the beast drags you up; the screen shows you sliding up on your knees with the beast trotting behind. Anybody who restarts a winter in the same session loses that scene altogether.\n\nThe village lives, but people turn into see-through double pictures while they walk and hammer.\n\nThe writing is warm and dry, usually right, and sometimes contradicts what just happened.\n\nHow I tested: only Lal, in short steps from save to save. In the two losing runs I just ended turns, so they show where falls lead, not how often they happen. I read all scenes in the code and saw seven on screen, through edited saves. I heard no sound and did not measure frame times.",
+ "findings": [
+  {
+   "severity": "blocker",
+   "title": "A second fall puts a new player at level 1, with no gear, in front of the first Elder",
+   "evidence": "rules/src/run.rs:379 (`self.falls == 0`). Skip-everything run from an empty save: fall 1, home on night 3; dig, night 4; first stop of the next trip on night 5, fall 2, 'it is night 8 now'; home on night 9. Save /tmp/claude-1000/dipkok-work/labs/village/review/s-d2.json: level 1, 0 XP, nothing worn (Mina's Climbing Gloves were taken), no forge, and home.trips holds only 'The Elder's den'. 'Sleep a night' is gone too. The Elder has 126 HP, you have 32, and 'You would fall' stands there on turn 1. Shots: review/shots/village-rv-B2.png, village-rv-C0.png, village-rv-C1.png. I only ended turns in both fights, so this shows where two falls lead, not how likely they are.",
+   "fix": "Use `self.elders == 0 && goal != Goal::Elder` instead of `self.falls == 0 && goal != Goal::Elder` in toll(). The rule stays one sentence: 'Until the first Elder a fall costs one night.' Also never let a hunter steal a piece whose name starts with 'Mina's'. Run the meter again afterwards."
+  },
+  {
+   "severity": "important",
+   "title": "Restart a winter in the same session and the whole homecoming scene is missing",
+   "evidence": "src/town.rs:185 returns early when (visits, night) is the same as before, and nothing resets Town on Cmd::Begin. Reproduced: first evening after a fall (night 3), Save and leave, New winter, Start over, fall again, home on night 3. No climb, no drag, no words from Edda, and the chest did not open by itself in the 5 to 6 seconds before I pressed Enter. You already stand by the fire, and last winter's boar runs down the stairs while the new turtle comes up, both in Mina's scarf. Shot: review/shots/village-rv-w0.png, enlarged in review/cw.png. By reading: in this state `here.len() - own.len() - 1` at town.rs:288 is 0 - 1, which would panic in a debug build and wraps in release.",
+   "fix": "In Cmd::Begin add `self.town = default();`, or put run.seed into the key."
+  },
+  {
+   "severity": "important",
+   "title": "'Here you are.' gives away your first child without saying so",
+   "evidence": "src/village.rs:459. Winning run, second evening: Edda has a golden '!' and says 'I want company: a beast with a shell.' The answer reads 'Here you are. 50 amber'. One click and Nettle, the fox born the night before and the only beast in the Den, is gone. Before: den ['Nettle'], 10 amber. After: den [], 60 amber. No name, no question, no goodbye. Saves review/s-a12.json and s-a14.json, shots village-rv-t1.png, village-rv-A0.png, village-rv-A1.png. It happens while the first wishes are still leading the player around, so the '!' looks like part of them.",
+   "fix": "run.fills(o) already returns the beast's id: write 'Take Nettle with you.' as the answer. Don't let Want::Kin orders come up while folk.wish > 0."
+  },
+  {
+   "severity": "important",
+   "title": "The beast doesn't drag you: you slide up the stairs on your knees and it trots behind",
+   "evidence": "src/town.rs, 'Dragged by the collar': the hero starts at STAIRS[0] and goes first, the beast starts at STAIRS[1] in the walking branch and arrives behind. Film strip review/cz.png, rows 1 and 2, and review/cn.png: first the hero alone and upright on her knees, then a gap, then the boar. Straight after that Edda says 'Truffle dragged you up here. Every step, I heard it.' This is the picture the first ten minutes are built on.",
+   "fix": "When `fell`, let the beast lead by about 50 px with its face towards the hero, walk both at its pace, and use the lying pose instead of the kneeling one."
+  },
+  {
+   "severity": "important",
+   "title": "People and beasts turn into see-through double pictures when they move",
+   "evidence": "src/town.rs pose() and draw() blend two painted poses. By the code the hero is in a blend for 40% of every step, beasts for 33%, people for 25%, and Orrin for about 23% of his hammering. Snapshots taken at random moments, enlarged in review/co.png: Bly almost invisible with two heads, Orrin double, the hero see-through on the stairs, the moth and the boar as ghosts. Shots village-rv-n2.png, village-rv-n3.png, village-rv-n5.png, village-rv-o0.png. Standing still they are crisp. The plan says nothing may get ghosted.",
+   "fix": "Switch the pose at once in the village (mix = 1.) and keep the small hop that hides the change, or take over the motion lab's walk when it is merged."
+  },
+  {
+   "severity": "important",
+   "title": "After the dig, Enter and the golden button lead past Orrin, Tamsin and the free piece",
+   "evidence": "src/game.rs:780 only follows wishes 1 and 2, and 'Go down' turns golden again from wish 3 on. Played with Enter only: chest, Bly, sleep, then the next Enter opened 'Which way down?' with 40 amber in hand and the forge a ruin. That is how I reached night 9 without a forge. Shots village-rv-y0.png, village-rv-y1.png. The builder's report says Enter takes you through these steps.",
+   "fix": "Match `Some((1..=4, _, Some((f, true)))) => Cmd::Talk(f)` and `Some((5, ..)) => Cmd::Place(Place::Forge)`, and keep 'Go down' dark while wish is 1 to 5 and can be done."
+  },
+  {
+   "severity": "important",
+   "title": "The first hint tells you to stop your own beast from evolving",
+   "evidence": "src/battle.rs:1210 checks `!g.omen.meals.is_empty()` without asking who eats. First valley: I sent Lint out and the forecast said 'Lint eats and evolves', the best thing that can happen. The golden hint above the board read 'What eats, grows. Stop it, or stand in the way.' Shots village-rv-e1.png, village-rv-e2.png. The line is older than this lab, but only now does everybody have a beast in the first valley.",
+   "fix": "If the eater is a friend, say 'Lint will eat, and grow. Let it.' Keep the old line for foes."
+  },
+  {
+   "severity": "important",
+   "title": "Mina's beast can be lost for good, and Bly's wish then never ends",
+   "evidence": "rules/src/home.rs:272 house() sends any beast below when the Den is full, Mina's too, and Run::adopt calls it when a new one walks with you. Throwaway test cub_lost_when_den_is_full in review/crate/rules/tests/review.rs: the Den is full, you take the newborn along, and minas() is None with 'There was no bed for Lint. It waits for you.' Wish 2 still says it can be done, and send_cub() does nothing. The game promises 'It always finds the way home.' I reproduced this in the rules, not by playing up to it.",
+   "fix": "In house(), let Mina's beast in even when the Den is full: `if self.home.full() && !h.minas()`."
+  },
+  {
+   "severity": "important",
+   "title": "Bly's last gift disappears when the Den is full",
+   "evidence": "rules/src/folk.rs, answer(), Folk::Bly 1 calls self.house(h) and ignores the result. Test blys_gift_with_a_full_den: the answer promises 'It comes home with you: grown, with two gifts.' Then 0 new beasts in the Den, the vow is spent, and there is only an echo 'There was no bed for Flint. It waits for you.' This is the reward for a story in four scenes.",
+   "fix": "Push it into home.den directly, one over the limit. It sleeps in Bly's bed anyway."
+  },
+  {
+   "severity": "important",
+   "title": "People talk to you about yourself as if you were somebody else",
+   "evidence": "rules/src/folk.rs:533-535, 585 and 634 never compare last.hero with the hero of this winter. The game keeps your last hero selected, so this is the usual case. Test same_hero_again, playing Lal after Lal: 'Lal left a debt here last winter. You've got honest eyes.' 'Lal took my best blade down last winter. Night 3. Good blade.' 'Last winter Lal brought the sun back.'",
+   "fix": "Add `l.hero != r.hero.class` to these lines, and write one line each for the same hero, such as 'You still owe me from last winter.'"
+  },
+  {
+   "severity": "important",
+   "title": "Lines that contradict what just happened",
+   "evidence": "(1) Forge page right after you built it: Orrin's card still says 'Get me a roof and a fire, and I'll make you anything.' Shots village-rv-r9.png, review/mt.png. (2) folk.rs:566 'You broke the stones? With what? Show me the edge.' The map says 'You can't break the three stones, only beasts can.' (review/my.png). (3) After Orrin pulled all nails but one he still says 'Four thousand one hundred and twelve' and 'forty nails' (7 times in the test lines_beside_facts). (4) First evening after a win, minutes after you met it, Bly says 'I painted a star on Dumpling' and Orrin can say 'Truffle leaned on my wall' (test output). (5) 'It took your Mina's Climbing Gloves.' (village-rv-B2.png).",
+   "fix": "(1) Speak Orrin's line anew in build(). (2) 'They broke the stones for you? Clever. Bad for the stones.' (3) Ask for vow(O) != 1. (4) Ask for visits > 1 in the has(..) lines and the two about the cub's tricks. (5) Drop 'your' when the name begins with 'Mina's'."
+  },
+  {
+   "severity": "important",
+   "title": "Three story scenes don't hold together",
+   "evidence": "rules/src/folk.rs. Line 176, Edda: 'I read it every night for seventy years', then she asks you what it says and answers 'So he knew.' She would know it by heart. Line 173: you answer 'Where are the cakes?' and nobody has mentioned cakes; she spoke of her teeth. Line 246, Bly: after 'It can't stay here.' the beast leaves, yet the next scene begins 'The one from under the straw came to my bed tonight', and it is a different animal. Test the_one_under_the_straw: Willow the newt is sent away, Smoke the toad comes home, and Willow still waits below.",
+   "fix": "Edda: 'Grandfather wrote on the first beam. He told me never to read it. Now I can't.' Cakes: let her say 'where my teeth are, and the cakes'. Bly: keep the hidden beast in People and use the same one in both scenes."
+  },
+  {
+   "severity": "small",
+   "title": "The gift from Mina's chest gets no answer",
+   "evidence": "src/game.rs:564: Cmd::Chest closes the page at once. Shot village-rv-p2.png, 1.2 seconds after choosing: the village again, already with Bly's wish. Nobody says a word, and nothing shows that you wear it. Bly's dig and Tamsin's parts close the same way.",
+   "fix": "Use the reply that Talk already has: Edda says 'It suits you. It suited her too.' and below it the name of the piece."
+  },
+  {
+   "severity": "small",
+   "title": "The chest ignores Enter and doesn't show its keys",
+   "evidence": "Shots village-rv-p0.png and village-rv-p1.png: Enter does nothing. Keys 1 to 3 work, but the cards carry no numbers, while the level-up cards do (review/mj.png).",
+   "fix": "Draw the same small numbers on the three cards."
+  },
+  {
+   "severity": "small",
+   "title": "Edda asks where you found the beast every morning until you open the chest",
+   "evidence": "Test scarf_line_repeats: nights 4, 5 and 6 all begin with 'That's Mina's scarf. I knitted it. Where did you find this one?' Somebody who goes down or sleeps before the chest opens will hear it again each time.",
+   "fix": "In speak() also ask for home.visits == 1 and !since.slept."
+  },
+  {
+   "severity": "small",
+   "title": "Figures stand in and on each other",
+   "evidence": "review/cp.png and review/co.png: Edda waits at at(1088, 662) with her feet on the front rail of the platform. Lint lies down on top of her, because the beast's place is beside the same spot. Orrin visits Edda and stands on the edge of the bridge, half in front of her, with two '!' side by side. The words over the beast cover the hero's head.",
+   "fix": "Move Edda's waiting place about 40 px up and to the right, away from the beast's place, and let visitors stop 80 px away instead of 46."
+  },
+  {
+   "severity": "small",
+   "title": "'You get 3 nights back' keeps your beasts away 3 nights longer",
+   "evidence": "Test nights_back_with_somebody_away: an errand due in 3 nights is due in 6 after Tamsin's choice, because only run.night moves.",
+   "fix": "Take the same number of nights off away.back and Kin.tired."
+  }
+ ],
+ "best": [
+  "Mina's beast in her yellow scarf in the first valley: easy to spot, hunted, and yours whether you win or fall. It even evolved with the scarf on.",
+  "The first evenings as one small wish at a time in the corner, with a face and one sentence. No tutorial text needed.",
+  "The dig: one night, it climbs the stairs in the morning and says 'Lint dug up 30 amber, and mud.'",
+  "The forge going up in front of you: scaffold, dust, a jump, then smoke from the chimney.",
+  "The talk page: large portrait, two or three lines, and what an answer brings written at its end. One click to leave.",
+  "The voice. 'I'd put you down as dead. I'll rub it out.' 'You finished Ember? It had a name.' 'Did he have a kettle with him?'",
+  "The clapper under Edda's pillow, Orrin's nails and Tamsin's humming barrels: all three touch the main story.",
+  "Lines that know who beat you, what was stolen and how last winter ended.",
+  "The four painted people, crisp when they stand still, each at their own work."
+ ],
+ "cut": [
+  "The page about the pack's child between 'You fall' and the stairs on the first fall. It cuts the best scene in two (review/ml.png).",
+  "'Two newt pieces lend Ember' on the cards in Mina's chest. Nobody can understand that rule on the first evening.",
+  "The grey line about what earns trust at the bottom of every talk. It already stands in the tip under the portrait.",
+  "Endings that only change a number: 'the Hart has a third less HP', 'Everything at the market costs half', 'Orrin asks no more amber'. The plan forbids such rules. Keep the choice, but give it something you see or do.",
+  "'{asker} has asked for you twice. I said you're expensive.' It can be said on the day the order appears.",
+  "Bly's line 'We sit up with yours, it and me. Nobody limps here.' It repeats her answer from the scene almost word for word.",
+  "'That hum? That's the wind.' and 'The cart's only packed because I like it tidy.' once Tamsin has told you the truth about them."
+ ]
+}

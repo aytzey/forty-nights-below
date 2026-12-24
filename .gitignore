@@ -1,5 +1,4 @@
 dipkok
 dipkok.new
 target
-assets/*
-!assets/shaders
+__pycache__/

@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same character, same size, same face, same costume, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep cloak, hair and weapon close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact character: keep his face, skin, beard, helm, cloak and shield. The SECOND image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy its character. The third image is the finished sheet of another creature of the same game: match its clean cut-out finish and its layout discipline.
+
+Character: BORAN, a broad Black warden in his forties. Dark brown skin, thick black beard, steady dark eyes, bronze helm with two short cream horns and gold trim, open face, ochre-yellow scarf cloak wrapped around the shoulders and ending at the knee, dark brown leather and bronze armour, thick forearms with leather bracers, heavy boots. On his left arm a round bright teal wooden shield with a gold rim and one big gold leaf. In his right hand a short heavy war hammer with a blocky bronze head and a wooden grip.
+
+Proportions: heroic but compact, about 5 heads tall, head and hands slightly large, so the face and the eyes read clearly when the figure is only 150 pixels high. Bold simple silhouette, few large shapes, no fussy small detail. He is a wide, square, heavy silhouette.
+
+All poses in side three-quarter view FACING RIGHT, one hammer, one shield, two arms, two legs:
+1. READY: standing calm and solid, shield in front of the body at waist height, hammer hanging low, face fully visible above the shield.
+2. WIND-UP: hammer raised high above and behind the head with a bent elbow, shield forward, body twisted back, knees bent, eyes locked to the right.
+3. STRIKE: hammer in the right hand only, slammed forward and down to the right, its head low in front of the feet, body lunging after it, mouth open in a roar, the round shield still strapped on the left forearm and clearly visible.
+4. LEAP: in mid-air jumping to the right, knees bent, both boots clearly off the ground, hammer drawn back, cloak streaming to the left. Painted higher in its cell than the standing poses.
+5. HURT: recoiling backwards to the left, still facing right, shield raised close to the chin as a guard, face grimacing above it, back foot sliding.
+6. FALLEN: down on both knees, head bowed, shoulders slumped, empty hands on the thighs, hammer and shield lying at his knees.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

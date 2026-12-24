@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same person, same size, same face, same clothes, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep hair, cloth and tools close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact person: keep face, hair, skin, clothes and colours. The SECOND image is another character of the same game and only the painting STYLE and the drawing of full figures to match: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy that character.
+
+Character: ORRIN, a broad heavy smith in his fifties. Singed copper beard, small round soot-blackened goggles pushed up on his forehead, one ear missing a piece, cream shirt with rolled-up sleeves over big forearms, long scorched leather apron with a small gold anvil on it, dark trousers, heavy boots.
+
+Proportions: storybook figure, about 4.5 heads tall, very broad shoulders, short legs, head and hands slightly large, so the face reads clearly when the figure is only 110 pixels high. Bold simple silhouette, few large shapes, no fussy small detail.
+
+All poses in side three-quarter view FACING RIGHT, full figure from head to shoes, two arms, two legs:
+1. STANDING: arms crossed over the apron, feet apart, proud, a little grumpy.
+2. HAMMER UP: a big smith's hammer raised high behind his head with one hand, the other hand holding small tongs low in front of him, eyes on the work.
+3. HAMMER DOWN: the same hammer has just struck down in front of him at hip height to the right, body bent into the blow, tongs still in the other hand. No anvil, nothing under the hammer.
+4. GREETING: he looks up to the right, one big hand raised in a short wave, the hammer hanging in the other hand, a smile half hidden in the beard.
+5. RIGHT STRIDE: walking to the right, heavy steady steps, arms swinging, the hammer in his belt, right leg forward with the heel landing, left leg stretched back on its toes.
+6. LEFT STRIDE: the opposite moment of the same walk, left leg forward with the heel landing, right leg stretched back on its toes. The two strides must clearly show opposite legs in front.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

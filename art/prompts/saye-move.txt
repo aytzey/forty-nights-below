@@ -1,0 +1,12 @@
+Four poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 2 columns x 2 rows, read left to right, top row first. Same person, same size, same clothes, same colours, same outline in every pose. Each pose is centred in its own quarter with at least 8% empty margin on every side. Nothing touches or crosses into another quarter or the sheet edge.
+
+The attached image shows this exact hero in other poses. Copy the hero faithfully: same face, same hair, same body proportions, same costume, same weapon, same colours, same painting technique (hand-painted gouache storybook cut-out, angular planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right). Do not redesign anything.
+
+Three-quarter view FACING RIGHT. Poses 2 to 4 are three moments of one brisk walk to the right:
+1. READY: exactly the first standing pose of the attached image, unchanged, same size.
+2. RIGHT STRIDE: long step, right leg far forward with the heel landing, left leg stretched back on its toes, cloak and hair trailing left.
+3. PASSING: weight on the right leg, the left knee lifted and passing beside it, body a little taller, cloak settling.
+4. LEFT STRIDE: long step, left leg far forward with the heel landing, right leg stretched back on its toes, cloak and hair trailing left.
+The two strides must clearly show opposite legs in front.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

@@ -1,0 +1,14 @@
+One finished, fully opaque game background painting, landscape 16:9 (wide format), edge to edge, no border.
+
+The attached image is the STYLE to match exactly: hand-painted gouache storybook illustration, angular torn-paper planes of colour, visible brush grain, small gold-leaf accents, deep shadows. Copy only its hand and materials, NOT its characters: no wolf, no deer, no girl, no village.
+
+Subject: the calm stage for a family portrait of wild animals that will be added later. A long, nearly empty, LEVEL grassy ridge at blue dusk, seen from the side at eye height. A huge pale bone-white moon stands low behind the ridge, centred, large (its diameter about half the picture height), partly hidden by the ridge line. Far, faint, blue layered hills in mist. Dark silhouettes of giant twisted roots frame only the far left and far right edges.
+
+LAYOUT, very important:
+- The ridge line is straight and level across the whole width, at about 65% of the height from the top.
+- The lower 35% of the picture is dark, quiet, flat grassy ground in deep blue-green, low contrast, with only short soft grass strokes. A row of animals will stand there, so keep it empty and calm.
+- The sky is a smooth dusky blue with very few small stars or gold flecks. Spacious and silent.
+
+Colour: deep blue and indigo dusk, pale bone moon, dark teal-green grass, tiny gold accents. No red.
+
+No characters, no animals, no birds, no figures, no buildings, no text, no letters, no user interface, no border.

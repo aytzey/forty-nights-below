@@ -1,0 +1,100 @@
+{
+ "verdict": "Mostly gone, in the first winter. The beasts remember now. At a verdict Sorrel asks \"Does Briar eat enough?\" while Briar, its child, watches. You see who loses a heart before you finish. Your own beast says \"You knew that was my mother.\" The leap is the best new moment. It is on the page before End turn, and in 19,834 forced turn ends over 400 winters the forecast and the result never differed. I followed Clover through winter 23 at five saves, and every sentence I checked matched where it had been. The Den is fuller but still one flow.\n\nIt is not gone for good, for three reasons. The lines repeat every winter: 78% of a winter's lines also turn up in any one other winter, so by the fourth they are cards with captions again. Some lines are false: a helper beside you is \"Somewhere below.\", Bly asks whether a beast knows what it watched you do, and parents you finished still give advice. And in a crowd the bubble and the heart can sit on the wrong beast, or cover your own face.\n\nI found no panic, no save that fails to load and no state you can't leave. Fix the first five findings before the merge. Winter counts come from bots, not people.",
+ "findings": [
+  {
+   "severity": "important",
+   "title": "By the fourth winter nearly every line has been heard",
+   "evidence": "rules/src/say.rs SAYINGS has 148 lines, and `lore.said` (say.rs:338, 365) dies with the winter. Over 42 planner winters (/tmp/claude-1000/dipkok-work/labs/beasts/review/logs/Think.log) a winter has about 59 bubbles and 20 pleas. 78% of one winter's lines also occur in any one other winter, the fourth winter brings about 7 new ones, and 54 lines occur in more than 85% of winters (\"What do we do with them?\", \"Get it over with.\", \"I'm so tired.\", \"Well.\", \"I saw that rock too late.\").",
+   "fix": "Keep the used line numbers in Save next to `stones`, and let `speak` prefer lines not used in earlier winters. Say the generic tier 1 lines less often."
+  },
+  {
+   "severity": "important",
+   "title": "A beast fighting beside you is \"Somewhere below.\"",
+   "evidence": "rules/src/life.rs:493 `now()` never looks at the board, and src/battle.rs:1287 prints it on every friend's card. Seen: beasts-sc1.png (Sorrel, \"yours\", \"Somewhere below.\") and its book page beasts-sa3.png, whose last entry is \"It came to help you on the Brink.\" Both are in /tmp/claude-1000/dipkok-work/shots. Save: review/dump/h53/055-n8-turn-Cage.json. A freed beast beside you can also read \"In a cage in the Frost. 7 nights left.\" (review/logs/scan.txt: 173+ states of the first kind, 15 of the second; first case dump/h56/109-n19-turn-Cage-open.json, Bramble II).",
+   "fix": "In `now()`, after the Finished check, look the id up in the running fight: \"Stands beside you.\" for a friend, \"Stands against you.\" for a foe."
+  },
+  {
+   "severity": "important",
+   "title": "Bubble and heart land on the wrong beast, and a bubble can cover you and your Death mark",
+   "evidence": "beasts-sa1.png (review/dump/h53/055-n8-turn-Cage.json): Nettle, level 3 at [1,2], says \"If it comes to that, I'm in front.\" and will leap. The tail and the heart both sit on Sorrel's face in the hex above. beasts-sb2.png, after the leap: \"Don't tell my father.\" covers the hero's head, touches the word \"Death\" and hides a number by the gate. src/battle.rs:529 puts the hero only into `placed` (soft, cost 60 in src/life.rs:171), not into `red`. The heart is drawn at `head(p, a)` around battle.rs:514 without looking at who stands there.",
+   "fix": "Put the hero's rectangle and the loss mark into `red`. When a unit stands in the hex above the speaker, hang the bubble and heart at its side, and outline the speaker in gold while it talks."
+  },
+  {
+   "severity": "important",
+   "title": "Bly asks whether a beast knows, though it stood there and watched",
+   "evidence": "rules/src/say.rs:465-467 ignores the third field of `Deed::Grief`. In 126 bot winters 29 of 76 such questions were about a beast that was there. Winter 4: on night 3 Willow's page says \"It saw you finish Marrow, its mother.\" and Willow tells you \"You knew that was my mother.\" On night 6 Bly asks \"Does Willow know it was you? About its mother?\" (review/logs/dump-4.log).",
+   "fix": "Ask this only when the Grief flag says it was not there. Keep \"was up all night\" for the others."
+  },
+  {
+   "severity": "important",
+   "title": "Parents you finished still give advice",
+   "evidence": "rules/src/say.rs:296 picks a parent only by `spared() > 0`. In the logs of 126 winters, 19 of 207 parent lines came when you had finished both parents (Think.log, seed 47527 Lal night 33 Smoke II; seed 39608 Boran night 35 Wren II). In my test, seed 11 on night 29 says \"Don't tell my father.\" although you finished him on night 18 (review/logs/review3.txt).",
+   "fix": "In `blank(\"parent\")`, skip a parent whose life has a `Finished` deed."
+  },
+  {
+   "severity": "important",
+   "title": "Clicking \"Walk with me\" back and forth writes things that never happened and makes rivals",
+   "evidence": "rules/src/home.rs:683-695 notes Walks and Passed at the click, not when you leave. Test r1 in review/rules/tests/review.rs: on night 2, without leaving home, the pages say \"It watched you leave with Clover V.\" and \"You took Ember V along instead.\" The two are rivals from then on (\"It can't stand ...\", Bly's bucket). The builder's truth test only checks that a swap took place.",
+   "fix": "Write Walks and Passed when you go down, comparing who walks now with who walked on the last trip."
+  },
+  {
+   "severity": "important",
+   "title": "The button says \"Tomorrow\", but tomorrow it still says \"Tomorrow\"",
+   "evidence": "rules/src/life.rs:460 resets `petted` only on coming home from a trip. src/village.rs:454-455 shows \"Tomorrow\". Seen: beasts-rz1.png (night 14, after petting Moss), then Sleep a night, then beasts-rz3.png still says \"Tomorrow\" and beasts-rz4.png answers \"You've petted somebody already.\" In test r2 it stayed locked while sleeping through nights 3 to 6.",
+   "fix": "Reset `petted` on every new night at home, or label the button \"After the next trip\"."
+  },
+  {
+   "severity": "small",
+   "title": "An errand without a heart tells the wrong story",
+   "evidence": "rules/src/life.rs:226 has one text for success and failure. Test r3 (review/logs/review2.txt): seed 40 failed and brought nothing, yet its page can read \"It did your errand ..., and didn't come home.\" Seed 1 can read \"It came home from the Grotto with fox fur.\" directly before \"... didn't come home.\" The errand card promises \"It does this and never comes home.\" (src/village.rs:378), but on seed 217 the beast was caged instead.",
+   "fix": "Use a second sentence for failure (\"It went to the Grotto for you, and kept walking.\"), use only the \"It brought ...\" form for strays, and say \"It won't come home from this.\" on the card."
+  },
+  {
+   "severity": "small",
+   "title": "The heart tooltip in the Den can never appear",
+   "evidence": "src/village.rs:399 makes the hover area y 445 to 715. The hearts are at y 727 and are tested at line 435 inside `if over`. beasts-rw8.png: cursor on Yarrow II's hearts, no tooltip. The same tooltip works only inside the book (src/life.rs:64), so the Den never explains what a heart is worth on an errand.",
+   "fix": "Extend the hit area down over the plate, or test the hearts outside `if over`."
+  },
+  {
+   "severity": "small",
+   "title": "The same stone every winter",
+   "evidence": "Stones of 126 bot winters (review/logs, STONE lines): \"You let it go, and it became an Elder.\" stands on one in 32 of 42 planner winters, 41 of 42 spare-all winters and 40 of 42 careless ones. \"Father of N.\" or \"Mother of N.\" fills 119 of the 378 stones. A graveyard of ten winters will read as three sentences.",
+   "fix": "Put something only this beast did on the stone, such as the Elder's name and night, or whose child it was. Skip an epitaph type that the last winter used."
+  },
+  {
+   "severity": "small",
+   "title": "Missing articles in the life pages",
+   "evidence": "rules/src/life.rs:215-221. Seen in the logs: \"It brought you Foxfur Bracer from the Grotto.\", \"It brought shell plate from the Grotto.\", \"It came home with smoke jar in its mouth.\" By code only: \"Your own Shell Claws. How does it feel?\" (say.rs:116).",
+   "fix": "Write \"the Foxfur Bracer\" for gear, \"some shell plate\" for parts and \"a smoke jar\" for things, with one small helper. End the claw line \"How does that feel?\""
+  },
+  {
+   "severity": "small",
+   "title": "Nights run backwards on a page after the Mirror tale",
+   "evidence": "rules/src/tale.rs (Mirror: \"You get 3 nights back.\") lowers the night while the deeds keep their old one. 6 of 126 winters. Winter 4, Quill: Night 5 born, Night 6 \"It let you touch it.\", then Night 5 \"You finished its father, Peat.\" Also winter 11: night 15, then 14.",
+   "fix": "Write one entry at the step (\"You stepped into the water. Three nights came back.\"), so the page explains the jump."
+  },
+  {
+   "severity": "small",
+   "title": "Right click does not open the book \"anywhere\"",
+   "evidence": "docs/DESIGN.md:125 promises \"right click anybody anywhere\". `p.alt` is set only in src/battle.rs:543 and src/village.rs:400. Nothing happens on a beast in the village yard (beasts-rw0.png) or on the Elder's page (beasts-rv4.png).",
+   "fix": "Set `p.alt` in the village yard and on the Elder's page too, or change the sentence to \"in the Den and in a fight\"."
+  }
+ ],
+ "best": [
+  "The leap: gold dots, a heart, \"Nettle takes the blow for you\" and \"HP 2 to 1\" before End turn, then the short scene (beasts-sa1.png, beasts-sa7.png). The forecast matched the result in all 19,834 forced turn ends.",
+  "The verdict page: the plea, who is watching, which night you let it go, and \"Briar loses a heart\" under Finish before you choose (beasts-va1.png, beasts-va2.png).",
+  "Lines that come from real history: \"Does Briar eat enough?\", \"You knew that was my mother.\", \"Go on. Like Grit.\", \"They made me Elder. That was your doing.\", \"Nine nights I waited in that cage.\"",
+  "The book: one clear page, clickable family, and a story whose entries matched the saves for Clover from night 1 to night 40.",
+  "Bly's evening lines about the bowl, the bucket and who won't eat beside whom, together with beasts that really sleep side by side or turned away.",
+  "The enemy card that says \"It is Nettle's sister. Nettle is watching.\" before you strike (beasts-sc2.png).",
+  "A failed or heartless errand has a cost you feel: limping home, a cage with nights left, a beast that stays away.",
+  "Three stones at the end of a winter, kept across winters."
+ ],
+ "cut": [
+  "Generic bubbles that any beast could say: \"Well.\", \"It's nothing.\", \"I felt that.\", \"Not the soft side.\", \"What do we do with them?\". About one bubble every second turn is too many. Silence makes the personal ones stronger.",
+  "The same beast talking several turns in a row (winter 11, night 13, Briar: five turns running).",
+  "Moon-hare entries in the life pages. They push real events out of a page with limited room. Keep only the first one.",
+  "\"X is the other father\" and \"my other mother\": it reads clumsy (beasts-sa3.png). \"Nettle is its child, with Dawn.\" is enough.",
+  "The \"Tomorrow\" state of the pet button as its own rule: one pet per night, and hide the button when it is used."
+ ]
+}

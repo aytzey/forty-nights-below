@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <defs><linearGradient id="night" x2="0" y2="1"><stop stop-color="#184747"/><stop offset="1" stop-color="#050d1a"/></linearGradient></defs>
+  <rect width="122" height="122" x="3" y="3" rx="32" fill="url(#night)" stroke="#f7c476" stroke-width="4"/>
+  <path d="M64 101V55 M64 64 Q38 58 45 27 M64 64 Q90 58 83 27 M47 49L32 39 22 21 M81 49L96 39 106 21 M64 69L34 83 19 77 M64 69L94 83 109 77 M47 79L40 101 M81 79L88 101" stroke="#ffcd74" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m64 13 11 18-11 18-11-18z M64 91l9 13-9 13-9-13z" fill="#6df7cc"/>
+</svg>

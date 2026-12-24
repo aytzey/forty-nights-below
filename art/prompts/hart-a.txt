@@ -1,0 +1,11 @@
+TWO poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 2 columns x 1 row, left half and right half, each 768x1024. Same creature, same size, same colours, same outline in both poses. Each pose is centred in its own half with at least 8% empty margin on every side, antlers and tail included. Nothing touches or crosses into the other half or the sheet edge: draw the creature compact enough (tall rather than long) that a clear empty vertical gap stays in the middle of the sheet.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy its character. The second attached image is the cover painting: copy the material and head of the giant white beast in it (pale bark and birch strips, long calm wolf-stag muzzle, branch antlers with maple leaves), but not its scenery, village or girl.
+
+Character: THE WHITE HART, ancient king of the forest and the final boss. An enormous bone-white creature, half stag, half wolf: a tall noble stag body on four long strong legs with dark cloven hooves, deep wolf-like chest and thick ruff, long calm muzzle, its whole coat made of overlapping pale bark and birch strips in cream, ivory and cool grey angular planes. Vast branching antlers like old tree limbs, hung with red and gold maple leaves. Calm amber eyes, a small gold-leaf diamond on the brow, gold-leaf cracks in the bark on shoulder and antlers. Majestic, sacred and frightening, not cute, no clothes, exactly four legs, one head.
+
+Both poses in side three-quarter view FACING RIGHT:
+1. READY (left half): standing tall on all four legs, chest out, head high, antlers spread like a crown, gazing calmly to the right.
+2. WIND-UP (right half): weight pushed back on bent hind legs, neck arched, head and antlers lowered toward the right, one front hoof scraping, the maple leaves on the antlers now glowing warm gold.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

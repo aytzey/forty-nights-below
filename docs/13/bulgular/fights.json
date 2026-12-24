@@ -1,0 +1,93 @@
+{
+ "verdict": "Mostly gone, but not all of it. All seven scenes read from picture, sentence and marks, and most change where I stand: I leave the row, plug the hole, and let two packs meet. None is a nuisance; the burrow is the hardest. Elders and Hart announce themselves well.\n\nTwo halves of the fault remain. Tempo: only the duel is short (3.2 turns). The other scenes last 5.6 to 7.4 turns, plain valleys 5.8, and no fight is a siege. Arrival: in 81 of 150 simulated winters the first scene comes only in valley four, so a new player's first evening still feels like version 12.\n\nThree Elders (shellback, toad, newt) have a moment that almost never touches you.\n\nThe rules are solid. Forecast equalled the real night in every one of 8,250 random fights (all scenes and goals, half of them with a leader at half HP, saved and reloaded on the way), with no panic, and every scene was won. The screen is weaker: twice it hides something the forecast knows, the waking sleeper and the lost duel.\n\nBots, 48x3 runs, clean version 12 against this: H 53 to 55, G 86 to 79, spare-all 69 to 62. All near target; the builder's \"H 43%\" baseline is wrong. Frame p99 was 21.3 ms, against 23.1 for version 12 under similar load.\n\nI judged from screenshots and bots, not long play.",
+ "findings": [
+  {
+   "severity": "important",
+   "title": "The sleeper wakes tonight and the board doesn't say so",
+   "evidence": "src/battle/scene.rs `ground` draws the danger ring only when `q.awake` is already true. When a hunter's marked blow will wake it, nothing is shown. In 138 sleeper fights of the G bot, 113 of 183 wakings were by hunters at night (H: 118 of 172), so this is the usual case. Seen in /tmp/claude-1000/dipkok-work/labs/fights/review/shots/S-wk.png (left): the hex two steps from the bear is calm teal, but hovering it shows -8 and a throw of two hexes, with no cause on screen. Save: review/keep/10-019-n3-turn-Seed-Sleeper.json.",
+   "fix": "Set a flag in Omen::read on Event::Rouse, and draw the same red ring and glow when `q.awake` or that flag is set."
+  },
+  {
+   "severity": "important",
+   "title": "Last turn of a duel: the button hides that you are about to lose",
+   "evidence": "/tmp/claude-1000/dipkok-work/labs/fights/review/shots/S-last.png: last moon, the button says \"HP 64 to 44\", also when hovered. One click later: \"It walks away. No XP, no amber.\" src/battle.rs:1214 knows dead, done and fire, but not Outcome::Failed. The forecast has Event::Parted, so the game knows. 44 of 82 duels of the H bot and 30 of 105 of the G bot end this way. Save: review/keep/13-031-n6-turn-Alpha-Duel.json.",
+   "fix": "Add `lost: c.after.over == Some(Outcome::Failed)` to Omen and one line in the button text: \"It would walk away\", in coral."
+  },
+  {
+   "severity": "important",
+   "title": "Bad ground turns the board into a black hole",
+   "evidence": "The plan asks for cliff, mist or water, \"not a black hole\". /tmp/claude-1000/dipkok-work/labs/fights/review/shots/S-ed.png: from turn 5 on, 51% (Frost) and 52% (Grotto) of the board area is nearly black (all channels under 14 of 255), 44% on the Brink. After the first ring falls in the Frost it is 26% (fights-rv-edge-4.png). The two new pictures frost-pit and grotto-pit are 73% darker than 12; brink-pit is 50%. Side by side the pits merge into one flat black area.",
+   "fix": "Lay drifting mist or a faint far floor over all fallen hexes together, or lighten the inside of frost-pit and grotto-pit."
+  },
+  {
+   "severity": "important",
+   "title": "The Elder moments of shellback, toad and newt touch nobody",
+   "evidence": "How often the hero stood on a mark when it happened. G bot: shellback 0 of 17, toad 0 of 28, newt 1 of 32. H bot: 0 of 18, 1 of 35, 0 of 37. All 176 Elder moments of the G bot together cost 53 HP. Their marks lie exactly two hexes from the Elder, so standing right beside it is already safe. Fox (37 of 58) and moth (20 of 26) do reach you. The moment also happens in fewer than half of the Elder fights (176 of 432 for G, 215 of 432 for H), because the Elder is beaten or stunned first. Data: review/G.txt and review/H.txt.",
+   "fix": "In `great` (rules/src/elder.rs) let these three also mark the six hexes beside the Elder. Then a melee hero has to leave, stun it or beat it now. Measure the bots again afterwards."
+  },
+  {
+   "severity": "important",
+   "title": "Most players meet their first scene only in valley four",
+   "evidence": "150 simulated winters with random ways (test `how_often` in /tmp/claude-1000/dipkok-work/labs/fights/review/rules/tests/probe2.rs): first scene in valley 2 in 29, valley 3 in 38, valley 4 in 81, valley 5 in 2. rules/src/trip.rs gives each valley a chance of one in six and forces a scene only after three plain ones, and the first valley counts as plain.",
+   "fix": "Force a scene after two plain valleys as long as the winter has had none. Later valleys keep the present rule."
+  },
+  {
+   "severity": "important",
+   "title": "Tempo hardly changes: one short scene, no siege",
+   "evidence": "Turns per valley, G bot, 48x3 runs: duel 3.2, wind 5.6, plain 5.8, two packs 6.2, sleeper 6.2, herd 6.6, bad ground 6.9, burrow 7.4. The duel is about 3% of all valleys. Bad ground was meant as \"a short, hot fight\", but plain Hunt the Alpha takes about 7.4 turns, so it is hardly shorter. The last ring falls at the end of turn 4, and 65 of 86 such fights go on after that with the scene spent (S-ed.png shows the sentence \"Cracked hexes fall when the turn ends\" with no cracked hex left).",
+   "fix": "Let bad ground crack every turn from turn 2, down to the ten hexes, and give the leader there two thirds of its HP. That makes a second short scene without a new rule."
+  },
+  {
+   "severity": "important",
+   "title": "In Two packs you no longer see who is going to hit you",
+   "evidence": "src/battle.rs: the coral outline for hunters whose blow will hit you now needs `pack.is_none()`, so it is off for all hunters in this scene, the one with the most bodies on the board. /tmp/claude-1000/dipkok-work/labs/fights/review/shots/C-packs.png: the hero is due to lose 6 HP, and every hunter around her has only its violet or amber outline.",
+   "fix": "Drop `pack.is_none()` there, so the coral outline wins. The coloured hex, ring and level badge already show the pack."
+  },
+  {
+   "severity": "small",
+   "title": "The preview shows rocks where none will come, even over a pit",
+   "evidence": "/tmp/claude-1000/dipkok-work/labs/fights/review/shots/C-shell.png. Top: ghost roots on a marked hex. Bottom, one turn later: that hex is still the pit it was before, and the ghost had hidden it. `ghosts` draws on every mark, while `raise` skips pits, water, chests, occupied hexes and hexes that would cut the board. In the saved Elder turns nothing came up on 22 of 127 shellback marks. Save: review/keep/24-085-n10-turn-Elder.json.",
+   "fix": "Draw the ghost rock or pool only where the forecast board (`omen.after`) really has a new tile."
+  },
+  {
+   "severity": "small",
+   "title": "The last line gives your beast's work to the hunters",
+   "evidence": "rules/src/fight.rs `end` counts everybody who kneels during the blows in `tally[2]`, your own beast's victims included. Test `told_counts_your_beast` in review/rules/tests/probe2.rs: your boar beats two hunters, and the page says \"Two of them were beaten by their own.\", or in Two packs \"Two of them fell to the other pack.\"",
+   "fix": "Count only when the unit that struck is a foe, and in Two packs only when it is from the other side."
+  },
+  {
+   "severity": "small",
+   "title": "\"Three turns\" isn't true with a Bell Tower",
+   "evidence": "rules/src/run.rs adds one night for the tower after the duel has set its three. Test `run_details` in review/rules/tests/probe.rs: 4 turns with the tower, 6 with tower and oil. 46 of 105 duels of the G bot lasted longer than three turns. A win on turn 4 says \"You settled it in three turns.\" docs/DESIGN.md says it leaves after three.",
+   "fix": "Skip the tower's extra night in a duel, as `cold` already does, or let the line and the document name the real number."
+  },
+  {
+   "severity": "small",
+   "title": "Sleep dust looks the same as a blow",
+   "evidence": "/tmp/claude-1000/dipkok-work/labs/fights/review/shots/S-e1.png, top left: the old moth marks nearly every hex it sees in the same red with the same paw as real damage, plus a tiny z. With three other hunters' marks on top I could not tell in five seconds which red hexes hurt. Save: review/keep/22-131-n30-turn-Elder-open.json.",
+   "fix": "Paint the moth's marks violet, the colour already used for \"-2 AP next turn\", and leave red for damage."
+  },
+  {
+   "severity": "small",
+   "title": "The wind can park your own beast on the gate",
+   "evidence": "In random fights on Cage with wind, 7 of 250 came to a state where all hunters were down and the next goal hex was taken by your own beast; plain Cage had none (review/probe.txt, lines ALONE NO ROUTE). You then have to pay 1 AP to send it off, although walking is free by then, and the beast hides the gate. This is no dead end.",
+   "fix": "Let your own beast swap places with you on the gate or a goal hex once nobody is left to fight."
+  }
+ ],
+ "best": [
+  "The forecast is exact in all scenes and at all Elder moments: no difference in 8,250 random fights, saved and reloaded on the way.",
+  "The form: one picture and one sentence on the map stop, at the start of the fight and in the corner. I understood every scene without a tooltip.",
+  "Two packs really hunt each other: 36% of the hunters' marks have the other pack on them, and only 44% have you, against 73% in a plain valley.",
+  "The herd's marked row with small arrows and the first stags waiting at its end.",
+  "The burrow: eyes in the hole, and standing on it as a real choice. The G bot stood there at the end of 350 of 713 turns.",
+  "The wind arrows on every body and the outlined hex where you will land.",
+  "The White Hart: the whole board red, six teal hexes beside it.",
+  "The rearing banner: name, one sentence, everybody holds still, and then you have a full turn.",
+  "The new outlines, above all the duel island in the water."
+ ],
+ "cut": [
+  "The filler lines on the victory page that have nothing to do with a scene: \"It was over before it began.\" and \"Two of them were beaten by their own.\" They come after plain valleys too and soon repeat. Keep the lines about scenes.",
+  "The corner sentence once a scene is spent: bad ground after the last ring has fallen, the burrow when it is empty.",
+  "The line \"It turned its back on you and left.\" in `told`: the page asks for it only after a win, so nobody ever sees it."
+ ]
+}

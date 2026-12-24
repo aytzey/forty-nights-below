@@ -1,0 +1,13 @@
+Four poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 2 columns x 2 rows, read left to right, top row first. Same creature, same size, same colours, same outline in every pose. Each pose is centred in its own quarter with at least 12% empty margin on every side. Nothing touches or crosses into another quarter or the sheet edge.
+
+The FIRST attached image shows another beast of the same game: match its hand, its cut-paper planes and its finish, but paint a completely different creature. The SECOND image shows the herd this creature runs in: same animal.
+
+The creature: a WILD STAG of the night herd: strong, lean, very dark blue-brown body in large angular torn-paper planes, a shaggy darker mane on the neck, wide pale bone-coloured antlers that sweep back, one small glowing amber eye, a thin gold-leaf stroke along the back, pale lower legs, warm rim light from the upper right. Crisp thin dark outline. It must read as a running stag when only 110 pixels high.
+
+All poses exactly from the side, FACING RIGHT, at full gallop, four moments of one gallop, the body always at the same height:
+1. GATHERED: all four legs bunched together under the belly, back rounded, head low.
+2. PUSH: hind legs stretched back and pushing off, front legs lifting and bent.
+3. FLYING: stretched full length in the air, front legs reaching far forward, hind legs far back, neck out.
+4. LANDING: front legs touching down straight, hind legs swinging forward under the body.
+
+Fully transparent background. No ground, no dust, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

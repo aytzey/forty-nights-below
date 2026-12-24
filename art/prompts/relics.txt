@@ -1,0 +1,24 @@
+One opaque painted sheet, 1536x1024 landscape: twelve separate square game icons in an exact, perfectly regular grid of 4 columns x 3 rows. Every cell is the same size (384 wide, 341 high) and the cells sit directly against each other: no gaps, no gutters, no frames, no borders, no rounded corners, no lines between cells. Read left to right, top row first.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook hand, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second attached image shows the same hand painting deep teal-navy darkness. Do not copy their characters.
+
+Every icon is a bold, simple emblem painting that must read at 48 pixels: ONE clear subject, big, filling about 75% of its cell, centred in the middle of its cell, high contrast and bright saturated colour, against a plain dark teal-navy backdrop painted right to the cell's edges with only soft brush grain and a faint glow behind the subject. The backdrop is the same dark teal-navy in all twelve cells. No subject touches or crosses into another cell; keep the important shape inside the central square of the cell. No small details, no scenery, no second subject.
+
+The twelve subjects:
+Row 1:
+1. BELL: a small round golden bell with ember-orange light glowing from inside it.
+2. FEATHER: one large glossy black-blue raven feather, slightly curved, with a gold-leaf quill and light blue sheen so it stands out from the dark.
+3. MOSS: a round pendant charm of bright green moss held in a gold ring, hanging from a short cord.
+4. THORNS: a sleeveless brown leather coat, seen from the front, covered in big sharp bramble thorns with a few green leaves.
+Row 2:
+5. TOOTH: one big ivory stag tooth, carved with a simple spiral line filled with gold, hanging on a leather loop.
+6. OIL: a squat glass flask full of glowing amber lamp oil, cork stopper.
+7. BOOTS: a pair of soft boots made of orange-red fox fur with cream cuffs, seen from the side.
+8. ACORN: one large acorn forged of dark grey iron with bright steel highlights and a gold cap.
+Row 3:
+9. THREAD: a wooden spool wound full of shining silver thread, one loose end curling off it.
+10. HORN: an old curved war horn of bone and brown leather with bronze bands.
+11. DAWN: a great golden sun rising, half disc with bold wide rays, radiant and triumphant, the brightest of the twelve.
+12. DARK: a broken iron lantern lying on its side, glass smashed, flame out, one thin wisp of grey smoke, cold blue light, the saddest of the twelve.
+
+Opaque, painted edge to edge. No text, no letters, no numbers, no border, no frame, no user interface, no white margins.

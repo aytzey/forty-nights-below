@@ -1,0 +1,12 @@
+A sheet of eight separate game interface pieces in a strict grid of 4 columns and 2 rows on a 1536x1024 canvas. Each piece is centred in its own cell with at least 40 px of empty space around it. Nothing crosses a cell border.
+Row 1, left to right:
+1. Round portrait frame: a ring of slim pale roots and gold with tiny oak leaves at the bottom. The inside of the ring is a completely empty transparent hole.
+2. Square skill frame with slightly rounded corners: thin gold bevelled rim with tiny leaf corners. The inside of the square is a completely empty transparent hole.
+3. A glowing amber gem shaped like a plump teardrop seed, faceted, bright warm light inside, thin gold setting.
+4. The same seed-shaped setting, empty and dark: a dull iron-blue socket with no light.
+Row 2, left to right:
+5. A round full moon token: pale ivory moon with a thin gold rim.
+6. The same round token, spent: dark navy new moon, very dim, thin dull rim.
+7. A round coral-red token with a black wolf skull, thin dark rim.
+8. A round bone-white token with a small sprouting seedling of two leaves in dark ink, thin gold rim.
+Style: match the reference icons exactly: painted fantasy storybook gouache with crisp dark ink outlines, faceted brush planes, warm gold leaf highlights, deep teal-navy shadows. Front view, perfectly flat and symmetrical, evenly lit from the top. Game user-interface asset. No text, no letters, no numbers, no drop shadow on the background. Fully transparent background with real alpha.

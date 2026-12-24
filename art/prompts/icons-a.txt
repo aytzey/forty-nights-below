@@ -1,0 +1,24 @@
+One opaque painted sheet, 1536x1024 landscape: twelve separate square game icons in an exact, perfectly regular grid of 4 columns x 3 rows. Every cell is the same size (384 wide, 341 high) and the cells sit directly against each other: no gaps, no gutters, no frames, no borders, no rounded corners, no lines between cells. Read left to right, top row first.
+
+The first attached image is the STYLE to match exactly: hand-painted gouache storybook hand, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second attached image shows the same hand painting deep teal-navy darkness. Do not copy their characters.
+
+Every icon is a bold, simple emblem painting that must read at 48 pixels: ONE clear subject, big, filling about 75% of its cell, centred in the middle of its cell, high contrast and bright saturated colour, against a plain dark teal-navy backdrop painted right to the cell's edges with only soft brush grain and a faint glow behind the subject. The backdrop is the same dark teal-navy in all twelve cells. No subject touches or crosses into another cell; keep the important shape inside the central square of the cell. No small details, no scenery, no second subject.
+
+The twelve subjects:
+Row 1:
+1. HERDER: a tall shepherd's crook of pale carved wood, its curled top big in the frame, a gold-leaf ribbon tied round it.
+2. AVALANCHE: three big grey boulders tumbling down to the left, one above the other, with bright edges and a little pale dust.
+3. UNDERTOW: a round whirlpool seen from above, bright teal and pale foam spiralling into a black centre.
+4. GRUDGE: two snarling beast heads in profile, one orange and one slate blue, jaws open, biting at each other from left and right.
+Row 2:
+5. MENDER: one large silver needle with thick gold thread stitching a torn red maple leaf together.
+6. MIRROR: an ornate gold hand mirror, its dark blue glass cracked, with one bright white star of light shining from the crack.
+7. HONEY: a round glass jar full of glowing golden honey, a cloth cap tied with string, one thick drop running down its side.
+8. ASH: a round clay urn, open, heaped with pale grey ash that glows with orange embers.
+Row 3:
+9. DIAL: a round moon dial of silver and gold, a crescent moon on its face and one gold pointer.
+10. RAM: a bronze ram's head with thick curled horns, the head of a battering ram on a short dark wooden beam bound with iron.
+11. BEAST: one single large paw print with claw marks, glowing bone-white.
+12. SPOUT: a strong jet of bright blue water bursting straight up, splashing out at the top like a crown.
+
+Opaque, painted edge to edge. No text, no letters, no numbers, no border, no frame, no user interface, no white margins.

@@ -1,0 +1,15 @@
+One finished, fully opaque game background painting, landscape 16:9 (1536x864 or larger, wide format), edge to edge, no border.
+
+The attached image is the STYLE and the LAYOUT to match exactly, with its calm empty floor and its narrow strip of scenery: hand-painted gouache storybook illustration, angular torn-paper planes of colour, visible brush grain, small gold-leaf accents, deep shadows, light from the upper right. Copy only its hand and materials, NOT its characters: no wolf, no deer, no girl, no animals.
+
+Subject: an empty BATTLEFIELD BACKDROP for a turn-based hex game, in the manner of the classic Heroes of Might and Magic 3 battle screen. Camera high, looking down at a steep three-quarter angle, level horizon.
+
+LAYOUT, very important:
+- The top 20% of the picture is scenery: the edge of the world: the bare high plateau ends in a broken cliff line, and behind it opens a black abyss under a night sky full of small cold stars, with long torn-paper clouds in violet and deep teal streaming across and a thin pale line of light on the horizon. No trees, no village, no roots.
+- Everything below that, the lower 80%, is ONE large, flat, EMPTY, open floor that reaches both side edges: bare high rock, broad flat slabs of dark violet-grey stone.
+- The floor is quiet and evenly lit: low contrast, slightly desaturated, darker middle value, only soft broad brush planes and faint fine texture. No objects on it, no stones, no plants, no paths, no puddles, no light beams, no bright spots, no strong shadows, no pattern. Hexes and bright characters will be drawn on top of it, so it must stay calm like a stage.
+- Only the two bottom corners and thin side edges may hold a few very dark foreground broken rock edges as a frame. The bottom centre stays empty floor.
+
+Colour: dark violet-grey stone floor, violet and deep teal clouds, black abyss, pale stars, a few thin gold-leaf accents. The scenery is lit and rich, the floor is subdued. No red or coral anywhere on the floor.
+
+No characters, no animals, no figures, no text, no letters, no numbers, no grid, no hexagons, no user interface, no border.

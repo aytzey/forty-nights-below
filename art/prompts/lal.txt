@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same character, same size, same face, same costume, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep cloak, hair and weapon close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is this exact character and the exact STYLE: keep her face, skin, hair, costume, colours, bow and painting hand: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. The second image is her portrait.
+
+Character: LAL, a young archer. Warm brown skin with freckles, fierce dark eyes, long curly black-brown hair, gold leaf earring, red hood and red cloak with a gold-leaf vine, cream sleeves, moss green layered tunic with gold hems, crossed brown leather belts with a pouch, dark brown trousers, tall strapped boots, brown quiver with white-feathered arrows on her back, a curved wooden bow wrapped in gold leaf. The cloak is shorter than in the first image: it ends at the calf.
+
+Proportions: heroic but compact, about 5 heads tall, head and hands slightly large, so the face and the eyes read clearly when the figure is only 150 pixels high. Bold simple silhouette, few large shapes, no fussy small detail.
+
+All poses in side three-quarter view FACING RIGHT, one bow, two arms, two legs:
+1. READY: standing calm and alert, bow held low in the front hand pointing down, other hand relaxed near the belt, face fully visible under the hood, cloak hanging.
+2. WIND-UP: feet planted, bow raised towards the right, arrow nocked, string drawn back to the cheek, eyes along the arrow.
+3. STRIKE: the moment after the release: bow arm stretched to the right, string straight, no arrow on the bow, drawing hand flicked open behind the ear, cloak kicked back.
+4. LEAP: in mid-air jumping to the right, knees tucked, both feet clearly off the ground, bow held behind, cloak and hair streaming to the left. Painted higher in its cell than the standing poses.
+5. HURT: recoiling backwards to the left, still facing right, front arm raised across the chest with the bow as a guard, eyes squeezed, teeth clenched, one foot sliding.
+6. FALLEN: down on both knees, head bowed, shoulders slumped, hands empty on her thighs, the bow lying beside her knees, cloak pooled around her.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.

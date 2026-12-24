@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Forty Nights Below
+GenericName=Tactical role-playing game
+Comment=What you spare comes back stronger.
+Exec=/home/aytzey/Documents/Dipkok/play.sh
+Path=/home/aytzey/Documents/Dipkok
+Icon=/home/aytzey/Documents/Dipkok/assets/art/dipkok.svg
+Terminal=false
+StartupNotify=false
+StartupWMClass=dipkok
+Categories=Game;RolePlaying;
+Keywords=dungeon;archer;evolution;tactics;RPG;Dipkok;

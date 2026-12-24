@@ -1,0 +1,9 @@
+Repaint the FIRST attached image as one finished, fully opaque game background, landscape 16:9, edge to edge, no border. Keep its composition, camera, palette, waterfalls, arches, ferns, gold-leaf rocks and dark foreground corners. The second attached image shows the hand to match: gouache storybook illustration, angular torn-paper planes, visible brush grain; do not copy its characters.
+
+The ONLY changes:
+1. The big floor currently looks like the surface of a sea or lake. It must read at once as SOLID DRY STONE: one enormous flat worn cave floor of slate, matte, with a few thin, faint, irregular hairline cracks and very soft broad flat angular planes of grey stone, like old flagstone polished by feet. Slightly greyer and a touch warmer than now (deep slate grey with a teal tint). No waves, no ripples, no horizontal streaks, no reflections, no shine, no puddles.
+2. Between the scenery and the floor there is now a clear natural shore: the waterfalls drop into a narrow dark channel with mist at the very back, and in front of it a low broken stone edge with moss and small ferns begins the dry floor. The scenery with this shore takes only the top 22% of the picture.
+
+The floor stays EMPTY, calm, evenly lit, low contrast, darker middle value, reaching both side edges: hexes and bright characters will be drawn on it. No objects on it, no paths, no bright spots, no strong shadows, no regular pattern.
+
+No characters, no animals, no text, no letters, no grid, no hexagons, no user interface, no border.

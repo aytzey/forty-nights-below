@@ -1,0 +1,12 @@
+Four poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 2 columns x 2 rows, read left to right, top row first. Same creature, same size, same colours, same outline in every pose. Each pose is centred in its own quarter with at least 12% empty margin on every side. Nothing touches or crosses into another quarter or the sheet edge.
+
+The attached image shows this exact creature in four other poses. Copy the creature faithfully: same anatomy, same proportions, same head, same colours, same markings, same special features, same painting technique (hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, gold-leaf accents, crisp thin dark outline, warm light from the upper right). Do not redesign anything.
+
+All poses in side three-quarter view FACING RIGHT:
+1. READY: exactly the first pose of the attached image (top left), unchanged, same size.
+2. STRIDE: walking to the right at its longest reach: the near front leg stretched far forward, the near hind leg pushed far back, the far legs opposite, body low and long, head forward.
+3. GATHER: the next moment of the same walk: legs passing close together under the belly, one front paw lifted, body a little higher and shorter, head level.
+4. HIT: it has just been struck from the right: thrown back to the left, front legs off balance, head jerked back and turned away, mouth open in pain, eyes shut, fur or skin ruffled, still on its feet.
+
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects.

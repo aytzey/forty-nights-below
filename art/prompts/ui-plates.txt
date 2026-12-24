@@ -1,0 +1,5 @@
+Two horizontal button plates for a game interface, stacked with a wide empty gap between them, each centred and about 1300 px wide and 300 px tall, on a 1536x1024 canvas.
+Top plate: hammered gold leaf plaque, warm honey gold face that is smooth and calm in the middle so dark lettering can sit on it, thin dark bronze bevelled rim, one small carved oak leaf at the far left end and one at the far right end.
+Bottom plate: the same silhouette and rim, but the face is very dark teal-navy lacquered wood, calm in the middle so ivory lettering can sit on it, rim of thin tarnished gold, the same two small leaves in gold.
+Both plates have identical size, straight parallel top and bottom edges and gently notched corners, so they can be stretched in the middle.
+Style: match the reference icons exactly: painted fantasy storybook gouache with crisp dark ink outlines, faceted brush planes, warm gold leaf highlights, deep teal-navy shadows. Front view, perfectly flat and symmetrical, evenly lit from the top. Game user-interface asset. No text, no letters, no numbers, no drop shadow on the background. Fully transparent background with real alpha.

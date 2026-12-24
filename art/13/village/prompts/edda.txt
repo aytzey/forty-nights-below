@@ -1,0 +1,17 @@
+Six poses of ONE game character on one transparent sheet, 1536x1024 landscape, exactly 3 columns x 2 rows, read left to right, top row first. Same person, same size, same face, same clothes, same colours, same outline in every pose. Each pose is centred in its own 512x512 cell with at least 12% empty margin on every side; keep hair, cloth and tools close enough to the body to stay inside the cell. Nothing touches or crosses into another cell or the sheet edge.
+
+The FIRST attached image is the portrait of this exact person: keep face, hair, skin, clothes and colours. The SECOND image is another character of the same game and only the painting STYLE and the drawing of full figures to match: hand-painted gouache storybook cut-out, angular torn-paper planes of colour, visible brush grain, sparse gold-leaf accents, crisp thin dark outline, warm light from the upper right, deep shadows. Do not copy that character.
+
+Character: EDDA, a tiny, very old, cheerful woman. A huge white plait wound round her head like a crown with two small gold leaves, laughing wrinkles, half-blind pale eyes, a wide green shawl with a gold-leaf twig held by a bone needle, a long grey-brown wool skirt, small worn felt boots, back a little bent.
+
+Proportions: storybook figure, about 3.5 heads tall, small and round, head and hands slightly large, so the face reads clearly when the figure is only 110 pixels high. Bold simple silhouette, few large shapes, no fussy small detail.
+
+All poses in side three-quarter view FACING RIGHT, full figure from head to shoes, two arms, two legs:
+1. STANDING: hands folded on her belly under the shawl, chin up, smiling, listening more than looking.
+2. SWEEPING, broom to the left: sweeping snow with a birch broom, both hands on the stick, broom head low at the lower left, weight on the back foot.
+3. SWEEPING, broom to the right: the same broom now swept forward to the lower right, weight on the front foot.
+4. GREETING: she looks up to the right, one hand behind her ear, the other raised high in a wave, mouth open in a happy call. No broom.
+5. RIGHT STRIDE: walking to the right, small careful steps, one hand holding the shawl closed, no broom, right leg forward with the heel landing, left leg stretched back on its toes.
+6. LEFT STRIDE: the opposite moment of the same walk, left leg forward with the heel landing, right leg stretched back on its toes. The two strides must clearly show opposite legs in front.
+
+Fully transparent background. No ground, no cast shadow, no text, no numbers, no border, no grid lines, no extra effects, no scenery.
