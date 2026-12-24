@@ -331,7 +331,7 @@ impl Run {
                 _ => None,
             });
             if let Some((k, what)) = kin {
-                add(Twist::Avenger, format!("You finished {}. {} is its {what}.", x.name, k.name), Some(k), 4);
+                add(Twist::Avenger, format!("You finished {}. {} is its {what}.", x.name, k.name), Some(k), 9);
             }
         }
         for s in f.spared.iter().filter(|s| s.body != Body::Hart && self.old.iter().all(|o| o.id != s.id)) {
@@ -422,6 +422,8 @@ impl Run {
                 Cost::Tool => { self.hero.tools.pop(); }
                 Cost::Time => self.echo(Echo { twist: Twist::Early, why: format!("You gave {} your time.", m.who.name), who: None }),
             }
+            let (id, p) = (m.who.id, self.here());
+            self.note(id, Deed::Path(p));
             match g.clone() {
                 Gain::Amber(n) => self.sack.amber += n,
                 Gain::Item(i) => self.sack.items.push(i),
@@ -430,9 +432,13 @@ impl Run {
                 Gain::Parts(g, n) => self.sack.parts[g as usize] += n,
                 Gain::Kin => {
                     self.root(vec![m.who.blood()]);
+                    self.tame(id);
                     self.house(Hunter { known: true, ..m.who.clone() });
                 }
-                Gain::Friend => self.echo(Echo { twist: Twist::Friend, why: format!("You helped {} on the way.", m.who.name), who: Some(Hunter { known: true, ..m.who.clone() }) }),
+                Gain::Friend => {
+                    self.note(id, Deed::Helped);
+                    self.echo(Echo { twist: Twist::Friend, why: format!("You helped {} on the way.", m.who.name), who: Some(Hunter { known: true, ..m.who.clone() }) });
+                }
             }
             self.tree.push(m.who);
         }

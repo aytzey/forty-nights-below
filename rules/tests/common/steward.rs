@@ -101,7 +101,10 @@ fn home(run: &mut Run) {
     let rate = |h: &Hunter| h.attack() * 3 + h.max_hp() + 8 * h.gift.is_some() as i32 + 8 * h.second.is_some() as i32;
     let best = run.home.den.iter().filter(|k| k.tired <= run.night).max_by_key(|k| rate(&k.h)).map(|k| (k.h.id, rate(&k.h)));
     if let Some((id, n)) = best && run.beast.as_ref().is_none_or(|b| rate(&b.0) < n) { run.walk_with(Some(id)); }
-    while let Some((id, e)) = run.home.den.iter().filter(|k| k.tired <= run.night).flat_map(|k| (0..run.home.errands.len()).map(move |e| (k.h.id, e))).max_by_key(|&(id, e)| {
+    // Somebody without a heart for you gets one, or whoever will stand beside you.
+    let lonely = run.home.den.iter().map(|k| k.h.id).find(|&id| run.strays(id)).or(run.beast.as_ref().map(|b| b.0.id));
+    if let Some(id) = lonely { run.pet(id); }
+    while let Some((id, e)) = run.home.den.iter().filter(|k| k.tired <= run.night && !run.strays(k.h.id)).flat_map(|k| (0..run.home.errands.len()).map(move |e| (k.h.id, e))).max_by_key(|&(id, e)| {
         run.chance(&run.home.den.iter().find(|k| k.h.id == id).unwrap().h, &run.home.errands[e])
     }) { run.dispatch(id, e); }
     let i = run.seed as usize % run.home.trips.len();

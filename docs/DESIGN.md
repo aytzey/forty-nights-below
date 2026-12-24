@@ -44,7 +44,7 @@ After every valley one thing you did there is drawn and put on a stop ahead, wit
 | What you did | What waits |
 | --- | --- |
 | spared somebody | it fights beside you |
-| finished somebody | its child, parent or sibling waits, a level up |
+| finished somebody | its child, parent or sibling waits, a level up. Mostly this, if it has any |
 | fell | the one who beat you, with your best piece |
 | carried the Seed home | hares everywhere |
 | broke the stones | springs burst every turn |
@@ -120,6 +120,23 @@ One hunter can walk with you: a child born last night, the young one from a cage
 - Unsent, it stays where it is and strikes nobody. You can walk past it, but not stop on it.
 - At 0 HP it limps home and starts the next valley with half its HP.
 
+## Their lives
+
+Every hunter keeps a life: what really happened to it, night by night (`rules/src/life.rs`). Click a beast twice in the Den, or right click anybody anywhere, and the book opens at its page. Nothing in it is made up: a test replays 160 random winters and checks every entry.
+
+A beast has **0 to 3 hearts** for you. There is no other number.
+
+- Come home from a trip together, both on your feet: a heart. Pet one beast on each visit: a heart. Spare it, or get it out of a cage: a heart.
+- It loses one when it goes down, or when it has to watch you finish its family. The verdict page says so before you choose. Left in a cage it loses all of them.
+- **Three hearts:** once a trip it throws itself in front of the blow that would end you. You keep 1 HP, it limps home and wears the scar for good. The forecast shows it.
+- **No heart:** sent on an errand it does the work and never comes home. The card shows it.
+
+Family and friends (whoever fought or worked side by side) sleep next to each other in the Den, rivals (one had to stay home for the other) lie apart. Bly says what went on, two lines a night.
+
+**They speak** (`rules/src/say.rs`): one bubble a turn at most, no line twice in a winter, and never over a red hex. Speech has its own dice, so it changes nothing else.
+
+**The stones:** the three best lives of a winter get a stone in the Grove, with one sentence.
+
 ## Hunters
 
 A hunter is a **body**, a **level** and up to two **gifts**.
@@ -161,7 +178,7 @@ One child a night.
 - **You spared nobody:** the two that hurt you most have it, and you only watch. It runs with the pack.
 - **Nobody is alive:** no child. Wild hunters move in.
 
-The child keeps the gift its first parent already wears, so blood with two gifts takes two generations. A child of those you spared walks with you or goes home to the Den. Without a free bed it runs with the pack.
+Close family never have a child together. The child keeps the gift its first parent already wears, so blood with two gifts takes two generations. A child of those you spared walks with you or goes home to the Den. Without a free bed it runs with the pack.
 
 The next pack is the child first, then those you spared, then whoever hurt you most. No body fills more than half of it. Wild hunters take the empty places. Packs have 3 hunters on nights 1 to 5, 4 to night 10, 5 to night 25 and 6 from then on.
 
@@ -195,7 +212,7 @@ Levels cost 3, 4, 6, 11, 19, 30, 44, 61, 81, 104 and 130 XP. Each gives 4 max HP
 
 ## What stays
 
-**The Grove** keeps every blood you ever spared, freed or took along: 6 bodies, each plain or with one of 5 foreign gifts, 36 in all. One of them can set out with you at level 1. It opens the third boons and four relics. The Grove makes descents more varied, not easier by the numbers.
+**The Grove** keeps every blood you ever spared, freed or took along: 6 bodies, each plain or with one of 5 foreign gifts, 36 in all. One of them can set out with you at level 1. It opens the third boons and four relics. The Grove makes descents more varied, not easier by the numbers. The stones of every winter stand there too.
 
 **Cold nights** open one by one with every dawn you see, and add up: hunters a level higher; a fall costs 5 nights; a night at home heals only half; the dark comes a turn sooner; Elders and the Hart have a third more HP.
 

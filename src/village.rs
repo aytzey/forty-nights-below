@@ -1,5 +1,5 @@
 //! The story, the village, and everything between two fights.
-use crate::{battle::*, game::*, pages::*, paint::*, show::*};
+use crate::{battle::*, game::*, life, pages::*, paint::*, show::*};
 use bevy::prelude::*;
 use nights_rules::*;
 
@@ -77,10 +77,14 @@ pub fn amber(p: &mut Canvas, x: f32, y: f32, s: f32, c: u32, n: impl ToString) {
 }
 /// Everybody in the village looks at you when they talk.
 fn keeper(p: &mut Canvas, run: &Run, f: Folk) {
+    let text = run.home.talk.get(f as usize).cloned().unwrap_or_default();
+    says(p, f, &text)
+}
+fn says(p: &mut Canvas, f: Folk, text: &str) {
     p.rect(166., 268., 232., 232., 0x05090d, 1.);
     p.rect(166., 268., 226., 226., 0x8f7446, 1.);
     p.pic(&format!("folk/{}", FACES[f as usize]), 166., 268., 222., 222., WHITE, 1.);
-    let lines = run.home.talk.get(f as usize).map_or(vec![], |l| wrap(l, 27));
+    let lines = wrap(text, 27);
     let tall = 46. + lines.len() as f32 * 23.;
     p.rect(166., 382. + tall * 0.5, 232., tall, INK, 0.82);
     p.title(166., 402., 23., GOLD, f.name());
@@ -347,7 +351,8 @@ pub fn den(p: &mut Canvas, g: &Game) {
     p.vignette(0.45);
     p.whisper(800., 58., 42., BONE, 1., "The Den");
     tag(p, 800., 100., 17., MILK, &format!("{} of {} beds taken. Choose a beast, then its errand.", home.den.len() + home.away.len(), home.beds()));
-    keeper(p, run, Folk::Bly);
+    // Bly knows how the night went.
+    if run.lore.evening.is_empty() { keeper(p, run, Folk::Bly) } else { says(p, Folk::Bly, &run.lore.evening.join("\n \n")) }
     let on = picked(g, run);
     let kin = on.and_then(|id| home.den.iter().find(|k| k.h.id == id));
     // Errands.
@@ -359,50 +364,97 @@ pub fn den(p: &mut Canvas, g: &Game) {
         if over && ready.is_some() { p.glow(x, y, 560., GOLD, 0.25) }
         p.card(x, y, 350., 210., over);
         p.title(x, y - 60., 21., if over { GOLD } else { MILK }, e.name());
-        p.center(x, y - 34., 16., GRAY, e.text());
+        // It would do the work, but it has no reason to come back.
+        let strays = kin.filter(|k| run.strays(k.h.id));
+        p.center(x, y - 34., 16., if strays.is_some() { CORAL } else { GRAY }, strays.map_or(e.text().to_string(), |k| format!("{} won't come home", k.h.name)));
         p.left(x - 140., y + 2., 17., MILK, format!("{}, {}", LANDS[e.land], nights(e.nights)));
         p.badge(gift_icon(e.likes), x - 126., y + 46., 32., WHITE);
         p.left(x - 100., y + 46., 16., MILK, format!("{} helps", e.likes.name()));
+        let mut about = "The number is its chance. If it fails, it limps home or lands in a cage. Then you can go and get it.".to_string();
         if let Some(k) = kin {
             let n = run.chance(&k.h, e);
             p.loud(x + 112., y + 40., 36., if n > 74 { 0xa7e58a } else if n > 49 { GOLD } else { CORAL }, 1., format!("{n}%"));
+            if strays.is_some() {
+                about = format!("{} has no heart for you. It does this and never comes home.", k.h.name);
+            }
         }
-        if p.inside(x, y, 350., 210.) { p.tip = Some((e.name(), "The number is its chance. If it fails, it limps home or lands in a cage. Then you can go and get it.".into())) }
+        if p.inside(x, y, 350., 210.) { p.tip = Some((e.name(), about)) }
     }
     if home.errands.is_empty() { p.whisper(890., 230., 22., GRAY, 1., "No more errands tonight") }
-    // Who is here: whoever walks with you stands first.
+
+    // Who is here: whoever walks with you first, friends side by side, rivals apart.
     let mine: Vec<&Hunter> = run.beast.iter().chain(&run.other).map(|b| &b.0).collect();
     let all: Vec<(&Hunter, i32)> = mine.iter().map(|h| (*h, 0)).chain(home.den.iter().map(|k| (&k.h, k.tired))).collect();
-    let gap = (1120. / all.len().max(1) as f32).min(200.);
-    for (i, &(h, tired)) in all.iter().enumerate() {
-        let x = 890. + (i as f32 - (all.len() - 1) as f32 * 0.5) * gap;
-        let (own, sleepy) = (i < mine.len(), tired > run.night);
-        let sel = on == Some(h.id);
-        let over = p.hit(x, 570., gap - 6., 240., Cmd::Pick(h.id));
+    let row = life::row(run, &all.iter().map(|a| a.0.id).collect::<Vec<_>>());
+    let wide = row.last().map_or(0., |l| l.1);
+    let gap = (1080. / (wide + 0.9)).min(205.);
+    for (i, &(id, at, tie)) in row.iter().enumerate() {
+        let &(h, tired) = all.iter().find(|a| a.0.id == id).unwrap();
+        let x = 890. + (at - wide * 0.5) * gap;
+        let near = |t: Option<Tie>| matches!(t, Some(Tie::Kin | Tie::Friend));
+        let (left, right) = (near(tie), row.get(i + 1).is_some_and(|r| near(r.2)));
+        let (own, sleepy, bond) = (mine.iter().any(|m| m.id == id), tired > run.night, run.bond(id));
+        let sel = on == Some(id);
+        let room = gap * if left || right { 0.84 } else { 1. };
+        let over = p.hit(x, 580., room - 6., 270., if sel { Cmd::Open(Menu::Life(id)) } else { Cmd::Pick(id) });
+        if over { p.alt = Some(Cmd::Open(Menu::Life(id))) }
         let (sheet, size) = wear(h, p.art);
-        let size = size * (gap / 200.).max(0.62) * 0.95;
+        // Whoever likes you comes close. Whoever doesn't stays by the wall and shows you its back.
+        let cold = bond == 0;
+        let size = size * (gap / 200.).max(0.62) * if cold { 0.82 } else { 0.92 + 0.035 * bond as f32 };
+        let y = 656. - if cold { 26. } else { 0. };
+        let hello = g.t - 0.25 - i as f32 * 0.07;
+        let fresh = g.petted.filter(|q| q.0 == id).map(|q| g.now - q.1).filter(|t| *t < 2.);
+        let asleep = !own && !sel && !over && !cold && (sleepy || left || right) && fresh.is_none() && hello > 0.9;
         if sel { p.glow(x, 600., 330., GOLD, 0.45) }
-        ground_shadow(p, x, 648., size * 0.6, 1.);
-        let mut f = figure(sheet, x, 656., size, if i % 2 == 0 { 1. } else { -1. }, g.now);
-        f.grey = if sleepy { 0.7 } else { 0. };
+        // Friends look at each other, everybody else looks at you.
+        let to_you = if x < 800. { 1. } else { -1. };
+        let face = if cold { -to_you } else if left && !right { -1. } else if right && !left { 1. } else { to_you };
+        let mut f = figure(sheet, x, y, size, face, g.now);
+        if asleep { (f.now, f.was) = (3, 3); f.breath = (g.now * 1.3 + x).sin() * 0.03; f.sway = 0.; }
+        // It hops when you come in, and when you pet it.
+        let hop = |t: f32, n: f32| if (0. ..n).contains(&t) { (t * std::f32::consts::PI * 2.4).sin().abs() } else { 0. };
+        let jump = if bond > 1 { hop(hello, 0.83 * (bond - 1) as f32) * 26. } else { 0. } + fresh.map_or(0., |t| hop(t - 0.5, 0.83) * 14.);
+        f.y -= jump;
+        f.grey = if sleepy { 0.55 } else { 0. };
+        if cold { f.tint = 0x8b97a8 }
         if own { f.glow = (TEAL, 0.8) } else if sel || over { f.glow = (GOLD, 0.8) }
-        p.puppet(&f);
-        p.rect(x, 707., 176_f32.min(gap - 8.), 82., INK, if sel { 0.86 } else { 0.7 });
-        if sel { p.rect(x, 666., 176_f32.min(gap - 8.), 2., GOLD, 1.) }
+        ground_shadow(p, x, y - 6., size * 0.6, 1. - jump * 0.015);
+        life::beast(p, run, h, f);
+        let top = y - size * 0.62;
+        if asleep { p.glyph(Icon::Sleep, x + size * 0.2, top + size * 0.22 + (g.now * 1.6 + x).sin() * 5., 24., 24., 0xcdb0ff, 0.9) }
+        if let Some(t) = fresh { life::petting(p, x, top, t) }
+        let w = 176_f32.min(room - 8.);
+        p.rect(x, 716., w, 100., INK, if sel { 0.86 } else { 0.7 });
+        if sel { p.rect(x, 666., w, 2., GOLD, 1.) }
         p.center(x, 683., 19., if own { TEAL } else if sel { GOLD } else { MILK }, &h.name);
-        p.center(x, 706., 14., MILK, if own { "walks with you".to_string() } else if sleepy { format!("rests until night {tired}") } else { temper(h).name().to_string() });
-        gifts(p, h, x, 731., 20.);
-        if over { p.tip = Some((format!("{}, {}", h.name, temper(h).name().to_lowercase()), format!("{} {}", temper(h).text(), told(h)))) }
+        p.center(x, 704., 14., MILK, if own { "walks with you".to_string() } else if sleepy { format!("rests until {tired}") } else { temper(h).name().to_string() });
+        life::hearts(p, x, 727., 15., bond);
+        gifts(p, h, x, 750., 19.);
+        if over {
+            p.tip = Some(if p.inside(x, 727., 80., 20.) { life::heart_tip(run, id) } else {
+                let tie = |t: Tie| row.iter().find(|o| o.0 != id && run.tie(id, o.0) == Some(t)).and_then(|o| run.known(o.0));
+                let mut text = vec![temper(h).text().to_string()];
+                if let Some(o) = tie(Tie::Rival) { text.push(format!("It can't stand {}.", o.name)) }
+                if let Some(o) = tie(Tie::Friend) { text.push(format!("It gets on with {}.", o.name)) }
+                text.push("Right click for its story.".into());
+                (format!("{}, {}", h.name, temper(h).name().to_lowercase()), text.join("\n"))
+            });
+        }
     }
+    // Words about a beast hang over the row, not in front of it.
+    if p.tip.is_some() && g.menu.is_none() && (445. ..716.).contains(&p.mouse.y) { p.mouse.y = 478. }
     if all.is_empty() { p.whisper(890., 560., 24., MILK, 1., "Nobody sleeps here yet. Spare somebody, and choose its child.") }
     if let Some(id) = on {
         if kin.is_some() {
-            p.button(780., 838., 270., 66., "Walk with me", Cmd::WalkWith(Some(id)), true);
-            let over = p.button(1050., 838., 220., 60., "Let it go", Cmd::Free(id), false);
-            if over { p.tip = Some(("Let it go".into(), "Frees its bed. It will fight at your side once more.".into())) }
+            p.button(720., 840., 250., 66., "Walk with me", Cmd::WalkWith(Some(id)), true);
         } else {
-            p.button(890., 838., 270., 66., "Stay home", if home.full() { Cmd::No("No bed is free.") } else { Cmd::WalkWith(None) }, false);
+            p.button(720., 840., 250., 66., "Stay home", if home.full() { Cmd::No("No bed is free.") } else { Cmd::WalkWith(None) }, false);
         }
+        let done = run.lore.petted && run.bond(id) < HEARTS;
+        let over = p.button(960., 840., 206., 60., if done { "Tomorrow" } else { "Pet it" }, if done { Cmd::No("You've petted somebody already.") } else { Cmd::Pet(id) }, false);
+        if over && !done && run.bond(id) < HEARTS { p.tip = Some(("Pet it".into(), "It gets a heart. You have time for one each visit.".into())) }
+        p.button(1174., 840., 190., 60., "Its story", Cmd::Open(Menu::Life(id)), false);
     }
     back(p);
     improve(p, run, House::Den);
@@ -411,7 +463,7 @@ pub fn den(p: &mut Canvas, g: &Game) {
 pub fn picked(g: &Game, run: &Run) -> Option<u32> {
     let home = &run.home;
     let here = |id: &u32| home.den.iter().map(|k| k.h.id).chain(run.beast.iter().chain(&run.other).map(|b| b.0.id)).any(|h| h == *id);
-    g.pick.filter(here).or(home.den.iter().find(|k| k.tired <= run.night).or(home.den.first()).map(|k| k.h.id))
+    g.pick.filter(here).or(home.den.iter().find(|k| k.tired <= run.night).or(home.den.first()).map(|k| k.h.id)).or(run.beast.as_ref().map(|b| b.0.id))
 }
 pub fn market(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
@@ -649,7 +701,17 @@ pub fn ways(p: &mut Canvas, g: &Game) {
 fn summons(p: &mut Canvas, g: &Game, run: &Run, t: &Trip) {
     let goal = t.stops[0].goal;
     let met = run.met(&Road { goal, hard: false, strangers: vec![], board: Board::first(&mut Dice(1)), nights: 1, stop: 0, echo: None });
-    let old = &met[0];
+    let Some(old) = met.first() else {
+        // Nobody of the old pack is left to be one.
+        p.whisper(800., 122., 44., GOLD, 1., "A stranger is coming up");
+        p.whisper(800., 168., 20., MILK, 1., "You finished everybody who could have led them.");
+        p.glow(800., 440., 800., GOLD, 0.3);
+        p.badge("elder", 800., 440., 200., 0x9a9a9a);
+        p.button(800., 806., 320., 80., "Face it", Cmd::Trip(0), true);
+        back(p);
+        things(p, run, 400., 838.);
+        return you(p, g, run);
+    };
     let hart = goal == Goal::Hart;
     p.whisper(800., 122., 44., GOLD, 1., if hart { "The last night".to_string() } else { format!("{} is coming up", old.name) });
     p.whisper(800., 168., 20., MILK, 1., if hart { "Everybody you let live is watching." } else if old.family() { "You let it live. Now it leads the pack, and wears two gifts." } else { goal.text() });

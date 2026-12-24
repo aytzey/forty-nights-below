@@ -305,6 +305,18 @@ fn the_child_of_the_night_has_the_parents_you_choose() {
     assert_eq!(dusk(&mut run).born, d.born, "one child a night");
 }
 #[test]
+fn close_family_never_has_a_child_together() {
+    let mut run = with_fox(4);
+    let ids = foes(&run);
+    let mine = run.beast.as_ref().unwrap().0.id;
+    run.beast.as_mut().unwrap().0.parents = Some((ids[2], 999));
+    judge(&mut run, &ids[1..], &[]);
+    end(&mut run, Outcome::Goal);
+    dusk(&mut run);
+    let with = |a: u32| run.fathers(a).iter().any(|h| h.id == mine);
+    assert!(!with(ids[2]) && with(ids[1]), "your beast is a child of the one and a stranger to the other");
+}
+#[test]
 fn only_the_spared_are_first_parents() {
     let mut run = Run::new(Class::Lal, 4);
     let ids = foes(&run);
@@ -858,4 +870,14 @@ fn a_level_always_has_a_way_on() {
         }
     }
     assert!(run.hero.level > 20 && matches!(run.stage, Stage::Dusk(_) | Stage::Home | Stage::Page(_)), "{:?}", run.hero.level);
+}
+
+/// Whoever finishes everybody can still look at the night of the Elder.
+#[test]
+fn an_elder_without_a_pack_can_be_looked_at() {
+    let mut run = Run::new(Class::Lal, 3);
+    run.pack.clear();
+    run.line.clear();
+    let road = Road { goal: Goal::Elder, hard: false, strangers: vec![], board: Board::first(&mut Dice(1)), nights: 1, stop: 0, echo: None };
+    assert!(run.met(&road).is_empty());
 }

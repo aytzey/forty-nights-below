@@ -267,9 +267,12 @@ impl Run {
     /// A beast goes home. Without a free bed it stays below and will help you once.
     pub fn house(&mut self, h: Hunter) -> bool {
         if self.home.full() {
+            self.note(h.id, Deed::NoBed);
             self.echo(Echo { twist: Twist::Friend, why: format!("There was no bed for {}. It waits for you.", h.name), who: Some(h) });
             return false;
         }
+        self.tame(h.id);
+        if !self.life(h.id).has(|d| *d == Deed::Home) { self.note(h.id, Deed::Home) }
         self.home.den.push(Kin { h, tired: 0 });
         true
     }
@@ -293,6 +296,7 @@ impl Run {
         }
         self.bed();
         self.home.visits += 1;
+        self.return_together();
         self.dawn();
         self.stage = Stage::Home;
     }
@@ -304,7 +308,10 @@ impl Run {
         self.home.away = away;
         for a in back { self.report(a) }
         // Nobody came for them.
-        for (h, _, _) in self.home.caught.extract_if(.., |c| c.2 <= night).collect::<Vec<_>>() {
+        for (h, _, till) in self.home.caught.extract_if(.., |c| c.2 <= night).collect::<Vec<_>>() {
+            let since = self.life(h.id).deeds.iter().rev().find(|d| matches!(d.1, Deed::Caged(_))).map_or(till, |d| d.0);
+            self.note(h.id, Deed::Left(till - since));
+            self.warm(h.id, -(HEARTS as i32));
             self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} waited in its cage for you. It hunts with them now.", h.name), got: None, good: false });
             self.echo(Echo { twist: Twist::Avenger, why: format!("You never came for {}.", h.name), who: Some(Hunter { felled: night, ..h }) });
         }
@@ -358,6 +365,7 @@ impl Run {
         }).collect();
         self.offers_below();
         self.home.talk = FOLK.into_iter().map(|f| self.says(f)).collect();
+        self.vespers();
     }
     /// The ways down: up to three trips that fit in before the next Elder, or the Elder.
     fn offers_below(&mut self) {
@@ -406,12 +414,20 @@ impl Run {
         let brave = temper(h) == Temper::Brave && e.risk > 30;
         (100 - e.risk + 25 * fits as i32 + 15 * brave as i32 + 5 * (h.level - self.tier() + 1)).clamp(10, 97)
     }
+    /// A beast without a heart for you does the errand and never comes home.
+    pub fn strays(&self, id: u32) -> bool {
+        self.bond(id) == 0
+    }
     pub fn dispatch(&mut self, id: u32, errand: usize) {
         let Some(e) = self.home.errands.get(errand).cloned() else { return };
         let Some(i) = self.home.den.iter().position(|k| k.h.id == id && k.tired <= self.night) else { return };
         let h = self.home.den.remove(i).h;
         self.home.errands.remove(errand);
         let back = self.night + (e.nights - (temper(&h) == Temper::Restless) as i32).max(1);
+        for x in self.home.away.iter().filter(|a| a.errand.land == e.land).map(|a| a.h.id).collect::<Vec<_>>() {
+            self.note(x, Deed::Shared(h.id, e.land));
+            self.note(h.id, Deed::Shared(x, e.land));
+        }
         self.home.away.push(Away { h, errand: e, back });
     }
     /// How an errand went.
@@ -419,13 +435,17 @@ impl Run {
         let (mut h, e, power) = (a.h, a.errand, self.power());
         let fine = (self.rng.pick(100) as i32) < self.chance(&h, &e);
         let place = ["the Hollow", "the Grotto", "the Frost", "the Brink"][e.land];
+        let (id, land, stays) = (h.id, e.land, self.strays(h.id));
         let mut tell = |who: &Hunter, text: String, got: Option<Good>, good: bool| self.home.tidings.push(Tiding { who: Some(who.clone()), text, got, good });
         if !fine {
             if temper(&h) == Temper::Sly || self.rng.pick(100) < 55 {
+                if stays { return self.stray(h, land) }
                 tell(&h, format!("{} came back from {place} limping, with nothing.", h.name), None, false);
+                self.note(id, Deed::Limped(land));
                 self.home.den.push(Kin { h, tired: self.night + 3 });
             } else {
                 tell(&h, format!("{} did not come back from {place}. Somebody saw it in a cage.", h.name), None, false);
+                self.note(id, Deed::Caged(land));
                 self.home.caught.push((h, e.land, self.night + 9));
             }
             return;
@@ -438,25 +458,30 @@ impl Run {
                 let n = amber(8 + (4 + 3 * power) * e.nights);
                 self.home.amber += n;
                 tell(&h, format!("{} dug up {n} amber in {place}.", h.name), None, true);
+                self.note(id, Deed::Dug(n, land));
             }
             Job::Gear => {
                 let lines = 1 + self.rng.pick(2) + (e.nights > 3) as usize;
                 let item = Item { past: format!("{} carried it out of {place}.", h.name), ..Item::make(&mut self.rng, power, lines, None, None) };
                 tell(&h, format!("{} found something in {place}.", h.name), Some(Good::Item(item.clone())), true);
+                self.note(id, Deed::Found(plain(&item.name).into(), land));
                 self.home.stash.push(item);
             }
             Job::Parts(g) => {
                 let n = 1 + e.nights / 2;
                 self.home.parts[g as usize] += n;
                 tell(&h, format!("{} brought {n} x {} from {place}.", h.name, part_name(g).to_lowercase()), Some(Good::Part(g)), true);
+                self.note(id, Deed::Brought(g, land));
             }
             Job::Scout => {
                 tell(&h, format!("{} marked a way through {place}.", h.name), None, true);
+                self.note(id, Deed::Marked(land));
                 self.echo(Echo { twist: Twist::Hoard, why: format!("{} marked the chests for you.", h.name), who: None });
             }
             Job::Stalk => {
                 self.home.stalked = true;
                 tell(&h, format!("{} watched the Elder sleep. It knows where it hurts.", h.name), None, true);
+                self.note(id, Deed::Stalked);
             }
             Job::Steal => {
                 let loot = self.echoes.iter_mut().filter_map(|e| e.who.as_mut()).find_map(|w| w.loot.take());
@@ -464,18 +489,22 @@ impl Run {
                     let item = *item;
                     self.pack.iter_mut().filter(|p| p.loot.as_ref().is_some_and(|l| **l == item)).for_each(|p| p.loot = None);
                     tell(&h, format!("{} stole your {} back.", h.name, item.name), Some(Good::Item(item.clone())), true);
+                    self.note(id, Deed::Stole(plain(&item.name).into()));
                     self.home.stash.push(item);
                 } else {
                     self.home.amber += 15;
                     tell(&h, format!("{} came too late, and brought 15 amber instead.", h.name), None, true);
+                    self.note(id, Deed::Late(land));
                 }
             }
         }
         if temper(&h) == Temper::Curious && self.rng.pick(2) == 0 {
             let t = TOOLS[self.rng.pick(6)];
             self.home.tidings.push(Tiding { who: Some(h.clone()), text: format!("{} also had this in its mouth.", h.name), got: Some(Good::Tool(t)), good: true });
+            self.note(id, Deed::Mouth(t));
             self.pocket(t);
         }
+        if stays { return self.stray(h, land) }
         self.home.den.push(Kin { h, tired: 0 });
     }
     /// What a villager has to say. It depends on what you have been up to.
@@ -641,7 +670,10 @@ impl Run {
         let Some(o) = self.home.orders.get(i).cloned() else { return false };
         let Some(who) = self.fills(&o).filter(|_| self.stage_home() && (o.item.is_none() || !self.crammed())) else { return false };
         if let Want::Parts(g, n) = o.want { self.home.parts[g as usize] -= n }
-        if let Some(id) = who { self.home.den.retain(|k| k.h.id != id) }
+        if let Some(id) = who {
+            self.home.den.retain(|k| k.h.id != id);
+            self.note(id, Deed::Given(o.folk));
+        }
         self.home.amber += o.amber;
         self.home.stash.extend(o.item);
         self.home.orders.remove(i);
@@ -657,6 +689,10 @@ impl Run {
             self.other = new.map(|h| (h, false));
             return;
         }
+        if let Some(id) = new.as_ref().map(|h| h.id) {
+            if !self.life(id).has(|d| *d == Deed::Walks) { self.note(id, Deed::Walks) }
+            if let Some(old) = self.beast.as_ref().map(|b| b.0.id) { self.note(old, Deed::Passed(id)) }
+        }
         let old = std::mem::replace(&mut self.beast, new.map(|h| (h, false)));
         self.home.den.extend(old.map(|(h, _)| Kin { h, tired: 0 }));
     }
@@ -664,6 +700,7 @@ impl Run {
     pub fn free(&mut self, id: u32) {
         if let Some(i) = self.home.den.iter().position(|k| k.h.id == id).filter(|_| self.stage_home()) {
             let h = self.home.den.remove(i).h;
+            self.note(id, Deed::LetGo);
             self.echo(Echo { twist: Twist::Friend, why: format!("You let {} go. It did not forget.", h.name), who: Some(h) });
         }
     }
