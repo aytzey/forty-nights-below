@@ -674,7 +674,7 @@ impl Show {
                 self.puff(fx::DUST, at + vec2(0., 8.), (70., 130.), 0.5, 0., 0.28);
                 self.kick(vec2(0., 1.), 3.);
             } else {
-                self.cue("step", 0.16, 1.1 * voice);
+                self.cue("step", 0.3, 1.1 * voice);
                 self.burst(at + vec2(0., 20.), 2, 40., &[0xcbbd98, 0x9a8c6c], 40.);
             }
         }
@@ -695,7 +695,7 @@ impl Show {
                 2 => {
                     a.spring = 2.2;
                     let mood = if a.friend { Mood::Happy } else { Mood::Call };
-                    if kind < 0.45 { self.cry(id, mood, 0.16) }
+                    if kind < 0.45 { self.cry(id, mood, 0.18) }
                 }
                 3 if !a.winding => a.act(&[(0., Pose::Pass), (0.14, Pose::Rest), (0.16, Pose::Pass), (0.14, Pose::Rest)]),
                 _ => a.hop(7.),

@@ -8,9 +8,9 @@ const BREATH: f32 = 7.;
 const MELT: f32 = 2.6;
 const FAR: f32 = 11.;
 /// How loud the music, the air and a blow play at their loudest. Four blows at once must still fit.
-const MUSIC: f32 = 0.5;
+const MUSIC: f32 = 0.42;
 const AIR: f32 = 0.5;
-const HIT: f32 = 0.56;
+const HIT: f32 = 0.7;
 /// While one of these sounds, the music steps back for so many seconds.
 const SOLO: [(&str, f32); 5] = [("born", 8.), ("zafer", 3.), ("triumph", 10.), ("fall", 11.), ("evolve", 3.)];
 
@@ -44,7 +44,7 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
         Stage::Home => &["music-home", "music-home-2", "music-home-3"],
         Stage::Dusk(_) => &["music-dusk"],
         // The violin is alone.
-        Stage::Fight(f) if f.over == Some(Outcome::Dead) => &[],
+        Stage::Fight(_) if g.show.as_ref().is_some_and(|s| s.over.is_some_and(|o| o.0 == Outcome::Dead)) => &[],
         Stage::Fight(f) => match (f.board.goal, f.board.place) {
             (Goal::Elder, _) => &["music-elder"],
             (Goal::Hart, _) => two(&["music-hart"], &["music-hart-hot"]),
@@ -59,16 +59,19 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
 /// The wind of the land, and what burns or howls on top of it.
 fn airs(g: &Game) -> Vec<(&'static str, f32)> {
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return vec![("air-dark", 0.6)] };
+    let wind = |land: usize| ["air-hollow", "air-grotto", "air-frost", "air-brink"][land.min(3)];
+    // Between two valleys you are still out there.
+    let way = run.trip.as_ref().map_or("air-home", |t| wind(t.land));
     match &run.stage {
         Stage::Home => vec![("air-home", 1.), ("air-fire", if g.place == Place::Village { 0. } else { 0.5 })],
-        Stage::Fire => vec![("air-fire", 1.), ("air-home", 0.6)],
+        Stage::Fire => vec![("air-fire", 1.), (way, 0.6)],
         Stage::End(won) => vec![(if *won { "air-dawn" } else { "air-dark" }, 0.8)],
         Stage::Fight(f) => {
             let fire = if f.board.goal == Goal::Fire { 0.3 + 0.7 * f.fire as f32 / f.max_fire as f32 } else { 0.7 * f.flames.len().min(3) as f32 / 3. };
             let dark = (f.turn - f.night + 1).clamp(0, 3) as f32 / 3.;
-            vec![(["air-hollow", "air-grotto", "air-frost", "air-brink"][f.board.place.min(3)], 1.), ("air-fire", fire), ("air-dark", dark)]
+            vec![(wind(f.board.place), 1.), ("air-fire", fire), ("air-dark", dark)]
         }
-        _ => vec![("air-home", 0.7)],
+        _ => vec![(way, 0.7)],
     }
 }
 /// Danger: little health, a fire that dies, the dark at the door. It has to get clearly better before the music believes it.
@@ -142,7 +145,10 @@ pub fn play(
         }
     }
     let fight = g.fight().filter(|_| g.page == Page::Run);
-    ear.hot = fight.is_some_and(|f| danger(f, ear.hot));
+    // The rules know how the night ends before you have seen it. The music doesn't tell.
+    if !g.show.as_ref().is_some_and(|s| s.busy()) {
+        ear.hot = fight.is_some_and(|f| danger(f, ear.hot));
+    }
     let land = fight.map(|f| LANDS[f.board.place.min(3)]);
     // Ending the turn now would kill you. You hear that before you read it.
     let heart = g.save.sound && g.omen.dead && g.idle() && g.asked == 0.;
@@ -230,6 +236,7 @@ pub fn play(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::audio::{Decodable, Source};
     use std::collections::HashSet;
     fn files() -> Vec<String> {
         std::fs::read_dir(crate::assets().join("audio")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect()
@@ -246,22 +253,35 @@ mod tests {
         let missing: Vec<&str> = cues.chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
     }
-    /// The engine gives up on the whole game over one file it can't read, and a loop that starts or ends loud would click.
+    /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.
     #[test]
-    fn every_file_can_be_played() {
-        let mut bytes = 0;
-        for f in files() {
-            let data = std::fs::read(crate::assets().join("audio").join(&f)).unwrap();
-            bytes += data.len();
-            assert!(f.ends_with(".wav") && data.starts_with(b"RIFF") || f.ends_with(".ogg") && data.starts_with(b"OggS"), "{f}");
-            if f.ends_with(".wav") {
-                let short = |at: usize| i16::from_le_bytes([data[at], data[at + 1]]);
-                let (rate, bits) = (u32::from_le_bytes(data[24..28].try_into().unwrap()), short(34));
-                assert_eq!((short(20), short(22), rate, bits), (1, 1, 44100, 16), "{f}");
-                assert!(short(44).abs() < 700 && short(data.len() - 2).abs() < 700, "{f} would click");
+    fn every_file_can_be_played_and_no_loop_clicks() {
+        let files = files();
+        let sizes = &std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for part in files.chunks(files.len().div_ceil(4)) {
+                s.spawn(move || {
+                    for f in part {
+                        let bytes = std::fs::read(crate::assets().join("audio").join(f)).unwrap();
+                        sizes.fetch_add(bytes.len(), std::sync::atomic::Ordering::Relaxed);
+                        let sound = AudioSource { bytes: bytes.into() }.decoder();
+                        assert_eq!(sound.sample_rate().get(), 44100, "{f}");
+                        let wide = sound.channels().get() as usize;
+                        let all: Vec<f32> = sound.step_by(wide).collect();
+                        let (a, b) = (all[0], all[all.len() - 1]);
+                        if short(f) || !runs_on(stem(f)) {
+                            assert!(a.abs() < 0.02 && b.abs() < 0.02, "{f} starts at {a} and ends at {b}");
+                        } else {
+                            let near = 22050.min(all.len() / 2);
+                            let usual = all[..near].windows(2).chain(all[all.len() - near..].windows(2)).map(|w| (w[0] - w[1]).abs()).fold(0., f32::max);
+                            assert!((a - b).abs() <= usual, "{f} jumps by {} where it begins again", (a - b).abs());
+                        }
+                    }
+                });
             }
-        }
-        assert!(bytes < 60_000_000, "{bytes}");
+        });
+        let all = sizes.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(all < 60_000_000, "{all} bytes of sound");
     }
     #[test]
     fn the_music_believes_in_danger_early_and_in_safety_late() {
