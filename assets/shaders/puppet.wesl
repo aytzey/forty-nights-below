@@ -65,8 +65,12 @@ fn cloud(q: vec2<f32>) -> f32 {
     return mix(a, b, u.y);
 }
 
+struct Out {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
 @fragment
-fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fragment(in: VertexOutput) -> Out {
     if (p.glow.a < 0.0) {
         // Softer the farther it falls.
         let soft = 0.006 + 0.02 * max(p.size.z - in.uv.y, 0.0);
@@ -77,7 +81,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         if (a < 0.02) {
             discard;
         }
-        return vec4<f32>(0.0, 0.0, 0.0, a * p.tint.a);
+        // Where a shadow folds over itself it stays one shadow: only a solid part may cover a faint edge.
+        return Out(vec4<f32>(0.0, 0.0, 0.0, a * p.tint.a), in.position.z - select(0.0, 1e-6, a < 0.6));
     }
     var uv = in.uv;
     let up = clamp(0.96 - uv.y, 0.0, 1.0);
@@ -113,5 +118,5 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 @if(SRGB_OUTPUT)
     rgb = linear_to_srgb(rgb);
-    return vec4<f32>(rgb, a * p.tint.a);
+    return Out(vec4<f32>(rgb, a * p.tint.a), in.position.z);
 }

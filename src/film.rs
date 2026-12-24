@@ -22,6 +22,11 @@ pub fn roll(mut art: ResMut<Art>, mut painter: Painter, win: Single<&Window>) {
             match (w[1].parse(), w.get(2).and_then(|v| v.parse().ok())) {
                 (Ok(a), Some(b)) => (f.was, f.now, f.mix) = (a, b, k),
                 (Ok(a), None) => (f.now, f.t, f.was) = (a, 1. + k * 3.3, a),
+                _ if w[1] == "walk" => {
+                    use nights_rules::Body::*;
+                    let body = [("fox", Fox), ("shell", Shell), ("moth", Moth), ("boar", Boar), ("toad", Toad), ("newt", Newt), ("hart", Hart)].into_iter().find(|b| w[0].starts_with(b.0)).map(|b| b.1);
+                    crate::show::walk(&mut f, body, k * 1.99)
+                }
                 _ => (f.t, f.breath) = (1. + k * 3.3, ((1. + k * 3.3) * 2.3).sin() * 0.034),
             }
             p.shade(&f, y - h * 0.02, 0.5);

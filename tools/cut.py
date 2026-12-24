@@ -2,7 +2,7 @@
 
 python3 tools/cut.py art/raw/fox-2.png assets/units/fox-2.png --grid 2x2 [--cell 640x512] [--fill .84] [--air 1,3]
 --grid COLSxROWS read left to right, top row first. --fill is the first pose's height as a share of the cell.
---onto STRIP keeps that strip and adds this sheet's poses after the first one. The first pose repeats pose --like of the strip (its first) and only sets the scale.
+--onto STRIP keeps that strip and adds this sheet's poses after the first one. The first pose repeats pose --like of the strip (its first) and only sets the scale (times --grow).
 --air lists poses (from 0) that keep their height above the ground line instead of being set down on it.
 Fails when a pose touches its neighbour or the sheet edge: paint that sheet again with more room.
 """
@@ -15,7 +15,7 @@ def pair(s): return tuple(int(v) for v in s.split('x'))
 a = argparse.ArgumentParser()
 a.add_argument('sheet'); a.add_argument('out')
 a.add_argument('--grid', type=pair, default=(2, 2)); a.add_argument('--cell', type=pair, default=(640, 512))
-a.add_argument('--fill', type=float, default=.84); a.add_argument('--air', default=''); a.add_argument('--onto'); a.add_argument('--like', type=int, default=0)
+a.add_argument('--fill', type=float, default=.84); a.add_argument('--air', default=''); a.add_argument('--onto'); a.add_argument('--like', type=int, default=0); a.add_argument('--grow', type=float, default=1)
 o = a.parse_args()
 im = np.array(Image.open(o.sheet).convert('RGBA')); h, w = im.shape[:2]
 im[im[..., 3] < 12] = 0
@@ -46,7 +46,7 @@ scale = min([o.fill * H / poses[0][0].shape[0]] + [(W - 8) / 2 / max(cx, p.shape
             + [(base - 4) / (p.shape[0] + (max(0, up - floor) if f in air else 0)) for f, (p, _, up) in enumerate(poses)])
 if o.onto:
     old = Image.open(o.onto).convert('RGBA'); first = np.nonzero(np.array(old.crop((W * o.like, 0, W * o.like + W, H)))[..., 3] > 40)
-    fit, scale = scale, sum(np.ptp(v) + 1 for v in first) / sum(poses[0][0].shape[:2])
+    fit, scale = scale, sum(np.ptp(v) + 1 for v in first) / sum(poses[0][0].shape[:2]) * o.grow
     if fit < scale * .97: print(f'{o.out}: poses need {fit / scale:.0%} to fit the cell', file=sys.stderr)
     poses, air, n = poses[1:], {v - 1 for v in air}, n - 1
 strip = Image.new('RGBA', (W * n, H))

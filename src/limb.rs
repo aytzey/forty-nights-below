@@ -123,9 +123,20 @@ impl Rig {
         }
         let (b, cross) = (&b, cross && shown == now);
         let painted = if shown == now { b } else { a };
-        let k = p.mix;
+        // Paint can't bend or stretch far. What has a long way to go is drawn anew in the middle of it.
+        let far = |child: usize, parent: usize, before: Option<usize>, bend: f32| {
+            let (v, w) = (a[child] - a[parent], b[child] - b[parent]);
+            let turned = v.angle_to(w) - before.map_or(0., |q| (a[parent] - a[q]).angle_to(b[parent] - b[q]));
+            let turned = (turned + PI).rem_euclid(PI * 2.) - PI;
+            let long = (w.length().max(12.) / v.length().max(12.)).ln();
+            if v.is_nan() || w.is_nan() { 1. } else { (bend / turned.abs().max(0.01)).min(0.4 / long.abs().max(0.01)).min(1.) }
+        };
+        let part = |k: f32, share: f32| if k < 0.5 { k * share } else { 1. - (1. - k) * share };
+        let trunk = [far(CHEST, HIP, None, 0.9), far(NECK, CHEST, Some(HIP), 0.6), far(HEAD, NECK, Some(CHEST), 0.45)].into_iter().fold(1., f32::min);
+        let k = part(p.mix, trunk);
+        let brush = part(p.mix, trunk.min(far(TAIL + 1, TAIL, None, 0.8)).min(far(TAIL + 2, TAIL + 1, None, 0.8)));
         // Whatever hangs loose comes after.
-        let late = if k < 1. { k.max(0.).powf(1.6) } else { k };
+        let late = if brush < 1. { brush.max(0.).powf(1.4) } else { brush };
 
         let mut s = [Vec2::NAN; JOINTS];
         let arm = |s: &Joints, child: usize, parent: usize, k: f32| {
@@ -141,12 +152,13 @@ impl Rig {
         s[TAIL + 1] = arm(&s, TAIL + 1, TAIL, late);
         s[TAIL + 2] = arm(&s, TAIL + 2, TAIL + 1, late);
         let roots = if self.kind == Kind::Moth { [CHEST; 4] } else { [HIP, HIP, CHEST, CHEST] };
-        // A limb that has far to go is drawn anew halfway: paint can't bend that much.
-        let walk = hero && was > 5 && now > 5;
+        let walk = if hero { was > 5 && now > 5 } else { ![0, 1, 2, 3, 6, 9].contains(&was) && ![0, 1, 2, 3, 6, 9].contains(&now) && self.kind == Kind::Beast };
         let reach = [0, 1, 2, 3].map(|i| {
-            let (r, f) = (roots[i], LIMB + i * 2 + 1);
-            let wide = (a[f] - a[r]).angle_to(b[f] - b[r]).abs() > 1.15 || hero && i > 1 && !walk;
-            if !wide { k } else if k < 0.5 { k * 0.5 } else { 1. - (1. - k) * 0.5 }
+            let (r, j, f) = (roots[i], LIMB + i * 2, LIMB + i * 2 + 1);
+            let bend = if self.kind == Kind::Moth { 0.5 } else { 0.9 };
+            let share = far(j, r, None, bend).min(far(f, j, None, bend)).min(far(f, r, None, bend));
+            // Hands that draw a bow don't pass through the face, wings not through each other: they are there.
+            part(p.mix, if !walk && share < if hero && i > 1 { 0.8 } else { 0.5 } { 0. } else { share })
         });
         for i in 0..4 {
             let (j, f) = (LIMB + i * 2, LIMB + i * 2 + 1);
@@ -154,17 +166,33 @@ impl Rig {
                 s[j] = arm(&s, j, CHEST, reach[i]);
                 s[f] = arm(&s, f, j, reach[i]);
             } else {
-                s[f] = if a[f].is_nan() { b[f] } else if b[f].is_nan() { a[f] } else { a[f].lerp(b[f], reach[i]) };
+                // A hand goes with the shoulder, a foot stays on the ground.
+                let from = |q: &Joints| q[f] - if hero && i > 1 { q[CHEST] } else { Vec2::ZERO };
+                let (v, w) = (from(a), from(b));
+                s[f] = if v.is_nan() { w } else if w.is_nan() { v } else { v.lerp(w, reach[i]) } + if hero && i > 1 { s[CHEST] } else { Vec2::ZERO };
+            }
+        }
+        // Whoever lies down is a heap: paws against the chin, wings over the back. A heap doesn't bend, it sinks.
+        let heap = shown == if hero { 5 } else { 3 };
+        if heap {
+            s = *painted;
+            let up = 1. + 0.3 * if shown == now { 1. - p.mix } else { p.mix };
+            for q in &mut s {
+                q.y = self.ground - (self.ground - q.y) * up;
             }
         }
         self.live(&mut s, p, side);
         // Knees and elbows go where feet and hands leave them.
         for (i, root) in roots.into_iter().enumerate().filter(|_| self.kind != Kind::Moth) {
-            let k = reach[i];
+            let k = if heap { (shown == now) as i32 as f32 } else { reach[i] };
             let (j, f) = (LIMB + i * 2, LIMB + i * 2 + 1);
             let bent = |q: &Joints, j: usize, f: usize| (q[j].distance(q[root]), q[f].distance(q[j]), (q[f] - q[root]).perp_dot(q[j] - q[root]).signum());
             let (v, w) = (bent(a, j, f), bent(b, j, f));
             let (v, w) = (if v.0.is_nan() { w } else { v }, if w.0.is_nan() { v } else { w });
+            // A leg that neither painting shows.
+            if (v.0 + v.1 + w.0 + w.1).is_nan() || s[f].is_nan() {
+                continue;
+            }
             s[j] = knee(s[root], s[f], v.0 + (w.0 - v.0) * k, v.1 + (w.1 - v.1) * k, if k < 0.5 { v.2 } else { w.2 });
         }
         if hero {
