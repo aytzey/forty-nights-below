@@ -277,14 +277,14 @@ pub fn village(p: &mut Canvas, g: &Game) {
     let all: Vec<&Hunter> = run.beast.iter().chain(&run.other).map(|b| &b.0).chain(home.den.iter().map(|k| &k.h)).collect();
     for (i, h) in all.iter().enumerate().rev() {
         let (row, col) = ((i / 4) as f32, (i % 4) as f32);
-        // It stands a while, trots to its other spot, and stands there.
-        let t = (g.now * 0.12 + h.id as f32 * 0.37).fract();
-        let gone = span(t, 0.38, 0.1) - span(t, 0.88, 0.1);
+        // It stands a while, then trots after the one in front of it: nobody runs through anybody.
+        let t = (g.now * 0.1 + row * 0.4).fract();
+        let gone = span(t, 0.41 - col * 0.02, 0.08) - span(t, 0.86 + col * 0.02, 0.08);
         let x = yard.x - 118. + col * 74. + row * 30. + gone * 34.;
         let y = yard.y - row * 34.;
         let (sheet, size) = wear(h, p.art);
         ground_shadow(p, x, y, size * 0.3, 1.);
-        let mut f = figure(sheet, x, y + 4., size * 0.46, if (0.36..0.86).contains(&t) { 1. } else { -1. }, g.now);
+        let mut f = figure(sheet, x, y + 4., size * 0.46, if (0.33..0.84).contains(&t) { 1. } else { -1. }, g.now);
         if gone > 0. && gone < 1. { walk(&mut f, Some(h.body), 0.99 * if t < 0.6 { gone } else { 1. - gone }) }
         if i < run.beast.iter().chain(&run.other).count() { f.glow = (TEAL, 0.8) }
         p.puppet(&f);

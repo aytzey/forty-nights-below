@@ -363,3 +363,42 @@ pub fn load(file: &[u8]) -> Option<HashMap<String, Rig>> {
     }
     Some(all)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Every sheet, from every pose to every other: a painted moment stays as painted, and no bone flies off in between.
+    #[test]
+    fn bones_hold_the_paint_together() {
+        // The art is not in git: a bare checkout has nothing to look at.
+        let Ok(file) = std::fs::read("assets/rig/figures.bin") else { return };
+        let rigs = load(&file).expect("a whole file");
+        let mut worst = (0., String::new());
+        for (name, rig) in &rigs {
+            for was in 0..rig.poses() {
+                let still = rig.stand(&Puppet { was, now: was, h: 150., ..default() }, 1.).1;
+                for (a, b) in still.iter().zip(&STILL) {
+                    assert!((a.xy() - b.xy()).length() < 0.02 && (a.z - b.z).abs() < 1.5, "{name} {was}: {a} is not {b}");
+                }
+                for now in 0..rig.poses() {
+                    for step in 0..20 {
+                        let p = Puppet { was, now, mix: step as f32 / 19., h: 150., t: 3. + step as f32, look: 0.3, drag: vec2(9., 4.), ..default() };
+                        let (shown, bones) = rig.stand(&p, -1.);
+                        let (at, list) = (&rig.frames[shown as usize].at, [BEAST, MOTH, HERO][rig.kind as usize]);
+                        let go = |bone: usize, q: Vec2| vec2(bones[bone * 2].dot(q.extend(1.).extend(0.)), bones[bone * 2 + 1].dot(q.extend(1.).extend(0.)));
+                        for (i, a) in list.iter().enumerate() {
+                            for (j, b) in list.iter().enumerate().skip(i + 1) {
+                                for q in [a.0, a.1].into_iter().filter(|&q| (q == b.0 || q == b.1) && ![a.0, a.1, b.0, b.1].iter().any(|&q| at[q].is_nan())) {
+                                    let gap = go(i, at[q]).distance(go(j, at[q]));
+                                    if gap > worst.0 { worst = (gap, format!("{name} {was}>{now} at {step}, joint {q}")) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Where two bones meet they may part by a hair: the skin blends over it. A cell is 512 high.
+        assert!(worst.0 < 10., "{worst:?}");
+    }
+}
