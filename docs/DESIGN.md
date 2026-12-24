@@ -280,8 +280,8 @@ Rock blocks movement and shots. Water blocks walking; whoever is pushed in takes
 
 | Player | Lal | Boran | Saye | All | Cold 5 |
 | --- | --- | --- | --- | --- | --- |
-| Careless: often takes the second best action | 61% | 42% | 60% | 54% | 21% |
-| Takes the best single action, again and again | 78% | 81% | 86% | 81% | 44% |
+| Careless: often takes the second best action | 61% | 42% | 60% | 54% | 16% |
+| Takes the best single action, again and again | 79% | 81% | 86% | 82% | 43% |
 | Plans the whole turn | 100% | 100% | 100% | 100% | 78% |
 
 The second player, 64 winters each: 81% when it mixes, 62% when it spares everyone, 38% when it finishes everyone.
