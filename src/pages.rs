@@ -757,6 +757,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     p.cover(0.72);
     let toggle = |on| if on { "on" } else { "off" };
     match m {
+        Menu::Talk(_) => {}
         Menu::Bag => crate::village::bag(p, g),
         Menu::House(h) => crate::village::house(p, g, h),
         Menu::Pause => {

@@ -42,11 +42,13 @@ pub fn wear(h: &Hunter, art: &Art) -> (String, f32) {
         return ("units/hart".into(), 330.);
     }
     let size = [172., 202., 232.][h.stage()];
+    // Mina's beast never takes her scarf off, whatever it learns.
+    let scarf = h.minas().then(|| format!("units/{body}-{}-mina", h.stage() + 1));
     let own = h.gift.map(|g| format!("units/{body}-{}", ["swift", "shell", "wings", "tusks", "venom", "ember"][g as usize]));
-    let sheet = own.filter(|s| art.sheet(s)).unwrap_or_else(|| format!("units/{body}-{}", h.stage() + 1));
+    let sheet = scarf.or(own).filter(|s| art.sheet(s)).unwrap_or_else(|| format!("units/{body}-{}", h.stage() + 1));
     // Two sheets were cut at another scale than the rest.
     let k = match sheet.as_str() {
-        "units/fox-1" => 0.9,
+        "units/fox-1" | "units/fox-1-mina" => 0.9,
         "units/shell-swift" => 1.15,
         _ => 1.,
     };

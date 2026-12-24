@@ -134,6 +134,9 @@ pub struct Run {
     pub grove: Vec<Blood>,
     /// How many of them were there when you set out.
     pub roots: usize,
+    /// The people at home. Older saves come without them.
+    #[serde(default)]
+    pub folk: People,
 }
 
 impl Run {
@@ -150,12 +153,15 @@ impl Run {
         kinds.truncate(room(1));
         let pack: Vec<_> = kinds.into_iter().map(|b| wild(1, &mut next, &mut rng, &[b])).collect();
         let beast = with.map(|(body, gift)| (Hunter { gift, known: true, ..wild(1, &mut next, &mut rng, &[body]) }, false));
+        // Mina's beast sits in the first valley, and the others are after it.
+        let cub = Some((minas(seed, &mut next), false));
+        let (beast, other) = if beast.is_some() { (beast, cub) } else { (cub, None) };
         let mut tales = TALES.to_vec();
         rng.shuffle(&mut tales);
         let mut run = Self {
-            seed, hero: Hero::new(class), night: 1, elders: 0, cold, tree: pack.iter().chain(beast.iter().map(|b| &b.0)).cloned().collect(), pack, beast,
-            stage: Stage::End(false), next, shape: 9, hard: false, lands, home: Home { built: [1, 1, 0, 0], amber: 10, ..Default::default() }, trip: Some(Trip { at: Some(0), ..Trip::single("The way down", 0, Goal::Alpha) }), sack: Sack::default(), echoes: vec![], pages: 0, spoils: None, due: false, recent: vec![], line: vec![], old: vec![], other: None, givers: vec![], hoard: vec![], finished: 0, spared: 0, valleys: 0, falls: 0, tales, news: vec![], grudge: 0, dusk: None, rival: None, killer: None,
-            mercy: false, roots: grove.len(), grove, rng,
+            seed, hero: Hero::new(class), night: 1, elders: 0, cold, tree: pack.iter().chain(beast.iter().chain(&other).map(|b| &b.0)).cloned().collect(), pack, beast,
+            stage: Stage::End(false), next, shape: 9, hard: false, lands, home: Home { built: [1, 1, 0, 0], amber: 10, ..Default::default() }, trip: Some(Trip { at: Some(0), ..Trip::single("The way down", 0, Goal::Alpha) }), sack: Sack::default(), echoes: vec![], pages: 0, spoils: None, due: false, recent: vec![], line: vec![], old: vec![], other, givers: vec![], hoard: vec![], finished: 0, spared: 0, valleys: 0, falls: 0, tales, news: vec![], grudge: 0, dusk: None, rival: None, killer: None,
+            mercy: false, roots: grove.len(), grove, rng, folk: People { wish: 1, ..Default::default() },
         };
         let board = Board::first(&mut run.rng);
         run.enter(Road { goal: Goal::Alpha, hard: false, strangers: vec![], board, nights: 0, stop: 0, echo: None });
@@ -170,14 +176,14 @@ impl Run {
     /// Puts the first valley of a descent that sets out alone in the middle of things.
     pub fn open(&mut self) {
         let Stage::Fight(f) = &mut self.stage else { return };
-        if self.valleys > 0 || self.beast.is_some() {
+        if self.valleys > 0 || self.other.is_some() {
             return;
         }
         f.set_scene();
         f.chests.clear();
         f.furnish(1, None);
-        self.pack = f.units.iter().map(|u| u.hunter.clone()).collect();
-        self.tree = self.pack.clone();
+        self.pack = f.units.iter().filter(|u| u.foe()).map(|u| u.hunter.clone()).collect();
+        self.tree = self.pack.iter().chain(self.beast.iter().map(|b| &b.0)).cloned().collect();
     }
     /// The level of a wild hunter tonight. Danger follows the night, not the valleys behind you.
     pub fn tier(&self) -> i32 {
@@ -260,7 +266,7 @@ impl Run {
         let cast = Cast { pack, beast: self.beast.clone(), other: self.other.clone(), cub, guest, ready: true };
         let mut f = Fight::new(self.hero.clone(), depth, road.board, cast, &mut self.rng);
         f.cold(self.cold);
-        f.night += (self.home.level(House::Tower) > 0) as i32;
+        f.night += (self.home.level(House::Tower) > 0) as i32 + (self.vow(Folk::Edda) == 1) as i32;
         if road.goal == Goal::Elder {
             // Somebody watched it sleep, or it heard the bell.
             for _ in 0..std::mem::take(&mut self.home.stalked) as i32 + (self.home.level(House::Tower) > 2) as i32 {
@@ -269,6 +275,8 @@ impl Run {
         } else if road.goal != Goal::Hart {
             let n = 1 + road.hard as usize;
             f.furnish(n, echo.map(|e| e.twist));
+        } else if self.vow(Folk::Orrin) == 1 {
+            f.units.iter_mut().filter(|u| u.hunter.body == Body::Hart).for_each(|u| { u.max_hp = u.max_hp * 2 / 3; u.hp = u.max_hp });
         }
         self.stage = Stage::Fight(Box::new(f));
     }
@@ -367,7 +375,10 @@ impl Run {
     }
     /// What a fall costs: nights, and levels for the next Elder when there are not enough nights left before it.
     pub fn toll(&self, goal: Goal) -> (i32, i32) {
-        let all = (if self.cold > 1 { 5 } else { 3 } - (self.home.level(House::Tower) > 1) as i32) * if self.hero.has(Relic::Thread) { 2 } else { 1 };
+        // Your first fall is a cheap one, and so is every fall once the Hart has been asked.
+        let one = self.falls == 0 && goal != Goal::Elder || self.vow(Folk::Edda) == 2;
+        let full = if self.cold > 1 { 5 } else { 3 } - (self.home.level(House::Tower) > 1) as i32;
+        let all = if one { 1 } else { full } * if self.hero.has(Relic::Thread) { 2 } else { 1 };
         let paid = if goal == Goal::Elder { all } else { all.min(self.eve() - 1 - self.night) };
         (paid, (all - paid + 1) / 2)
     }
@@ -390,10 +401,12 @@ impl Run {
         self.spared += f.spared.len() as i32;
         self.valleys += 1;
         let killer = f.last.filter(|_| o == Outcome::Dead);
+        self.note(&f, o);
         if goal == Goal::Hart {
             self.killer = killer.and_then(|id| f.unit(id)).map(|u| u.hunter.clone());
             self.mercy = f.spared.iter().any(|h| h.body == Body::Hart);
             self.stage = Stage::End(o == Outcome::Goal);
+            self.remember();
             return;
         }
         let (tier, toll) = (self.tier(), self.toll(goal));
@@ -515,7 +528,8 @@ impl Run {
             let mut up = b.clone();
             (up.level, up.glory) = (b.grown(tier - 1), 0);
             d.mine = Some((b.clone(), up.clone()));
-            (*b, *limps) = (up, f.limping.contains(&b.id));
+            (*b, *limps) = (up, f.limping.contains(&b.id) && self.folk.vow[Folk::Bly as usize] != 1);
+            self.folk.since.limps |= *limps;
         }
         (d.freed, d.news, d.fell) = (freed, std::mem::take(&mut self.news), fell.is_some() || o == Outcome::Dead);
         for (_, g) in d.grown.iter().chain(&d.mine) {
@@ -541,7 +555,10 @@ impl Run {
         let b = pick.and_then(|p| all.iter().find(|h| h.id == p.1)).unwrap_or(&all[0]).clone();
         let a = d.grown.iter().find(|g| g.1.id == a).unwrap().1.clone();
         let mut c = child(&a, &b, self.next);
-        if !d.mothers.is_empty() { c.level += self.hero.sum(Line::Cradle) }
+        if !d.mothers.is_empty() {
+            c.level += self.hero.sum(Line::Cradle);
+            self.folk.since.child = Some((c.clone(), a.name.clone()));
+        }
         self.next += 1;
         self.tree.push(c.clone());
         if d.stranger.as_ref().is_some_and(|s| s.id == b.id) {
@@ -605,6 +622,8 @@ impl Run {
         if std::mem::take(&mut self.due) && self.pages < PAGES.len() {
             self.stage = Stage::Page(self.pages);
             self.pages += 1;
+            self.folk.since.page = true;
+            self.deed(Folk::Edda);
         } else if down || self.trip.as_ref().is_none_or(|t| t.ahead().is_empty()) {
             self.arrive();
         } else {
@@ -654,11 +673,14 @@ impl Run {
         if t.at.is_none() {
             self.home.trips.clear();
             self.home.tidings.clear();
+            let built = self.folk.since.built;
+            (self.folk.since, self.folk.deed) = (Since { built, ..Default::default() }, [false; 4]);
         }
         t.at = Some(i);
         if let Some(road) = road { return self.enter(road); }
         self.news.clear();
         self.pass(1);
+        self.folk.since.tinker |= kind == Kind::Tinker;
         self.stage = match kind {
             Kind::Tale => {
                 let tale = (self.rng.pick(2) == 0).then(|| self.tales.iter().position(|t| t.fits(self))).flatten();
@@ -745,6 +767,7 @@ impl Run {
         self.line.retain(|&l| l != id);
         self.root(vec![h.blood()]);
         let h = Hunter { known: true, ..h };
+        self.folk.since.kin = Some(h.clone());
         if home {
             self.house(h);
             return;
@@ -764,6 +787,7 @@ impl Run {
         let Stage::Tale(t) = self.stage else { return };
         if t.open(self, i) {
             t.end(self, i);
+            self.folk.since.tale = Some((t, i));
             self.proceed();
         }
     }

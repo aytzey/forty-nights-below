@@ -14,7 +14,7 @@ pub enum Place {
     Ways,
 }
 const BLOOD: [&str; 6] = ["fox", "shell", "moth", "boar", "toad", "newt"];
-const FACES: [&str; 4] = ["edda", "orrin", "tamsin", "bly"];
+pub const FACES: [&str; 4] = ["edda", "orrin", "tamsin", "bly"];
 const LAND_ART: [&str; 4] = ["hollow", "grotto", "frost", "brink"];
 
 // ---- small things that come back on many pages
@@ -36,7 +36,7 @@ pub fn piece(p: &mut Canvas, i: &Item, x: f32, y: f32, h: f32, c: u32) {
     p.rect(x, y, w + 4., h + 4., frame(i), 1.);
     p.pic(&gear_pic(i), x, y, w, h, c, 1.);
 }
-fn good(p: &mut Canvas, g: &Good, x: f32, y: f32, h: f32, c: u32) {
+pub fn good(p: &mut Canvas, g: &Good, x: f32, y: f32, h: f32, c: u32) {
     let name = match g {
         Good::Item(i) => return piece(p, i, x, y, h, c),
         Good::Tool(t) => tool_pic(*t),
@@ -183,14 +183,14 @@ fn things(p: &mut Canvas, run: &Run, x: f32, y: f32) {
     if better { mark(p, x + 116., y - 26., 0.) }
 }
 /// Words on a busy picture.
-fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
+pub fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
     let w = text.chars().count() as f32 * px * 0.52 + 26.;
     p.rect(x, y, w, px * 1.55, INK, 0.72);
     p.rect(x, y + px * 0.78, w, 1.5, 0x8f7446, 0.9);
     p.center(x, y - 1., px, c, text);
 }
 /// Something can be done here.
-fn mark(p: &mut Canvas, x: f32, y: f32, t: f32) {
+pub fn mark(p: &mut Canvas, x: f32, y: f32, t: f32) {
     let y = y + (t * 3.).sin() * 4.;
     p.glow(x, y, 80., GOLD, 0.7);
     p.glyph(Icon::Dot, x, y, 24., 24., GOLD, 1.);
@@ -220,18 +220,24 @@ pub fn story(p: &mut Canvas, g: &Game, i: usize) {
 /// A page of Mina's diary.
 pub fn page(p: &mut Canvas, g: &Game, i: usize) {
     let (picture, night, text) = PAGES[i.min(PAGES.len() - 1)];
-    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), text);
+    // It is her own beast that sleeps on her coat.
+    let cub = g.run().and_then(Run::minas).map_or("fox cub", |h| ["fox cub", "small shellback", "moth child", "boar piglet", "small toad", "small newt"][h.body as usize % 6]);
+    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), &text.replace("fox cub", cub));
 }
 
 // ---- the village
 
-/// Where a house stands, and how large its two paintings are.
-const SITES: [(House, Vec2, [(f32, f32); 2]); 4] = [
-    (House::Den, vec2(464., 676.), [(357., 365.), (363., 375.)]),
-    (House::Market, vec2(322., 414.), [(348., 337.), (345., 386.)]),
-    (House::Forge, vec2(1278., 414.), [(391., 381.), (401., 458.)]),
-    (House::Tower, vec2(800., 262.), [(303., 406.), (277., 463.)]),
+/// Where a house stands, where its name lies, and how large its two paintings are.
+const SITES: [(House, Vec2, Vec2, [(f32, f32); 2]); 4] = [
+    (House::Den, vec2(352., 642.), vec2(330., 692.), [(357., 365.), (363., 375.)]),
+    (House::Market, vec2(238., 384.), vec2(196., 426.), [(348., 337.), (345., 386.)]),
+    (House::Forge, vec2(1396., 384.), vec2(1430., 426.), [(391., 381.), (401., 458.)]),
+    (House::Tower, vec2(832., 254.), vec2(808., 294.), [(303., 406.), (277., 463.)]),
 ];
+/// Its feet, and how large it is now.
+pub fn site(h: House) -> (Vec2, f32) {
+    (SITES[h as usize].1, [0.58, 0.55, 0.52, 0.35][h as usize])
+}
 /// Whether there is something to do in a house right now.
 fn calls(run: &Run, h: House) -> bool {
     let (home, n) = (&run.home, run.home.level(h));
@@ -244,101 +250,194 @@ fn calls(run: &Run, h: House) -> bool {
     };
     work || n < 3 && home.amber >= BUILD[n]
 }
+/// One house with its light, its name and its smoke. `works` is how long somebody has been hammering on it.
+pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32>) {
+    let (_, at, label, sizes) = SITES[h as usize];
+    let n = run.home.level(h);
+    let name = ["den", "market", "forge", "tower"][h as usize];
+    let open = g.menu.is_none() && works.is_none();
+    // The old house stands until the new one is through.
+    let new = works.map_or(1., |t| span(t, 2.3, 0.35));
+    let show = |p: &mut Canvas, n: usize, a: f32, up: f32, over: bool| {
+        let (w, tall) = sizes[(n > 0) as usize];
+        let k = site(h).1 * [0.9, 0.9, 1., 1.1][n];
+        let (w, tall) = (w * k, tall * k * up);
+        p.glyph(Icon::Dot, at.x, at.y - 6., w * 1.05, w * 0.24, 0x05080c, 0.5 * a);
+        if n > 0 { p.glow(at.x, at.y - tall * 0.3, w * 2., 0xffb45a, (0.22 + 0.05 * (g.now * 2.3 + at.x).sin()) * a) }
+        if over { p.glow(at.x, at.y - tall * 0.45, w * 2.3, GOLD, 0.4) }
+        p.pic(&format!("village/{name}-{}", (n > 0) as usize), at.x, at.y - tall * 0.5, w, tall, if over || n > 0 { WHITE } else { 0xb4bcc6 }, a);
+        (w, tall)
+    };
+    let (w, tall) = { let (w, t) = sizes[(n > 0) as usize]; let k = site(h).1 * [0.9, 0.9, 1., 1.1][n]; (w * k, t * k) };
+    let over = open && p.hit(at.x, at.y - tall * 0.45, w, tall, if n == 0 || h == House::Tower { Cmd::Open(Menu::House(h)) } else { Cmd::Place([Place::Den, Place::Market, Place::Forge, Place::Village][h as usize]) });
+    if new < 1. { show(p, n - 1, 1., 1., false); }
+    // It comes up with a small jump.
+    let jump = works.map_or(0., |t| { let k = span(t, 2.3, 0.6); (k * 3.14).sin() * 0.06 * (1. - k * 0.5) });
+    show(p, n, new, 1. + jump, over);
+    if h == House::Forge && n > 0 && new >= 1. { crate::town::smoke(p, g.now, at.x + w * 0.24, at.y - tall * 0.99, 1.) }
+    if let Some(t) = works {
+        let a = span(t, 0.2, 0.4) * (1. - span(t, 2.5, 0.4));
+        let s = tall.max(w) * 0.98;
+        p.pic("village/scaffold", at.x, at.y - s * 0.47, s, s, WHITE, a);
+        p.pic("village/boards", at.x + w * 0.5, at.y - 14., 66., 66., WHITE, span(t, 0.1, 0.3) * (1. - span(t, 1.6, 0.6)));
+        for (i, beat) in [1., 1.45, 1.9, 2.35].into_iter().enumerate() {
+            // Dust from every blow.
+            let k = span(t, beat, 0.7);
+            if k > 0. && k < 1. {
+                for j in 0..5 {
+                    let a = j as f32 * 1.3 + i as f32;
+                    let d = 20. + 60. * k;
+                    p.glyph(Icon::Dot, at.x + a.cos() * d * 1.2, at.y - 26. - a.sin().abs() * d * 0.7, 26. + 34. * k, 24. + 28. * k, 0xd8cdb8, 0.4 * (1. - k));
+                }
+                p.glow(at.x - 34., at.y - 30., 80., 0xffb45a, 0.9 * (1. - k));
+            }
+        }
+        p.glow(at.x, at.y - tall * 0.4, w * 3.2, GOLD, 0.8 * span(t, 2.3, 0.2) * (1. - span(t, 2.6, 0.9)));
+    }
+    tag(p, label.x, label.y, 19., if over { GOLD } else { BONE }, &if n == 0 { format!("{}, a ruin", h.name()) } else { h.name().to_string() });
+    for i in 0..3 * (n > 0) as usize {
+        p.glyph(Icon::Dot, label.x + (i as f32 - 1.) * 15., label.y + 25., 11., 11., if i < n { GOLD } else { 0x3a4650 }, 1.);
+    }
+    if open && calls(run, h) && run.folk.wish != 1 { mark(p, at.x + w * 0.42, at.y - tall * 0.92, g.now + at.x) }
+}
 pub fn village(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
     let home = &run.home;
     p.backdrop("fields/village", 0., 0x4a525c);
     p.pic("fields/village", 800., 450., 1616., 909.6, WHITE, 1.);
-    for i in 0..14 {
-        // Snow, and the light of the windows.
+    // The Hart sinks: every night the dark below stands a little higher.
+    p.glyph(Icon::ShadeBottom, 800., 740., 5000., 200. + 9. * run.night as f32, 0x040a10, 0.35 + 0.012 * run.night as f32);
+    for i in 0..26 {
         let k = (g.now * (0.05 + 0.02 * (i % 3) as f32) + i as f32 * 0.618).fract();
         p.glow((i as f32 * 127.) % 1600. + (g.now * 0.5 + i as f32).sin() * 30., k * 900., 8. + (i % 3) as f32 * 4., 0xe8f0ff, 0.5);
     }
-    let read = home.tidings.is_empty();
-    for (h, at, sizes) in SITES {
-        let n = home.level(h);
-        let (w, tall) = sizes[(n > 0) as usize];
-        let k = [0.62, 0.58, 0.55, 0.36][h as usize] * [0.9, 0.9, 1., 1.1][n];
-        let (w, tall) = (w * k, tall * k);
-        let over = read && p.hit(at.x, at.y - tall * 0.45, w, tall, if n == 0 || h == House::Tower { Cmd::Open(Menu::House(h)) } else { Cmd::Place([Place::Den, Place::Market, Place::Forge, Place::Village][h as usize]) });
-        p.glyph(Icon::Dot, at.x, at.y - 6., w * 1.05, w * 0.24, 0x05080c, 0.5);
-        if n > 0 { p.glow(at.x, at.y - tall * 0.3, w * 2., 0xffb45a, 0.22 + 0.05 * (g.now * 2.3 + at.x).sin()) }
-        if over { p.glow(at.x, at.y - tall * 0.45, w * 2.3, GOLD, 0.4) }
-        p.pic(&format!("village/{}-{}", ["den", "market", "forge", "tower"][h as usize], (n > 0) as usize), at.x, at.y - tall * 0.5, w, tall, if over || n > 0 { WHITE } else { 0xb4bcc6 }, 1.);
-        let label = at.y + if h == House::Tower { 18. } else { 22. };
-        tag(p, at.x, label, 20., if over { GOLD } else { BONE }, &if n == 0 { format!("{}, a ruin", h.name()) } else { h.name().to_string() });
-        for i in 0..3 * (n > 0) as usize {
-            p.glyph(Icon::Dot, at.x + (i as f32 - 1.) * 15., label + 26., 11., 11., if i < n { GOLD } else { 0x3a4650 }, 1.);
-        }
-        if read && calls(run, h) { mark(p, at.x + w * 0.42, at.y - tall * 0.92, g.now + at.x) }
-    }
-    // The yard, where whoever is home stretches its legs.
-    let yard = vec2(1136., 662.);
-    let all: Vec<&Hunter> = run.beast.iter().chain(&run.other).map(|b| &b.0).chain(home.den.iter().map(|k| &k.h)).collect();
-    for (i, h) in all.iter().enumerate().rev() {
-        let (row, col) = ((i / 4) as f32, (i % 4) as f32);
-        let t = g.now * 0.25 + h.id as f32 * 1.7;
-        let x = yard.x - 118. + col * 74. + row * 30. + t.sin() * 14.;
-        let y = yard.y - row * 34.;
-        let (sheet, size) = wear(h, p.art);
-        ground_shadow(p, x, y, size * 0.3, 1.);
-        let mut f = figure(sheet, x, y + 4., size * 0.46, if t.cos() > 0. { 1. } else { -1. }, g.now);
-        if i < run.beast.iter().chain(&run.other).count() { f.glow = (TEAL, 0.8) }
-        p.puppet(&f);
-        if read && p.inside(x, y - 30., 70., 70.) { p.tip = Some((format!("{}, {}", h.name, temper(h).name().to_lowercase()), told(h))) }
-    }
-    let x = yard.x + 176.;
-    ground_shadow(p, x, yard.y - 4., 70., 1.);
-    p.puppet(&figure(hero_sheet(run.hero.class), x, yard.y, 128., -1., g.now));
+    g.town.draw(p, g, run);
     trail(p, run, 44., 0);
     p.rect(100., 112., 130., 46., INK, 0.7);
     amber(p, 66., 112., 28., BONE, home.amber);
     if p.inside(100., 112., 120., 44.) { p.tip = Some(("Amber".into(), "The village lives on it. Valleys, errands and the market bring it.".into())) }
+    // What is still open, and what came back.
+    let told = home.tidings.iter().filter(|_| g.town.quiet()).map(|t| (if t.good { 0xa7e58a } else { CORAL }, t.text.clone()));
     let out = home.away.iter().map(|a| (MILK, format!("{} is back in {}", a.h.name, nights((a.back - run.night).max(1)))));
     let caged = home.caught.iter().map(|(h, land, till)| (CORAL, format!("{} is caged in {}, {} left", h.name, LANDS[*land].replace("The ", "the "), nights(till - run.night))));
-    for (k, (c, line)) in out.chain(caged).enumerate() {
-        let y = 154. + k as f32 * 28.;
-        p.rect(44. + line.chars().count() as f32 * 4.1, y, line.chars().count() as f32 * 8.2 + 18., 27., INK, 0.7);
-        p.left(46., y - 1., 16., c, line);
+    let vows = FOLK.iter().filter(|f| run.vow(**f) > 0).map(|&f| (GOLD, VOWS[f as usize][run.vow(f) as usize - 1].to_string()));
+    for (k, (c, line)) in told.chain(out).chain(caged).chain(vows).take(7).enumerate() {
+        let y = 154. + k as f32 * 27.;
+        p.rect(44. + line.chars().count() as f32 * 3.9, y, line.chars().count() as f32 * 7.8 + 18., 26., INK, 0.66);
+        p.left(46., y - 1., 15., c, line);
     }
-    if !read { return tidings(p, g, run) }
+    g.town.talk(p);
+    if g.menu.is_none() && g.town.quiet() { wish(p, g, run) }
     things(p, run, 165., 842.);
-    let down = p.button(800., 838., 340., 80., "Go down", Cmd::Place(Place::Ways), true);
+    let first = run.folk.wish == 1;
+    let down = p.button(800., 838., 340., 80., "Go down", Cmd::Place(Place::Ways), !run.folk.dig && !first);
     if down { p.glow(800., 690., 420., TEAL, 0.5) }
     if run.night + 1 < run.eve() {
-        let over = p.button(1450., 842., 230., 62., "Sleep a night", Cmd::Sleep, false);
+        if run.folk.dig { p.glow(1450., 842., 420., GOLD, 0.35 + 0.15 * (g.now * 3.).sin()) }
+        let over = p.button(1450., 842., 230., 62., "Sleep a night", Cmd::Sleep, run.folk.dig);
         if over { p.tip = Some(("Sleep a night".into(), "Errands go on and the market has new things. The pack below grows too.".into())) }
     }
-    if home.visits == 1 { tag(p, 800., 764., 19., GOLD, if run.falls > 0 { "They found you on the stairs. Your sack stayed below." } else if home.den.is_empty() { "What you carried home is yours now." } else { "Somebody new sleeps in the Den. Give it something to do." }) }
 }
-/// What happened while you were away, one row for each.
-fn tidings(p: &mut Canvas, g: &Game, run: &Run) {
-    let all = &run.home.tidings[..run.home.tidings.len().min(5)];
-    let h = 190. + all.len() as f32 * 92.;
-    p.cover(0.45);
-    p.card(800., 450., 820., h, true);
-    let top = 450. - h * 0.5;
-    p.title(800., top + 50., 32., BONE, "While you were away");
-    for (i, t) in all.iter().enumerate() {
-        let y = top + 128. + i as f32 * 92.;
-        let a = span(g.t, 0.2 + i as f32 * 0.25, 0.3);
-        if let Some(h) = &t.who {
-            let (sheet, size) = wear(h, p.art);
-            p.glow(476., y, 150., if t.good { GOLD } else { CORAL }, 0.3 * a);
-            let mut f = figure(sheet, 476., y + 36., size * 0.42, 1., g.now);
-            (f.fade, f.grey) = (a, if t.good { 0. } else { 0.6 });
-            p.puppet(&f);
-        }
-        let lines = wrap(&t.text, 48);
-        for (j, l) in lines.iter().enumerate() {
-            p.whisper_left(545., y - 12. * (lines.len() - 1) as f32 + j as f32 * 25., 20., if t.good { MILK } else { 0xffb09c }, a, l);
-        }
-        if let Some(it) = &t.got {
-            good(p, it, 1130., y, 74. * a, WHITE);
-            if p.inside(1130., y, 70., 80.) { p.tip = Some(told_good(run, it)) }
+/// The one small thing somebody would like from you next.
+fn wish(p: &mut Canvas, g: &Game, run: &Run) {
+    let cub = run.minas().map_or("The cub", |h| &h.name);
+    let (f, text, cmd) = match run.folk.wish {
+        1 => (Folk::Edda, "Edda has the key to Mina's chest.".to_string(), Cmd::Talk(Folk::Edda)),
+        2 if run.folk.dig => (Folk::Bly, format!("{cub} is digging. Sleep, and it's back."), Cmd::Sleep),
+        2 => (Folk::Bly, format!("Bly has a job for {cub}."), Cmd::Talk(Folk::Bly)),
+        3 => (Folk::Orrin, "Orrin wants a roof and a fire.".into(), Cmd::Talk(Folk::Orrin)),
+        4 => (Folk::Tamsin, "Tamsin has bought something silly.".into(), Cmd::Talk(Folk::Tamsin)),
+        5 => (Folk::Orrin, "Orrin makes your first piece for nothing.".into(), Cmd::Place(Place::Forge)),
+        _ => return,
+    };
+    let (x, y) = (1372. + (1. - span(g.town.t, 3.4, 0.4)) * 40., 124.);
+    let over = p.hit(x, y, 404., 84., cmd);
+    if over { p.glow(x, y, 560., GOLD, 0.35) }
+    p.slab(x, y, 396., 76.);
+    p.pic(&format!("folk/{}", FACES[f as usize]), x - 160., y, 68., 68., WHITE, 1.);
+    let lines = wrap(&text, 34);
+    for (i, l) in lines.iter().enumerate() { p.left(x - 114., y - 11. * (lines.len() - 1) as f32 + i as f32 * 22., 17., if over { WHITE } else { BONE }, l) }
+    mark(p, x + 190., y - 34., g.now);
+}
+/// One thing you can say. What it brings stands at the end of the line.
+fn say(p: &mut Canvas, y: f32, text: &str, brings: &str, c: u32, cmd: Cmd) {
+    let (x, w) = (930., 840.);
+    let over = p.hit(x, y, w, 46., cmd);
+    p.rect(x, y, w, 44., if over { 0x27454c } else { 0x14282f }, 0.96);
+    p.rect(x - w * 0.5 + 2., y, 4., 44., if over { GOLD } else { 0x8f7446 }, 1.);
+    p.left(x - w * 0.5 + 22., y - 1., 18., if over { WHITE } else { BONE }, text);
+    let room = brings.chars().count() as f32 * 7.6;
+    p.left(x + w * 0.5 - 18. - room, y - 1., 15.5, c, brings);
+}
+/// Face to face: who it is, what they say, and what you can answer.
+pub fn talk(p: &mut Canvas, g: &Game, f: Folk) {
+    let Some(run) = g.run() else { return };
+    let i = f as usize;
+    let face = |p: &mut Canvas, x: f32, y: f32, s: f32| {
+        p.rect(x, y, s + 10., s + 10., 0x05090d, 1.);
+        p.rect(x, y, s + 5., s + 5., 0x8f7446, 1.);
+        p.pic(&format!("folk/{}-large", FACES[i]), x, y, s, s, WHITE, 1.);
+    };
+    if f == Folk::Edda && run.folk.wish == 1 {
+        // Mina's chest.
+        p.rect(800., 450., 5000., 3000., INK, 0.35);
+        face(p, 218., 430., 300.);
+        p.title(218., 616., 28., GOLD, "Edda");
+        p.whisper(900., 108., 40., BONE, 1., "Mina's chest");
+        p.whisper(900., 156., 21., MILK, 1., "\"She won't mind. Take one thing, and put it on.\"");
+        for (k, it) in run.folk.chest.iter().enumerate() { gear_card(p, g, run, it, 570. + k as f32 * 330., 440., k, Some(Cmd::Chest(k))) }
+        return;
+    }
+    p.slab(800., 660., 1180., 392.);
+    face(p, 352., 640., 268.);
+    p.title(352., 804., 26., GOLD, f.name());
+    for k in 0..3 { p.glyph(Icon::Dot, 334. + k as f32 * 18., 832., 13., 13., if k < run.folk.trust[i] as i32 { GOLD } else { 0x3a4650 }, 1.) }
+    if p.inside(352., 822., 200., 50.) { p.tip = Some(("Trust".into(), format!("{} So does filling what they ask for.", LIKES[i]))) }
+    let cub = run.minas().map_or("The cub".to_string(), |h| h.name.clone());
+    let part = part_name(run.leftover()).to_lowercase();
+    let wish = run.wish().filter(|w| w.0 == f && g.reply.is_none()).map(|_| run.folk.wish);
+    let scene = run.scene(f).filter(|_| g.reply.is_none());
+    let says: Vec<String> = match (&g.reply, &scene, wish) {
+        (Some((text, _)), ..) => vec![text.clone()],
+        (_, _, Some(2)) if run.folk.dig => vec![format!("{cub} is down there already. It'll be back by morning, all mud. Go to sleep!")],
+        (_, _, Some(2)) => vec!["There's old amber under the roots, right by the stairs. Nobody small enough ever went.".into(), format!("{cub} can smell it. It's only one night, and nothing bites there. I asked.")],
+        (_, _, Some(3)) => vec!["I hammer on a tree stump. A stump. Look at it.".into(), "Get me a roof and a fire, and I'll make you anything.".into()],
+        (_, _, Some(4)) => vec![format!("I bought two of these. {}, very cheap. I've got no idea why.", { let mut c = part.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }), "Take them to Orrin before I write them down. He makes things out of two of a kind.".into()],
+        (_, Some(s), _) => s.says.clone(),
+        _ => vec![run.home.talk.get(i).cloned().unwrap_or_default()],
+    };
+    let mut y = 500.;
+    for (k, v) in says.iter().enumerate() {
+        let a = span(g.spoke, 0.05 + 0.3 * k as f32, 0.35);
+        for l in wrap(v, 74) { p.whisper_left(512., y, 21., BONE, a, l); y += 28.; }
+        y += 12.;
+    }
+    let (first, second, third) = (700., 752., 822.);
+    if let Some((_, gain)) = &g.reply {
+        if !gain.is_empty() { p.whisper_left(512., y + 10., 19., GOLD, span(g.spoke, 0.4, 0.3), gain) }
+        return say(p, third, "Good.", "", GOLD, Cmd::Close);
+    }
+    if let Some(s) = &scene {
+        for (k, (text, gives, _)) in s.ways.iter().enumerate() { say(p, [first + 20., second + 22.][k], text, &gives.text(f), GOLD, Cmd::Answer(k)) }
+        return p.whisper(930., 832., 15., GRAY, 1., "One story a night. Escape, and it waits.");
+    }
+    match wish {
+        Some(2) if !run.folk.dig => say(p, second, &format!("Off you go, {cub}."), &format!("{DIG} amber by morning"), GOLD, Cmd::SendCub),
+        Some(3) => say(p, second, "Let's build it.", &format!("{} amber, you have {}", BUILD[0], run.home.amber), if run.home.amber >= BUILD[0] { GOLD } else { CORAL }, if run.home.amber >= BUILD[0] { Cmd::Build(House::Forge) } else { Cmd::No("Not enough amber.") }),
+        Some(4) => say(p, second, "I'll take them.", &format!("2 x {part}"), GOLD, Cmd::TakeParts),
+        _ => {
+            if let Some((k, o)) = run.home.orders.iter().enumerate().find(|(_, o)| o.folk == f) {
+                let can = run.fills(o).is_some();
+                let pay = o.item.as_ref().map_or(format!("{} amber", o.amber), |i| i.name.clone());
+                say(p, first, &if can { format!("{} Here.", o.text()) } else { o.text() }, &if can { pay } else { format!("{pay}, until night {}", o.till) }, if can { GOLD } else { GRAY }, if can { Cmd::Deliver(k) } else { Cmd::No("Not yet.") });
+            }
+            let h = [House::Tower, House::Forge, House::Market, House::Den][i];
+            let inside = run.home.level(h) > 0 && h != House::Tower;
+            say(p, second, ["Let me see the tower.", "Show me the forge.", "Show me what you have.", "Let me see the Den."][i], "", GOLD, if inside { Cmd::Place([Place::Den, Place::Market, Place::Forge, Place::Village][h as usize]) } else { Cmd::Open(Menu::House(h)) });
+            if run.folk.wish == 0 && run.vow(f) == 0 && run.folk.trust[i] < 3 { p.whisper_left(512., 640., 16., GRAY, 1., LIKES[i]) }
         }
     }
-    p.button(800., top + h - 56., 240., 62., "Good", Cmd::Read, true);
+    say(p, third - 4., if wish == Some(2) && run.folk.dig { "Good night, Bly." } else if wish.is_some() { "Not now." } else { "See you." }, "", GOLD, Cmd::Close);
 }
 pub fn den(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
@@ -485,7 +584,7 @@ pub fn house(p: &mut Canvas, g: &Game, h: House) {
     let n = run.home.level(h);
     p.card(800., 440., 760., 560., true);
     p.title(800., 218., 38., BONE, h.name());
-    let (_, _, sizes) = SITES[h as usize];
+    let sizes = SITES[h as usize].3;
     let (w, tall) = sizes[1];
     let k = 250. / tall;
     p.pic(&format!("village/{}-{}", ["den", "market", "forge", "tower"][h as usize], (n > 0) as usize), 570., 420., w * k, 250., WHITE, 1.);

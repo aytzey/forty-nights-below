@@ -1,6 +1,7 @@
 //! The whole rule set of Forty Nights Below, without any drawing. See docs/DESIGN.md.
 mod board;
 mod fight;
+mod folk;
 mod hero;
 mod home;
 mod item;
@@ -10,6 +11,7 @@ mod tale;
 mod trip;
 pub use board::*;
 pub use fight::*;
+pub use folk::*;
 pub use hero::*;
 pub use home::*;
 pub use item::*;

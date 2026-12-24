@@ -427,6 +427,14 @@ impl Fight {
                 self.units[i].blow = Some(b);
             }
         }
+        // Mina's beast stands apart, and whoever is nearest has marked it.
+        let Some(k) = self.units.iter().position(|u| u.friend) else { return };
+        let (spot, by) = [(Hex(6, 3), 2), (Hex(6, 3), 2), (Hex(5, 2), 0)][self.hero.class as usize];
+        self.units[k].at = spot;
+        let (hunter, prey) = (&self.units[by], self.units[k].id());
+        let aim = (hunter.hunter.range() > 1).then_some(Who::Unit(prey));
+        let blows = (0..6).map(|dir| Blow { skill: None, dir, far: hunter.at.dist(spot), aim });
+        self.units[by].blow = blows.into_iter().find(|&b| self.shape(hunter, hunter.at, b).contains(&spot));
     }
     /// What colder descents change inside a fight.
     pub fn cold(&mut self, n: usize) {

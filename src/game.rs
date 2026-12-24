@@ -35,8 +35,12 @@ pub enum Cmd {
     /// The story has been told often enough.
     Skip,
     Place(Place),
-    /// What happened while you were away has been read.
-    Read,
+    /// Face to face with somebody in the village, and what you say.
+    Talk(Folk),
+    Answer(usize),
+    Chest(usize),
+    SendCub,
+    TakeParts,
     Pick(u32),
     Send(usize),
     WalkWith(Option<u32>),
@@ -79,6 +83,7 @@ pub enum Fate {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Menu {
+    Talk(Folk),
     Bag,
     House(House),
     Pause,
@@ -309,6 +314,11 @@ pub struct Game {
     /// Where you are in the village, and the beast you are thinking about there.
     pub place: Place,
     pub pick: Option<u32>,
+    /// Everybody who walks about in it.
+    pub town: crate::town::Town,
+    /// What somebody said to your answer, and what it brought. How long ago they began to speak.
+    pub reply: Option<(String, String)>,
+    pub spoke: f32,
     /// Seconds the cursor has rested on "End turn", or a key has been held to see tomorrow.
     pub peek: f32,
     /// The cursor still lies on End turn from the last press. It has to come back to ask for the preview.
@@ -332,7 +342,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., peek: 0., left: false, pressed: None, unsaved: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -361,6 +371,7 @@ impl Game {
         self.pair = (None, None);
         self.show = self.fight().map(Show::new);
         self.fresh = self.page == Page::Run;
+        if let Some(r) = self.save.run.as_ref().filter(|r| self.page == Page::Run && matches!(r.stage, Stage::Home)) { self.town.enter(r) }
         self.foresee();
     }
     fn foresee(&mut self) {
@@ -525,12 +536,32 @@ impl Game {
                 self.advance(|r| r.choose_boon(i))
             }
             Cmd::Place(at) => {
-                (self.place, self.t, self.pick) = (at, 0., None);
+                (self.place, self.t, self.pick, self.menu) = (at, 0., None, None);
+                let host = match at { Place::Den => Some(Folk::Bly), Place::Market => Some(Folk::Tamsin), Place::Forge => Some(Folk::Orrin), _ => None };
+                if let (Some(r), Some(f)) = (&mut self.save.run, host) { r.hear(f) }
                 self.veil = 0.5;
             }
-            Cmd::Read => {
-                self.tend("sec", |r| { r.home.tidings.drain(..r.home.tidings.len().min(5)); });
-                self.t = 0.;
+            Cmd::Talk(f) => {
+                (self.menu, self.reply, self.spoke, self.t) = (Some(Menu::Talk(f)), None, 0., 0.);
+                if let Some(r) = &mut self.save.run { r.hear(f) }
+            }
+            Cmd::Answer(i) => {
+                let Some(Menu::Talk(f)) = self.menu else { return };
+                let Some((_, gives, back)) = self.run().and_then(|r| r.scene(f)).and_then(|s| s.ways.into_iter().nth(i)) else { return };
+                self.tend("yeni", |r| r.answer(f, i));
+                (self.reply, self.spoke) = (Some((back.into(), gives.text(f))), 0.);
+            }
+            Cmd::Chest(i) => {
+                self.tend("yeni", |r| r.unpack_chest(i));
+                self.menu = None;
+            }
+            Cmd::SendCub => {
+                self.tend("yelp", Run::send_cub);
+                self.menu = None;
+            }
+            Cmd::TakeParts => {
+                self.tend("coin", Run::take_leftover);
+                self.menu = None;
             }
             Cmd::Pick(id) => self.pick = Some(id),
             Cmd::Send(e) => {
@@ -553,8 +584,9 @@ impl Game {
             Cmd::Wear(i) => self.tend("yeni", |r| r.wear(i)),
             Cmd::Unwear(i) => self.tend("sec", |r| r.unwear(i)),
             Cmd::Build(h) => {
-                self.tend("anvil", |r| { r.build(h); });
-                self.menu = None;
+                self.tend("coin", |r| { r.build(h); });
+                (self.menu, self.place) = (None, Place::Village);
+                self.town.build(h);
             }
             Cmd::Forge(g) => {
                 self.tend("anvil", |r| { r.forge(g); });
@@ -636,7 +668,16 @@ impl Game {
                 self.refusal = None;
             }
         }
-        if self.page != Page::Run || self.menu.is_some() {
+        self.spoke += dt;
+        if let Some(r) = self.save.run.as_ref().filter(|r| self.page == Page::Run && matches!(r.stage, Stage::Home)) {
+            // The rooms and the map hide the village, but it goes on.
+            self.town.update(dt, Some(r));
+            self.sounds.append(&mut self.town.sounds);
+            // On the first evening Edda does not wait to be asked.
+            let chest = r.folk.wish == 1 && self.menu.is_none() && self.place == Place::Village && self.town.t > 7.6 && self.town.t - dt <= 7.6;
+            if chest { (self.menu, self.t, self.spoke) = (Some(Menu::Talk(Folk::Edda)), 0., 0.) }
+        }
+        if self.page != Page::Run || self.menu.is_some() && !matches!(self.menu, Some(Menu::Talk(_))) {
             return;
         }
         if let Some(Stage::Dusk(d)) = self.save.run.as_ref().map(|r| &r.stage) {
@@ -670,7 +711,13 @@ impl Game {
             return Some(Cmd::Full);
         }
         if let Some(m) = self.menu {
-            return if hit(Escape) || m == Menu::Bag && hit(KeyB) || go && !matches!(m, Menu::Bury | Menu::House(_)) { Some(Cmd::Close) } else { None };
+            let run = self.run();
+            if let (Menu::Talk(f), Some(r), Some(d)) = (m, run, digit) {
+                if f == Folk::Edda && d < r.folk.chest.len() { return Some(Cmd::Chest(d)) }
+                if d < 2 && self.reply.is_none() && r.scene(f).is_some() { return Some(Cmd::Answer(d)) }
+            }
+            let asks = matches!(m, Menu::Bury | Menu::House(_)) || matches!(m, Menu::Talk(f) if self.reply.is_none() && run.is_some_and(|r| crate::town::wants(r, f)));
+            return if hit(Escape) || m == Menu::Bag && hit(KeyB) || go && !asks { Some(Cmd::Close) } else { None };
         }
         match (self.page, self.run().map(|r| &r.stage)) {
             (Page::Title, r) => go.then_some(if r.is_some_and(|r| !matches!(r, Stage::End(_))) { Cmd::Resume } else { Cmd::Heroes }),
@@ -704,7 +751,6 @@ impl Game {
             (_, Some(Stage::Relic(r))) => digit.filter(|&d| d < r.len()).map(Cmd::Relic),
             (_, Some(Stage::Boon(b))) => digit.filter(|&d| d < b.len()).map(Cmd::Boon),
             (_, Some(Stage::Home)) => match self.place {
-                _ if !self.run()?.home.tidings.is_empty() => go.then_some(Cmd::Read),
                 Place::Village => go.then_some(Cmd::Place(Place::Ways)),
                 Place::Ways => digit.or(go.then_some(0)).filter(|&d| d < self.run().map_or(0, |r| r.home.trips.len())).map(Cmd::Trip),
                 _ => None,
@@ -790,6 +836,11 @@ pub fn frame(
             art.get(w);
         }
         // The rooms of the village stand ready before you walk in.
+        if matches!(run.stage, Stage::Home) || run.home.visits == 0 {
+            for n in village::FACES { art.get(&format!("folk/{n}-figure")); art.get(&format!("folk/{n}-large")); art.get(&format!("folk/{n}")); }
+            for n in ["anvil", "straw", "cart", "soup", "scaffold", "boards", "den-0", "den-1", "market-0", "market-1", "forge-0", "forge-1", "tower-0", "tower-1"] { art.get(&format!("village/{n}")); }
+            art.get("fields/village");
+        }
         if matches!(run.stage, Stage::Home) {
             ["in-den", "in-market", "in-forge", "map"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
         }
@@ -824,8 +875,13 @@ pub fn frame(
             None => pages::title(&mut page, &g),
         },
     }
-    if let Some(m) = g.menu {
-        pages::menu(&mut page, &g, m);
+    match g.menu {
+        Some(Menu::Talk(f)) => {
+            page.cover(0.3);
+            village::talk(&mut page, &g, f);
+        }
+        Some(m) => pages::menu(&mut page, &g, m),
+        None => {}
     }
     // After a click the board has changed under a mouse that hasn't moved. That is no wish yet.
     if g.pressed.is_some_and(|p| p.distance(at) > 12.) || g.fight().is_none() {
@@ -871,6 +927,8 @@ pub fn frame(
     if mouse.just_pressed(MouseButton::Left) && let Some(o) = g.show.as_mut().and_then(|s| s.over.as_mut()).filter(|o| o.1 > 0.7) {
         o.1 = 99.;
     }
+    // A click on nothing hurries you up the stairs.
+    if click.is_none() && mouse.just_pressed(MouseButton::Left) && g.menu.is_none() && g.page == Page::Run { g.town.skip() }
     if let Some(c) = click.or(back).or(g.key(&keys)).filter(|_| win.focused && g.veil < 0.6 && g.settled()) {
         g.command(c, &mut exit);
     }

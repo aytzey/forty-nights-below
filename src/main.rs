@@ -4,6 +4,7 @@ mod pages;
 mod paint;
 mod show;
 mod sound;
+mod town;
 mod village;
 
 use bevy::{

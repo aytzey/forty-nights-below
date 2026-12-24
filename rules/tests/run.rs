@@ -93,9 +93,10 @@ fn a_fall_costs_nights_and_the_best_of_the_sack() {
     let mut run = Run::new(Class::Lal, 5);
     let (cheap, dear) = (Item::make(&mut Dice(1), 1, 1, None, None), Item::make(&mut Dice(2), 4, 3, None, None));
     run.sack = Sack { amber: 30, items: vec![cheap, dear.clone()], parts: [1; 6] };
+    run.falls = 1;
     let night = run.night;
     end(&mut run, Outcome::Dead);
-    assert_eq!((run.night, run.falls, run.hero.hp), (night + 3, 1, run.hero.max_hp / 2));
+    assert_eq!((run.night, run.falls, run.hero.hp), (night + 3, 2, run.hero.max_hp / 2));
     let rival = run.rival.expect("whoever felled you is remembered");
     let thief = |run: &Run| run.pack.iter().find(|h| h.id == rival).and_then(|h| h.loot.clone());
     camp(&mut run);
@@ -146,7 +147,7 @@ fn an_elder_waits_on_every_tenth_night_and_the_hart_on_the_last() {
 #[test]
 fn a_fall_before_an_elder_is_paid_in_its_levels() {
     let mut run = Run::new(Class::Lal, 5);
-    run.night = 9;
+    (run.night, run.falls) = (9, 1);
     end(&mut run, Outcome::Dead);
     assert_eq!((run.night, run.grudge), (9, 2));
     camp(&mut run);
@@ -162,6 +163,8 @@ fn a_fall_before_an_elder_is_paid_in_its_levels() {
 #[test]
 fn a_fall_costs_more_on_cold_nights_and_double_with_the_thread() {
     let mut run = Run::new(Class::Lal, 5);
+    assert_eq!((run.toll(Goal::Seed), run.toll(Goal::Elder)), ((1, 0), (3, 0)), "the first one is cheap");
+    run.falls = 1;
     assert_eq!((run.toll(Goal::Seed), run.toll(Goal::Elder)), ((3, 0), (3, 0)));
     run.cold = 2;
     assert_eq!(run.toll(Goal::Seed), (5, 0));
@@ -269,7 +272,8 @@ fn the_child_of_the_night_has_the_parents_you_choose() {
     let (mother, wild) = (ids[2], d.stranger.clone().unwrap());
     let men: Vec<u32> = run.fathers(mother).iter().map(|h| h.id).collect();
     let mine = run.beast.as_ref().unwrap().0.id;
-    assert!(men.len() == 4 && [ids[0], ids[1], mine, wild.id].iter().all(|i| men.contains(i)), "all alive, your beast and a stranger");
+    let cub = run.other.as_ref().unwrap().0.id;
+    assert!(men.len() == 5 && [ids[0], ids[1], mine, cub, wild.id].iter().all(|i| men.contains(i)), "all alive, your beasts and a stranger");
     assert!(d.grown.iter().all(|g| g.1.body != wild.body) && !run.tree.contains(&wild));
     run.mate(Some((mother, wild.id)));
     let d = dusk(&mut run);
@@ -456,7 +460,7 @@ fn the_first_one_you_spare_becomes_the_elder() {
     on(&mut run);
     let f = run.fight().unwrap();
     let old = &f.units[0];
-    assert!(old.id() == ids[1] && old.crowned && old.hunter.fed == 1 && f.units.len() == room(run.depth()));
+    assert!(old.id() == ids[1] && old.crowned && old.hunter.fed == 1 && f.units.iter().filter(|u| u.foe()).count() == room(run.depth()));
     assert!(old.hunter.gift.is_some() && old.hunter.second.is_some() && old.hunter.level == run.tier() + 2);
     // Spared once more, it will stand beside the Hart.
     judge(&mut run, &ids[1..2], &[]);
@@ -635,6 +639,7 @@ fn villager(seed: u64) -> Run {
     end(&mut run, Outcome::Goal);
     home(&mut run);
     run.home.amber = 999;
+    run.home.den.clear();
     run
 }
 #[test]

@@ -278,7 +278,7 @@ impl Run {
             Prize::Amber(_) => ["Old amber hangs from the roots there.", "A cart full of amber went over the edge there."][rng.pick(2)].into(),
             Prize::Kin(h) if h.known => format!("{} sits in a cage there. It is one of yours.", h.name),
             Prize::Kin(h) => format!("{} sits in a cage there. It has a rare blood.", h.name),
-            Prize::Page => "Mina's scarf hangs at the entrance.".into(),
+            Prize::Page => self.minas().map_or("Mina's thread hangs at the entrance.".into(), |c| format!("{} can smell Mina there.", c.name)),
             Prize::Nothing => String::new(),
         };
         Trip { name, land, stops, at: None, prize, why }
