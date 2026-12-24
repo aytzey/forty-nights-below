@@ -179,6 +179,8 @@ fn play_turn(f: &Fight, bot: char, dice: &mut Dice) -> Vec<Act> {
 struct Tally {
     runs: f32, wins: f32, falls: f32, valleys: f32, turns: f32, lost: f32, ok: f32, theirs: f32, yours: f32, backs: f32, finished: f32, spared: f32,
     deep: BTreeMap<i32, (f32, f32, f32)>,
+    /// By scene: valleys, HP, falls, goals, turns.
+    kinds: BTreeMap<String, [f32; 5]>,
     uses: BTreeMap<String, f32>,
     // look
     n: f32, trap1: f32, gain1: f32, trap2: f32, gain2: f32, ways: f32, tools: f32, plain: f32, safe: f32, early: BTreeMap<&'static str, (f32, f32)>,
@@ -250,6 +252,9 @@ fn play(class: Class, bot: char, seed: u64, t: &Mutex<Tally>, look: bool) {
                 l.ok += (f.over == Some(Outcome::Goal)) as i32 as f32;
                 let e = l.deep.entry(depth).or_default();
                 *e = (e.0 + 1., e.1 + (hp - f.hero.hp) as f32, e.2 + (f.over == Some(Outcome::Dead)) as i32 as f32);
+                let kind = match &f.play { Some(p) => format!("{:?}", p.scene), None if matches!(f.board.goal, Goal::Elder | Goal::Hart) => format!("{:?}", f.board.goal), _ if depth < 2 => "first".into(), _ => "plain".into() };
+                let e = l.kinds.entry(kind).or_default();
+                for (e, x) in e.iter_mut().zip([1., (hp - f.hero.hp) as f32, (f.over == Some(Outcome::Dead)) as i32 as f32, (f.over == Some(Outcome::Goal)) as i32 as f32, f.turn as f32]) { *e += x }
                 l.eaten += f.eaten as f32;
                 let ps: Vec<_> = f.units.iter().filter(|u| !u.friend).map(|u| (u.hunter.body, u.hunter.gift, u.hunter.second)).collect();
                 l.twins += (0..ps.len()).any(|i| ps[..i].contains(&ps[i])) as i32 as f32;
@@ -289,6 +294,7 @@ fn play(class: Class, bot: char, seed: u64, t: &Mutex<Tally>, look: bool) {
                 t.spared += run.spared as f32;
                 macro_rules! add { ($($f:ident)*) => { $(t.$f += l.$f;)* } }
                 add!(eaten twins thr one walk first valleys turns lost ok theirs yours backs n trap1 gain1 trap2 gain2 ways tools plain safe);
+                for (k, v) in l.kinds { for (e, x) in t.kinds.entry(k).or_default().iter_mut().zip(v) { *e += x } }
                 for (k, v) in l.deep { let e = t.deep.entry(k).or_default(); *e = (e.0 + v.0, e.1 + v.1, e.2 + v.2); }
                 for (k, v) in l.had { *t.had.entry(k).or_default() += v; }
                 for (k, v) in l.uses { *t.uses.entry(k).or_default() += v; }
@@ -454,6 +460,7 @@ fn main() {
             let mut s = sum.lock().unwrap();
             macro_rules! add { ($($f:ident)*) => { $(s.$f += t.$f;)* } }
             add!(level gear amber built den trips eaten twins thr one walk first runs wins falls finished spared valleys turns lost ok theirs yours backs n trap1 gain1 trap2 gain2 ways tools plain safe);
+            for (k, v) in t.kinds { for (e, x) in s.kinds.entry(k).or_default().iter_mut().zip(v) { *e += x } }
             for (k, v) in t.deep { let e = s.deep.entry(k).or_default(); *e = (e.0 + v.0, e.1 + v.1, e.2 + v.2); }
             for (k, v) in t.had { *s.had.entry(k).or_default() += v; }
             for (k, v) in t.uses { *s.uses.entry(k).or_default() += v; }
@@ -465,6 +472,8 @@ fn main() {
         println!("   end: level {:.1}  gear worth {:.0}  amber {:.0}  houses {:.1}  den {:.1}  trips {:.1}", s.level / s.runs, s.gear / s.runs, s.amber / s.runs, s.built / s.runs, s.den / s.runs, s.trips / s.runs);
         print!("   by depth (-HP, falls%):");
         for (d, (n, hp, dead)) in &s.deep { print!(" {d}: -{:.0} {:.0}%", hp / n, dead / n * 100.); }
+        print!("   by scene (share, -HP, falls%, goal%, turns):");
+        for (k, [n, hp, dead, ok, turns]) in &s.kinds { print!(" {k}: {:.0}% -{:.0} {:.0}% {:.0}% {:.1}", n / s.valleys * 100., hp / n, dead / n * 100., ok / n * 100., turns / n); }
         let total: f32 = s.uses.values().sum();
         let ent: f32 = -s.uses.values().map(|v| v / total * (v / total).ln()).sum::<f32>();
         println!("\n   tools {:.1} effective, used when ready:{}", ent.exp(), s.uses.iter().map(|(k, v)| format!(" {k} {:.0}%", v / s.had.get(k).unwrap_or(&1.) * 100.)).collect::<String>());

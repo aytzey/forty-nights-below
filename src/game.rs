@@ -234,8 +234,8 @@ impl Omen {
             };
             o.hits.extend(struck);
             match e {
-                Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) => by = Some(id),
-                Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Swallow(_) => by = None,
+                Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) | Event::Great(id, _) => by = Some(id),
+                Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Swallow(_) | Event::Gust(_) | Event::Herd(..) | Event::Turf(..) | Event::Roar(_) => by = None,
                 Event::Drain(n) => o.drain += n,
                 Event::Break(h) => o.breaks.push(h),
                 Event::Eat(id, _, grew) => o.meals.push((id, grew)),

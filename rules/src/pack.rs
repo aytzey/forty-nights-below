@@ -127,7 +127,7 @@ impl Hunter {
             Body::Boar => (20, 6, 4, 1),
             Body::Toad => (18, 5, 3, 1),
             Body::Newt => (17, 5, 4, 1),
-            Body::Hart => (36, 7, 4, 1),
+            Body::Hart => (41, 7, 4, 1),
         }
     }
     pub fn max_hp(&self) -> i32 {

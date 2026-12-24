@@ -222,7 +222,7 @@ fn play(class: Class, w: Way, seed: u64, t: &Mutex<Tally>, dump: Option<&str>) {
             // What there is to see: the goal, a meal to come, somebody off balance.
             let more = run.fight().map_or(String::new(), |f| {
                 let eats = f.forecast().events.iter().any(|e| matches!(e, Event::Eat(_, _, true)));
-                format!("-{:?}{}{}", f.board.goal, if eats { "-meal" } else { "" }, if f.units.iter().any(Unit::open) { "-open" } else { "" })
+                format!("-{:?}{}{}{}", f.board.goal, f.play.as_ref().map_or(String::new(), |p| format!("-{:?}", p.scene)), if eats { "-meal" } else { "" }, if f.units.iter().any(Unit::open) { "-open" } else { "" })
             });
             let json = serde_json::json!({ "version": 13, "taught": run.valleys > 0, "grove": run.grove, "run": run });
             std::fs::write(format!("{dir}/{n:03}-n{}-{what}{more}.json", run.night), json.to_string()).unwrap();
@@ -233,6 +233,10 @@ fn play(class: Class, w: Way, seed: u64, t: &Mutex<Tally>, dump: Option<&str>) {
             Stage::Fight(_) => "fight", Stage::Boon(_) => "boon", Stage::Dusk(_) => "dusk", Stage::Map(_) => "map", Stage::End(_) => "end", Stage::Tale(_) => "tale", Stage::Relic(_) => "relic",
             Stage::Spoils(_) => "spoils", Stage::Meet(_) => "meet", Stage::Tinker(_) => "tinker", Stage::Fire => "fire", Stage::Page(_) => "page", Stage::Home => "home",
         };
+        // SCENE=Wind puts that scene on every valley, SCENE=each the one that goes with the seed: 0 Wind, 1 Herd, 2 Edge, 3 Sleeper, 4 Packs, 5 Burrow, 6 Duel.
+        if let (Stage::Map(_), Ok(s)) = (&run.stage, std::env::var("SCENE")) && let Some(s) = SCENES.into_iter().find(|x| format!("{x:?}") == s || s == "each" && *x as u64 == seed % 7) {
+            run.force(s);
+        }
         save(&run, what);
         if steward::step(&mut run) { continue; }
         match run.stage.clone() {

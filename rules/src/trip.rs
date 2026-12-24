@@ -81,6 +81,8 @@ pub struct Stop {
     pub next: Vec<usize>,
     pub goal: Goal,
     pub echo: Option<Echo>,
+    #[serde(default)]
+    pub scene: Option<Scene>,
 }
 /// What lies at the end of a trip. You know it before you leave.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -104,7 +106,7 @@ pub struct Trip {
 }
 impl Trip {
     pub fn single(name: &str, land: usize, goal: Goal) -> Self {
-        Self { name: name.into(), land, stops: vec![Stop { kind: Kind::Valley, step: 0, next: vec![], goal, echo: None }], at: None, prize: Prize::Nothing, why: String::new() }
+        Self { name: name.into(), land, stops: vec![Stop { kind: Kind::Valley, step: 0, next: vec![], goal, echo: None, scene: None }], at: None, prize: Prize::Nothing, why: String::new() }
     }
     pub fn steps(&self) -> usize {
         self.stops.iter().map(|s| s.step + 1).max().unwrap_or(0)
@@ -247,7 +249,7 @@ impl Run {
                     _ => Kind::Cache,
                 };
                 quiet += !kind.fight() as usize;
-                stops.push(Stop { kind, step, next: vec![], goal: goals.next().unwrap(), echo: None });
+                stops.push(Stop { kind, step, next: vec![], goal: goals.next().unwrap(), echo: None, scene: None });
             }
             // Every stop leads somewhere, and everything can be reached.
             for (k, &p) in last.iter().enumerate() {
@@ -267,7 +269,23 @@ impl Run {
         if matches!(prize, Prize::Kin(_)) {
             stops.last_mut().unwrap().goal = Goal::Cage;
         }
-        for s in stops.iter_mut().filter(|s| s.kind.fight()) {
+        // One valley in three has a scene, never one you have just seen, and never more than three plain valleys in a row.
+        let kept = stops.len() - matches!(prize, Prize::Kin(_)) as usize;
+        let mut plain = vec![self.scenes.iter().take_while(|s| s.is_none()).count(); stops.len()];
+        for i in 0..stops.len() {
+            let back = stops.iter().zip(&plain).filter(|(p, _)| p.next.contains(&i));
+            if let Some(n) = back.map(|(p, n)| if p.scene.is_some() { 0 } else { n + p.kind.fight() as usize }).max() { plain[i] = n }
+            if !stops[i].kind.fight() || plain[i] < 3 && rng.pick(6) > 0 { continue }
+            let new: Vec<Scene> = SCENES.into_iter().filter(|&x| !self.scenes.contains(&Some(x)) && !stops.iter().any(|s| s.scene == Some(x)) && (i < kept || x.fits(stops[i].goal))).collect();
+            if new.is_empty() { continue }
+            let x = new[rng.pick(new.len())];
+            if !x.fits(stops[i].goal) {
+                let fit: Vec<Goal> = GOALS.into_iter().filter(|&g| x.fits(g)).collect();
+                stops[i].goal = fit[rng.pick(fit.len())];
+            }
+            stops[i].scene = Some(x);
+        }
+        for s in stops.iter_mut().filter(|s| s.kind.fight() && s.scene.is_none()) {
             if rng.pick(4) == 0 { s.echo = self.lands[land].mood.clone() }
         }
         let first = ["Whispering", "Sunken", "Crooked", "Hungry", "Forgotten", "Singing", "Bitter", "Drowsy", "Thorny", "Nameless", "Broken", "Red", "Sleepless", "Lantern", "Moonless", "Humming"];
@@ -290,13 +308,15 @@ impl Run {
     }
     pub(crate) fn lay(&mut self, trip: &mut Trip, e: Echo) {
         let near = trip.ahead();
-        let spots: Vec<usize> = trip.open().into_iter().filter(|&i| trip.stops[i].kind.fight() && trip.stops[i].echo.as_ref().is_none_or(|o| !self.echoes.contains(o))).collect();
+        let mut spots: Vec<usize> = trip.open().into_iter().filter(|&i| trip.stops[i].kind.fight() && trip.stops[i].echo.as_ref().is_none_or(|o| !self.echoes.contains(o))).collect();
+        // Only somebody who knows you takes the place of a scene, and only when no plain valley is left.
+        if e.who.is_none() || spots.iter().any(|&i| trip.stops[i].scene.is_none()) { spots.retain(|&i| trip.stops[i].scene.is_none()) }
         // Right away if there is a valley right ahead.
         let soon: Vec<usize> = spots.iter().copied().filter(|i| near.contains(i)).collect();
         let from = if soon.is_empty() { &spots } else { &soon };
         if !from.is_empty() {
             let i = from[self.rng.pick(from.len())];
-            trip.stops[i].echo = Some(e);
+            (trip.stops[i].echo, trip.stops[i].scene) = (Some(e), None);
         }
     }
     /// What the valley you leave behind sets in motion.

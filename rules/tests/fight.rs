@@ -710,7 +710,9 @@ fn moon_dial_gives_a_point_and_brings_the_dark_sooner() {
 /// Any hero, any pack, any ground.
 fn arena(dice: &mut Dice) -> Fight {
     let depth = 1 + dice.pick(8) as i32;
-    let goal = GOALS.into_iter().chain([Goal::Elder, Goal::Hart]).nth(dice.pick(9)).unwrap();
+    let scene = SCENES.get(dice.pick(12)).copied();
+    let goals: Vec<Goal> = GOALS.into_iter().chain([Goal::Elder, Goal::Hart]).filter(|&g| scene.is_none_or(|s| s.fits(g))).collect();
+    let goal = goals[dice.pick(goals.len())];
     let gift = |dice: &mut Dice| GIFTS.get(dice.pick(9)).copied();
     let mut any = |id: u32, body: Body| {
         let (a, b) = (gift(dice), gift(dice));
@@ -735,11 +737,12 @@ fn arena(dice: &mut Dice) -> Fight {
     }
     hero.tools = (0..dice.pick(4)).map(|_| TOOLS[dice.pick(6)]).collect();
     let twist = [Twist::Early, Twist::Late, Twist::Flood, Twist::Thorns, Twist::Embers, Twist::Warren, Twist::Hoard].get(dice.pick(14)).copied();
-    let cast = Cast { pack, beast: (dice.pick(2) == 0).then_some((one, false)), other: (dice.pick(3) == 0).then_some((two, true)), cub: Some(cub), guest, ready: true };
-    let board = Board::make(goal, [9; 2], region(depth), dice);
+    let cast = Cast { pack, beast: (dice.pick(2) == 0).then_some((one, false)), other: (dice.pick(3) == 0).then_some((two, true)), cub: Some(cub), guest, ready: true, scene };
+    let board = Board::staged(scene, goal, [SHAPES; 2], region(depth), dice);
     let mut f = Fight::new(hero, depth, board, cast, dice);
     f.cold(dice.pick(6));
     f.furnish(dice.pick(4), twist);
+    if dice.pick(2) == 0 && let Some(u) = f.units.iter_mut().find(|u| u.crowned) { u.hp = u.max_hp / 2 }
     f
 }
 #[test]
