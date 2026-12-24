@@ -514,7 +514,9 @@ impl Show {
         self.queue.extend(events);
     }
     fn cue(&mut self, name: &'static str, loud: f32, speed: f32) {
-        let k = 0.95 + 0.1 * self.roll();
+        // No two blows sound the same, but a note stays a note.
+        const NOTES: [&str; 11] = ["can", "dawn", "evolve", "fall", "lamp", "long-bell", "short-bell", "spare", "triumph", "yeni", "zafer"];
+        let k = if NOTES.contains(&name) { 1. } else { 0.95 + 0.1 * self.roll() };
         self.sounds.push((name, loud, speed * k));
     }
     /// A beast says something in its own voice.

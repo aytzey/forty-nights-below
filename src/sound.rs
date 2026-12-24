@@ -7,7 +7,7 @@ const LANDS: [&str; 4] = ["hollow", "grotto", "frost", "brink"];
 const BREATH: f32 = 7.;
 const MELT: f32 = 2.6;
 const FAR: f32 = 11.;
-/// How loud the music, the air and a blow play at their loudest. Four blows at once must still fit.
+/// How loud the music, the air and a blow play at their loudest.
 const MUSIC: f32 = 0.42;
 const AIR: f32 = 0.5;
 const HIT: f32 = 0.7;
@@ -224,12 +224,14 @@ pub fn play(
     // The same sound twice in one frame is one sound, the louder one.
     due.sort_by(|a, b| a.0.cmp(b.0).then(b.1.total_cmp(&a.1)));
     due.dedup_by_key(|c| c.0);
+    // A crowd of sounds in one moment is as loud as one great blow, not louder.
+    let room = HIT * (1.1 / due.iter().map(|c| c.1).sum::<f32>()).min(1.);
     for (name, loud, speed) in due.into_iter().filter(|_| on) {
         if let Some(s) = SOLO.iter().find(|s| s.0 == name) {
             ear.solo = s.1;
         }
         let Some(h) = pick(&mut ear.kept, name, land) else { continue };
-        commands.spawn((AudioPlayer::new(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(loud * HIT)).with_speed(speed)));
+        commands.spawn((AudioPlayer::new(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(loud * room)).with_speed(speed)));
     }
 }
 

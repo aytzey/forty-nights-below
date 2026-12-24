@@ -678,10 +678,14 @@ impl Game {
             return;
         }
         if let Some(Stage::Dusk(d)) = self.save.run.as_ref().map(|r| &r.stage) {
-            // The first cry is the child's own.
+            // The first cry is the child's own, and the bell is a small one that agrees with the music box.
             let child = d.born.first().map_or(("yelp", 1.), |h| voice(h, Mood::Happy));
             let due = pages::dusk_cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t);
-            self.cues.extend(due.map(|c| if c.1 == "yelp" { (child.0, 0.5, child.1) } else { (c.1, 0.5, 1.) }));
+            self.cues.extend(due.map(|c| match c.1 {
+                "yelp" => (child.0, 0.5, child.1),
+                "long-bell" => ("short-bell", 0.4, 1.),
+                other => (other, 0.5, 1.),
+            }));
         }
         let Some(Stage::Fight(f)) = self.save.run.as_ref().map(|r| &r.stage) else { return };
         let Some(show) = &mut self.show else { return };
