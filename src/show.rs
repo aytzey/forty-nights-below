@@ -1136,6 +1136,25 @@ impl Show {
                 self.stop = self.stop.max(0.13);
                 0.24
             }
+            // The one moment everything stops for: it jumps between you and the blow.
+            Event::Shield(id, by) => {
+                let me = self.hero.at;
+                let foe = self.at(Who::Unit(by), f);
+                let to = me + (foe - me).normalize_or(vec2(1., 0.)) * 62.;
+                if let Some(a) = self.actor(Who::Unit(id)) {
+                    a.travel([to], 0.2, 90.);
+                    a.toward(foe);
+                    a.act(&[(0., Pose::Leap), (0.22, Pose::Hurt)]);
+                    (a.flash, a.flash_col) = (1., GOLD);
+                }
+                self.rings.push(Ring { at: me, col: GOLD, size: 420., age: 0. });
+                self.burst(to - vec2(0., 60.), 26, 320., &[GOLD, BONE, WHITE], 420.);
+                self.say(me - vec2(0., 190.), "In front of you", GOLD, 30.);
+                self.shake = self.shake.max(1.);
+                self.cue("slam", 0.8, 0.9);
+                self.cue("short-bell", 0.6, 0.8);
+                0.75
+            }
             Event::Fell(id) => {
                 let p = self.head(Who::Unit(id), f);
                 if let Some(a) = self.actor(Who::Unit(id)) {

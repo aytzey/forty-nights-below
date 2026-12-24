@@ -134,6 +134,9 @@ pub struct Run {
     pub grove: Vec<Blood>,
     /// How many of them were there when you set out.
     pub roots: usize,
+    /// Who your beasts are to you.
+    #[serde(default)]
+    pub lore: Lore,
 }
 
 impl Run {
@@ -155,8 +158,12 @@ impl Run {
         let mut run = Self {
             seed, hero: Hero::new(class), night: 1, elders: 0, cold, tree: pack.iter().chain(beast.iter().map(|b| &b.0)).cloned().collect(), pack, beast,
             stage: Stage::End(false), next, shape: 9, hard: false, lands, home: Home { built: [1, 1, 0, 0], amber: 10, ..Default::default() }, trip: Some(Trip { at: Some(0), ..Trip::single("The way down", 0, Goal::Alpha) }), sack: Sack::default(), echoes: vec![], pages: 0, spoils: None, due: false, recent: vec![], line: vec![], old: vec![], other: None, givers: vec![], hoard: vec![], finished: 0, spared: 0, valleys: 0, falls: 0, tales, news: vec![], grudge: 0, dusk: None, rival: None, killer: None,
-            mercy: false, roots: grove.len(), grove, rng,
+            mercy: false, roots: grove.len(), grove, rng, lore: Lore::default(),
         };
+        if let Some(id) = run.beast.as_ref().map(|b| b.0.id) {
+            run.note(id, Deed::With);
+            run.tame(id);
+        }
         let board = Board::first(&mut run.rng);
         run.enter(Road { goal: Goal::Alpha, hard: false, strangers: vec![], board, nights: 0, stop: 0, echo: None });
         run
@@ -258,6 +265,7 @@ impl Run {
         };
         let cub = (road.goal == Goal::Cage).then(|| caged.unwrap_or_else(|| self.cub()));
         let cast = Cast { pack, beast: self.beast.clone(), other: self.other.clone(), cub, guest, ready: true };
+        let hunts = echo.as_ref().filter(|e| e.twist == Twist::Avenger).and_then(|e| e.who.as_ref()).map(|w| w.id);
         let mut f = Fight::new(self.hero.clone(), depth, road.board, cast, &mut self.rng);
         f.cold(self.cold);
         f.night += (self.home.level(House::Tower) > 0) as i32;
@@ -271,6 +279,7 @@ impl Run {
             f.furnish(n, echo.map(|e| e.twist));
         }
         self.stage = Stage::Fight(Box::new(f));
+        self.greet(hunts);
     }
     /// Somebody's young one, with a gift of the pack.
     pub(crate) fn cub(&mut self) -> Hunter {
@@ -359,6 +368,7 @@ impl Run {
         if let Some(b) = f.spared.last().filter(|_| kept).map(Hunter::blood) {
             self.root(vec![b]);
         }
+        self.witness(&events);
         Ok(events)
     }
     /// HP a hero gets back after a goal, with the relic it brings.
@@ -385,6 +395,7 @@ impl Run {
         let Some(o) = f.over else { return };
         let mut f = f.clone();
         let goal = f.board.goal;
+        self.reckon(&f, o);
         self.hero = f.hero.clone();
         self.finished += f.finished.len() as i32;
         self.spared += f.spared.len() as i32;
@@ -417,6 +428,7 @@ impl Run {
         for h in f.finished.iter_mut().chain(f.spared.iter_mut()) {
             if let Some(item) = h.loot.take() {
                 let mut item = *item;
+                self.note(h.id, Deed::Returned(plain(&item.name).into()));
                 item.grow(&mut self.rng);
                 item.name = format!("{}'s {}", h.name, item.name);
                 item.past = format!("{} wore it, and lost it to you.", h.name);
@@ -424,6 +436,10 @@ impl Run {
                 self.echoes.retain(|e| e.who.as_ref().is_none_or(|w| w.id != h.id));
             }
         }
+        // The dead owe you nothing, and nobody meets them again.
+        let dead = |e: &Echo| e.who.as_ref().is_some_and(|w| f.finished.iter().any(|h| h.id == w.id));
+        self.echoes.retain(|e| !dead(e));
+        self.trip.iter_mut().flat_map(|t| &mut t.stops).filter(|s| s.echo.as_ref().is_some_and(dead)).for_each(|s| s.echo = None);
         for h in &f.finished { spoils.parts[h.body.gift() as usize % 6] += 1 + (h.stage() > 0) as i32 }
         let mut alive: Vec<Hunter> = foes.into_iter().map(|u| u.hunter).chain(f.spared.iter().cloned()).collect();
         let spared: Vec<u32> = f.spared.iter().map(|h| h.id).collect();
@@ -473,7 +489,12 @@ impl Run {
                         None if h.loot.is_none() && !worn.is_empty() => self.hero.strip(worn[self.rng.pick(worn.len())]),
                         None => None,
                     };
-                    if h.loot.is_none() { h.loot = item.map(Box::new) }
+                    let p = self.here();
+                    self.note(h.id, Deed::Felled(p));
+                    if h.loot.is_none() {
+                        if let Some(i) = &item { self.note(h.id, Deed::Took(plain(&i.name).into())) }
+                        h.loot = item.map(Box::new);
+                    }
                     let e = Echo { twist: Twist::Avenger, why: h.loot.as_ref().map_or(format!("{} brought you down. It wants more.", h.name), |i| format!("{} has your {}.", h.name, i.name)), who: Some(h.clone()) };
                     self.echo(e);
                 }
@@ -517,6 +538,9 @@ impl Run {
             d.mine = Some((b.clone(), up.clone()));
             (*b, *limps) = (up, f.limping.contains(&b.id));
         }
+        for (old, new) in d.grown.iter().chain(&d.mine) {
+            if new.stage() > old.stage() { self.note(new.id, Deed::Grown(new.stage())) }
+        }
         (d.freed, d.news, d.fell) = (freed, std::mem::take(&mut self.news), fell.is_some() || o == Outcome::Dead);
         for (_, g) in d.grown.iter().chain(&d.mine) {
             if let Some(t) = self.tree.iter_mut().find(|t| t.id == g.id) {
@@ -548,7 +572,11 @@ impl Run {
             self.tree.push(b.clone());
         }
         let Stage::Dusk(d) = &mut self.stage else { return };
+        let id = c.id;
         d.born.push(c);
+        self.note(id, Deed::Born(a.id, b.id, pick == Some((a.id, b.id))));
+        self.note(a.id, Deed::Child(id, b.id));
+        self.note(b.id, Deed::Child(id, a.id));
         self.settle();
     }
     /// The child first, then those you spared, then whoever hurt you most. No body fills more than half the pack.
@@ -700,7 +728,10 @@ impl Run {
                 self.hero.hp += self.rest();
                 self.beast.iter_mut().chain(&mut self.other).for_each(|b| b.1 = false);
             }
-            1 => self.beast.iter_mut().for_each(|b| b.0.level += 1),
+            1 => {
+                self.beast.iter_mut().for_each(|b| b.0.level += 1);
+                if let Some(id) = self.beast.as_ref().map(|b| b.0.id) { self.note(id, Deed::Trained) }
+            }
             _ => self.hero.xp += 4,
         }
         self.proceed();
@@ -745,10 +776,12 @@ impl Run {
         self.line.retain(|&l| l != id);
         self.root(vec![h.blood()]);
         let h = Hunter { known: true, ..h };
+        self.tame(id);
         if home {
             self.house(h);
             return;
         }
+        self.note(id, Deed::Walks);
         let new = (h, false);
         if self.hero.has(Relic::Horn) && self.other.is_none() {
             self.other = Some(new);
@@ -756,6 +789,7 @@ impl Run {
         }
         let spot = if self.other.as_ref().is_some_and(|o| o.0.level < self.beast.as_ref().map_or(0, |b| b.0.level)) { &mut self.other } else { &mut self.beast };
         if let Some((old, _)) = spot.replace(new) {
+            self.note(old.id, Deed::Passed(id));
             self.house(old);
         }
     }

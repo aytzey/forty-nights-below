@@ -72,8 +72,12 @@ impl Tale {
             (Tale::Snare, 0) => {
                 let cub = run.cub();
                 run.root(vec![cub.blood()]);
+                let (id, p) = (cub.id, run.here());
+                run.note(id, Deed::Snare(p));
+                run.warm(id, 2);
                 // Whoever walked with you so far goes home.
                 if let Some((old, _)) = run.beast.replace((Hunter { known: true, ..cub }, false)) {
+                    run.note(old.id, Deed::Passed(id));
                     run.house(old);
                 }
             }
@@ -88,6 +92,7 @@ impl Tale {
                     None => run.hero.learned.push(k),
                 }
                 run.news.push(News::Learned(k));
+                run.note(cub.id, Deed::Watched(k.skill));
             }
             (Tale::Truce, 0) => {
                 if let Some(i) = (0..run.pack.len()).max_by_key(|&i| (run.pack[i].level, run.pack[i].max_hp())) {
@@ -99,6 +104,8 @@ impl Tale {
                     let free: Vec<_> = GIFTS.into_iter().filter(|&g| g != b.body.gift() && !b.has(g)).collect();
                     let g = free[run.rng.pick(free.len())];
                     if b.gift.is_none() { b.gift = Some(g) } else { b.second = Some(g) }
+                    let id = b.id;
+                    run.note(id, Deed::Gifted(g));
                 }
             }
             (Tale::Cloak, 0) => {

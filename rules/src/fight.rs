@@ -53,6 +53,8 @@ pub enum Event {
     Kneel(u32),
     /// Your beast can't go on and limps home.
     Fell(u32),
+    /// Your beast throws itself in front of the blow of this hunter.
+    Shield(u32, u32),
     Finished(u32, i32),
     Spared(u32, Option<Known>),
     Lamp(Hex, bool),
@@ -237,6 +239,11 @@ pub struct Fight {
     pub limping: Vec<u32>,
     /// The last hunter that hit you.
     pub last: Option<u32>,
+    /// Beasts that would take the blow that brings you down, and whether one just has.
+    #[serde(default)]
+    pub brave: Vec<u32>,
+    #[serde(default)]
+    pub shielded: bool,
     #[serde(default)]
     pub block: i32,
     /// Moon-hares: whoever eats one grows on the spot.
@@ -339,6 +346,8 @@ impl Fight {
             finished: vec![],
             spared: vec![],
             limping: vec![],
+            brave: vec![],
+            shielded: false,
             last: None,
             hares: vec![],
             eaten: 0,
@@ -1241,7 +1250,15 @@ impl Fight {
             self.used.push(Relic::Thread);
             ev.push(Event::Relic(Relic::Thread));
         }
-        let n = n.min(self.hero.hp);
+        if n >= self.hero.hp && !self.shielded && let Some(by) = by.filter(|&id| self.unit(id).is_some_and(|u| !u.friend)) && let Some(id) = self.brave.iter().copied().find(|&id| self.unit(id).is_some()) {
+            // It takes the blow, and nothing else brings you down before morning.
+            self.brave.clear();
+            self.shielded = true;
+            self.limping.push(id);
+            self.units.retain(|u| u.id() != id);
+            ev.extend([Event::Shield(id, by), Event::Fell(id)]);
+        }
+        let n = if self.shielded { n.min(self.hero.hp - 1) } else { n.min(self.hero.hp) };
         self.hero.hp -= n;
         ev.push(Event::Hurt(Who::Hero, n));
         if let Some(id) = by.filter(|&id| self.unit(id).is_some_and(|u| !u.friend)) {
@@ -1385,6 +1402,7 @@ impl Fight {
         }
         self.units.iter_mut().for_each(|u| u.broken = (u.broken - 1).max(0));
         (self.quick, self.goaded, self.walked, self.strode, self.stride) = ([false; 5], false, false, false, 0);
+        self.shielded = false;
         // Sleepwalk may already have earned a point during the night.
         self.ap += (self.hero.ap - self.drain - (self.carrying && self.board.goal == Goal::Seed) as i32).max(2);
         self.drain = 0;
@@ -1676,7 +1694,7 @@ impl Fight {
     /// A hit on the hero, with whatever the hunter's gift adds.
     fn bite(&mut self, id: u32, n: i32, dir: usize, ev: &mut Vec<Event>) {
         self.wound(Some(id), n, ev);
-        let Some(u) = self.unit(id).filter(|_| self.over.is_none()).cloned() else { return };
+        let Some(u) = self.unit(id).filter(|_| self.over.is_none() && !self.shielded).cloned() else { return };
         if u.hunter.has(Gift::Venom) {
             self.poison = 2;
         }
