@@ -80,9 +80,6 @@ pub fn step(run: &mut Run) -> bool {
 /// The first evenings, and whatever people have to tell. `seed` decides what you answer.
 fn folk(run: &mut Run) {
     let seed = run.seed as usize;
-    let x = std::env::var("XF").unwrap_or_default();
-    if x.contains('a') { return; }
-    if x.contains('s') { run.folk.told = true; }
     if run.folk.wish == 1 { run.unpack_chest(seed % 3); }
     if run.folk.wish == 2 && !run.folk.dig {
         run.send_cub();

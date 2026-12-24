@@ -16,6 +16,8 @@ const NODES: [Vec2; 21] = [
 const WAYS: [(usize, usize); 21] = [(0, 5), (5, 6), (6, 3), (0, 7), (7, 8), (8, 9), (9, 1), (1, 10), (10, 11), (11, 12), (12, 2), (2, 13), (13, 14), (14, 4), (3, 15), (15, 16), (16, 17), (17, 18), (18, 19), (19, 4), (18, 20)];
 /// Up out of the light, one turn round the stairs.
 const STAIRS: [Vec2; 6] = [at(880., 828.), at(790., 800.), at(762., 768.), at(766., 742.), at(800., 715.), at(860., 688.)];
+/// How high the cell of somebody your size is.
+const TALL: f32 = 148.;
 const YARD: Vec2 = at(1235., 655.);
 /// Where everybody works, and how tall they are beside you.
 const POSTS: [(Vec2, f32); 4] = [(at(790., 262.), 0.74), (at(1212., 392.), 1.06), (at(470., 385.), 1.), (at(545., 668.), 0.7)];
@@ -355,7 +357,7 @@ impl Town {
                     let rise = climb(y);
                     ground_shadow(p, x, y, size * 0.3, rise);
                     let hop = if w.doing == Doing::Play && !w.moves() { (w.t * 9.).sin().abs() * 13. } else { 0. };
-                    let mut f = figure(sheet, x, y + 4. - hop, size * 0.46 * far(y), w.face, g.now);
+                    let mut f = figure(sheet, x, y + 4. - hop, size * 0.5 * far(y), w.face, g.now);
                     f.fade = rise;
                     if w.moves() {
                         let k = w.walked / 34.;
@@ -381,7 +383,7 @@ impl Town {
                     let w = &self.you;
                     let rise = climb(w.at.y);
                     ground_shadow(p, w.at.x, w.at.y, 70., rise);
-                    let mut f = figure(hero_sheet(run.hero.class), w.at.x, w.at.y + 4., 128. * far(w.at.y), if w.moves() { w.face } else { -1. }, g.now);
+                    let mut f = figure(hero_sheet(run.hero.class), w.at.x, w.at.y + 4., 144. * far(w.at.y), if w.moves() { w.face } else { -1. }, g.now);
                     f.fade = rise;
                     if w.moves() && self.fell {
                         // Dragged by the collar.
@@ -399,7 +401,7 @@ impl Town {
     }
     fn person(&self, p: &mut Canvas, g: &crate::game::Game, run: &Run, i: usize) {
         let w = &self.folk[i];
-        let (x, y, h) = (w.at.x, w.at.y, 132. * POSTS[i].1 * far(w.at.y));
+        let (x, y, h) = (w.at.x, w.at.y, TALL * POSTS[i].1 * far(w.at.y));
         ground_shadow(p, x, y, h * 0.5, 1.);
         let mut f = figure(format!("folk/{}-figure", FACES[i]), x, y + 4., h, w.face, g.now + i as f32);
         (f.now, f.was, f.mix) = self.pose(w, i);
@@ -421,14 +423,15 @@ impl Town {
     }
     /// What is being said, over everything else.
     pub fn talk(&self, p: &mut Canvas) {
+        let mut taken: Vec<Rect> = vec![];
         for b in &self.words {
             let k = self.t - b.from;
             if !(0. ..b.len).contains(&k) { continue }
             let head = match b.who {
-                Talker::Folk(i) => self.folk[i].at - vec2(0., 132. * POSTS[i].1 * far(self.folk[i].at.y) * 0.9),
+                Talker::Folk(i) => self.folk[i].at - vec2(0., TALL * POSTS[i].1 * far(self.folk[i].at.y) * 0.9),
                 Talker::Beast(id) => match self.beasts.iter().find(|w| w.0.id == id) { Some(w) => w.1.at - vec2(0., 74.), None => continue },
             };
-            bubble(p, head, if let Talker::Folk(i) = b.who { FOLK[i].name() } else { "" }, &b.text, b.got.as_ref(), b.good, span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)));
+            bubble(p, head, if let Talker::Folk(i) = b.who { FOLK[i].name() } else { "" }, &b.text, b.got.as_ref(), b.good, span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)), &mut taken);
         }
     }
 }
@@ -447,13 +450,18 @@ pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
         p.glyph(Icon::Dot, x + (a * 5. + i as f32).sin() * 7. + a * 26., y - a * 84. * k, s, s * 0.9, 0xc9d3dc, 0.16 * (a * 3.14).sin());
     }
 }
-fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>, good_news: bool, a: f32) {
+#[expect(clippy::too_many_arguments)]
+fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>, good_news: bool, a: f32, taken: &mut Vec<Rect>) {
     let lines = wrap(text, 34);
     let wide = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32 * 8.6 + 34. + if got.is_some() { 54. } else { 0. };
     let tall = lines.len() as f32 * 22. + if name.is_empty() { 20. } else { 40. };
     let tall = if got.is_some() { tall.max(72.) } else { tall };
     let x = head.x.clamp(wide * 0.5 + 16., 1584. - wide * 0.5);
-    let y = (head.y - 16. - tall * 0.5).max(tall * 0.5 + 66.) + (1. - a) * 8.;
+    let mut y = (head.y - 16. - tall * 0.5).max(tall * 0.5 + 66.);
+    // Nobody talks across somebody else.
+    while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(vec2(x, y), vec2(wide + 8., tall + 8.))).is_empty()) { y = r.min.y - tall * 0.5 - 14. }
+    taken.push(Rect::from_center_size(vec2(x, y), vec2(wide, tall)));
+    let y = y + (1. - a) * 8.;
     p.rect(x, y, wide + 3., tall + 3., if good_news { 0x8f7446 } else { 0x9a4a3c }, 0.95 * a);
     p.rect(x, y, wide, tall, 0x0d1c25, 0.96 * a);
     p.glyph(Icon::Dot, head.x.clamp(x - wide * 0.5 + 14., x + wide * 0.5 - 14.), y + tall * 0.5 + 7., 9., 9., 0x0d1c25, a);

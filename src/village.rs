@@ -329,8 +329,7 @@ pub fn village(p: &mut Canvas, g: &Game) {
     g.town.talk(p);
     if g.menu.is_none() && g.town.quiet() { wish(p, g, run) }
     things(p, run, 165., 842.);
-    let first = run.folk.wish == 1;
-    let down = p.button(800., 838., 340., 80., "Go down", Cmd::Place(Place::Ways), !run.folk.dig && !first);
+    let down = p.button(800., 838., 340., 80., "Go down", Cmd::Place(Place::Ways), !run.folk.dig && !(1..3).contains(&run.folk.wish));
     if down { p.glow(800., 690., 420., TEAL, 0.5) }
     if run.night + 1 < run.eve() {
         if run.folk.dig { p.glow(1450., 842., 420., GOLD, 0.35 + 0.15 * (g.now * 3.).sin()) }

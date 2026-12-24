@@ -157,6 +157,8 @@ fn nobody_repeats_themselves_and_every_line_is_filled_in() {
     let mut said: std::collections::BTreeSet<u32> = Default::default();
     let mut past = Past::default();
     for seed in 0..40 {
+        // Every kind of last winter.
+        if let Some(l) = &mut past.last && seed % 4 < 2 { (l.won, l.mercy, l.hart) = (true, seed % 4 == 0, true) }
         let mut run = Run::new([Class::Lal, Class::Boran, Class::Saye][seed as usize % 3], seed);
         run.folk.past = past.clone();
         let mut dice = Dice(seed);
@@ -168,7 +170,20 @@ fn nobody_repeats_themselves_and_every_line_is_filled_in() {
                 // Somebody who builds, sleeps in and hoards.
                 run.home.amber += 60;
                 if dice.pick(2) == 0 { run.build(HOUSES[dice.pick(4)]); }
+                if dice.pick(4) == 0 {
+                    // A full Den, and one of them in a cage.
+                    let young = run.pack[0].clone();
+                    while run.home.den.len() < run.home.beds() { run.home.den.push(Kin { h: Hunter { id: 900 + dice.pick(9000) as u32, ..young.clone() }, tired: 0 }) }
+                    if dice.pick(2) == 0 && let Some(k) = run.home.den.pop() { run.home.caught.push((k.h, 0, run.night + 3)) }
+                    run.sleep();
+                    continue;
+                }
                 if dice.pick(3) == 0 { run.sleep(); continue; }
+            }
+            if let Stage::Tale(t) = run.stage.clone() {
+                let i = dice.pick(2);
+                run.choose_tale(if t.open(&run, i) { i } else { 1 - i });
+                continue;
             }
             if steward::step(&mut run) { continue; }
             match run.stage.clone() {
@@ -213,7 +228,7 @@ fn nobody_repeats_themselves_and_every_line_is_filled_in() {
 fn a_line_comes_back_only_when_all_that_fit_are_used() {
     let mut run = evening(5, Class::Saye, Outcome::Goal);
     let mut last: Vec<Vec<u32>> = vec![vec![]; 4];
-    (run.night, run.elders) = (1, 0);
+    (run.night, run.elders, run.folk.wish) = (1, 0, 0);
     for _ in 0..200 {
         run.night = 1;
         run.sleep();

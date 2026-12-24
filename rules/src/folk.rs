@@ -413,6 +413,13 @@ impl Run {
         rng.shuffle(&mut all);
         all.sort_by_key(|l| std::cmp::Reverse(l.1));
         self.folk.calls = all.iter().take(if self.folk.since.slept { 1 } else { 2 }).map(|l| l.0).collect();
+        if self.folk.wish == 1 && let Some(cub) = self.minas().map(|h| h.name.clone()) {
+            // The first evening belongs to the scarf.
+            let fell = self.folk.since.foe.is_some();
+            self.home.talk[0] = if fell { format!("{cub} dragged you up here. Every step, I heard it. And that's Mina's scarf.") } else { "That's Mina's scarf. I knitted it. Where did you find this one?".into() };
+            self.folk.marks[0] = 0;
+            self.folk.calls = vec![Folk::Edda];
+        }
         for f in self.folk.calls.clone() { self.hear(f) }
         self.folk.since.built = None;
     }

@@ -6,7 +6,7 @@ pub const NIGHTS: i32 = 40;
 /// An Elder waits at the end of every region.
 pub const REGION: i32 = 10;
 /// The level of the White Hart.
-pub const DEEPEST: i32 = 17;
+pub const DEEPEST: i32 = 23;
 /// XP for reaching a goal. Elders are worth twice as much.
 pub const GOAL_XP: i32 = 3;
 /// What a lair pays on top.
@@ -190,7 +190,7 @@ impl Run {
         self.tier_on(self.night)
     }
     fn tier_on(&self, night: i32) -> i32 {
-        1 + (night.clamp(1, NIGHTS) - 1) / 2 + (self.cold > 0) as i32
+        1 + (night.clamp(1, NIGHTS) - 1) * 3 / 5 + (self.cold > 0) as i32
     }
     /// 1 to 8, two for every region.
     pub fn depth(&self) -> i32 {
