@@ -209,22 +209,80 @@ pub fn mark(p: &mut Canvas, x: f32, y: f32, t: f32) {
 
 // ---- the story
 
+/// Big soft flakes and small sharp ones, falling past the painting.
+fn snow(p: &mut Canvas, g: &Game, a: f32) {
+    if crate::paint::plain() { return }
+    for i in 0..44 {
+        let (u, v) = ((i as f32 * 0.6180).fract(), (i as f32 * 0.4142).fract());
+        let near = i % 6 == 0;
+        let k = (g.now * (0.05 + 0.05 * v) * if near { 1.8 } else { 1. } + v).fract();
+        let x = u * 1900. - 200. + k * 220. + (g.now * (0.5 + u) + v * 9.).sin() * 30.;
+        let size = if near { 34. } else { 5. + 4. * v };
+        p.glow(x, -40. + k * 980., size, 0xe8f0ff, a * if near { 0.3 } else { 0.85 });
+    }
+}
 fn leaf(p: &mut Canvas, g: &Game, picture: &str, head: &str, text: &str) {
-    p.backdrop(&format!("fields/{picture}"), 6. + (g.t * 3.).min(40.), WHITE);
+    // The eye moves slowly into the painting.
+    p.lens = (vec2(800., 340.), 1. + 0.05 * ease((g.t / 14.).min(1.)));
+    p.backdrop(&format!("fields/{picture}"), 40., WHITE);
+    p.lens.1 = 1.;
+    if picture < "story-5" { snow(p, g, 1.) }
     p.glyph(Icon::ShadeBottom, 800., 730., 5000., 460., INK, 0.75);
     p.hot = Some(Cmd::Next);
-    let a = span(g.t, 0.3, 0.8);
-    if !head.is_empty() { p.whisper(800., 676., 24., GOLD, a, head) }
-    let lines = wrap(text, 58);
+    if !head.is_empty() { p.whisper(800., 668., 30., GOLD, span(g.t, 0.3, 0.8), head) }
+    let lines = wrap(text, 62);
     for (i, l) in lines.iter().enumerate() {
-        p.whisper(800., 726. + i as f32 * 42., 30., BONE, span(g.t, 0.4 + 0.35 * i as f32, 0.7), l);
+        p.whisper(800., 722. + i as f32 * 42., 30., BONE, span(g.t, 0.6 + 0.45 * i as f32, 0.7), l);
     }
-    p.whisper(800., 872., 16., GRAY, span(g.t, 1.6, 0.6), "Click to go on");
+    p.whisper(800., 872., 16., GRAY, span(g.t, 1.8, 0.6), "Click to go on");
+}
+/// Which of `n` pages this is.
+fn pearls(p: &mut Canvas, i: usize, n: usize) {
+    for k in 0..n { p.glyph(Icon::Dot, 800. + (k as f32 - (n - 1) as f32 * 0.5) * 22., 846., 9., 9., if k == i { GOLD } else { 0x5b6871 }, 1.) }
 }
 /// How it begins, one picture at a time.
 pub fn story(p: &mut Canvas, g: &Game, i: usize) {
-    let (picture, text) = STORY[i.min(STORY.len() - 1)];
-    leaf(p, g, picture, "", text);
+    let (picture, head, text) = STORY[i.min(STORY.len() - 1)];
+    leaf(p, g, picture, head, text);
+    pearls(p, i, STORY.len());
+    p.button(1490., 850., 140., 52., "Skip", Cmd::Skip, false);
+}
+/// Everybody stands at the top of the stairs. One after the other says what they do and what you can do for them.
+pub fn farewell(p: &mut Canvas, g: &Game, i: usize) {
+    let Some(run) = g.run() else { return };
+    p.backdrop("fields/stones", 0., WHITE);
+    snow(p, g, 1.);
+    p.glyph(Icon::ShadeBottom, 800., 740., 5000., 420., INK, 0.8);
+    let last = i >= FAREWELL.len();
+    for (k, tall) in [318., 344., 330., 236.].into_iter().enumerate() {
+        let on = i == k;
+        let (x, y) = (210. + k as f32 * 168., 596. - (k % 2) as f32 * 22.);
+        ground_shadow(p, x, y, tall * 0.5, 1.);
+        let mut f = figure(format!("folk/{}-figure", FACES[k]), x, y + 8., tall * if on { 1.06 } else { 1. }, 1., g.now + k as f32);
+        // Whoever speaks lifts a hand now and then, and in the end they all wave.
+        let up = if last { (g.now * 0.7 + k as f32 * 0.37).fract() < 0.6 } else { on && (g.t * 0.3).fract() < 0.35 };
+        (f.now, f.was) = if up { (3, 3) } else { (0, 0) };
+        f.tint = if on || last { WHITE } else { 0xb2bdca };
+        if on { f.glow = (GOLD, 0.7) }
+        p.puppet(&f);
+    }
+    ground_shadow(p, 1170., 616., 230., 1.);
+    p.puppet(&figure(hero_sheet(run.hero.class), 1170., 624., 420., -1., g.now));
+    if last {
+        p.whisper(800., 706., 40., BONE, span(g.t, 0.1, 0.5), "Find Mina. You have forty nights.");
+        p.button(800., 800., 320., 84., "Go down", Cmd::Next, true);
+        return;
+    }
+    p.hot = Some(Cmd::Next);
+    let (who, does, text) = FAREWELL[i];
+    p.slab(800., 752., 1180., 204.);
+    p.rect(318., 752., 172., 172., 0x8f7446, 1.);
+    p.pic(&format!("folk/{}-large", FACES[i]), 318., 752., 166., 166., WHITE, 1.);
+    p.title_left(432., 688., 30., GOLD, who.name());
+    p.left(432. + who.name().len() as f32 * 17. + 22., 692., 19., GRAY, does);
+    let a = span(g.t, 0.1, 0.3);
+    for (k, l) in wrap(text, 74).iter().enumerate() { p.whisper_left(432., 736. + k as f32 * 34., 25., BONE, a, l) }
+    pearls(p, i, FAREWELL.len() + 1);
     p.button(1490., 850., 140., 52., "Skip", Cmd::Skip, false);
 }
 /// A page of Mina's diary.

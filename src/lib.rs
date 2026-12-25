@@ -8,6 +8,7 @@ pub mod kit;
 mod letters;
 mod life;
 mod limb;
+mod notes;
 mod pages;
 pub mod paint;
 mod show;

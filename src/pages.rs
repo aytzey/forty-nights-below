@@ -33,7 +33,9 @@ pub fn title(p: &mut Canvas, g: &Game) {
     let mut y = 484.;
     if let Some(r) = run {
         p.button(292., y, 360., 84., "Continue", Cmd::Resume, true);
-        p.left(494., y, 19., MILK, format!("{}, night {} of {NIGHTS}", r.hero.class.name(), r.night));
+        p.left(494., y - 12., 19., MILK, format!("{}, night {} of {NIGHTS}", r.hero.class.name(), r.night));
+        let place = match &r.stage { Stage::Fight(f) => format!("In a valley: {}", f.board.goal.name()), Stage::Home => "At home".into(), _ => "On the way".into() };
+        p.left(494., y + 13., 17., 0xb4c0c8, place);
         y += 98.;
     }
     p.button(292., y, 360., if run.is_some() { 70. } else { 84. }, "New winter", Cmd::Heroes, run.is_none());
@@ -54,6 +56,8 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
     p.vignette(0.8);
     p.whisper(800., 78., 46., BONE, 1., "Who goes after her?");
     let lines = ["Pushes them from afar, leaps clear.", "Knocks and throws whoever comes near.", "Burns crowds, trades places."];
+    // Who they are to her.
+    let ties = ["The archer. Climbed every branch here with Mina.", "The warden. Carried the great bell up the tower.", "The witch. Dreams what the Hart dreams."];
     for (i, c) in CLASSES.into_iter().enumerate() {
         let x = 400. + i as f32 * 400.;
         let on = g.save.hero == i;
@@ -72,11 +76,12 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
         p.puppet(&f);
         p.whisper(x - 22., 652., 40., if on { GOLD } else { MILK }, 1., c.name());
         p.left(x + 58., 657., 18., GRAY, format!("{} HP", c.hp()));
-        p.center(x, 693., 18., MILK, lines[i]);
+        p.center(x, 691., 17.5, if on { 0xe9d9a8 } else { 0x9fabb3 }, ties[i]);
+        p.center(x, 716., 17.5, MILK, lines[i]);
         for (j, s) in c.kit().into_iter().enumerate() {
             let sx = x - 42. + j as f32 * 84.;
-            p.badge(skill_icon(s), sx, 748., 58., if on { WHITE } else { 0x98a0a8 });
-            if p.inside(sx, 748., 64., 64.) {
+            p.badge(skill_icon(s), sx, 766., 58., if on { WHITE } else { 0x98a0a8 });
+            if p.inside(sx, 766., 64., 64.) {
                 p.tip = Some((s.name().into(), format!("{} AP. {}", s.cost(), s.text())));
             }
         }
@@ -834,7 +839,8 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
                 let up = if wrap(text, 72).len() > 1 { 11.5 } else { 0. };
                 p.prose(494., y - up, 17.5, MILK, 72, -1, text);
             }
-            p.button(800., 740., 260., 66., "Good", Cmd::Close, true);
+            p.button(655., 740., 260., 66., "Good", Cmd::Close, true);
+            p.button(945., 740., 260., 66., "Show me again", Cmd::Again, false);
         }
     }
 }

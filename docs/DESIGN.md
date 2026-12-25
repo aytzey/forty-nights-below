@@ -11,7 +11,13 @@ Four ideas carry a winter:
 
 ## The story
 
-The village stands on the antlers of the White Hart, which sleeps through every winter. Mina rings the bell for it. This winter the bell fell silent, Mina went down to look, and the Hart sinks deeper every night. In forty nights the dark reaches the doors. Four pictures tell it before the first winter; the rest is in Mina's diary, eight pages that lie at the end of some trips and with the Elders. Pages you have read stay read in the next winter.
+The village stands on the antlers of the White Hart, which sleeps through every winter. Mina rings the bell for it. This winter the bell fell silent, Mina went down to look, and the Hart sinks deeper every night. In forty nights the dark reaches the doors. Four pictures tell it before the first winter, then you choose who goes, and Edda, Orrin, Tamsin and Bly see you off at the stairs: each says what they do up here and what you can do for them. Edda gives you Mina's notebook. The rest is in Mina's diary, eight pages that lie at the end of some trips and with the Elders. Pages you have read stay read in the next winter.
+
+## How you learn it
+
+`src/notes.rs` is Mina's notebook. One line at a time, on a strip of its paper, with an arrow at what it is about. A line comes when it matters: the red hex under you, where to step, why you end the turn, the crown, the first hit, your beast, the second skill, the moons, every goal and every room at home once. Lines with a double arrow go on with a click, the others wait until you have done it. What you know is in `Save::learnt`. "Show me again" on the page How to play forgets it all and tells the story once more.
+
+A test plays 120 first valleys and does only what the notebook says: it learns everything and never falls. Lal's first shell has a third less HP for that.
 
 ## The loop
 

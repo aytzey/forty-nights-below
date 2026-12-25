@@ -830,7 +830,7 @@ impl<'a> Canvas<'a> {
     // ---- words
 
     #[expect(clippy::too_many_arguments)]
-    fn text(&mut self, x: f32, y: f32, px: f32, c: u32, a: f32, font: usize, align: i8, v: impl ToString) {
+    pub fn text(&mut self, x: f32, y: f32, px: f32, c: u32, a: f32, font: usize, align: i8, v: impl ToString) {
         self.write(self.place(x.round(), y.round()), px, 1., ink(c, a), font, align, &v.to_string());
     }
     /// Words around `at`. They are drawn for size `px` and grow from there without new glyphs.

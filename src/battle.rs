@@ -560,7 +560,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down() && (omen.hurt.contains_key(&a.id()) || then.unit(a.id()).is_some_and(|u| u.hp < a.hp))) {
             placed.push(Rect::from_center_size(head(p, a) - vec2(0., 12.), vec2(110., 56.)));
         }
-        if k > 0. { let at = head(p, a); life::bubble(p, at, &w.text, k, &red, &placed) }
+        if k > 0. && g.noted.0.is_none() { let at = head(p, a); life::bubble(p, at, &w.text, k, &red, &placed) }
     }
     p.off = Vec2::ZERO;
     p.lens.1 = 1.;
@@ -590,7 +590,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if let Some(h) = over.filter(|h| s.hares.contains(h)) {
         let _ = h;
         p.loud(800., 738., 19., MILK, 0.9, "A moon-hare. Whoever eats it evolves. Alive at the end it is worth 1 XP.");
-    } else if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && g.refusal.is_none() && g.save.taught | (f.turn > 1)) {
+    } else if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && g.refusal.is_none()) {
         let line = match f.board.tile(h) {
             _ if let Some(l) = scene::tip(f, h) => l,
             Tile::Thorn => format!("Brambles take {THORN} HP from whoever enters."),
@@ -1321,7 +1321,7 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
     }
     // Why this valley is not like the others.
     let echo = g.run().and_then(|r| r.trip.as_ref()).and_then(|t| t.stops.get(t.at?)).and_then(|s| s.echo.as_ref());
-    if let Some(e) = echo.filter(|_| f.turn < 3 && g.save.taught && s.over.is_none() && f.play.is_none()) {
+    if let Some(e) = echo.filter(|_| f.turn < 3 && s.over.is_none() && f.play.is_none()) {
         let a = span(g.t, 1.2, 0.5);
         if a > 0.9 {
             let w = e.why.chars().count().max(e.twist.name().len() + e.twist.text().len() + 2) as f32 * 8.6 + 40.;
@@ -1329,25 +1329,6 @@ fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             p.left(24., 83., 18., if e.twist.kind() { 0xa7e58a } else { CORAL }, &e.why);
             p.left(24., 108., 16., MILK, format!("{}: {}", e.twist.name(), e.twist.text()));
         }
-    }
-    if !g.save.taught && play && g.t > TITLE {
-        let red: Vec<Hex> = f.units.iter().flat_map(|u| f.marks(u)).collect();
-        let idle = f.units.iter().find(|u| u.friend && u.up() && u.blow.is_none() && !u.dazed);
-        let send = idle.map_or(String::new(), |u| format!("Click {}, then a hex. It fights for you.", u.hunter.name));
-        let line = match f.turn {
-            _ if g.peek > REST_ON => "",
-            _ if g.aim.is_some() => "Click a golden hex.",
-            1 if red.contains(&f.at) => "They strike where you stand. Make them hit each other.",
-            2 if idle.is_some() => &send,
-            _ if !g.omen.meals.is_empty() => "What eats, grows. Stop it, or stand in the way.",
-            _ if red.contains(&f.at) => "Step away, or push them. Their red hexes move along.",
-            _ if f.ready(0) && f.units.iter().any(|u| u.foe() && u.open() && f.targets(0).contains(&u.at)) => "A golden ring: your next hit counts double.",
-            _ if !g.omen.hurt.is_empty() => "They will hit each other. End your turn and watch.",
-            _ if f.ap == 0 => "End your turn.",
-            1 => "End your turn, or strike first.",
-            _ => "Beat the crowned hunter.",
-        };
-        p.loud(800., 134., 25., GOLD, 1., line);
     }
 }
 /// One line of numbers and one line of words.

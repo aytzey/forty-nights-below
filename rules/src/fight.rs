@@ -458,6 +458,8 @@ impl Fight {
         for (i, (u, (body, at, _))) in self.units.iter_mut().zip(cast).enumerate() {
             let hunter = Hunter { body, ..u.hunter.clone() };
             *u = Unit { crowned: i == 0, ..Unit::new(hunter, at, false) };
+            // Lal's arrows are light and a shell is thick: in the valley for learning it wears thinner.
+            if i == 0 && self.hero.class == Class::Lal { (u.hp, u.max_hp) = (u.max_hp * 2 / 3, u.max_hp * 2 / 3) }
         }
         for i in 0..cast.len() {
             let u = &self.units[i];

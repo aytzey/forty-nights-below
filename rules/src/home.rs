@@ -738,10 +738,17 @@ pub const PAGES: [(&str, &str, &str); 8] = [
     ("story-7", "Night 28", "Now I know why it goes down. It has young, and it hides them from us. I put my bell away."),
     ("story-7", "Night 33", "It listens only to somebody its children trust. If you read this: they will tell it how you treated them."),
 ];
-/// How it all begins.
-pub const STORY: [(&str, &str); 4] = [
-    ("story-1", "Our village stands on the antlers of the White Hart. It sleeps through every winter."),
-    ("story-2", "Mina rings the bell for it, so that it doesn't forget us."),
-    ("story-3", "This winter the bell fell silent. Mina went down to look, and the Hart sinks deeper every night."),
-    ("story-4", "In forty nights the dark reaches our doors. Somebody has to go after her."),
+/// How it all begins: a painting, its name and what happened.
+pub const STORY: [(&str, &str, &str); 4] = [
+    ("story-1", "Home", "This is home. Our village stands on the antlers of the White Hart. It sleeps through every winter."),
+    ("story-2", "Mina", "Mina rings the bell for it every evening, so that it doesn't forget us."),
+    ("story-3", "The silent bell", "Then one evening the bell made no sound. Mina went down to see why, and she hasn't come back."),
+    ("story-4", "Forty nights", "Since then the Hart sinks deeper every night. In forty nights the dark reaches our doors. Somebody has to go after her."),
+];
+/// Who stands at the top of the stairs when you leave, what they do up here, and what they have to say.
+pub const FAREWELL: [(Folk, &str, &str); 4] = [
+    (Folk::Edda, "looks after the bell tower", "Mina left her notebook on my table. She wrote down how they hunt. Take it with you, and bring her home."),
+    (Folk::Orrin, "the smith", "Bring me what you find down there. I'll hammer it into something that keeps you alive."),
+    (Folk::Tamsin, "buys and sells", "Amber buys most things up here. And you can turn round and come home whenever you like. Do."),
+    (Folk::Bly, "minds the beasts", "If one of them kneels, you can let it go. Mina always did. It comes back stronger, and it remembers you."),
 ];

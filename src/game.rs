@@ -1,5 +1,5 @@
 //! The page you are on, the descent you are in, and what your clicks mean.
-use crate::{battle, kit::*, life, pages, paint::*, show::{Show, hero_sheet, wear}, sound::{Mood, voice}, village::{self, Place}};
+use crate::{battle, kit::*, life, notes, pages, paint::*, show::{Show, hero_sheet, wear}, sound::{Mood, voice}, village::{self, Place}};
 use nights_rules::{Event, *};
 use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, io::ErrorKind, path::{Path, PathBuf}};
@@ -18,6 +18,10 @@ pub enum Cmd {
     With(Blood),
     Colder,
     Begin,
+    /// You have read this line of Mina's notebook.
+    Learn(u8),
+    /// The story and the whole notebook once more.
+    Again,
     Home,
     Quit,
     Open(Menu),
@@ -102,6 +106,8 @@ pub enum Page {
     Title,
     /// How it all begins, picture by picture.
     Story(usize),
+    /// Everybody has come to the stairs to see you off.
+    Farewell(usize),
     Heroes,
     Grove,
     Stones,
@@ -131,12 +137,12 @@ pub struct Save {
     /// How cold the next descent is, and how cold it can get.
     pub cold: usize,
     pub coldest: usize,
-    /// The first valley has been left once, so the captions stay quiet.
-    pub taught: bool,
+    /// Lines of Mina's notebook you know, a bit for each `notes::Key`.
+    pub learnt: u64,
     /// Heroes who have had their opening scene.
     pub opened: [bool; 3],
-    /// The beginning of the story has been seen, and so many pages of the diary.
-    pub told: bool,
+    /// You know how it all began and who saw you off. The other number: pages of the diary.
+    pub begun: bool,
     pub pages: usize,
     /// What people at home remember of earlier winters.
     pub past: Past,
@@ -144,7 +150,7 @@ pub struct Save {
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], stones: vec![], with: None, cold: 0, coldest: 0, taught: false, opened: [false; 3], told: false, pages: 0, past: default(), run: None }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, wins: 0, best: 0, hero: 0, grove: vec![], stones: vec![], with: None, cold: 0, coldest: 0, learnt: 0, opened: [false; 3], begun: false, pages: 0, past: default(), run: None }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -187,8 +193,7 @@ impl Save {
         s.grove = serde_json::from_value(v["grove"].clone()).unwrap_or_default();
         let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
         (s.sound, s.music, s.full) = (flag("sound", true), flag("music", true), flag("full", false));
-        // Who knows the story need not hear it again, and pages stay read.
-        (s.told, s.pages) = (flag("told", false), v["pages"].as_u64().unwrap_or(0) as usize);
+        s.pages = v["pages"].as_u64().unwrap_or(0) as usize;
         s.wins = v["wins"].as_u64().unwrap_or(0) as u32;
         s.hero = v["hero"].as_u64().unwrap_or(0).min(2) as usize;
         // Whoever has seen a dawn already may go colder.
@@ -305,6 +310,10 @@ pub struct Game {
     pub show: Option<Show>,
     pub aim: Option<usize>,
     pub omen: Omen,
+    /// Where Mina would step to.
+    pub clear: Option<Hex>,
+    /// The line of her notebook that is up, and since when.
+    pub noted: (Option<u8>, f32),
     /// What the action under the cursor would lead to.
     pub plan: Option<Plan>,
     /// Seconds on this page or stage.
@@ -367,7 +376,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), clear: None, noted: (None, 0.), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -402,11 +411,23 @@ impl Game {
     fn foresee(&mut self) {
         self.omen = self.fight().map(Omen::read).unwrap_or_default();
         self.plan = None;
+        self.clear = self.fight().filter(|_| notes::Key::Step.new(self)).and_then(notes::way_out);
     }
     fn store(&mut self) {
         self.unsaved = !self.save.store(&self.path);
     }
+    /// There is a winter to go on with.
+    fn alive(&self) -> bool {
+        self.run().is_some_and(|r| !matches!(r.stage, Stage::End(_)))
+    }
+    /// Down the stairs, for good.
+    fn set_off(&mut self) {
+        self.save.begun = true;
+        self.store();
+        self.go(Page::Run)
+    }
     fn act(&mut self, a: Act) {
+        let known = notes::learnt_by(self, a);
         let Some(run) = &mut self.save.run else { return };
         match run.act(a) {
             Ok(events) => {
@@ -415,6 +436,7 @@ impl Game {
                 }
                 // Blood you spare is yours for good, even if you start over right now.
                 self.save.grove.clone_from(&run.grove);
+                self.save.learnt |= known;
                 self.aim = None;
                 self.foresee();
                 self.store();
@@ -443,7 +465,6 @@ impl Game {
                 self.save.wins += 1;
                 self.save.coldest = self.save.coldest.max((run.cold + 1).min(COLD.len()));
             }
-            self.save.taught |= run.valleys > 0;
             self.save.pages = self.save.pages.max(run.pages);
             self.save.grove.clone_from(&run.grove);
         }
@@ -471,20 +492,40 @@ impl Game {
             Cmd::Place(Place::Village) => Some("shut"),
             Cmd::Place(Place::Den | Place::Market | Place::Forge) => Some("door"),
             Cmd::Place(_) | Cmd::Open(Menu::Help | Menu::House(_)) => Some("paper"),
-            Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
+            Cmd::Next if matches!(self.page, Page::Story(_) | Page::Farewell(_)) => Some("paper"),
+            Cmd::Learn(_) | Cmd::Again => Some("paper"),
             Cmd::Open(Menu::Bag) => Some("wear"),
             Cmd::Trip(_) | Cmd::Stop(_) | Cmd::Turn | Cmd::GoHome => Some("leave"),
             _ => Some("sec"),
         });
         match c {
+            Cmd::Heroes if self.menu.is_none() && !matches!(self.page, Page::Grove) && self.alive() => self.menu = Some(Menu::Bury),
+            Cmd::Resume | Cmd::Heroes if !self.save.begun && !matches!(self.page, Page::Grove | Page::Heroes) => {
+                self.way_out = c;
+                self.go(Page::Story(0))
+            }
             Cmd::Resume => self.go(Page::Run),
-            Cmd::Heroes if self.menu.is_none() && self.page != Page::Grove && self.run().is_some_and(|r| !matches!(r.stage, Stage::End(_))) => self.menu = Some(Menu::Bury),
-            Cmd::Heroes if !self.save.told => self.go(Page::Story(0)),
             Cmd::Heroes => self.go(Page::Heroes),
-            Cmd::Skip => {
-                self.save.told = true;
+            // The story leads to where you were going when it began.
+            Cmd::Skip if matches!(self.page, Page::Story(_)) => match self.way_out {
+                Cmd::Heroes => self.go(Page::Heroes),
+                Cmd::Resume if self.run().is_some_and(|r| r.valleys == 0) => self.go(Page::Farewell(0)),
+                Cmd::Resume => self.set_off(),
+                _ => self.go(Page::Title),
+            },
+            Cmd::Skip => self.set_off(),
+            Cmd::Learn(k) => {
+                self.save.learnt |= 1 << k;
                 self.store();
-                self.go(Page::Heroes);
+            }
+            Cmd::Again => {
+                self.save.learnt = 0;
+                self.menu = None;
+                if self.page == Page::Title {
+                    self.way_out = Cmd::Home;
+                    self.go(Page::Story(0));
+                }
+                self.store();
             }
             Cmd::Hero(i) => {
                 self.save.hero = i;
@@ -512,12 +553,12 @@ impl Game {
                 let mut run = Run::set_out(class, seed, s.grove.clone(), with, s.cold.min(s.coldest));
                 run.pages = s.pages;
                 run.folk.past = s.past.clone();
-                if !std::mem::replace(&mut s.opened[class as usize], true) && run.cold == 0 {
+                if (!std::mem::replace(&mut s.opened[class as usize], true) || !s.begun) && run.cold == 0 {
                     run.open();
                 }
                 s.run = Some(run);
                 self.store();
-                self.go(Page::Run);
+                self.go(if self.save.begun { Page::Run } else { Page::Farewell(0) });
             }
             Cmd::Home => {
                 if self.run().is_some_and(|r| matches!(r.stage, Stage::End(_))) {
@@ -583,6 +624,10 @@ impl Game {
             Cmd::Spare(i) => self.act(Act::Spare(i)),
             Cmd::Next if let Page::Story(i) = self.page => {
                 if i + 1 < STORY.len() { self.go(Page::Story(i + 1)) } else { self.command(Cmd::Skip) }
+                if self.page == Page::Story(1) { self.cues.push(("long-bell", 0.5, 1.)) }
+            }
+            Cmd::Next if let Page::Farewell(i) = self.page => {
+                if i < FAREWELL.len() { (self.page, self.t) = (Page::Farewell(i + 1), 0.) } else { self.command(Cmd::Skip) }
             }
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Page(_)) => self.advance(Run::proceed),
@@ -751,7 +796,7 @@ impl Game {
             }
         }
     }
-    fn update(&mut self, dt: f32) {
+    pub fn update(&mut self, dt: f32) {
         self.now += dt;
         if self.menu.is_none() {
             self.t += dt;
@@ -830,7 +875,8 @@ impl Game {
         }
         match (self.page, self.run().map(|r| &r.stage)) {
             (Page::Title, r) => go.then_some(if r.is_some_and(|r| !matches!(r, Stage::End(_))) { Cmd::Resume } else { Cmd::Heroes }),
-            (Page::Story(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
+            _ if go && let Some(n) = notes::now(self).filter(|n| n.read) => Some(Cmd::Learn(n.key)),
+            (Page::Story(_) | Page::Farewell(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
             (Page::Heroes, _) if hit(Escape) => Some(Cmd::Home),
             (Page::Grove, _) => (hit(Escape) || go).then_some(self.way_out),
             (Page::Stones, r) => (hit(Escape) || go).then_some(if matches!(r, Some(Stage::End(_))) { Cmd::Home } else { Cmd::Grove }),
@@ -965,6 +1011,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     match g.page {
         Page::Title => pages::title(&mut page, g),
         Page::Story(i) => village::story(&mut page, g, i),
+        Page::Farewell(i) => village::farewell(&mut page, g, i),
         Page::Heroes => pages::heroes(&mut page, g),
         Page::Grove => pages::grove(&mut page, g),
         Page::Stones => life::stones(&mut page, g),
@@ -991,6 +1038,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
             None => pages::title(&mut page, g),
         },
     }
+    let note = notes::now(g);
+    if g.noted.0 != note.as_ref().map(|n| n.key) { g.noted = (note.as_ref().map(|n| n.key), g.now) }
+    if let Some(n) = &note { notes::draw(&mut page, g, n) }
     match g.menu {
         Some(Menu::Talk(f)) => {
             page.cover(0.3);
@@ -1086,7 +1136,7 @@ mod tests {
         let old = br#"{"version":9,"sound":false,"wins":2,"best":9,"hero":2,"taught":true,"run":null}"#;
         std::fs::write(dir.join("nights-9.json"), old).unwrap();
         let g = Game::open(path.clone());
-        assert_eq!((g.save.sound, g.save.wins, g.save.coldest, g.save.hero, g.save.taught, g.save.best), (false, 2, 1, 2, false, 0));
+        assert_eq!((g.save.sound, g.save.wins, g.save.coldest, g.save.hero, g.save.learnt, g.save.best), (false, 2, 1, 2, 0, 0));
         assert_eq!(std::fs::read(dir.join("nights-9.json")).unwrap(), old);
         let new = br#"{"version":10,"wins":1,"hero":1,"grove":[["Fox",null]],"run":{"night":4}}"#;
         std::fs::write(dir.join("nights-10.json"), new).unwrap();
