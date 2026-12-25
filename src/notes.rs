@@ -24,10 +24,9 @@ pub struct Note {
 }
 /// Seconds a line has to be up before it counts as read.
 pub const READ: f32 = 1.5;
-/// One line, or two of about the same length.
+/// A few words, or two lines of about the same length: a small slip finds a free place more easily than a long one.
 fn rows(text: &str) -> Vec<String> {
-    let n = wrap(text, 56).len();
-    (20..=56).map(|w| wrap(text, w)).find(|l| l.len() == n).unwrap()
+    (24..).map(|w| wrap(text, w)).find(|l| l.len() < 3).unwrap()
 }
 fn size(text: &str) -> Vec2 {
     let lines = rows(text);
@@ -51,9 +50,9 @@ fn over(u: &Unit) -> Option<Vec2> {
 /// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
 const LOW: Vec2 = vec2(800., 712.);
 const HIGH: Vec2 = vec2(800., 158.);
-/// The button that ends the turn, from the left, and the one that takes you home.
-const END: Option<Vec2> = Some(vec2(1262., 838.));
-const HOME: Option<Vec2> = Some(vec2(1420., 664.));
+/// The button that ends the turn, and the one that takes you home, as battle/hud.rs draws them.
+const END: Option<Vec2> = Some(vec2(1475., 786.));
+const HOME: Option<Vec2> = Some(vec2(1258., 806.));
 
 /// The hexes the pack will hit tonight.
 fn red(f: &Fight) -> Vec<Hex> { f.units.iter().filter(|u| u.foe()).flat_map(|u| f.marks(u)).collect() }
@@ -140,9 +139,8 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         return note(Key::Cub, false, over(u), format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
     }
     if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && !f.targets(1).is_empty() {
-        let (skills, mine) = (f.skills(), f.units.iter().filter(|u| u.friend).count());
-        let places = (skills.len() + mine) as f32 + if mine > 0 { 0.3 } else { 0. };
-        return note(Key::Skill, false, Some(vec2(800. - (places - 1.) * 52. + 104., 772.)), format!("{}. {}", skills[1].skill.name(), skills[1].skill.text()));
+        let k = f.skills()[1].skill;
+        return note(Key::Skill, false, None, format!("Press 2 for {}. {}", k.name(), k.text()));
     }
     told(tell(g, run, f))
 }
@@ -189,7 +187,7 @@ fn free(f: &Fight, n: &Note) -> Vec2 {
     let half = size(&n.text) * 0.5;
     let hexes: Vec<Hex> = f.units.iter().map(|u| u.at).chain(red(f)).chain([f.at]).chain(n.hex).chain(f.track).chain(f.board.sites.iter().copied()).collect();
     let on = |c: Vec2| hexes.iter().any(|&h| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && (at.y - c.y).abs() < half.y + 26. * k });
-    [0., -90., 90., -180., 180., -270.].map(|x| LOW + vec2(x, 0.)).into_iter().filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
+    (0..10).flat_map(|i| [-40., 40.].map(|x| LOW + vec2(x * i as f32, 0.))).filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
 }
 /// What you know once you have done `a`.
 pub fn learnt_by(g: &Game, a: Act) -> u64 {
@@ -226,13 +224,11 @@ pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
         p.lie = Lie::Page;
     }
     if let Some(at) = n.at {
-        // Down at a head, or from the left at the button.
-        let turn = if n.at == END { 0. } else { std::f32::consts::FRAC_PI_2 };
-        let c = vec2(at.x, at.y.max(60.)) - Vec2::from_angle(turn) * (22. - beat * 7.);
+        let c = vec2(at.x, at.y.max(60.) - 22. + beat * 7.);
         p.glow(c.x, c.y, 130., GOLD, 0.55 * a);
-        // The double arrow of the icon sheet.
+        // The double arrow of the icon sheet, turned down.
         let cut = Some(Rect::from_corners(vec2(769.5, 257.5), vec2(894.5, 382.5)));
-        for (d, col) in [(3., INK), (-3., INK), (0., GOLD)] { p.stamp("art/damga", cut, c.x + d * 0.6, c.y + d.abs(), 62., 62., turn, col, a) }
+        for (d, col) in [(3., INK), (-3., INK), (0., GOLD)] { p.stamp("art/damga", cut, c.x + d * 0.6, c.y + d.abs(), 62., 62., std::f32::consts::FRAC_PI_2, col, a) }
     }
     let (Vec2 { x, y }, w) = (n.spot + vec2(0., (1. - a) * 14.), size(&n.text));
     // A click on it puts it away. Everywhere else a click does what it always does.
