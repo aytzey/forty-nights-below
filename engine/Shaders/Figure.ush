@@ -168,9 +168,10 @@ float4 NightsLamps(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float
 	const float2 Px = Frame.zw * 1.6;
 	const float2 Rough = float2(dot(Sheet.Sample(Smooth, Uv - float2(Px.x, 0)).rgb - Sheet.Sample(Smooth, Uv + float2(Px.x, 0)).rgb, Luma),
 		dot(Sheet.Sample(Smooth, Uv - float2(0, Px.y)).rgb - Sheet.Sample(Smooth, Uv + float2(0, Px.y)).rgb, Luma)) * 3.2 * In;
-	const float Far = length(From), Power = saturate(Far * 1.4);
+	// The sky and the far hills are painted with their own light; the lamps only reach the ground.
+	const float Ground = smoothstep(Lamp.x, Lamp.x + 110, At.y), Far = length(From), Power = saturate(Far * 1.4) * Ground;
 	const float3 N = normalize(float3(Shape.xy * 0.8 + Rough, max(Shape.z, 0.2))), To = normalize(float3(From / max(Far, 0.001), 0.6));
-	const float Rel = dot(N, To) - To.z, Ground = smoothstep(Lamp.x, Lamp.x + 110, At.y);
+	const float Rel = dot(N, To) - To.z;
 	const float Sun = lerp(1, lerp(0.66, 1.36, NightsLeaves(At, Now)), saturate(Lamp.z * 2) * Ground);
 	// Dark paint sinks and light paint comes forward.
 	const float Deep = lerp(1, lerp(0.76, 1.45, smoothstep(0.012, 0.28, dot(Sheet.Sample(Smooth, Uv).rgb, Luma))), In * Ground * Lamp.y);
