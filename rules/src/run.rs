@@ -193,7 +193,7 @@ impl Run {
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(40 + 3 * age);
+                might = Some(42 + 3 * age);
             }
             _ => {}
         }

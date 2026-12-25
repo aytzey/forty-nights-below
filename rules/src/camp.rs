@@ -135,7 +135,6 @@ impl Run {
     }
     /// Somebody new is yours: at your side if there is room, else in the den, else back into the wood.
     pub(crate) fn adopt(&mut self, h: Hunter) {
-        let h = Hunter { glory: 0, ..h };
         if self.beasts.len() < self.leads() { self.beasts.push((h, false)) }
         else if self.camp.den.len() < BEDS { self.camp.den.push(h) }
         else { self.wood.push(h) }

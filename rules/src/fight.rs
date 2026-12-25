@@ -1006,7 +1006,6 @@ impl Fight {
         self.hero.hp -= n;
         ev.push(Event::Hurt(Who::Hero, n));
         if let Some(id) = by.filter(|&id| self.unit(id).is_some_and(|u| !u.friend)) {
-            self.get(id).hunter.glory += n;
             self.last = Some(id);
         }
         if self.hero.hp == 0 {

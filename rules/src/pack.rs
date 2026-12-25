@@ -68,7 +68,7 @@ impl Gift {
             "Fast, and its blow follows you. Shots can't hurt it.",
             "Can't be pushed or slammed. 2 more HP.",
             "Crosses everything. Other beasts can't hurt it.",
-            "Its blow throws you 1 hex. Strikes up close can't hurt it.",
+            "Its blow throws you 1 hex. Strikes can't hurt it.",
             "Spits 2 hexes farther and poisons. Poison can't hurt it.",
             "Its blow sets the ground on fire. Fire can't hurt it.",
         ][self as usize]
@@ -76,12 +76,12 @@ impl Gift {
     /// What it can't stand.
     pub fn flaw(self) -> &'static str {
         [
-            "Slams hurt it double.",
+            "Strikes hurt it double.",
             "Blows of other beasts hurt it double.",
             "Shots hurt it double.",
             "Fire hurts it double.",
             "Bursts when it dies: 2 to everyone beside it.",
-            "Strikes up close hurt it double.",
+            "Slams hurt it double.",
         ][self as usize]
     }
     /// What it does for one of your skills.
@@ -155,9 +155,6 @@ pub struct Hunter {
     /// Hunts it has lived through.
     pub age: i32,
     pub parents: Option<(u32, u32)>,
-    /// HP it has taken from you tonight.
-    #[serde(default)]
-    pub glory: i32,
     /// It brought you down.
     #[serde(default)]
     pub felled: bool,
@@ -165,7 +162,7 @@ pub struct Hunter {
 impl Hunter {
     pub fn new(id: u32, body: Body, gift: Option<Gift>) -> Self {
         let gift = gift.filter(|&g| g != body.gift());
-        Self { id, name: name(id), body, gift, second: None, age: 0, parents: None, glory: 0, felled: false }
+        Self { id, name: name(id), body, gift, second: None, age: 0, parents: None, felled: false }
     }
     /// 0 young, 1 grown, 2 old.
     pub fn stage(&self) -> usize {
@@ -253,12 +250,7 @@ impl Dusk {
 pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, rng: &mut Dice) -> Dusk {
     let mut dusk = Dusk { dead, ..Default::default() };
     for was in alive {
-        let mut now = Hunter { age: was.age + 1, ..was.clone() };
-        // Whoever never got to you learns to reach farther.
-        if now.gift.is_none() && now.glory == 0 && now.body != Body::Toad {
-            now.gift = Some(Gift::Venom);
-        }
-        now.glory = 0;
+        let now = Hunter { age: was.age + 1, ..was.clone() };
         dusk.grown.push((was, now));
     }
     let mut births = vec![0; dusk.grown.len()];
