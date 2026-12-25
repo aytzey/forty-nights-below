@@ -8,7 +8,8 @@ use nights_rules::*;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let n = args.first().and_then(|a| a.parse().ok()).unwrap_or(24);
-    for name in args.iter().skip(1) {
+    let only = CLASSES.into_iter().find(|c| args.iter().any(|a| a == c.name()));
+    for name in args.iter().skip(1).filter(|a| !CLASSES.iter().any(|c| c.name() == **a)) {
         let (bot, still) = match name.as_str() {
             "rush" => (Bot::Rush, false), "blind" => (Bot::Blind, false), "shy" => (Bot::Shy, false), "still" => (Bot::Think, true), "human" => (Bot::Human, false), "hstill" => (Bot::Human, true),
             "shot" => (Bot::Likes(Way::Shot), false), "strike" => (Bot::Likes(Way::Strike), false), "slam" => (Bot::Likes(Way::Slam), false),
@@ -16,15 +17,28 @@ fn main() {
             _ => (Bot::Think, false),
         };
         let t0 = std::time::Instant::now();
-        let all = many(n, bot, Rules { still, ..Default::default() }, HUNTS, None);
+        let all = many(n, bot, Rules { still, ..Default::default() }, HUNTS, only);
         let notes: Vec<&Note> = all.iter().flat_map(|t| &t.notes).collect();
         let avg = |f: &dyn Fn(&Note) -> f32| notes.iter().map(|n| f(n)).sum::<f32>() / notes.len().max(1) as f32;
         let per = |f: &dyn Fn(&Note) -> i32| notes.iter().map(|n| f(n)).sum::<i32>() as f32 / notes.iter().map(|n| n.threat.len() as i32).sum::<i32>().max(1) as f32;
         println!("== {name}: {}/{} won  ({:.0} s)", all.iter().filter(|t| t.won).count(), all.len(), t0.elapsed().as_secs_f32());
         for c in CLASSES {
             let mine: Vec<&Trip> = all.iter().filter(|t| t.run.hero.class == c).collect();
+            if mine.is_empty() { continue }
             let ns: Vec<&Note> = mine.iter().flat_map(|t| &t.notes).collect();
             let g = ns.iter().map(|n| n.ground[..5].iter().sum::<i32>()).sum::<i32>() as f32 / ns.len() as f32;
+            let mut w = [0; 6];
+            ns.iter().flat_map(|n| &n.kills).for_each(|k| w[k.0 as usize] += 1);
+            println!("   {c:?} kills by way {:?}", WAYS.map(|k| format!("{k:?} {}", 100 * w[k as usize] / w.iter().sum::<i32>().max(1))));
+            let pet = [Body::Fox, Body::Newt, Body::Toad].map(|b| { let m: Vec<_> = mine.iter().filter(|t| t.run.tree.iter().find(|h| h.minas()).is_some_and(|h| h.body == b)).collect(); format!("{b:?} {}/{}", m.iter().filter(|t| t.won).count(), m.len()) });
+            println!("   {c:?} harm by own attack, other skills, tools, beast, each other, ground, poison {:?}", (0..7).map(|i| 100 * ns.iter().map(|n| n.harm[i]).sum::<i32>() / ns.iter().flat_map(|n| n.harm).sum::<i32>().max(1)).collect::<Vec<_>>());
+            let mut toll = std::collections::BTreeMap::<&str, i32>::new();
+            ns.iter().flat_map(|n| &n.toll).for_each(|(k, v)| *toll.entry(k).or_default() += v);
+            let sum = toll.values().sum::<i32>().max(1);
+            let mut toll: Vec<_> = toll.into_iter().map(|(k, v)| (100 * v / sum, k)).collect();
+            toll.sort_by_key(|k| -k.0);
+            println!("   {c:?} lost HP to {:?}", &toll[..toll.len().min(14)]);
+            println!("   {c:?} by Mina's beast {pet:?}");
             println!("   {c:?}: crashes {g:.1}  won {}/{}  ended at hunt {:.1}  falls {:.1}  level {:.1}", mine.iter().filter(|t| t.won).count(), mine.len(), mine.iter().map(|t| t.run.hunt as f32).sum::<f32>() / mine.len() as f32,
                 mine.iter().map(|t| t.run.falls as f32).sum::<f32>() / mine.len() as f32, mine.iter().map(|t| t.run.hero.level as f32).sum::<f32>() / mine.len() as f32);
         }

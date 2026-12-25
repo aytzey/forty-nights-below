@@ -185,11 +185,11 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(10 + 4 * self.hunt / LAND);
+                might = Some(lab("might", 6) + lab("mightup", 4) * self.hunt / LAND);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(28);
+                might = Some(lab("hart", 28));
             }
             _ => {}
         }
@@ -271,7 +271,7 @@ impl Run {
         }
         self.page_due = PAGE_HUNTS.contains(&self.hunt) && !fell && self.pages < PAGES.len();
         self.spoils = spoils;
-        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), true, &mut self.next, &mut self.rng);
+        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), &mut self.next, &mut self.rng);
         dusk.fell = fell;
         self.wood = dusk.pack();
         self.tree.extend(dusk.born.iter().map(|b| b.cub.clone()));

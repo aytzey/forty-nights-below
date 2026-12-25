@@ -65,12 +65,12 @@ impl Gift {
     /// What it does for a hunter.
     pub fn text(self) -> &'static str {
         [
-            "Runs 3 hexes and strikes first. Shots hurt it half.",
-            "Can't be pushed. 2 more HP. Slams hurt it half.",
-            "Crosses water, pits and thorns. Other beasts hurt it half.",
-            "Its blow pushes you 1 hex. Strikes up close hurt it half.",
-            "Spits 2 hexes farther and poisons. Poison does nothing to it.",
-            "Its blow sets the ground on fire. Fire hurts it half.",
+            "Fast, and its blow follows you. Shots can't hurt it.",
+            "Can't be pushed or slammed. 2 more HP.",
+            "Crosses everything. Other beasts can't hurt it.",
+            "Its blow throws you 1 hex. Strikes up close can't hurt it.",
+            "Spits 2 hexes farther and poisons. Poison can't hurt it.",
+            "Its blow sets the ground on fire. Fire can't hurt it.",
         ][self as usize]
     }
     /// What it can't stand.
@@ -147,7 +147,7 @@ pub struct Hunter {
     pub body: Body,
     /// What it was born with, or has learned, besides the trait of its body.
     pub gift: Option<Gift>,
-    /// From the third land on a child also keeps its mother's.
+    /// Only an Elder has learned twice.
     #[serde(default)]
     pub second: Option<Gift>,
     /// Hunts it has lived through.
@@ -176,22 +176,18 @@ impl Hunter {
     pub fn has(&self, g: Gift) -> bool {
         self.gifts().any(|o| o == g)
     }
-    /// How a hit of this kind counts: 0 is half, because it was born with the answer, 2 is its weak spot.
+    /// How many times a hit of this kind counts: 0 if it was born with the answer, 2 at its weak spot.
     pub fn takes(&self, w: Way) -> i32 {
         if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
-    /// HP it loses to a hit of `n`.
-    pub fn loses(&self, n: i32, w: Way) -> i32 {
-        [n / 2, n, 2 * n][self.takes(w) as usize]
-    }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + self.stage() as i32 + (self.stage() == 2) as i32 + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + [0, 1, 3][self.stage()] + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
         self.body.base().1 + (self.stage() == 2) as i32
     }
     pub fn speed(&self) -> i32 {
-        self.body.base().2 + 2 * self.has(Gift::Swift) as i32
+        self.body.base().2 + (self.stage() > 0) as i32 + 2 * self.has(Gift::Swift) as i32
     }
     pub fn range(&self) -> i32 {
         self.body.base().3
@@ -251,8 +247,8 @@ impl Dusk {
     }
 }
 /// One night in the wood. Whoever lives grows older, and every dead one leaves its place to a child that knows how it died.
-/// `room` is how many the wood feeds next. With `heirs` children keep their mother's trait too.
-pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, next: &mut u32, rng: &mut Dice) -> Dusk {
+/// `room` is how many the wood feeds next.
+pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, rng: &mut Dice) -> Dusk {
     let mut dusk = Dusk { dead, ..Default::default() };
     for was in alive {
         let mut now = Hunter { age: was.age + 1, ..was.clone() };
@@ -283,10 +279,6 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, nex
             let mut cub = Hunter { parents: Some((mother.id, father.as_ref().map_or(mother.id, |f| f.id))), ..Hunter::new(*next, mother.body, Some(lesson)) };
             // It was born knowing the answer, so it is born ahead.
             cub.age = cub.gift.is_none() as i32;
-            if heirs {
-                let own = mother.gift.filter(|&g| !cub.has(g));
-                if cub.gift.is_none() { cub.gift = own } else { cub.second = own }
-            }
             Birth { cub, mother: Some(mother), father, why }
         } else {
             // A free place, or nobody left to have children: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.

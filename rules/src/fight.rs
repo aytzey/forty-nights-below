@@ -16,6 +16,8 @@ pub const BURST: i32 = 2;
 pub const SICK: i32 = 3;
 /// No more than this many stand against you at once.
 pub const CROWD: usize = 7;
+/// How far the blow of a swift one follows you.
+pub const RUN: i32 = 3;
 /// Turns before dark.
 pub const NIGHT: i32 = 6;
 
@@ -48,7 +50,7 @@ pub enum Event {
     Hurt(Who, i32),
     /// The next `Hurt` counts double: its weak spot.
     Weak(u32),
-    /// This way hurts it half, or not at all: it was born with the answer.
+    /// This way of hurting it does nothing: it was born with the answer.
     Glance(u32, Way),
     Heal(i32),
     Poison(Who),
@@ -177,6 +179,7 @@ impl Unit {
     }
     /// How far a shot or a cloud of dust goes.
     fn sight(&self, skill: Option<Skill>) -> i32 {
+        if self.hunter.range() == 1 { return RUN + self.hunter.has(Gift::Venom) as i32 }
         self.hunter.range() + skill.is_some() as i32 + 2 * self.hunter.has(Gift::Venom) as i32
     }
 }
@@ -299,7 +302,7 @@ impl Fight {
         let mut f = Self {
             at: board.start, units, coming, track: None, turn: 1, ap: hero.ap, block: 0, poison: 0, drain: 0, stride: 2 * hero.wears(Gift::Swift) as i32, strode: false, rest: vec![0; 6], quick: [false; 6],
             goaded: false, walked: false, eased: false, opened: false, lit: vec![false; board.sites.len()], used: vec![], quest: Quest::Open, over: None, dead: vec![], tamed: vec![], limping: vec![],
-            last: None, hasty: false, spouts: vec![], flames: vec![], cub: cast.cub, board, night: NIGHT - 2 * hero.has(Relic::Dial) as i32, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
+            last: None, hasty: false, spouts: vec![], flames: vec![], cub: cast.cub, night: NIGHT - 2 * hero.has(Relic::Dial) as i32, board, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
         };
         for (beast, limps) in cast.beasts {
             f.join(beast, f.at, limps);
@@ -707,6 +710,8 @@ impl Fight {
                 self.harm(id, n, way, ev);
                 for id in beside {
                     self.harm(id, n / 2, way, ev);
+                    // They are blown away from it.
+                    if let Some(h) = self.unit(id).map(|u| u.at) { self.shove(id, at.toward(h), push, ev) }
                 }
                 struck.push(id);
             }
@@ -717,6 +722,7 @@ impl Fight {
                 self.get(id).at = from;
                 ev.push(Event::Leap(Who::Unit(id), at, from));
                 ev.push(Event::Leap(Who::Hero, from, at));
+                self.harm(id, SLAM, Way::Slam, ev);
                 self.sink(id, from, ev);
                 struck.push(id);
                 self.touch(ev);
@@ -856,16 +862,15 @@ impl Fight {
             self.harm(id, FLAME, Way::Fire, ev);
         }
     }
-    /// A beast loses HP: double at its weak spot, half if it was born with the answer.
+    /// A beast loses HP: double at its weak spot, nothing at all if it was born with the answer.
     pub(crate) fn harm(&mut self, id: u32, n: i32, way: Way, ev: &mut Vec<Event>) {
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.hp > 0).filter(|_| n > 0) else { return };
         match u.hunter.takes(way) {
-            0 => ev.push(Event::Glance(id, way)),
+            0 => return ev.push(Event::Glance(id, way)),
             2 => ev.push(Event::Weak(id)),
             _ => {}
         }
-        let n = u.hunter.loses(n, way).min(u.hp);
-        if n == 0 { return }
+        let n = (n * u.hunter.takes(way)).min(u.hp);
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
         if u.hp > 0 { return }
@@ -1077,7 +1082,7 @@ impl Fight {
                 _ if h == self.at => -1000,
                 Some(u) if u.friend => -1000,
                 Some(u) => {
-                    let n = u.hunter.loses(n, Way::Kin).min(u.hp);
+                    let n = (n * u.hunter.takes(Way::Kin)).min(u.hp);
                     n * 20 + 60 * (n == u.hp) as i32 + 25 * (b.skill == Some(Skill::Dust) && u.blow.is_some()) as i32
                 }
                 None => 90 * self.stone(h).is_some() as i32,
@@ -1278,10 +1283,18 @@ impl Fight {
         }
         match b.skill {
             None | Some(Skill::Dust) => {
-                let at = if me.hunter.range() > 1 { last } else { marks[0] };
+                let at = if b.aim.is_some() { last } else { marks[0] };
+                let mut from = me.at;
+                if b.aim.is_some() && me.hunter.range() == 1 {
+                    // It runs up to you first.
+                    from = marks[..marks.len() - 1].iter().rev().copied().find(|&h| self.board.tile(h).stands() && !self.taken(h)).unwrap_or(me.at);
+                    if from != me.at { ev.push(Event::Leap(who, me.at, from)) }
+                    self.get(id).at = from;
+                    marks = vec![last];
+                }
                 ev.push(match b.skill {
-                    Some(s) => Event::Cast(who, s, me.at, at),
-                    None => Event::Strike(who, me.at, at),
+                    Some(s) => Event::Cast(who, s, from, at),
+                    None => Event::Strike(who, from, at),
                 });
                 if b.skill.is_some() && last == self.at {
                     self.drain += 1 + me.elder();
@@ -1508,7 +1521,8 @@ impl Fight {
             Some(Skill::Quake) => (far <= 1 + elder).then_some(Blow { skill, dir: 0, far, aim: None }),
             Some(Skill::Pounce) => ray.filter(|_| far <= 3 + elder).map(|dir| Blow { skill, dir, far, aim: None }),
             // A moth needs no straight line: it aims at somebody, and the shot follows.
-            _ if me.hunter.range() > 1 => (far <= me.sight(skill)).then_some(Blow { skill, dir: at.closest(prey), far, aim }),
+            // A swift one runs after you, too.
+            _ if me.hunter.range() > 1 || skill.is_none() && me.hunter.has(Gift::Swift) => (far <= me.sight(skill)).then_some(Blow { skill, dir: at.closest(prey), far, aim }),
             _ => ray.map(|dir| Blow { skill, dir, far, aim: None }),
         })
     }

@@ -117,7 +117,7 @@ impl Relic {
 impl Skill {
     pub fn cost(self) -> i32 {
         match self {
-            Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust | Skill::Tongue => 1,
+            Skill::Hammer | Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust | Skill::Tongue => 1,
             _ => 2,
         }
     }
@@ -131,27 +131,27 @@ impl Skill {
     }
     pub fn range(self) -> i32 {
         match self {
-            Skill::Tumble | Skill::Quake => 2,
             Skill::Hammer | Skill::Heave => 1,
-            Skill::Shoot | Skill::Tongue | Skill::Charge => 5,
+            Skill::Tumble | Skill::Quake => 2,
             Skill::Blaze => 3,
+            Skill::Shoot | Skill::Tongue | Skill::Charge => 5,
             _ => 4,
         }
     }
     /// Zero when the skill deals none.
     pub fn damage(self) -> i32 {
         match self {
-            Skill::Hammer | Skill::Pounce | Skill::Charge => 3,
-            Skill::Shoot | Skill::Moonfire | Skill::Quake | Skill::Blaze => 2,
+            Skill::Pounce | Skill::Charge => 3,
+            Skill::Shoot | Skill::Hammer | Skill::Moonfire | Skill::Quake | Skill::Blaze => 2,
             Skill::Tongue => 1,
             _ => 0,
         }
     }
-    /// Hexes it pushes whoever it hits.
+    /// Hexes it pushes whoever it hits. Moonfire: whoever stands beside.
     pub fn push(self) -> i32 {
         match self {
-            Skill::Quake => 1,
-            Skill::Shoot | Skill::Charge => 2,
+            Skill::Shoot | Skill::Quake => 1,
+            Skill::Charge | Skill::Moonfire => 2,
             Skill::Hammer => COLS,
             _ => 0,
         }
@@ -161,12 +161,12 @@ impl Skill {
     }
     pub fn text(self) -> &'static str {
         [
-            "Pushes 2 hexes.",
+            "Pushes 1 hex.",
             "Leap 2 hexes, over anyone.",
             "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
-            "Burns everyone beside the target for 1.",
-            "Trade places with a beast.",
+            "Burns whoever is beside the target for 1, and throws them 2 hexes.",
+            "Trade places with a beast. It lands with a slam.",
             "Leap over a beast and strike it.",
             "Hits and pushes everyone within 2 hexes.",
             "Stuns a beast: it loses its blow.",
@@ -188,7 +188,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [12, 16, 12][self as usize]
+        [12, 16, 14][self as usize]
     }
 }
 /// What a new level offers.

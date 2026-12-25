@@ -61,6 +61,10 @@ pub struct Note {
     pub used: [i32; 12],
     pub known: [bool; 12],
     pub tools: Vec<Tool>,
+    /// HP the pack lost to: your attack, your other skills, tools, your beast, each other, what lay on the ground, poison.
+    pub harm: [i32; 7],
+    /// HP you lost, and to what.
+    pub toll: Vec<(String, i32)>,
 }
 pub struct Trip {
     pub won: bool,
@@ -167,6 +171,9 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     ends.dedup_by(|a, b| a.1 == b.1);
     (best.1, ends.len() as i32)
 }
+fn hurt(ev: &[Event]) -> i32 {
+    ev.iter().map(|e| if let Event::Hurt(Who::Unit(_), n) = e { *n } else { 0 }).sum()
+}
 pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
     let f = run.fight().unwrap();
     let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
@@ -190,7 +197,9 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
                 Act::Tool(i, _) => n.tools.push(f.hero.tools[i]),
                 _ => {}
             }
-            all.extend(run.act(a).unwrap());
+            let ev = run.act(a).unwrap();
+            n.harm[match a { Act::Use(0, _) => 0, Act::Use(..) => 1, _ => 2 }] += hurt(&ev);
+            all.extend(ev);
         }
         let g = run.fight().unwrap().clone();
         if g.over.is_none() {
@@ -201,12 +210,38 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
             if g.leaves() && (done || dies && bot != Bot::Blind || g.hero.hp * 4 < max && out.loss > 0 && bot != Bot::Blind || g.turn > 14) {
                 run.act(Act::Leave).unwrap();
             } else {
-                all.extend(run.act(Act::End).unwrap());
+                let ev = run.act(Act::End).unwrap();
+                let (mut by, mut from) = (5, 0);
+                for (i, e) in ev.iter().enumerate() {
+                    let new = match e {
+                        Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) | Event::Leap(Who::Unit(id), ..) => if g.unit(*id).is_some_and(|u| u.friend) { 3 } else { 4 },
+                        Event::Poison(_) => 6,
+                        Event::Burst(_) | Event::Gust(_) | Event::Herd(..) | Event::Roar(_) => 5,
+                        _ => continue,
+                    };
+                    n.harm[by] += hurt(&ev[from..i]);
+                    (by, from) = (new, i);
+                }
+                n.harm[by] += hurt(&ev[from..]);
+                all.extend(ev);
             }
         }
         let g = run.fight().unwrap();
         n.quiet += (g.dead.len() == before) as i32;
         n.idle += !all.iter().any(|e| matches!(e, Event::Hurt(Who::Unit(_), _) | Event::Die(..))) as i32;
+        let mut to = String::from("your own step");
+        for e in &all {
+            match e {
+                Event::Strike(Who::Unit(id), ..) | Event::Cast(Who::Unit(id), ..) | Event::Great(id, _) => if let Some(u) = f.unit(*id).or(g.unit(*id)) { to = format!("{:?} {}", u.hunter.body, if u.crowned { "crowned" } else { "" }) },
+                Event::Poison(_) => to = "poison".into(),
+                Event::Pop(_) => to = "a burst".into(),
+                Event::Dark(_) => to = "the dark".into(),
+                Event::Burst(_) | Event::Gust(_) | Event::Herd(..) | Event::Roar(_) => to = "the scene".into(),
+                Event::Turn(_) => to = "your own step".into(),
+                Event::Hurt(Who::Hero, n0) => n.toll.push((to.clone(), *n0)),
+                _ => {}
+            }
+        }
         for (i, e) in all.iter().enumerate() {
             let at = match e {
                 Event::Shove(Who::Unit(_), _, _, Crash::Solid) => 0,
@@ -310,7 +345,8 @@ pub fn many(n: usize, bot: Bot, rules: Rules, until: i32, only: Option<Class>) -
         for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
             s.spawn(|| loop {
                 let Some(i) = jobs.lock().unwrap().next() else { return };
-                let t = winter(only.unwrap_or(CLASSES[i % 3]), 1000 + i as u64, bot, rules, until);
+                // Another beast at the side of every hero each time.
+                let t = winter(only.unwrap_or(CLASSES[i % 3]), 1000 + (i + i / 3) as u64, bot, rules, until);
                 out.lock().unwrap().push((i, t));
             });
         }
