@@ -261,8 +261,8 @@ mod tests {
         let files = files();
         let all: HashSet<&str> = files.iter().map(|f| if short(f) { stem(f) } else { f.strip_suffix(".ogg").unwrap() }).collect();
         let quoted = |line: &'static str| line.split('"').skip(1).step_by(2);
-        let source = [include_str!("show.rs"), include_str!("game.rs"), include_str!("pages.rs")].into_iter().flat_map(str::lines);
-        let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\""].iter().any(|c| l.contains(c))).flat_map(quoted);
+        let source = [include_str!("show.rs"), include_str!("show/scene.rs"), include_str!("game.rs"), include_str!("night.rs"), include_str!("town.rs")].into_iter().flat_map(str::lines);
+        let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\"", "vec![(at"].iter().any(|c| l.contains(c))).flat_map(quoted);
         let mine = include_str!("sound.rs").split("mod tests").next().unwrap().lines().filter(|l| ["=> [\"", "music-", "air-", "SOLO: "].iter().any(|c| l.contains(c))).flat_map(quoted);
         let missing: Vec<&str> = cues.chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn the_music_believes_in_danger_early_and_in_safety_late() {
         let mut f = nights_rules::Run::new(nights_rules::Class::Lal, 5).fight().unwrap().clone();
-        f.board.goal = Goal::Seed;
+        f.board.goal = Goal::Alpha;
         let mut at = |hp: i32, turn: i32, was| {
             (f.hero.hp, f.hero.max_hp, f.turn) = (hp, 100, turn);
             danger(&f, was)

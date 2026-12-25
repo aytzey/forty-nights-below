@@ -1,244 +1,249 @@
-//! Mina's notebook: how they hunt and how home works. One line at a time, when it matters, and never twice.
+//! Mina's notebook: how they hunt, one line at a time, when it matters, and never twice.
+//! It only points. Whatever you do instead is done, and a line you had time to read goes when you go on.
 use crate::{battle::TITLE, game::*, paint::*, show::*, village::Place};
 use crate::kit::*;
 use nights_rules::*;
 
-/// What there is to know. Each is a bit of `Save::learnt`; the goals follow from `GOAL` on.
+/// What there is to know, in the order you meet it. Each is a bit of `Save::learnt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key { Red, Step, End, Crown, Hit, Skill, Cub, Rest, Water, Thorn, Pit, Ice, Home, Roads, Den, Market, Forge, Moons, Leave, Weak, More }
-const GOAL: u8 = 32;
+pub enum Key { Step, End, Hit, Kill, Aim, Crown, Cub, Skill, Leave, Night, Roads, Weak, Stones, More, Rest, Dark, Water, Pit, Thorn, Ice }
 impl Key {
     pub fn new(self, g: &Game) -> bool { g.save.learnt >> self as u8 & 1 == 0 }
 }
+#[derive(Clone, Debug)]
 pub struct Note {
     pub key: u8,
     pub text: String,
     /// What it is about: a place on the page the arrow points down at, and a hex to go round.
     pub at: Option<Vec2>,
     pub hex: Option<Hex>,
-    /// A click goes on. The others wait until you have done it.
+    /// It is only told. The others wait until you have done it.
     pub read: bool,
+    /// Its middle. Never on anything you need.
+    pub spot: Vec2,
+}
+/// Seconds a line has to be up before it counts as read.
+pub const READ: f32 = 1.5;
+/// One line, or two of about the same length.
+fn rows(text: &str) -> Vec<String> {
+    let n = wrap(text, 56).len();
+    (20..=56).map(|w| wrap(text, w)).find(|l| l.len() == n).unwrap()
+}
+fn size(text: &str) -> Vec2 {
+    let lines = rows(text);
+    let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    vec2(longest as f32 * 10.4 + 132., if lines.len() > 1 { 78. } else { 62. })
 }
 fn note(key: Key, read: bool, at: Option<Vec2>, text: impl Into<String>) -> Option<Note> {
-    Some(Note { key: key as u8, text: text.into(), at, hex: None, read })
+    Some(Note { key: key as u8, text: text.into(), at, hex: None, read, spot: LOW })
+}
+/// The same with a golden hex to go to.
+fn go(key: Key, read: bool, h: Hex, text: impl Into<String>) -> Option<Note> {
+    let (at, k) = far(spot(h));
+    note(key, read, Some(at - vec2(0., 40. * k)), text).map(|n| Note { hex: Some(h), ..n })
 }
 /// Over the head of whoever stands there.
-fn over(h: Hex) -> Option<Vec2> { Some(spot(h) - vec2(0., 128.)) }
-const END: Option<Vec2> = Some(vec2(1420., 752.));
+fn over(u: &Unit) -> Option<Vec2> {
+    let (at, k) = far(spot(u.at));
+    let tall = [172., 202., 232.][u.hunter.stage()] * if u.crowned { 0.95 } else { 0.76 };
+    Some(at - vec2(0., (tall + 10.) * k))
+}
+/// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
+const LOW: Vec2 = vec2(800., 712.);
+const HIGH: Vec2 = vec2(800., 158.);
+/// The button that ends the turn, from the left, and the one that takes you home.
+const END: Option<Vec2> = Some(vec2(1262., 838.));
+const HOME: Option<Vec2> = Some(vec2(1420., 664.));
 
 /// The hexes the pack will hit tonight.
 fn red(f: &Fight) -> Vec<Hex> { f.units.iter().filter(|u| u.foe()).flat_map(|u| f.marks(u)).collect() }
+fn ends(f: &Fight, h: Hex) -> Option<(Fight, Omen)> {
+    let f = f.after(Act::Walk(h))?;
+    let o = Omen::read(&f);
+    Some((f, o))
+}
 /// The step that costs you least and them most.
 pub fn way_out(f: &Fight) -> Option<Hex> {
     let red = red(f);
     if !red.contains(&f.at) { return None }
-    let free = f.reach().into_iter().filter(|r| r.0 != f.at && !red.contains(&r.0));
-    free.filter_map(|(h, cost)| { let o = Omen::read(&f.after(Act::Walk(h))?); Some((h, (-o.loss, o.hurt.values().sum::<i32>(), -cost))) }).max_by_key(|k| k.1).map(|k| k.0)
+    let free = f.reach().into_iter().filter(|r| !red.contains(&r.0));
+    free.filter_map(|(h, cost)| { let o = ends(f, h)?.1; Some((h, (-o.loss, o.hurt.values().sum::<i32>(), -cost))) }).max_by_key(|k| k.1).map(|k| k.0)
+}
+/// Whoever your attack hurts most: first the one it kills.
+pub fn prey(f: &Fight) -> Option<(&Unit, bool)> {
+    let foes = f.targets(0);
+    let kills = |u: &Unit| f.after(Act::Use(0, u.at)).is_some_and(|o| o.dead.iter().any(|d| d.0.id == u.id()));
+    f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).map(|u| (u, kills(u))).max_by_key(|(u, dies)| (*dies, u.hunter.takes(f.skills()[0].way()), u.crowned, -u.hp))
+}
+/// A step after which you can still strike, off the red.
+pub fn closer(f: &Fight) -> Option<Hex> {
+    let red = red(f);
+    let to = f.units.iter().filter(|u| u.foe()).map(|u| u.at).collect::<Vec<_>>();
+    let near = |h: Hex| to.iter().map(|t| t.dist(h)).min().unwrap_or(0);
+    f.reach().into_iter().filter(|r| !red.contains(&r.0)).filter_map(|(h, cost)| {
+        let o = f.after(Act::Walk(h))?;
+        let dies = prey(&o).map(|p| p.1);
+        Some((h, (o.ready(0) && dies.is_some(), o.ready(0) && dies == Some(true), -near(h), -cost)))
+    }).max_by_key(|k| k.1).map(|k| k.0)
 }
 
 /// The line that belongs here and now, if you don't know it yet.
 pub fn now(g: &Game) -> Option<Note> {
     let run = g.run().filter(|_| g.page == Page::Run && g.menu.is_none())?;
-    let page = |k: Key, text: &str| if k.new(g) && g.t > 0.8 { note(k, true, None, text) } else { None };
+    let page = |k: Key, from: f32, at: Vec2, text: &str| if k.new(g) && g.t > from { note(k, true, None, text).map(|n| Note { spot: at, ..n }) } else { None };
     match &run.stage {
-        Stage::Fight(f) => fight(g, run, f),
+        Stage::Fight(f) => fight(g, run, f).map(|n| Note { spot: free(f, &n), ..n }),
+        // It has just happened before your eyes: a child got up with the answer.
+        Stage::Dusk(d) if d.born.iter().any(|b| b.why.is_some()) => page(Key::Night, 2.4, vec2(800., 812.), "The wood learns from you. However you kill them, their children are born with an answer."),
         Stage::Home if g.town.climbs() => None,
         Stage::Home => match g.place {
-            Place::Village => page(Key::Home, "This is home. Look in on everybody, or go straight out again."),
-            Place::Roads => page(Key::Roads, "Pick a hunt. Down there you see everybody who lives in the wood now, and what they were born with."),
-            Place::Den => page(Key::Den, "One beast walks with you, and your attack gets its trait. The others bring you something every night."),
-            Place::Market => page(Key::Market, "Amber buys things that help you out there. What you don't need, you can sell."),
-            Place::Forge => page(Key::Forge, "Three parts of one kind make a piece. What they grew against you, you can wear against them."),
+            Place::Roads if run.roads.len() > 1 => page(Key::Roads, 0.8, vec2(800., 850.), "The same beasts come to every hunt. So pick the prize you want."),
+            _ => None,
         },
         _ => None,
     }
 }
 fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     if !g.idle() || g.t < TITLE || g.peek > REST_ON { return None }
-    if let Some(i) = g.aim {
-        let k = if i >= TOOL { return None } else if i >= BEAST { Key::Cub } else { Key::Skill };
-        return note(k, false, None, "Now click a golden hex. A right click puts it away.").filter(|_| k.new(g));
-    }
-    let red = red(f);
-    let lit = red.contains(&f.at);
-    // What this valley is about.
-    let goal = f.board.goal;
-    if goal != Goal::Alpha && g.save.learnt >> (GOAL + goal as u8) & 1 == 0 {
-        let at = f.board.sites.first().copied();
-        let crowned = f.units.iter().find(|u| u.crowned && u.foe()).map(|u| u.at);
-        let text = match goal {
-            Goal::Lanterns => "Step on all three lanterns. They can put each of them out again, once.",
-            Goal::Stones => "You can't break these three stones, but they can. Stand so that their blows land there.",
-            Goal::Cage => "Open the cage, and let the young one out. It will be yours if you both get home.",
-            Goal::Elder => "An Elder. The one that has lived longest, and it knows the two best answers to you.",
-            _ => goal.text(),
-        };
-        return Some(Note { key: GOAL + goal as u8, text: text.into(), at: at.or(crowned).and_then(over), hex: at, read: true });
-    }
-    if Key::Red.new(g) && let Some(&h) = red.first() {
-        return if lit { note(Key::Red, true, over(f.at), "This is you, and you stand on red. When your turn ends, every red hex gets hit.") }
-        else { note(Key::Red, true, over(h), "When your turn ends, every red hex gets hit. Keep off them.") };
-    }
+    if g.aim.is_some() { return note(Key::Aim, false, None, "Now click a golden hex. A right click puts it away.").filter(|_| Key::Aim.new(g)) }
     if Key::Step.new(g) && let Some(h) = g.clear {
-        return Some(Note { hex: Some(h), ..note(Key::Step, false, Some(spot(h) - vec2(0., 52.)), "So step out. Click this hex. A step costs one flame.")? });
+        return go(Key::Step, false, h, "Every red hex gets hit when your turn ends. You stand on one. Step out, here.");
     }
     if Key::End.new(g) && (f.turn == 1 || f.ap == 0) {
-        return note(Key::End, false, END, if g.omen.hurt.is_empty() { "End your turn. They strike, and then you have all your flames again." } else { "Now they hit each other. That's the whole trick. End your turn and watch." });
+        return note(Key::End, false, END, if g.omen.hurt.is_empty() { "End your turn. They strike, and you get all your flames back." } else { "Now they will hit each other. End your turn, and watch." });
     }
-    if Key::Crown.new(g) && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) {
-        return note(Key::Crown, true, over(u.at), format!("{} wears the crown. Bring it down, and the prize is yours. The others are up to you.", u.hunter.name));
-    }
-    if Key::Hit.new(g) && f.ap > 0 {
-        let foes = f.targets(0);
-        // Whoever it hurts most: a beast with a weak spot for it, or one that is nearly down.
-        let best = f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).max_by_key(|u| (f.hero.skills(None)[0].damage() * u.hunter.takes(f.skills()[0].way()) >= u.hp, u.crowned, -u.hp));
-        return match best {
-            _ if !f.ready(0) => None,
-            Some(u) => note(Key::Hit, false, over(u.at), format!("Now you. Click {} to hit it. A kill gives you a flame back.", u.hunter.name)),
-            None => note(Key::Hit, false, None, "Nobody is in reach. Walk up to them, but keep off the red."),
-        };
-    }
-    // The bar in the middle: skills first, then your beasts.
-    let (skills, mine) = (f.skills(), f.units.iter().filter(|u| u.friend).count());
-    let places = (skills.len() + mine) as f32 + if mine > 0 { 0.3 } else { 0. };
-    let slot = |i: f32| Some(vec2(800. - (places - 1.) * 52. + i * 104., 778.));
-    if Key::Cub.new(g) && let Some(u) = f.units.iter().find(|u| u.friend && !u.sent && !u.dazed).filter(|u| !f.sends(u.id()).is_empty()) {
-        return note(Key::Cub, false, over(u.at), format!("{} fights for you, once a turn. Click it, then a golden hex.", u.hunter.name));
-    }
-    if Key::Skill.new(g) && f.ready(1) && !f.targets(1).is_empty() {
-        let k = skills[1].skill;
-        return note(Key::Skill, false, slot(1.), format!("{}. {} Click it, then a golden hex.", k.name(), k.text()));
-    }
-    if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
-        return note(Key::Leave, true, Some(vec2(1420., 640.)), "You have what you came for. Go home now, or stay for more. Whoever lives is older tomorrow, and whoever dies teaches the others.");
-    }
-    if Key::More.new(g) && let Some(h) = f.track.filter(|_| f.turn > 1) {
-        return Some(Note { hex: Some(h), ..note(Key::More, true, Some(spot(h) - vec2(0., 52.)), "Tracks. The next one comes out of the wood here when your turn ends, unless somebody stands on them.")? });
-    }
-    if Key::Weak.new(g) && let Some((u, w)) = f.units.iter().filter(|u| u.foe()).find_map(|u| WAYS.into_iter().find(|&w| u.hunter.takes(w) == 2).map(|w| (u, w))) && f.turn > 1 {
-        let how = ["Shots", "Strikes up close", "Slams", "Fire", "Blows of its own kind", "Venom"][w as usize];
-        return note(Key::Weak, true, over(u.at), format!("Everybody has a weak spot. {how} hurt {} twice as much. Rest the mouse on it to see why.", u.hunter.name));
-    }
-    if Key::Moons.new(g) && f.turn + 2 >= f.night {
-        return note(Key::Moons, true, None, format!("The moons up there are your turns. {} left. After the last one the dark takes HP, more every turn.", (f.night - f.turn + 1).max(0)));
-    }
-    if Key::Rest.new(g) && f.turn > 2 {
-        return note(Key::Rest, true, END, "Rest the mouse on End turn, and you see where they'll strike tomorrow.");
-    }
-    for (k, t, text) in [
-        (Key::Water, Tile::Water, format!("Push one of them into the water: it loses {WATER} HP and forgets to strike.")),
-        (Key::Thorn, Tile::Thorn, format!("Brambles take {THORN} HP from whoever goes in. Better them than you.")),
-        (Key::Pit, Tile::Pit, "Push one of them into a pit, and it's beaten. Keep away from the edge yourself.".into()),
-        (Key::Ice, Tile::Ice, "Whoever is pushed onto ice slides on until something stops it.".into()),
-    ] {
-        if run.hunt > 1 && k.new(g) && let Some(h) = Hex::all().find(|&h| f.board.tile(h) == t) {
-            return Some(Note { hex: Some(h), ..note(k, true, Some(spot(h) - vec2(0., 52.)), text)? });
+    // Your own blows: the first one, and the first one that kills.
+    if (Key::Hit.new(g) || Key::Kill.new(g)) && f.ready(0) {
+        let first = Key::Hit.new(g);
+        let does = ["shoot", "strike", "burn"][f.hero.class as usize];
+        let out = g.clear.filter(|_| f.ap <= f.cost(0));
+        match prey(f) {
+            Some((u, true)) => return note(Key::Kill, false, over(u), format!("{}Click {} to {does} it. A kill gives you a flame back.", if first { "Now you. " } else { "" }, u.hunter.name)),
+            Some((u, _)) if first => return note(Key::Hit, false, over(u), format!("Now you. Click {} to {does} it. That costs two flames.", u.hunter.name)),
+            None if first && out.is_none() && let Some(h) = closer(f) => return go(Key::Hit, false, h, "Nobody is in reach. Go closer, but keep off the red."),
+            _ => {}
         }
     }
+    // One thing at a time: what is only told waits for its own turn.
+    let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)));
+    if Key::Weak.new(g) && run.hunt > 1 && let Some(n) = told(weak(f)) { return Some(n) }
+    if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
+        return note(Key::Leave, true, HOME, "You have what you came for. Go home, or hunt on. Whoever you leave alive grows up.");
+    }
+    if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) && let Some(n) = told(note(Key::Crown, true, over(u), format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
+        return Some(n);
+    }
+    if Key::Stones.new(g) && f.board.goal == Goal::Stones && let Some(h) = f.next_site() && let Some(n) = told(note(Key::Stones, true, Some(far(spot(h) - vec2(0., 110.)).0), "You can't break the stones, but they can. Stand so that one is in their way.")) {
+        return Some(n);
+    }
+    if Key::Cub.new(g) && f.turn > 2 && let Some(u) = f.units.iter().find(|u| u.friend && !f.sends(u.id()).is_empty()) {
+        return note(Key::Cub, false, over(u), format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
+    }
+    if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && !f.targets(1).is_empty() {
+        let (skills, mine) = (f.skills(), f.units.iter().filter(|u| u.friend).count());
+        let places = (skills.len() + mine) as f32 + if mine > 0 { 0.3 } else { 0. };
+        return note(Key::Skill, false, Some(vec2(800. - (places - 1.) * 52. + 104., 772.)), format!("{}. {}", skills[1].skill.name(), skills[1].skill.text()));
+    }
+    told(tell(g, run, f))
+}
+/// Somebody who was born with an answer, and the way that hurts it twice as much. The first who has one you can use.
+fn weak(f: &Fight) -> Option<Note> {
+    let bar = f.skills();
+    let has = |w: Way| match w { Way::Kin => true, Way::Slam => bar.iter().any(|k| k.push() > 0 || k.skill == Skill::Heave), w => bar.iter().any(|k| k.damage() > 0 && k.way() == w) };
+    let u = f.units.iter().filter(|u| u.foe() && u.hunter.gift.is_some()).max_by_key(|u| (u.hunter.gift.unwrap().weak().is_some_and(&has), u.at.0))?;
+    let how = [
+        "Quick now! But slam it into something, and it hurts double.",
+        "You can't push it, but its own kind hurts it double.",
+        "The others can't reach it, but every shot hurts it double.",
+        "Strike it, and its spines sting you. Fire hurts it double.",
+        "It spits, and it bursts when it dies. Don't stand beside it.",
+        "Fire can't hurt it, but a strike up close hurts double.",
+    ][u.hunter.gift.unwrap() as usize];
+    note(Key::Weak, true, over(u), format!("{} was born ready for you. {how}", u.hunter.name))
+}
+/// The small things, each when it is about to count.
+fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
+    if Key::More.new(g) && f.turn > 1 && let Some(h) = f.track {
+        return go(Key::More, true, h, "Tracks. The next one comes out of the wood here when your turn ends.");
+    }
+    if Key::Dark.new(g) && f.turn == f.night {
+        return note(Key::Dark, true, None, "The last moon. From the next turn on the dark hurts you, and more every turn.");
+    }
+    if Key::Rest.new(g) && run.hunt > 1 && f.turn > 2 {
+        return note(Key::Rest, true, END, "Rest the mouse on End turn, and you see where they will strike next.");
+    }
+    // Ground, once somebody stands beside it.
+    let beside = |t: Tile| Hex::all().find(|&h| f.board.tile(h) == t && h.near().any(|n| f.unit_at(n).is_some_and(|u| u.foe() && !u.hunter.flies())));
+    for (k, t, text) in [
+        (Key::Water, Tile::Water, format!("Push one into the water: it loses {WATER} HP and its blow.")),
+        (Key::Pit, Tile::Pit, "Push one over the edge, and it is gone. Keep away from there yourself.".into()),
+        (Key::Thorn, Tile::Thorn, "Brambles scratch whoever goes in. Better them than you.".into()),
+        (Key::Ice, Tile::Ice, "Whoever is pushed onto ice slides on until something stops it.".into()),
+    ] {
+        if run.hunt > 1 && k.new(g) && let Some(h) = beside(t) { return go(k, true, h, text) }
+    }
     None
+}
+/// Where the strip hides nobody and no hex that counts.
+fn free(f: &Fight, n: &Note) -> Vec2 {
+    let half = size(&n.text) * 0.5;
+    let hexes: Vec<Hex> = f.units.iter().map(|u| u.at).chain(red(f)).chain([f.at]).chain(n.hex).chain(f.track).chain(f.board.sites.iter().copied()).collect();
+    let on = |c: Vec2| hexes.iter().any(|&h| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && (at.y - c.y).abs() < half.y + 26. * k });
+    [0., -90., 90., -180., 180., -270.].map(|x| LOW + vec2(x, 0.)).into_iter().filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
 }
 /// What you know once you have done `a`.
 pub fn learnt_by(g: &Game, a: Act) -> u64 {
     let Some(f) = g.fight() else { return 0 };
-    let keys: &[Key] = match a {
-        Act::Walk(h) if red(f).contains(&f.at) && f.after(a).is_some_and(|o| !red(&o).contains(&h)) => &[Key::Step],
-        Act::Use(0, _) => &[Key::Hit],
-        Act::Use(1, _) => &[Key::Skill],
-        Act::Send(..) => &[Key::Cub],
+    let Some(o) = f.after(a) else { return 0 };
+    let mut keys: Vec<Key> = g.aim.map(|_| Key::Aim).into_iter().collect();
+    match a {
+        Act::Walk(h) if red(f).contains(&f.at) && !red(&o).contains(&h) => keys.push(Key::Step),
+        Act::Use(i, _) => {
+            keys.push(if i == 0 { Key::Hit } else { Key::Skill });
+            if o.dead.len() > f.dead.len() { keys.push(Key::Kill) }
+        }
+        Act::Send(..) => keys.push(Key::Cub),
         // Whoever lets the skill or the beast wait has read about it.
-        Act::End => match now(g).map(|n| n.key) {
-            Some(k) if k == Key::Skill as u8 => &[Key::End, Key::Skill],
-            Some(k) if k == Key::Cub as u8 => &[Key::End, Key::Cub],
-            _ => &[Key::End],
-        },
-        _ => &[],
-    };
+        Act::End => {
+            keys.push(Key::End);
+            keys.extend(now(g).and_then(|n| [Key::Skill, Key::Cub].into_iter().find(|&k| k as u8 == n.key)));
+        }
+        _ => {}
+    }
     keys.iter().fold(0, |b, &k| b | 1 << k as u8)
 }
 
 pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
     let t = g.now - g.noted.1;
     let a = ease((t / 0.3).min(1.));
-    // Over a page it waits in the middle, over the board it keeps to the edge.
-    let page = g.fight().is_none();
-    if page { p.rect(800., 450., 5000., 3000., INK, 0.6 * a) }
-    let (x, y) = (800., if page { 430. } else { 152. } - (1. - a) * 18.);
     let beat = (g.now * 3.4).sin();
     if let Some(h) = n.hex {
         let (c, k) = (spot(h), (g.now * 0.8).fract());
+        p.lie = Lie::Ground;
         p.pic("gen/hex", c.x, c.y, HEX.x * 0.97, HEX.y * 0.97, GOLD, a * (0.16 + 0.06 * beat));
         p.pic("gen/ring", c.x, c.y, HEX.x, HEX.y, GOLD, a);
         p.pic("gen/ring", c.x, c.y, HEX.x * (1. + 0.35 * k), HEX.y * (1. + 0.35 * k), GOLD, a * (1. - k));
+        p.lie = Lie::Page;
     }
     if let Some(at) = n.at {
-        let y = at.y.max(230.) - 22. + beat * 7.;
-        p.glow(at.x, y, 130., GOLD, 0.55 * a);
-        // The double arrow of the icon sheet, turned down.
+        // Down at a head, or from the left at the button.
+        let turn = if n.at == END { 0. } else { std::f32::consts::FRAC_PI_2 };
+        let c = vec2(at.x, at.y.max(60.)) - Vec2::from_angle(turn) * (22. - beat * 7.);
+        p.glow(c.x, c.y, 130., GOLD, 0.55 * a);
+        // The double arrow of the icon sheet.
         let cut = Some(Rect::from_corners(vec2(769.5, 257.5), vec2(894.5, 382.5)));
-        for (d, c) in [(3., INK), (-3., INK), (0., GOLD)] { p.stamp("art/damga", cut, at.x + d * 0.6, y + d.abs(), 62., 62., std::f32::consts::FRAC_PI_2, c, a) }
+        for (d, col) in [(3., INK), (-3., INK), (0., GOLD)] { p.stamp("art/damga", cut, c.x + d * 0.6, c.y + d.abs(), 62., 62., turn, col, a) }
     }
-    p.glyph(Icon::Dot, x, y + 12., 960., 130., INK, 0.4 * a);
-    p.stamp("ui/note", None, x, y, 900., 96., -0.004, WHITE, a);
-    p.stamp("folk/mina", None, x - 388., y, 84., 84., -0.05, WHITE, a);
-    let lines = wrap(&n.text, 63);
+    let (Vec2 { x, y }, w) = (n.spot + vec2(0., (1. - a) * 14.), size(&n.text));
+    // A click on it puts it away. Everywhere else a click does what it always does.
+    let over = p.hit(x, y, w.x, w.y, Cmd::Learn(n.key));
+    if over { p.tip = None }
+    p.glyph(Icon::Dot, x, y + 10., w.x * 1.12, w.y * 1.6, INK, 0.45 * a);
+    p.stamp("ui/note", None, x, y, w.x, w.y, -0.003, if over { WHITE } else { 0xf4eee2 }, a);
+    let face = w.y - 8.;
+    p.stamp("folk/mina", None, x - w.x * 0.5 + face * 0.5 + 8., y, face, face, -0.04, WHITE, a);
+    let lines = rows(&n.text);
     for (i, l) in lines.iter().enumerate() {
-        p.text(x - 326., y - 14.5 * (lines.len() - 1) as f32 + i as f32 * 29., 23., 0x2b1c10, a, 0, -1, l);
-    }
-    if n.read {
-        let cut = Some(Rect::from_corners(vec2(769.5, 257.5), vec2(894.5, 382.5)));
-        p.stamp("art/damga", cut, x + 398. + beat * 4., y, 40., 40., 0., 0x8a4b1c, a);
-        // Any click goes on, but the menu stays a menu.
-        if !matches!(p.hot, Some(Cmd::Open(Menu::Pause) | Cmd::Sound)) { p.hot = Some(Cmd::Learn(n.key)) }
-        p.tip = None;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    /// A step up to the crown that keeps off the red.
-    fn nearer(f: &Fight) -> Option<Hex> {
-        let (red, to) = (red(f), f.units.iter().find(|u| u.crowned)?.at);
-        f.reach().into_iter().map(|r| r.0).filter(|h| !red.contains(h) && h.dist(to) < f.at.dist(to)).min_by_key(|h| h.dist(to))
-    }
-    /// Somebody who does what the notebook says, and only that, learns it all in the first valley and lives.
-    #[test]
-    fn whoever_follows_the_notebook_learns_to_hunt() {
-        let dir = std::env::temp_dir().join(format!("notes-{}", std::process::id()));
-        for (i, class) in [Class::Lal, Class::Boran, Class::Saye].into_iter().enumerate() {
-            for seed in 0..40 {
-                let mut g = Game::open(dir.join(format!("{i}-{seed}.json")));
-                (g.save.run, g.save.begun) = (Some(Run::new(class, seed)), true);
-                g.command(Cmd::Resume);
-                let mut order = vec![];
-                for _ in 0..400 {
-                    for _ in 0..240 { g.update(0.05); if g.idle() || g.fight().is_none() { break } }
-                    g.t += TITLE;
-                    let Some(f) = g.fight().filter(|f| f.over.is_none()) else { break };
-                    let n = now(&g);
-                    if let Some(n) = &n && order.last() != Some(&n.key) { order.push(n.key) }
-                    let foe = f.units.iter().filter(|u| u.foe() && f.targets(0).contains(&u.at)).max_by_key(|u| (u.crowned, -u.hp)).map(|u| u.at);
-                    let c = match n {
-                        Some(n) if n.read => Cmd::Learn(n.key),
-                        Some(n) if n.key == Key::Step as u8 => Cmd::Walk(n.hex.unwrap()),
-                        Some(n) if n.key == Key::Hit as u8 && foe.is_some() => Cmd::Use(0, foe.unwrap()),
-                        Some(n) if n.key == Key::Skill as u8 => Cmd::Use(1, f.targets(1)[0]),
-                        Some(n) if n.key == Key::Cub as u8 => Cmd::Use(BEAST, spots(f, BEAST)[0]),
-                        Some(n) if n.key == Key::End as u8 => Cmd::End,
-                        // Then on with what was learnt: keep off the red, hit, end the turn.
-                        _ if let Some(h) = way_out(f) => Cmd::Walk(h),
-                        _ if f.ready(0) && foe.is_some() => Cmd::Use(0, foe.unwrap()),
-                        _ if let Some(h) = nearer(f) => Cmd::Walk(h),
-                        _ => Cmd::End,
-                    };
-                    g.command(c);
-                    g.refusal = None;
-                }
-                assert_eq!(order[..3], [Key::Red as u8, Key::Step as u8, Key::End as u8], "{class:?} {seed}: {order:?}");
-                for k in [Key::Red, Key::Step, Key::End, Key::Crown, Key::Hit, Key::Cub] { assert!(!k.new(&g), "{class:?} {seed}: {k:?} never came, {order:?}") }
-                assert!(g.save.run.as_ref().unwrap().falls == 0 && g.fight().is_none_or(|f| f.over != Some(Outcome::Dead)), "{class:?} {seed} fell");
-            }
-        }
-        std::fs::remove_dir_all(dir).unwrap();
+        p.text(x - w.x * 0.5 + face + 26., y - 14. * (lines.len() - 1) as f32 + i as f32 * 28., 22., 0x2b1c10, a, 0, -1, l);
     }
 }

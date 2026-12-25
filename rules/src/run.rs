@@ -114,8 +114,8 @@ impl Run {
             folk: People::default(), rng,
         };
         let board = Board::shaped(Goal::Alpha, 7, 0, &mut run.rng);
-        let gift = GIFTS[run.rng.pick(6)];
-        run.enter(Road { goal: Goal::Alpha, board, prize: Some(Prize::Good(Good::Part(gift, 2))), scene: None });
+        // With the plate of the one that wears the crown it makes three, so the smith has work on the first evening.
+        run.enter(Road { goal: Goal::Alpha, board, prize: Some(Prize::Good(Good::Part(Gift::Shell, 2))), scene: None });
         if let Stage::Fight(f) = &mut run.stage { f.open() }
         run
     }

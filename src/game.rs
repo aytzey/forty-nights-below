@@ -107,6 +107,16 @@ fn location() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
         .join("dipkok/nights-14.json")
 }
+/// A stored winter you can go on with: nothing of it is out of the world, and the page it stands on has a way on.
+fn sound(r: &Run) -> bool {
+    r.sound() && match &r.stage {
+        Stage::Fight(_) => r.road.is_some(),
+        Stage::Cards(c) => !c.is_empty(),
+        Stage::Relic(all) => !all.is_empty(),
+        Stage::Page(i) => *i < PAGES.len(),
+        _ => true,
+    }
+}
 impl Save {
     /// Fails only when a file that could not be read could not be set aside either.
     fn load(path: &Path) -> std::io::Result<Self> {
@@ -119,7 +129,7 @@ impl Save {
             let run = v.as_object_mut().and_then(|v| v.remove("run")).unwrap_or_default();
             let lost = !run.is_null();
             let mut s: Save = serde_json::from_value(v)?;
-            s.run = serde_json::from_value(run).ok().filter(Run::sound);
+            s.run = serde_json::from_value(run).ok().filter(sound);
             serde_json::Result::Ok((lost && s.run.is_none() || s.version != VERSION, s))
         };
         let (bad, s) = parse().ok().filter(|s| s.1.version == VERSION).unwrap_or((true, Self::default()));
@@ -137,7 +147,7 @@ impl Save {
         let mut s = Self::default();
         let Some(v) = ["nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
         let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
-        (s.sound, s.music, s.full) = (flag("sound", true), flag("music", true), flag("full", false));
+        (s.sound, s.music, s.full, s.still) = (flag("sound", true), flag("music", true), flag("full", false), flag("still", false));
         s.wins = v["wins"].as_u64().unwrap_or(0) as u32;
         s.hero = v["hero"].as_u64().unwrap_or(0).min(2) as usize;
         s
@@ -246,6 +256,8 @@ pub struct Game {
     pub clear: Option<Hex>,
     /// The line of her notebook that is up, and since when.
     pub noted: (Option<u8>, f32),
+    /// The hunt and the turn in which she last told you something.
+    pub told: Option<(i32, i32)>,
     /// What the action under the cursor would lead to.
     pub plan: Option<Plan>,
     /// Seconds on this page or stage.
@@ -296,7 +308,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            early: None, place: Place::Village, pick: None, town: default(), way_out: Cmd::Heroes, petted: None, peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), clear: None, noted: (None, 0.), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            early: None, place: Place::Village, pick: None, town: default(), way_out: Cmd::Heroes, petted: None, peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), clear: None, noted: (None, 0.), told: None, plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -330,7 +342,7 @@ impl Game {
     fn foresee(&mut self) {
         self.omen = self.fight().map(Omen::read).unwrap_or_default();
         self.plan = None;
-        self.clear = self.fight().filter(|_| notes::Key::Step.new(self)).and_then(notes::way_out);
+        self.clear = self.fight().filter(|_| [notes::Key::Step, notes::Key::Hit, notes::Key::Kill].iter().any(|k| k.new(self))).and_then(notes::way_out);
     }
     fn store(&mut self) {
         self.unsaved = !self.save.store(&self.path);
@@ -360,6 +372,15 @@ impl Game {
             }
             Err(why) => self.refuse(why),
         }
+    }
+    fn learn(&mut self, k: u8) {
+        self.save.learnt |= 1 << k;
+        self.told = self.run().map(|r| (r.hunt, r.fight().map_or(0, |f| f.turn)));
+    }
+    /// Whoever goes on has read what was up, if there was time to.
+    fn heed(&mut self) {
+        let up = notes::now(self).filter(|n| n.read && self.noted.0 == Some(n.key) && self.now - self.noted.1 > notes::READ);
+        if let Some(n) = up { self.learn(n.key) }
     }
     fn refuse(&mut self, why: &'static str) {
         self.refusal = Some((why, 0.));
@@ -400,6 +421,7 @@ impl Game {
             Cmd::Road(_) | Cmd::Leave => Some("leave"),
             _ => Some("sec"),
         });
+        if matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::End | Cmd::Leave | Cmd::Next | Cmd::Place(_) | Cmd::Road(_)) { self.heed() }
         match c {
             Cmd::Heroes if self.menu.is_none() && self.alive() => self.menu = Some(Menu::Bury),
             Cmd::Resume | Cmd::Heroes if !self.save.begun && self.page != Page::Heroes => {
@@ -416,7 +438,7 @@ impl Game {
             },
             Cmd::Skip => self.set_off(),
             Cmd::Learn(k) => {
-                self.save.learnt |= 1 << k;
+                self.learn(k);
                 self.store();
             }
             Cmd::Again => {
@@ -531,7 +553,7 @@ impl Game {
                 self.advance(|r| r.choose_card(i, slot))
             }
             Cmd::Relic(i) => {
-                self.sounds.push("seviye");
+                self.sounds.push("chest");
                 self.advance(|r| r.choose_relic(i))
             }
             Cmd::Place(at) => {
@@ -550,6 +572,7 @@ impl Game {
                 self.tend("wear", |r| { r.take_along(id); })
             }
             Cmd::Pet(id) => {
+                self.sounds.push("fur");
                 self.petted = Some((id, self.now));
                 self.cry(id, Mood::Happy)
             }
@@ -593,6 +616,8 @@ impl Game {
         if self.page != Page::Run || self.menu.is_some() {
             return;
         }
+        // The night goes on by itself, and so does what she says about it.
+        if self.noted.0 == Some(notes::Key::Night as u8) && self.now - self.noted.1 > 6. { self.learn(notes::Key::Night as u8) }
         if let Some(Stage::Dusk(d)) = self.save.run.as_ref().map(|r| &r.stage) {
             self.cues.extend(night::cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
         }
@@ -607,9 +632,20 @@ impl Game {
     /// The page asks something and you have had time to see what.
     pub fn settled(&self) -> bool {
         const LOOK: f32 = 0.45;
-        self.menu.is_some() || self.page != Page::Run || match self.run().map(|r| &r.stage) {
+        // Whoever clicks through the story doesn't choose a hero with the last click.
+        self.menu.is_some() || self.page == Page::Heroes && self.t > LOOK || !matches!(self.page, Page::Heroes | Page::Run) || self.page == Page::Run && match self.run().map(|r| &r.stage) {
             Some(Stage::Fight(_) | Stage::Dusk(_)) => true,
             _ => self.t > LOOK,
+        }
+    }
+    /// One step back: what a right click does, and Escape before it opens the menu.
+    fn back(&self) -> Option<Cmd> {
+        if self.menu.is_some() { return Some(Cmd::Close) }
+        match (self.page, self.run().map(|r| &r.stage)) {
+            (Page::Heroes, _) => Some(Cmd::Home),
+            (Page::Run, Some(Stage::Fight(_))) => self.aim.map(Cmd::Aim),
+            (Page::Run, Some(Stage::Home)) if self.place != Place::Village => Some(Cmd::Place(Place::Village)),
+            _ => None,
         }
     }
     /// What a key does here.
@@ -621,18 +657,21 @@ impl Game {
         if hit(F11) {
             return Some(Cmd::Full);
         }
+        if hit(Escape) && let Some(c) = self.back() { return Some(c) }
         if let Some(m) = self.menu {
-            return if hit(Escape) || go && !matches!(m, Menu::Bury | Menu::Swap(_)) { Some(Cmd::Close) } else { None };
+            return match m {
+                Menu::Swap(i) => digit.filter(|&d| self.run().is_some_and(|r| d < r.hero.learned.len())).map(|d| Cmd::Swap(i, d)),
+                Menu::Bury => None,
+                _ => go.then_some(Cmd::Close),
+            };
         }
         match (self.page, self.run().map(|r| &r.stage)) {
             (Page::Title, r) => go.then_some(if r.is_some_and(|r| !matches!(r, Stage::End(_))) { Cmd::Resume } else { Cmd::Heroes }),
-            _ if go && let Some(n) = notes::now(self).filter(|n| n.read) => Some(Cmd::Learn(n.key)),
             (Page::Story(_) | Page::Farewell(_), _) => if hit(Escape) { Some(Cmd::Skip) } else { go.then_some(Cmd::Next) },
-            (Page::Heroes, _) if hit(Escape) => Some(Cmd::Home),
             (Page::Heroes, _) => digit.filter(|&d| d < 3).map(Cmd::Hero).or(go.then_some(Cmd::Begin)),
             (_, Some(Stage::Fight(f))) => {
                 if hit(Escape) {
-                    return Some(if self.aim.is_some() { Cmd::Aim(self.aim.unwrap()) } else { Cmd::Open(Menu::Pause) });
+                    return Some(Cmd::Open(Menu::Pause));
                 }
                 if !self.idle() {
                     return None;
@@ -640,9 +679,8 @@ impl Game {
                 // The beasts come right after the skills, however many there are.
                 let n = f.skills().len();
                 let tool = [KeyZ, KeyX, KeyC].into_iter().position(hit).filter(|&t| t < f.hero.tools.len()).map(|t| Cmd::Aim(TOOL + t));
-                digit.map(|d| Cmd::Aim(if d < n { d } else { BEAST + d - n })).or(tool).or((hit(Space) || hit(KeyE)).then_some(Cmd::End)).or((hit(KeyH) && f.leaves()).then_some(Cmd::Leave))
+                digit.map(|d| Cmd::Aim(if d < n { d } else { BEAST + d - n })).or(tool).or((hit(Space) || hit(KeyE)).then_some(Cmd::End)).or((hit(KeyH) && f.quest == Quest::Won).then_some(Cmd::Leave))
             }
-            (_, Some(Stage::Home)) if hit(Escape) && self.place != Place::Village => Some(Cmd::Place(Place::Village)),
             _ if hit(Escape) => Some(Cmd::Open(Menu::Pause)),
             (_, Some(Stage::Dusk(_) | Stage::Page(_))) => go.then_some(Cmd::Next),
             (_, Some(Stage::Relic(r))) => digit.filter(|&d| d < r.len()).map(Cmd::Relic),
@@ -797,7 +835,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
             g.early = None;
         }
     }
-    let back = hands.right_hit.then_some(g.aim.map(Cmd::Aim)).flatten();
+    let back = hands.right_hit.then(|| g.back()).flatten();
     if matches!(click, Some(Cmd::Walk(_) | Cmd::Use(..))) {
         g.pressed = Some(at);
     }
