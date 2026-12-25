@@ -1,9 +1,9 @@
 //! What flies, bursts, falls and drifts over the board.
 use super::*;
 
-/// The light of an effect that gives any.
+/// The light of an effect that gives any. It is dim: a blow darkens the floor and colours what is left.
 pub(super) fn burns(cell: u8) -> Option<u32> {
-    match cell { WHIRL => Some(0xffd890), SLASH | BITE => Some(0xff5a3c), SHOCK | GROUND => Some(0xffa23c), PIERCE => Some(0xff9838), BLOOM => Some(0xb58cff), _ => None }
+    match cell { WHIRL => Some(0x7a5c30), SLASH | BITE => Some(0x8a2a1c), SHOCK | GROUND | PIERCE => Some(0x7c4a18), BLOOM => Some(0x584290), VENOM => Some(0x3e5418), _ => None }
 }
 pub(super) fn puff(p: &mut Canvas, x: &Puff) {
     if x.age < 0. {
@@ -16,11 +16,11 @@ pub(super) fn puff(p: &mut Canvas, x: &Puff) {
         let w = x.size.1 * 1.22 * if k < 0.2 { 0.72 + 0.4 * (k / 0.2).sqrt() } else { 1.12 - 0.12 * span(k, 0.2, 0.3) + 0.1 * span(k, 0.5, 0.5) };
         let i = (x.cell - SLASH) as f32;
         let corner = vec2(i % 3., (i / 3.).floor()) * 512.;
-        if let Some(c) = burns(x.cell) { p.glow(x.at.x, x.at.y, w * 1.5, c, 0.55 * (1. - k)) }
+        if let Some(c) = burns(x.cell) { p.glow(x.at.x, x.at.y, w * 1.5, c, 1. - k) }
         return p.stamp("ui/fx-big", Some(Rect::from_corners(corner + 1., corner + 511.)), x.at.x, x.at.y, w, w * x.flat, x.angle, WHITE, 1. - span(k, 0.55, 0.45));
     }
     let w = x.size.0 + (x.size.1 - x.size.0) * (1. - (1. - k) * (1. - k));
-    if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 0.6 * (1. - k)) }
+    if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 1. - k) }
     let (cell, tint) = if x.cell == VENOM { (DUST, 0x9fd648) } else { (x.cell, WHITE) };
     p.piece(cell, x.at.x, x.at.y, w, w * x.flat, x.angle, tint, 1. - span(k, 0.45, 0.55));
 }
@@ -112,7 +112,8 @@ pub(super) fn air_layer(p: &mut Canvas, s: &Show) {
         }
     }
     // It can't be hurt that way: a shield, and what it holds off.
-    for &(at, way, t) in &s.wards {
+    for &(id, way, t) in &s.wards {
+        let Some(at) = s.units.iter().find(|u| u.id() == id).map(|u| u.at) else { continue };
         lie(p, at);
         let (a, k) = (1. - span(t, 0.55, 0.35), 1. + 0.5 * (1. - span(t, 0., 0.12)));
         let c = at + vec2((t * 60.).sin() * 7. * (1. - t * 4.).max(0.), -76.);
@@ -168,7 +169,8 @@ fn hue(w: Way) -> u32 {
 }
 /// Every death rises as the sign of how it happened, shrinks to a light and flies to the wood. There somebody has seen it.
 fn noted(p: &mut Canvas, s: &Show) {
-    const EYES: [Vec2; 8] = [vec2(232., 268.), vec2(116., 236.), vec2(54., 284.), vec2(176., 200.), vec2(300., 226.), vec2(34., 192.), vec2(254., 176.), vec2(112., 172.)];
+    // Clear of the lanterns on every ground.
+    const EYES: [Vec2; 8] = [vec2(232., 268.), vec2(42., 284.), vec2(224., 196.), vec2(36., 208.), vec2(302., 238.), vec2(286., 168.), vec2(48., 130.), vec2(264., 118.)];
     let mut seen = [0; 2];
     for (i, &(at, way, t)) in s.deaths.iter().enumerate() {
         let right = if at == Vec2::ZERO { i % 2 } else { (at.x > 800.) as usize };
@@ -180,12 +182,12 @@ fn noted(p: &mut Canvas, s: &Show) {
             // From now on it watches you.
             let open = span(t, 1.8, 0.25) * if (s.since + i as f32 * 1.3) % 5.3 < 0.13 { 0.1 } else { 1. };
             p.lie = Lie::Page;
-            p.glow(wood.x, wood.y, 80., c, 0.3 + 0.5 * (1. - span(t, 2., 1.2)));
-            for x in [-9., 9.] {
-                p.glyph(Icon::Dot, wood.x + x, wood.y, 13., 11. * open, 0x05090d, 0.8);
-                p.glyph(Icon::Dot, wood.x + x, wood.y, 10., 8. * open, c, 1.);
-                let to = (s.hero.at.x - wood.x).signum() * 1.5;
-                p.glyph(Icon::Dot, wood.x + x + to, wood.y + 0.5, 3., 6. * open, 0x05090d, 0.9);
+            p.pic("gen/glow", wood.x, wood.y, 130., 90., INK, 0.7 * span(t, 1.7, 0.3));
+            p.glow(wood.x, wood.y, 90., c, 0.35 + 0.5 * (1. - span(t, 2., 1.2)));
+            for x in [-11., 11.] {
+                p.glyph(Icon::Dot, wood.x + x, wood.y, 12., 10. * open, c, 1.);
+                let to = (s.hero.at.x - wood.x).signum() * 2.;
+                p.glyph(Icon::Dot, wood.x + x + to, wood.y + 0.5, 3.5, 7.5 * open, 0x05090d, 0.9);
             }
         }
         if t > 1.85 { continue }

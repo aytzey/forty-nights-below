@@ -544,8 +544,8 @@ pub struct Show {
     spent: Option<u32>,
     /// Whoever has died here: where, how, and how long ago. The wood is watching.
     pub deaths: Vec<(Vec2, Way, f32)>,
-    /// A blow that did nothing: where, which way, how long ago.
-    pub wards: Vec<(Vec2, Way, f32)>,
+    /// A blow that did nothing: to whom, which way, how long ago.
+    pub wards: Vec<(u32, Way, f32)>,
     /// Kills that followed each other: how many, where the last one was, how long ago.
     pub streak: Option<(usize, Vec2, f32)>,
     /// Somebody who is yours from now on.
@@ -629,7 +629,8 @@ impl Show {
             a.winding = u.blow.is_some();
             (a.crowned, a.friend) = (u.crowned, u.friend);
         }
-        self.mark(f);
+        // Nobody strikes any more once it is over.
+        if f.over.is_none() { self.mark(f) } else { self.marks.clear() }
         (self.night, self.xp) = (false, f.hero.xp);
         self.tally(f);
         self.lit.clone_from(&f.lit);
@@ -1187,13 +1188,12 @@ impl Show {
                     (a.flash, a.flash_col) = (0.6, TEAL);
                     a.lunge = (a.at - from).normalize_or_zero() * 7.;
                     a.spring = 1.4;
-                    let at = a.at;
-                    self.wards.push((at, way, 0.));
+                    self.wards.push((id, way, 0.));
                 }
                 self.say(p - vec2(0., 40.), match way { Way::Slam => "Too heavy", Way::Fire => "Fireproof", Way::Kin => "Out of reach", _ => "Immune" }, TEAL, 26.);
                 self.cue("shell", 0.5, 0.8);
                 self.cue("anvil", 0.22, 0.7);
-                0.12
+                if self.night { 0.25 } else { 0.12 }
             }
             Event::Come(id, h) => {
                 let edge = spot(h) + if h.0 > 5 { vec2(240., 0.) } else { vec2(60., if h.1 == 0 { -150. } else { 190. }) };
@@ -1240,6 +1240,10 @@ impl Show {
                     _ => (false, false),
                 };
                 let hero = who == Who::Hero;
+                if self.striker.is_none() && let Some(h) = self.actor(who).map(|a| a.hex) && self.flames.contains(&h) {
+                    self.burst(spot(h), 18, 200., &[0xffb04a, 0xff7a3c, 0xffe2a0], -240.);
+                    self.cue("burn", 0.4, 1.2);
+                }
                 // Whoever is hurt by its own blow ran into the spines of the one it hit.
                 let spines = self.striker == Some(who);
                 let from = self.striker.is_some().then_some(if spines { self.struck } else { self.from });
@@ -1268,14 +1272,14 @@ impl Show {
                 self.count(who, n, p + vec2(dir.x * 26., 0.), if hero { CORAL } else if bare { GOLD } else if own { KIN } else { BONE });
                 if bare {
                     // This is what its weak spot was for.
-                    self.floats.last_mut().unwrap().px *= 1.3;
-                    self.say(p + vec2(dir.x * 26. + 78., 6.), "x2", GOLD, 40.);
+                    if let Some(f) = self.floats.iter_mut().find(|f| f.who == Some((who, n))) { f.px *= 1.3 }
+                    self.say(p + vec2(dir.x * 26. + 98., 6.), "x2", GOLD, 40.);
                     self.rings.push(Ring { at, col: GOLD, size: 340., age: 0. });
                     self.burst(at + vec2(0., -30.), 18, 300., &[GOLD, 0xfff0c0], 300.);
                     self.cue("slam", 0.6, 1.35);
                 }
                 if let Some(cell) = look.filter(|_| from.is_some()) {
-                    self.mark_of(cell, at - dir * if cell == fx::PIERCE { 0. } else { 24. }, dir, if dies || bare || half { 330. } else { 270. });
+                    self.mark_of(cell, at - dir * if cell == fx::PIERCE { 0. } else { 24. }, dir, if dies || bare || half { 330. } else { 205. + 25. * n.min(4) as f32 });
                 }
                 if !dies { self.weigh(at, bare || half) }
                 let hard = n.min(6) as f32;
@@ -1302,7 +1306,8 @@ impl Show {
                     }
                 }
                 self.kick(dir, if hero { 9. } else { 5. } + hard);
-                if one { 0. } else { 0.1 }
+                // At night you want to see who that was before the next one comes.
+                if one { 0. } else if self.night { 0.22 } else { 0.1 }
             }
             Event::Heal(n) => {
                 let p = self.head(Who::Hero);
@@ -1312,7 +1317,9 @@ impl Show {
             Event::Poison(who) => {
                 self.part();
                 let p = self.head(who);
-                self.say(p + vec2(0., 20.), "Venom", 0xb9e45a, 22.);
+                self.say(p + vec2(0., 20.), "Venom", 0xb9e45a, 24.);
+                self.puff(fx::VENOM, p + vec2(0., 60.), (50., 170.), 0.7, 0., 0.45);
+                self.cue("slime", 0.3, 1.2);
                 0.08
             }
             Event::Drain(n) => {
@@ -1350,7 +1357,9 @@ impl Show {
                 a.spring = -2.4;
                 let (at, face, old) = (a.at, a.look, a.heavy());
                 if pit {
-                    a.travel([a.at + vec2(0., 30.)], 0.5, -90.);
+                    // Straight down, and the dark closes over it.
+                    a.travel([a.at + vec2(0., 46.)], 0.5, 0.);
+                    a.act(&[(0., Pose::Hurt)]);
                 } else if let Some(from) = from.filter(|_| !slammed && !old) {
                     // The blow carries it off its feet.
                     a.travel([a.at + (a.at - from).normalize_or_zero() * 74.], 0.3, 34.);
@@ -1363,7 +1372,7 @@ impl Show {
                 self.weigh(at, true);
                 if old { (self.push.to.1, self.push.hold) = (self.push.to.1.min(1.5), 0.9) }
                 self.cue("dus", 0.5, 1.);
-                self.puffs.push(Puff { cell: fx::DUST, at: at + vec2(0., 10.), size: (90., 220.), flat: 0.5, angle: 0., age: -0.24, life: 0.45, under: false });
+                if !pit { self.puffs.push(Puff { cell: fx::DUST, at: at + vec2(0., 10.), size: (90., 220.), flat: 0.5, angle: 0., age: -0.24, life: 0.45, under: false }) }
                 self.burst(at + middle, 14 + 8 * self.kills.min(4), 280. + 50. * self.kills.min(4) as f32, &[BONE, GOLD, WHITE], -80.);
                 self.startle(id);
                 // Each kill of a turn rings one note higher.
@@ -1379,17 +1388,18 @@ impl Show {
                 let hero = self.hero.at;
                 self.marks.retain(|m| m.0 != id);
                 let Some(a) = self.actor(Who::Unit(id)) else { return 0. };
-                // It gets up, looks at you, and goes to wait where you came from.
-                (a.gone, a.friend, a.winding) = (Some((false, -0.7)), true, false);
-                a.toward(hero);
-                a.act(&[(0.1, Pose::Call), (0.45, Pose::Rest)]);
-                a.hop(22.);
+                // It gets up, looks at you, and trots off to wait where you came from.
+                (a.gone, a.friend, a.winding) = (Some((false, -0.75)), true, false);
                 let at = a.at;
+                a.travel([at, at - vec2(190., 0.)], 0.5, 20.);
+                a.toward(hero);
+                a.act(&[(0.1, Pose::Call), (0.4, Pose::Leap)]);
                 self.welcome(at, id);
                 0.6
             }
             Event::Won => {
-                // When nobody is left either, the hunt ends and says so itself.
+                // When nobody is left either, the hunt ends and says so itself. "Three!" may finish first.
+                let late = if self.streak.is_some() { -1. } else { 0. };
                 if !matches!(self.queue.front(), Some(Event::Over(_))) { self.word = Some((match f.board.goal {
                     Goal::Alpha => "The Alpha is down",
                     Goal::Lanterns => "The lanterns burn",
@@ -1397,7 +1407,7 @@ impl Show {
                     Goal::Cage => "The young one is free",
                     Goal::Elder => "The Elder has fallen",
                     Goal::Hart => "The White Hart kneels",
-                }, 0.)) }
+                }, late)) }
                 self.cue("zafer", 0.5, 1.);
                 0.4
             }
@@ -1496,7 +1506,7 @@ impl Show {
                 0.2
             }
             Event::Turn(n) => {
-                self.turn = n;
+                (self.turn, self.kills) = (n, 0);
                 self.set_stage(f);
                 self.tally(f);
                 self.since = 0.;
@@ -1505,6 +1515,7 @@ impl Show {
             }
             Event::Over(o) => {
                 self.over = Some((o, 0.));
+                self.marks.clear();
                 match o {
                     Outcome::Goal => {
                         self.cue(if matches!(f.board.goal, Goal::Elder | Goal::Hart) { "triumph" } else { "zafer" }, 0.5, 1.);
@@ -1526,7 +1537,6 @@ impl Show {
                     Outcome::Failed => {
                         // You turn round and walk home, and yours come along.
                         self.cue("dus", 0.5, 1.);
-                        self.marks.clear();
                         for a in self.units.iter_mut().filter(|a| a.friend && !a.down()).chain([&mut self.hero]) {
                             let out = vec2(-260., a.at.y);
                             a.travel([out], (a.at.x - out.x) / 620., WALK);
