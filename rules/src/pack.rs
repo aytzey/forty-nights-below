@@ -137,7 +137,7 @@ impl Body {
 }
 
 /// With fewer kinds than this in the wood, new ones come over the ridge.
-pub const KINDS: usize = 4;
+pub const KINDS: usize = 3;
 /// Valleys a hunter has to live through to be grown, and to be old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
@@ -274,9 +274,6 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
         let mother = pick(None, &births, &|_| true).filter(|_| kinds >= KINDS);
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
-            // It takes after whichever of the two there are fewer of.
-            let many = |k: usize| { let b = dusk.grown[k].1.body; dusk.grown.iter().filter(|g| g.1.body == b).count() + dusk.born.iter().filter(|o| o.cub.body == b).count() };
-            let (a, b) = match b { Some(b) if many(b) < many(a) => (b, Some(a)), b => (a, b) };
             births[a] += 1;
             let (mother, father) = (dusk.grown[a].1.clone(), b.map(|b| dusk.grown[b].1.clone()));
             let mut cub = Hunter { parents: Some((mother.id, father.as_ref().map_or(mother.id, |f| f.id))), ..Hunter::new(*next, mother.body, Some(lesson)) };
