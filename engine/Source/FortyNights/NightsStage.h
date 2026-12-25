@@ -48,6 +48,7 @@ private:
 	/** Figures and shadows: every one in the page wears its own, by its place in the page. */
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Lights;
 	UPROPERTY() TMap<uint32, TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundWave>> Waves;
 	Nights* Game = nullptr;

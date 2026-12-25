@@ -113,7 +113,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let dark = (s.turn as f32 - 1. + s.since.min(1.)).max(0.) / f.night as f32;
     // Windows that are wider or taller see the same painting go on in the dark.
     p.backdrop(&format!("kit/{ground}-plate"), 0., 0x3a4048);
-    p.pic(&format!("kit/{ground}-plate"), 800., 450., 1616., 909.6, WHITE, 1.);
+    p.ground(&format!("kit/{ground}-plate"));
     for i in 0..3 {
         let x = ((g.now * 0.011 + i as f32 * 0.37).fract() * 2600.) - 500.;
         p.glyph(Icon::Dot, x, 330. + 150. * i as f32, 900., 330., 0x050b10, 0.1);
@@ -744,11 +744,11 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 20., 0.8);
     }
     p.light(&l);
-    p.mist(&l, 0.13 + 0.25 * dark);
+    p.mist(&l, 0.05 + 0.2 * dark);
     // One border round everything you can reach, one round everything that will be hit.
     let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();
     let red: Vec<Hex> = marks.iter().filter(|m| f.unit(m.0).is_none_or(|u| !u.friend)).flat_map(|m| m.1.iter().copied()).collect();
-    for (area, c, wash, line, soft) in [(&reach, TEAL, 0.07, 0.7, 0.16), (&red, 0xff4a2c, 0.2, 0.95, 0.5)] {
+    for (area, c, wash, line, soft) in [(&reach, TEAL, 0.012, 0.8, 0.085), (&red, 0xff3a1c, 0.05, 1., 0.36)] {
         for h in Hex::all().filter(|h| area.contains(h)) {
             full(p, "gen/hex", h, 0.995, c, wash);
             full(p, "gen/soft", h, 0.985, c, soft);

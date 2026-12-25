@@ -33,7 +33,7 @@ namespace
 	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
 	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
 		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
-	const FName SheetName("Sheet"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp", "Lamp", "Hue" };
+	const FName SheetName("Sheet"), ReliefName("Relief"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp", "Lamp", "Hue" };
 	FLinearColor Four(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
 }
 
@@ -216,7 +216,8 @@ void ANightsStage::Pictures()
 			continue;
 		}
 		UTexture2D* T = UTexture2D::CreateTransient(P.W, P.H, PF_R8G8B8A8);
-		T->SRGB = true;
+		// A relief holds numbers and no colours.
+		T->SRGB = FCStringAnsi::Strncmp(P.Name, "relief/", 7) != 0;
 		T->Filter = TF_Trilinear;
 		T->AddressX = T->AddressY = TA_Clamp;
 		T->NeverStream = true;
@@ -258,14 +259,14 @@ void ANightsStage::Paint(const NightsPage& Page)
 	}
 	F->Faces = TArray<uint32>(Page.Faces, Page.FaceCount);
 	F->Pieces.Reserve(Page.PieceCount);
-	int32 Worn[2] = {};
+	int32 Worn[3] = {};
 	for (uint32 I = 0; I < Page.PieceCount; I++)
 	{
 		const NightsPiece& P = Page.Pieces[I];
 		FNightsImage* Image = Images.Find(P.Image);
 		// Still being read.
 		if (!Image || !P.Count) continue;
-		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light || P.Kind == ENightsLayer::Air ? Styles[int32(P.Kind)].Get() : Image->Paint.Get();
+		UMaterialInterface* Wears = P.Kind == ENightsLayer::Air ? Styles[int32(P.Kind)].Get() : Image->Paint.Get();
 		if (P.Kind == ENightsLayer::Water)
 		{
 			if (!Image->Wet)
@@ -275,15 +276,21 @@ void ANightsStage::Paint(const NightsPage& Page)
 			}
 			Wears = Image->Wet;
 		}
-		if (P.Kind == ENightsLayer::Figure || P.Kind == ENightsLayer::Shadow)
+		if (P.Kind == ENightsLayer::Figure || P.Kind == ENightsLayer::Shadow || P.Kind == ENightsLayer::Light)
 		{
-			const int32 Row = P.Kind == ENightsLayer::Shadow;
-			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Rack = Row ? Shades : Coats;
+			const int32 Row = P.Kind == ENightsLayer::Figure ? 0 : P.Kind == ENightsLayer::Shadow ? 1 : 2;
+			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Rack = Row == 0 ? Coats : Row == 1 ? Shades : Lights;
 			if (Worn[Row] == Rack.Num()) Rack.Add(UMaterialInstanceDynamic::Create(Styles[int32(P.Kind)], this));
 			UMaterialInstanceDynamic* Coat = Rack[Worn[Row]++];
 			Coat->SetTextureParameterValue(SheetName, Image->Texture);
 			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp, P.Lamp, P.Hue };
 			for (int32 K = 0; K < UE_ARRAY_COUNT(CoatNames); K++) Coat->SetVectorParameterValue(CoatNames[K], Four(Values[K]));
+			if (Row != 1)
+			{
+				const FNightsImage* Relief = P.Relief ? Images.Find(P.Relief) : nullptr;
+				if (Relief) Coat->SetTextureParameterValue(ReliefName, Relief->Texture);
+				Coat->SetVectorParameterValue("Lamp", FLinearColor(P.Lamp[0], P.Lamp[1], P.Lamp[2], Relief ? 1 : 0));
+			}
 			Wears = Coat;
 		}
 		F->Pieces.Add({ int32(P.First), int32(P.Count), Wears->GetRenderProxy() });

@@ -67,6 +67,8 @@ pub struct Painting {
 struct Entry {
     size: Vec2,
     name: String,
+    /// The shape under the paint (tools/relief.py), 0 for none.
+    relief: u32,
 }
 pub struct Art {
     ids: HashMap<String, u32>,
@@ -93,11 +95,18 @@ impl Art {
         let path = crate::assets().join(format!("{name}.png"));
         let id = self.enter(name, sized(&path).unwrap_or(Vec2::ONE));
         let _ = self.ask.send((id, path));
+        let shape = format!("relief/{name}");
+        let path = crate::assets().join(format!("{shape}.png"));
+        if !plain() && path.exists() {
+            let relief = self.enter(&shape, Vec2::ONE);
+            self.all[id as usize].relief = relief;
+            let _ = self.ask.send((relief, path));
+        }
         id
     }
     fn enter(&mut self, name: &str, size: Vec2) -> u32 {
         let id = self.all.len() as u32;
-        self.all.push(Entry { size, name: name.into() });
+        self.all.push(Entry { size, name: name.into(), relief: 0 });
         self.ids.insert(name.into(), id);
         id
     }
@@ -120,7 +129,8 @@ impl Art {
     pub fn keep(&mut self, worn: &[String]) {
         let gone = &mut self.gone;
         self.ids.retain(|k, id| {
-            let stays = !k.starts_with("units/") || worn.contains(k);
+            let sheet = k.strip_prefix("relief/").unwrap_or(k);
+            let stays = !sheet.starts_with("units/") || worn.iter().any(|w| w == sheet);
             if !stays { gone.push(*id) }
             stays
         });
@@ -180,6 +190,8 @@ pub struct Piece {
     pub first: u32,
     pub count: u32,
     pub corner: u32,
+    /// The painting's relief, 0 for none.
+    pub relief: u32,
     pub coat: Coat,
 }
 /// What a figure wears over its paint.
@@ -192,7 +204,7 @@ pub struct Coat {
     pub glow: [f32; 4],
     /// Sway, breath, grey, burn. A shadow: where the feet are.
     pub warp: [f32; 4],
-    /// Which way the light comes from (y grows down) and how much of it has a direction at all.
+    /// Which way the light comes from (y grows down), how much of it falls through leaves, and a place for the engine.
     pub lamp: [f32; 4],
     /// Its colour, the brightest part of it 1.
     pub hue: [f32; 4],
@@ -204,17 +216,17 @@ pub struct Sheet {
     pub pieces: Vec<Piece>,
 }
 impl Sheet {
-    fn piece(&mut self, kind: Layer, image: u32, coat: Coat) -> &mut Piece {
+    fn piece(&mut self, kind: Layer, image: u32, relief: u32, coat: Coat) -> &mut Piece {
         // Neighbours from the same painting go to the screen together.
         let joins = matches!(kind, Layer::Picture | Layer::Water) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
         if !joins {
-            self.pieces.push(Piece { kind, image, first: self.faces.len() as u32, count: 0, corner: self.corners.len() as u32, coat });
+            self.pieces.push(Piece { kind, image, first: self.faces.len() as u32, count: 0, corner: self.corners.len() as u32, relief, coat });
         }
         self.pieces.last_mut().unwrap()
     }
     fn square(&mut self, kind: Layer, image: u32, at: [Vec2; 4], uv: Rect, col: [f32; 4]) {
         let n = self.corners.len() as u32;
-        self.piece(kind, image, default()).count += 6;
+        self.piece(kind, image, 0, default()).count += 6;
         self.faces.extend([n, n + 1, n + 2, n + 1, n + 3, n + 2]);
         let uv = [[uv.min.x, uv.min.y], [uv.max.x, uv.min.y], [uv.min.x, uv.max.y], [uv.max.x, uv.max.y]];
         self.corners.extend(at.iter().zip(uv).map(|(p, uv)| Corner { at: p.to_array(), uv, col }));
@@ -337,6 +349,8 @@ impl Light {
 pub struct Lamp {
     /// Towards the light on the page, as long as its share of all the light, 0 to 1.
     pub from: Vec2,
+    /// How much of the day is left to fall through the leaves.
+    pub sun: f32,
     pub hue: Vec3,
 }
 impl Light {
@@ -354,7 +368,7 @@ impl Light {
             hues += c * way.length() / (way.length() + 45.);
             all += c.max_element();
         }
-        Lamp { from: (from / all.max(0.001)).clamp_length_max(1.), hue: hues / hues.max_element().max(0.001) }
+        Lamp { from: (from / all.max(0.001)).clamp_length_max(1.), sun: self.sun, hue: hues / hues.max_element().max(0.001) }
     }
 }
 fn hue(c: u32) -> Vec3 {
@@ -377,10 +391,12 @@ pub struct Canvas<'a> {
     /// How much of the plane the window shows, 1600 x 900 or more, and window pixels to one of ours.
     view: Vec2,
     dots: f32,
+    /// The painting under the light, its corner on the page and one over its size.
+    under: (u32, [f32; 4]),
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -439,8 +455,11 @@ impl<'a> Canvas<'a> {
     pub fn mist(&mut self, l: &Light, a: f32) {
         if plain() { return }
         let white = self.art.get("gen/white");
-        let c = (l.room * 0.3).min(Vec3::ONE);
-        self.paint_as(Layer::Air, white, WHOLE, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
+        let c = (l.room * vec3(0.13, 0.23, 0.26)).min(Vec3::ONE);
+        // Where it lies on the page is all the mist needs to know, so its place in the painting can say how much sun is left.
+        // The rest of it carries the colour of the hour: how red and how blue next to green.
+        let sun = Rect { min: vec2(l.sun, l.room.x / l.room.z), max: vec2(l.sun, l.room.x / l.room.z) };
+        self.paint_as(Layer::Air, white, sun, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
     }
     /// How far something `near` the eye slides when the cursor moves, 0 to 1.
     pub fn slide(&self, near: f32) -> Vec2 {
@@ -475,7 +494,19 @@ impl<'a> Canvas<'a> {
         let k = self.wide();
         let w = 1600. + top * 2. + 16.;
         let h = w * 941. / 1672.;
-        self.pic(name, 800., 450. + (h * 0.5 - top * 1.05 - 454.) * k, w * k, h * k, c, 1.);
+        let y = 450. + (h * 0.5 - top * 1.05 - 454.) * k;
+        self.pic(name, 800., y, w * k, h * k, c, 1.);
+        self.lies(name, y, vec2(w, h) * k);
+    }
+    /// The painting that the next light falls on.
+    fn lies(&mut self, name: &str, y: f32, size: Vec2) {
+        let (from, size) = (self.place(800. - size.x * 0.5, y - size.y * 0.5), size * self.lens.1);
+        self.under = (self.art.get(name), [from.x, from.y, 1. / size.x, 1. / size.y]);
+    }
+    /// The plate of a valley, as large as the page.
+    pub fn ground(&mut self, name: &str) {
+        self.pic(name, 800., 450., 1616., 909.6, WHITE, 1.);
+        self.lies(name, 450., vec2(1616., 909.6));
     }
     fn wide(&self) -> f32 {
         (self.view.x / 1600.).max(self.view.y / 900.).max(1.)
@@ -520,14 +551,16 @@ impl<'a> Canvas<'a> {
         const STEP: f32 = 25.;
         let half = (self.view * 0.5 / STEP).ceil().max(vec2(32., 18.)) + 1.;
         let (nx, ny) = (half.x as u32 * 2, half.y as u32 * 2);
-        let white = self.art.get("gen/white");
-        self.sheet.piece(Layer::Light, white, default()).count += nx * ny * 6;
+        // The light finds the stones and the grass of the plate that it falls on.
+        let (plate, frame) = self.under;
+        let relief = self.art.all[plate as usize].relief;
+        self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [0., 0., if plain() { 0. } else { l.sun }, 0.], ..default() }).count += nx * ny * 6;
         let (n, hues) = (self.sheet.corners.len() as u32, l.lamps.iter().map(|l| hue(l.3) * l.2).collect::<Vec<_>>());
         for j in 0..=ny {
             for i in 0..=nx {
                 let at = vec2(800., 450.) + (vec2(i as f32, j as f32) - half) * STEP;
                 let sun = ((at.x - 300.) / 1500. + (500. - at.y) / 1400.).clamp(0., 1.) * l.sun;
-                let mut c = l.room * (0.8 + 0.62 * sun);
+                let mut c = l.room * (0.7 + 0.9 * sun);
                 for (lamp, hue) in l.lamps.iter().zip(&hues) {
                     let d = ((at - lamp.0) * vec2(1., 1.6)).length() / lamp.1;
                     if d < 1. { c += *hue * (1. - d).powf(1.7) }
@@ -535,7 +568,7 @@ impl<'a> Canvas<'a> {
                 // The scenery above the ground only takes the hour, not the lamps.
                 let c = (l.room * 0.5 + 0.35).lerp(c, ((at.y - 150.) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
                 let p = self.place(at.x, at.y);
-                self.sheet.corners.push(Corner { at: p.to_array(), uv: [0.; 2], col: c.extend(1.).to_array() });
+                self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array() });
             }
         }
         for j in 0..ny {
@@ -576,7 +609,7 @@ impl<'a> Canvas<'a> {
     #[expect(clippy::too_many_arguments)]
     pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3, lamp: Lamp) {
         if lamp != Lamp::default() {
-            let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(0.).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), ..default() };
+            let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), ..default() };
             let body = Body {
                 coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
                 at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
@@ -608,7 +641,7 @@ impl<'a> Canvas<'a> {
                 flash: ink(p.flash.0, p.flash.1.clamp(0., 1.)),
                 glow: ink(p.glow.0, p.glow.1.clamp(0., 1.)),
                 warp: [p.sway, p.breath, p.grey, p.burn],
-                lamp: p.lamp.from.extend(0.).extend(0.).to_array(),
+                lamp: p.lamp.from.extend(p.lamp.sun).extend(0.).to_array(),
                 hue: p.lamp.hue.extend(0.).to_array(),
             },
             tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
@@ -631,7 +664,7 @@ impl<'a> Canvas<'a> {
         let skin = b.pose.and_then(|i| Some(self.art.rigs.get(sheet)?.skin(i))).unwrap_or(&self.art.card);
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
-        self.sheet.piece(kind, image, b.coat).count += skin.faces.len() as u32;
+        self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat).count += skin.faces.len() as u32;
         self.sheet.faces.extend(skin.faces.iter().map(|i| n + i));
         self.sheet.corners.extend(skin.corners.iter().map(|c| {
             let uv = vec2(c[0] as f32, c[1] as f32) * b.grid.xy() + b.grid.zw();
@@ -920,9 +953,11 @@ fn read(id: u32, path: &std::path::Path) -> Result<Painting, Box<dyn std::error:
         bytes = bytes.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect();
     }
     let (mut w, mut h, mut copies) = (info.width as usize, info.height as usize, 1);
+    // A slope is a number and not a colour.
+    let slope = path.components().any(|c| c.as_os_str() == "relief");
     while w >= 32 && h >= 32 {
         let at = bytes.len() - w * h * 4;
-        let small = shrink(&bytes[at..], w, h);
+        let small = shrink(&bytes[at..], w, h, slope);
         bytes.extend(small);
         (w, h) = (w / 2, h / 2);
         copies += 1;
@@ -930,7 +965,7 @@ fn read(id: u32, path: &std::path::Path) -> Result<Painting, Box<dyn std::error:
     Ok(Painting { id, w: info.width, h: info.height, copies, bytes })
 }
 /// Halves an RGBA picture. Clear pixels lend no colour, so cut-outs get no dark fringe.
-fn shrink(from: &[u8], w: usize, h: usize) -> Vec<u8> {
+fn shrink(from: &[u8], w: usize, h: usize, slope: bool) -> Vec<u8> {
     let (nw, nh) = (w / 2, h / 2);
     let mut out = Vec::with_capacity(nw * nh * 4);
     for y in 0..nh {
@@ -939,8 +974,8 @@ fn shrink(from: &[u8], w: usize, h: usize) -> Vec<u8> {
             let four = [k, k + 4, k + w * 4, k + w * 4 + 4];
             let a: u32 = four.iter().map(|&i| from[i + 3] as u32).sum();
             for c in 0..3 {
-                let sum: u32 = four.iter().map(|&i| (from[i + c] as u32).pow(2) * from[i + 3] as u32).sum();
-                out.push(if a == 0 { 0 } else { (sum / a).isqrt() as u8 });
+                let sum: u32 = four.iter().map(|&i| (from[i + c] as u32).pow(if slope { 1 } else { 2 }) * from[i + 3] as u32).sum();
+                out.push(if a == 0 { 0 } else if slope { (sum / a) as u8 } else { (sum / a).isqrt() as u8 });
             }
             out.push((a / 4) as u8);
         }
@@ -952,7 +987,7 @@ fn shrink(from: &[u8], w: usize, h: usize) -> Vec<u8> {
 fn clear_pixels_never_darken_a_smaller_copy() {
     let mut p = vec![0u8; 16];
     p[..4].copy_from_slice(&[200, 100, 50, 255]);
-    assert_eq!(shrink(&p, 2, 2), [200, 100, 50, 63]);
+    assert_eq!(shrink(&p, 2, 2, false), [200, 100, 50, 63]);
 }
 #[test]
 fn words_wrap_without_losing_any() {

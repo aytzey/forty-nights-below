@@ -7,7 +7,7 @@ mel, tools, lib = unreal.MaterialEditingLibrary, unreal.AssetToolsHelpers.get_as
 Out = unreal.CustomMaterialOutputType
 
 
-def material(name, blend, code, coat=(), sheet=True):
+def material(name, blend, code, coat=(), sheet=("Sheet",)):
     path = f"/Game/Paint/{name}"
     m = unreal.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, "/Game/Paint", unreal.Material, unreal.MaterialFactoryNew())
     mel.delete_all_material_expressions(m)
@@ -17,7 +17,7 @@ def material(name, blend, code, coat=(), sheet=True):
     add = lambda cls, y: mel.create_material_expression(m, cls, -900, y)
     c = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 0)
     pins = [("Uv", 0), ("ColA", 1), ("ColB", 2), ("At", 3)]
-    names = [p[0] for p in pins] + (["Sheet"] if sheet else []) + list(coat)
+    names = [p[0] for p in pins] + list(sheet) + list(coat)
     inputs = [unreal.CustomInput() for _ in names]
     for i, n in zip(inputs, names):
         i.set_editor_property("input_name", n)
@@ -29,11 +29,13 @@ def material(name, blend, code, coat=(), sheet=True):
         t = add(unreal.MaterialExpressionTextureCoordinate, i * 100)
         t.set_editor_property("coordinate_index", at)
         assert mel.connect_material_expressions(t, "", c, n), n
-    if sheet:
-        t = add(unreal.MaterialExpressionTextureObjectParameter, 300)
-        t.set_editor_property("parameter_name", "Sheet")
-        t.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
-        assert mel.connect_material_expressions(t, "", c, "Sheet")
+    for i, n in enumerate(sheet):
+        t = add(unreal.MaterialExpressionTextureObjectParameter, 300 + i * 50)
+        t.set_editor_property("parameter_name", n)
+        t.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture" if n == "Sheet" else "/Engine/EngineMaterials/WeightMapPlaceholderTexture"))
+        if n == "Relief":
+            t.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        assert mel.connect_material_expressions(t, "", c, n), n
     for i, n in enumerate(coat):
         t = add(unreal.MaterialExpressionVectorParameter, 400 + i * 100)
         t.set_editor_property("parameter_name", n)
@@ -51,14 +53,14 @@ def material(name, blend, code, coat=(), sheet=True):
     lib.save_asset(path)
 
 
-soft, coat = unreal.BlendMode.BLEND_TRANSLUCENT, ("Frame", "Flash", "Glow", "Warp", "Lamp", "Hue")
+soft, both, coat = unreal.BlendMode.BLEND_TRANSLUCENT, ("Sheet", "Relief"), ("Frame", "Flash", "Glow", "Warp", "Lamp", "Hue")
 material("Picture", soft, "return Sheet.Sample(SheetSampler, Uv) * Tint;")
-material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Frame, Flash, Glow, Warp, Lamp, Hue);", coat)
+material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Frame, Flash, Glow, Warp, Lamp, Hue, Relief, At, View.GameTime);", coat, both)
 material("Shadow", soft, "return NightsShadow(Sheet, SheetSampler, Uv, Tint, Frame, Warp);", ("Frame", "Warp"))
-material("Light", unreal.BlendMode.BLEND_MODULATE, "return float4(Tint.rgb, 1);", sheet=False)
+material("Light", unreal.BlendMode.BLEND_MODULATE, "return NightsLamps(Sheet, Relief, SheetSampler, Uv, Tint.rgb, Frame, Lamp, At, View.GameTime);", ("Frame", "Lamp"), both)
 
 material("Water", soft, "return NightsWater(Sheet, SheetSampler, Uv, Tint, At, View.GameTime);")
-material("Air", soft, "return NightsAir(Tint, At, View.GameTime);", sheet=False)
+material("Air", soft, "return NightsAir(Tint, At, View.GameTime, Uv.x, Uv.y);", sheet=())
 
 files = [f for f in sorted(glob.glob(f"{ROOT}/assets/audio/*")) if f.endswith((".ogg", ".wav"))]
 old = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
