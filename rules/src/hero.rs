@@ -43,14 +43,13 @@ impl Known {
         self.skill.damage() + (self.has(Gift::Tusks) && self.skill.damage() > 0) as i32
     }
     pub fn push(&self) -> i32 {
-        let n = self.skill.push();
-        n + (n > 0 && self.has(Gift::Shell)) as i32
+        self.skill.push()
     }
     /// The way it hurts.
     pub fn way(&self) -> Way {
         match self.skill {
-            Skill::Shoot | Skill::Moonfire => Way::Shot,
-            Skill::Blaze => Way::Fire,
+            Skill::Shoot => Way::Shot,
+            Skill::Moonfire | Skill::Blaze => Way::Fire,
             _ => Way::Strike,
         }
     }
@@ -151,8 +150,9 @@ impl Skill {
     /// Hexes it pushes whoever it hits.
     pub fn push(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Quake => 1,
-            Skill::Hammer | Skill::Charge => 2,
+            Skill::Quake => 1,
+            Skill::Shoot | Skill::Charge => 2,
+            Skill::Hammer => COLS,
             _ => 0,
         }
     }
@@ -161,9 +161,9 @@ impl Skill {
     }
     pub fn text(self) -> &'static str {
         [
-            "Pushes 1 hex.",
-            "Leap 2 hexes, over anyone.",
             "Pushes 2 hexes.",
+            "Leap 2 hexes, over anyone.",
+            "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
             "Burns everyone beside the target for 1.",
             "Trade places with a beast.",

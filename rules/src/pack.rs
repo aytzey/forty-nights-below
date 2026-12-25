@@ -65,12 +65,12 @@ impl Gift {
     /// What it does for a hunter.
     pub fn text(self) -> &'static str {
         [
-            "Runs 3 hexes where others go 1. Strikes first.",
-            "Can't be pushed. 2 more HP.",
-            "Flies. Other beasts can't hurt it.",
-            "Hits back whoever strikes it up close. Its blow pushes.",
-            "Spits 2 hexes farther and poisons.",
-            "Fire can't hurt it. Its blow burns the ground.",
+            "Runs 3 hexes and strikes first. Shots hurt it half.",
+            "Can't be pushed. 2 more HP. Slams hurt it half.",
+            "Crosses water, pits and thorns. Other beasts hurt it half.",
+            "Its blow pushes you 1 hex. Strikes up close hurt it half.",
+            "Spits 2 hexes farther and poisons. Poison does nothing to it.",
+            "Its blow sets the ground on fire. Fire hurts it half.",
         ][self as usize]
     }
     /// What it can't stand.
@@ -86,7 +86,7 @@ impl Gift {
     }
     /// What it does for one of your skills.
     pub fn graft(self) -> &'static str {
-        ["Costs 1 AP less, once a turn", "Pushes 1 hex farther", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
+        ["Costs 1 AP less, once a turn", "Blocks 1", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
     }
     /// What it does for you.
     pub fn worn(self) -> &'static str {
@@ -176,14 +176,13 @@ impl Hunter {
     pub fn has(&self, g: Gift) -> bool {
         self.gifts().any(|o| o == g)
     }
-    /// How many times a hit of this kind counts: 0, 1 or 2.
+    /// How a hit of this kind counts: 0 is half, because it was born with the answer, 2 is its weak spot.
     pub fn takes(&self, w: Way) -> i32 {
-        let answer = self.has(w.gift());
-        match w {
-            Way::Slam | Way::Fire | Way::Kin | Way::Venom if answer => 0,
-            _ if !answer && self.gifts().any(|g| g.weak() == Some(w)) => 2,
-            _ => 1,
-        }
+        if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
+    }
+    /// HP it loses to a hit of `n`.
+    pub fn loses(&self, n: i32, w: Way) -> i32 {
+        [n / 2, n, 2 * n][self.takes(w) as usize]
     }
     pub fn max_hp(&self) -> i32 {
         self.body.base().0 + self.stage() as i32 + (self.stage() == 2) as i32 + 2 * self.has(Gift::Shell) as i32
@@ -276,6 +275,9 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, nex
         let mother = pick(None, &births, &|_| true);
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
+            // It takes after whichever of the two there are fewer of.
+            let many = |k: usize| { let b = dusk.grown[k].1.body; dusk.grown.iter().filter(|g| g.1.body == b).count() + dusk.born.iter().filter(|o| o.cub.body == b).count() };
+            let (a, b) = match b { Some(b) if many(b) < many(a) => (b, Some(a)), b => (a, b) };
             births[a] += 1;
             let (mother, father) = (dusk.grown[a].1.clone(), b.map(|b| dusk.grown[b].1.clone()));
             let mut cub = Hunter { parents: Some((mother.id, father.as_ref().map_or(mother.id, |f| f.id))), ..Hunter::new(*next, mother.body, Some(lesson)) };

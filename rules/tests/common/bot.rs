@@ -21,6 +21,17 @@ pub enum Bot {
 pub struct Rules {
     /// Children are born without any answer, survivors stay as they are.
     pub still: bool,
+    /// Something you have from the first hunt on.
+    pub extra: Option<Extra>,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Extra {
+    Boon(Boon),
+    Skill(Skill),
+    Relic(Relic),
+    Item(Item),
+    /// One more of it every hunt.
+    Tool(Tool),
 }
 /// What one hunt was like.
 #[derive(Clone, Debug, Default)]
@@ -39,8 +50,17 @@ pub struct Note {
     /// Turns in which a swift or slow one marked you: (turn, swift marks, swift ones, slow marks, slow ones).
     pub threat: Vec<(i32, i32, i32, i32, i32)>,
     pub lost: i32,
-    /// Turns with more than one plan about as good as the best.
+    /// Turns with two plans about equally good that kill somebody else or leave you with something else.
     pub ties: i32,
+    /// Turns in which nobody died, and in which nobody even lost HP.
+    pub quiet: i32,
+    pub idle: i32,
+    /// Beasts thrown against a wall, against each other, into water, into a pit; thorns and fire that hurt one.
+    pub ground: [i32; 6],
+    /// How often each skill was used, in the order of the enum, and how many hunts it was at hand.
+    pub used: [i32; 12],
+    pub known: [bool; 12],
+    pub tools: Vec<Tool>,
 }
 pub struct Trip {
     pub won: bool,
@@ -108,15 +128,17 @@ fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
     }
     v
 }
-/// The best way to spend a turn, and how many first steps were about as good.
+/// The best way to spend a turn, and how many plans with another outcome were about as good.
 fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     let from = f.dead.len();
     let width = if bot == Bot::Human { 2 } else { width };
     let mut dice = Dice(f.at.idx() as u64 * 977 + f.turn as u64 * 31 + f.hero.hp as u64 * 7 + f.units.len() as u64);
     let mut best = (worth(f, bot, from), vec![], f.clone());
     let mut row = vec![best.clone()];
-    let mut firsts: Vec<(f32, Option<usize>)> = vec![(best.0, None)];
-    for step in 0..7 {
+    // What comes of a plan: who is dead, and whether you did what you came for.
+    let sign = |g: &Fight| { let mut d: Vec<u32> = g.dead[from..].iter().map(|d| d.0.id).collect(); d.sort(); (d, g.quest as u8, g.lit.clone()) };
+    let mut ends = vec![(best.0, sign(f))];
+    for _ in 0..7 {
         let mut next: Vec<(f32, Vec<Act>, Fight)> = vec![];
         for (_, acts, g) in &row {
             for a in moves(g, bot) {
@@ -133,15 +155,17 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
         next.sort_by(|a, b| b.0.total_cmp(&a.0));
         next.dedup_by(|a, b| a.0 == b.0 && a.2.at == b.2.at && a.2.ap == b.2.ap);
         next.truncate(width);
-        if step < 9 { firsts.extend(next.iter().map(|n| (n.0, Some(n.1.len())))) }
+        ends.extend(next.iter().map(|n| (n.0, sign(&n.2.night_of(false).after))));
         let Some(top) = next.first() else { break };
         // A misjudged step still counts: the second look is as unsure as the first.
         if top.0 > best.0 { best = top.clone() }
         row = next;
         if row.iter().all(|r| r.2.over.is_some()) { break }
     }
-    let ties = firsts.iter().filter(|k| k.0 > best.0 - 4.).count() as i32;
-    (best.1, ties)
+    ends.retain(|k| k.0 > best.0 - 6.);
+    ends.sort_by(|a, b| a.1.cmp(&b.1));
+    ends.dedup_by(|a, b| a.1 == b.1);
+    (best.1, ends.len() as i32)
 }
 pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
     let f = run.fight().unwrap();
@@ -157,9 +181,16 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
         n.ties += (ties > 1) as i32;
         let (hp, max) = (f.hero.hp, f.hero.max_hp);
         let before = f.dead.len();
+        let mut all: Vec<Event> = vec![];
         for a in acts {
-            if run.fight().unwrap().over.is_some() { break }
-            run.act(a).unwrap();
+            let f = run.fight().unwrap();
+            if f.over.is_some() { break }
+            match a {
+                Act::Use(i, _) => n.used[f.skills()[i].skill as usize] += 1,
+                Act::Tool(i, _) => n.tools.push(f.hero.tools[i]),
+                _ => {}
+            }
+            all.extend(run.act(a).unwrap());
         }
         let g = run.fight().unwrap().clone();
         if g.over.is_none() {
@@ -170,15 +201,30 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
             if g.leaves() && (done || dies && bot != Bot::Blind || g.hero.hp * 4 < max && out.loss > 0 && bot != Bot::Blind || g.turn > 14) {
                 run.act(Act::Leave).unwrap();
             } else {
-                run.act(Act::End).unwrap();
+                all.extend(run.act(Act::End).unwrap());
             }
         }
         let g = run.fight().unwrap();
+        n.quiet += (g.dead.len() == before) as i32;
+        n.idle += !all.iter().any(|e| matches!(e, Event::Hurt(Who::Unit(_), _) | Event::Die(..))) as i32;
+        for (i, e) in all.iter().enumerate() {
+            let at = match e {
+                Event::Shove(Who::Unit(_), _, _, Crash::Solid) => 0,
+                Event::Shove(Who::Unit(_), _, _, Crash::Body) => 1,
+                Event::Shove(Who::Unit(_), _, _, Crash::Water) => 2,
+                Event::Shove(Who::Unit(_), _, _, Crash::Pit) => 3,
+                Event::Die(_, Way::Fire, _) => 5,
+                Event::Shove(Who::Unit(_), _, h, _) if g.board.tile(*h) == Tile::Thorn && matches!(all.get(i + 1), Some(Event::Hurt(..))) => 4,
+                _ => continue,
+            };
+            n.ground[at] += 1;
+        }
         n.burst = n.burst.max(g.dead.len() - before);
         n.lost += (hp - g.hero.hp).max(0);
         n.turns = g.turn;
     }
     let f = run.fight().unwrap();
+    f.skills().iter().for_each(|k| n.known[k.skill as usize] = true);
     n.hp.1 = f.hero.hp;
     n.outcome = f.over;
     n.kills = f.dead.iter().map(|(h, w)| (*w, h.body, h.gift)).collect();
@@ -213,6 +259,14 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
     let mut run = Run::new(class, seed);
     let mut dice = Dice(seed ^ 0xb07);
     let mut notes = vec![];
+    match rules.extra {
+        Some(Extra::Boon(b)) => run.hero.take(Card::Boon(b), 0),
+        Some(Extra::Skill(s)) => run.hero.take(Card::Skill(s), 0),
+        Some(Extra::Relic(r)) => run.hero.wear(r),
+        Some(Extra::Item(i)) => run.hero.worn[i.slot as usize] = Some(i),
+        _ => {}
+    }
+    if let Stage::Fight(f) = &mut run.stage { f.hero = run.hero.clone(); f.ap = f.hero.ap; }
     loop {
         if run.fight().is_none() { see(&run) }
         match &run.stage {
@@ -239,7 +293,10 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
                 run.choose_relic(i);
             }
             Stage::Home if run.hunt > until => return Trip { won: false, run, notes },
-            Stage::Home => home(&mut run, &mut dice),
+            Stage::Home => {
+                if let Some(Extra::Tool(t)) = rules.extra { run.hero.tools.insert(0, t); }
+                home(&mut run, &mut dice)
+            }
             Stage::Mercy => run.judge(true),
             Stage::End(won) => return Trip { won: *won, run, notes },
         }

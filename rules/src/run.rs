@@ -194,7 +194,7 @@ impl Run {
             _ => {}
         }
         let cub = if let Some(Prize::Cub(h)) = &road.prize { Some(h.clone()) } else { None };
-        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: 3 + (self.hunt > 5) as usize + (self.hunt > 10) as usize, ready: self.hunt > 1, scene: road.scene };
+        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: 3 + self.land().min(3), ready: self.hunt > 1, scene: road.scene };
         self.shape = road.board.shape;
         let fight = Fight::new(self.hero.clone(), road.board.clone(), cast, &mut self.rng);
         self.road = Some(road);
@@ -271,7 +271,7 @@ impl Run {
         }
         self.page_due = PAGE_HUNTS.contains(&self.hunt) && !fell && self.pages < PAGES.len();
         self.spoils = spoils;
-        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), self.hunt >= 2 * LAND, &mut self.next, &mut self.rng);
+        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), true, &mut self.next, &mut self.rng);
         dusk.fell = fell;
         self.wood = dusk.pack();
         self.tree.extend(dusk.born.iter().map(|b| b.cub.clone()));
@@ -327,7 +327,7 @@ impl Run {
     }
     /// What a night at home gives back.
     pub fn rest(&self) -> i32 {
-        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 3).min(self.hero.max_hp - self.hero.hp) }
+        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 4).min(self.hero.max_hp - self.hero.hp) }
     }
     fn arrive(&mut self) {
         self.hero.hp += self.rest();

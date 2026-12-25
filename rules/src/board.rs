@@ -139,6 +139,25 @@ pub struct Board {
     pub view: usize,
 }
 pub const SHAPES: u8 = 8;
+/// What a valley is built around. `#` is rock, `o` the land's own ground, `?` perhaps, `1` or `2` one of the two.
+const SHAPE: [[&str; ROWS as usize]; SHAPES as usize] = [
+    // Standing stones.
+    ["..o.o.#.", "...#..o.", "..?..#.o", "...o...#", "..o#.o.."],
+    // A pond.
+    ["..o.?..#", "...1oo.o", "...ooo..", "...1oo2.", "..#..o?."],
+    // A stream with a ford.
+    ["..?.oo.#", "...1o..o", "...12.#.", "...o2..o", "..#oo..?"],
+    // A wall with two ways around.
+    ["..?o..oo", "...#...o", "..o.#.#.", "...#...o", "..?o..oo"],
+    // Everywhere a little.
+    ["..o.o..o", "...?..o.", "..o.#o..", "...o..?o", "..?.oo.."],
+    // Two lanes.
+    ["..?.o..o", "...1..o.", "...#oo#o", "...2..o.", "..?.o..o"],
+    // The edge is missing.
+    ["..oooooo", "...?...o", ".....#..", "...#..o.", "..o?.o.#"],
+    // A ring.
+    ["...oo.o.", "..?...?o", "..o..#..", "..?...?o", "...oo.o."],
+];
 
 impl Board {
     pub fn tile(&self, h: Hex) -> Tile {
@@ -174,7 +193,7 @@ impl Board {
         Flood { from, cost, prev }
     }
 
-    /// A board is a shape (what divides the ground), a goal laid across it and a little loose cover.
+    /// A board is a shape and a goal laid across it.
     /// You come from the left and they stand on the right. The land gives the ground its nature.
     pub fn make(goal: Goal, avoid: u8, place: usize, rng: &mut Dice) -> Self {
         let mut shape = rng.pick(SHAPES as usize) as u8;
@@ -198,63 +217,19 @@ impl Board {
             Goal::Cage => vec![Hex(5 + rng.pick(2) as i32, far(top))],
             _ => vec![],
         };
-        // Water is a hole in the brink and ice in the frost, so the same shape is another valley there.
-        let wet = [Tile::Water, Tile::Water, Tile::Ice, Tile::Pit, Tile::Water][place];
-        let mut put = |h: Hex, t: Tile| if h.valid() { tiles[h.idx()] = t };
-        let flip = |y: i32| if top { y } else { ROWS - 1 - y };
-        match shape {
-            // Standing stones.
-            0 => for (x, y) in [(3, 1), (5, 3), (4, 4 * rng.pick(2) as i32)] {
-                put(Hex(x + rng.pick(2) as i32, flip(y)), Tile::Rock);
-            },
-            // A pond and a rock to hide behind.
-            1 => {
-                let c = Hex(4, 1 + rng.pick(3) as i32);
-                put(c, wet);
-                put(c.step(rng.pick(6)), wet);
-                put(Hex(3, flip(4)), Tile::Rock);
+        // Every land has one kind of ground of its own, so the same shape is another valley in each.
+        let own = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit, Tile::Water][place];
+        let half = ['1', '2'][rng.pick(2)];
+        for (y, row) in SHAPE[shape as usize].iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                tiles[Hex(x as i32, if top { y as i32 } else { ROWS - 1 - y as i32 }).idx()] = match c {
+                    '#' => Tile::Rock,
+                    'o' => own,
+                    '?' if rng.pick(2) == 0 => own,
+                    c if c == half => own,
+                    _ => Tile::Ground,
+                };
             }
-            // A stream with a wide ford.
-            2 => {
-                let (x, gap) = (3 + rng.pick(2) as i32, rng.pick(3) as i32);
-                for y in (0..ROWS).filter(|y| !(gap..gap + 3).contains(y)) {
-                    put(Hex(x, y), wet);
-                }
-                put(Hex(6, flip(1)), Tile::Rock);
-            }
-            // A wall with two ways around.
-            3 => {
-                let y = 1 + rng.pick(2) as i32;
-                put(Hex(4, y), Tile::Rock);
-                put(Hex(4, y + 1), Tile::Rock);
-            }
-            // A thicket.
-            4 => {
-                let c = Hex(4, 1 + rng.pick(3) as i32);
-                for h in c.near().chain([c]) {
-                    if rng.pick(3) > 0 { put(h, Tile::Thorn) }
-                }
-                put(Hex(6, flip(0)), Tile::Rock);
-            }
-            // Two lanes.
-            5 => for x in 3..6 {
-                if x != 4 || rng.pick(2) == 0 { put(Hex(x, 2), if x == 4 { wet } else { Tile::Rock }) }
-            },
-            // A corner of the land is missing.
-            6 => {
-                put(Hex(4, flip(0)), wet);
-                put(Hex(5, flip(0)), wet);
-                put(Hex(5, flip(1)), wet);
-                put(Hex(3, flip(3)), Tile::Rock);
-            }
-            // Open ground.
-            _ => {
-                put(Hex(3 + rng.pick(3) as i32, rng.pick(ROWS as usize) as i32), Tile::Rock);
-                put(Hex(3 + rng.pick(3) as i32, rng.pick(ROWS as usize) as i32), wet);
-            }
-        }
-        if rng.pick(3) == 0 {
-            put(Hex(2 + rng.pick(5) as i32, rng.pick(ROWS as usize) as i32), Tile::Thorn);
         }
         for &h in sites.iter().chain([&start]) {
             tiles[h.idx()] = Tile::Ground;
@@ -265,7 +240,6 @@ impl Board {
         let map = self.flood(self.start, false, |h| self.tile(h) == Tile::Thorn);
         Hex::all().filter(|&h| matches!(self.tile(h), Tile::Ground | Tile::Ice)).all(|h| map.steps(h).is_some())
             && self.start.near().filter(|&h| self.tile(h) == Tile::Ground).count() >= 4
-            && (self.place == 0 || self.place == 4 || self.tiles.iter().any(|&t| !matches!(t, Tile::Ground | Tile::Rock | Tile::Thorn)))
     }
 }
 

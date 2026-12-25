@@ -1,7 +1,8 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
-pub const THORN: i32 = 1;
+/// Everything on a board that hurts takes this much. One number to remember.
+pub const THORN: i32 = 2;
 /// Water and springs. A beast loses its blow there, too.
 pub const WATER: i32 = 2;
 pub const SLAM: i32 = 2;
@@ -47,7 +48,7 @@ pub enum Event {
     Hurt(Who, i32),
     /// The next `Hurt` counts double: its weak spot.
     Weak(u32),
-    /// This way of hurting it does nothing.
+    /// This way hurts it half, or not at all: it was born with the answer.
     Glance(u32, Way),
     Heal(i32),
     Poison(Who),
@@ -494,7 +495,7 @@ impl Fight {
             Skill::Heave => any.filter(|u| !u.hunter.has(Gift::Shell)).map(|u| u.at).filter(|&h| self.over(h).is_some()).collect(),
             Skill::Switch => any.map(|u| u.at).filter(|&h| self.board.tile(h).stands()).collect(),
             Skill::Quake => if foes.count() > 0 { vec![self.at] } else { vec![] },
-            Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= 2 && !self.taken(h) && self.board.tile(h).stands()).collect(),
+            Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= k.range() && !self.taken(h) && self.board.tile(h).stands()).collect(),
             Skill::Hammer => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).collect(),
             Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h)).collect(),
             Skill::Dust => foes.filter(|u| self.board.sees(self.at, u.at)).map(|u| u.at).collect(),
@@ -692,6 +693,7 @@ impl Fight {
                 self.at = at;
                 ev.push(Event::Leap(Who::Hero, from, at));
                 self.touch(ev);
+                struck = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
             }
             Skill::Shoot | Skill::Hammer => {
                 let id = foe.unwrap();
@@ -784,6 +786,13 @@ impl Fight {
                 self.burn(line, ev);
             }
         }
+        // Skills that don't hurt by themselves do so with tusks on them.
+        if k.has(Gift::Tusks) && k.skill.damage() == 0 {
+            struck.iter().for_each(|&id| self.harm(id, 1, Way::Strike, ev));
+        }
+        if k.has(Gift::Shell) {
+            self.block += 1;
+        }
         if k.has(Gift::Venom) || slot == 0 && self.hero.boon(Boon::Rot) {
             struck.iter().for_each(|&id| self.sicken(id, ev));
         }
@@ -827,7 +836,7 @@ impl Fight {
     }
     /// Thrown or pushed onto water, thorns, flames or into a pit. `back` is where it came from.
     pub(crate) fn sink(&mut self, id: u32, back: Hex, ev: &mut Vec<Event>) {
-        let Some(u) = self.unit(id).filter(|u| u.up() && !u.hunter.flies()) else { return };
+        let Some(u) = self.unit(id).filter(|u| u.up()) else { return };
         let (at, big) = (u.at, u.crowned && self.board.goal != Goal::Alpha || u.friend);
         match self.board.tile(at) {
             Tile::Water => {
@@ -847,27 +856,23 @@ impl Fight {
             self.harm(id, FLAME, Way::Fire, ev);
         }
     }
-    /// A beast loses HP: double at its weak spot, nothing at all if it has learned this way.
+    /// A beast loses HP: double at its weak spot, half if it was born with the answer.
     pub(crate) fn harm(&mut self, id: u32, n: i32, way: Way, ev: &mut Vec<Event>) {
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.hp > 0).filter(|_| n > 0) else { return };
         match u.hunter.takes(way) {
-            0 => return ev.push(Event::Glance(id, way)),
+            0 => ev.push(Event::Glance(id, way)),
             2 => ev.push(Event::Weak(id)),
             _ => {}
         }
-        let n = (n * u.hunter.takes(way)).min(u.hp);
+        let n = u.hunter.loses(n, way).min(u.hp);
+        if n == 0 { return }
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
-        let (friend, spines) = (u.friend, way == Way::Strike && u.hunter.has(Gift::Tusks));
-        if u.hp == 0 {
-            if !friend { return self.die(id, way, ev) }
-            ev.push(Event::Fell(id));
-            self.limping.push(id);
-            self.units.retain(|u| u.hunter.id != id);
-        } else if spines {
-            // Its spines get whoever comes that close.
-            self.wound(Some(id), 1, ev);
-        }
+        if u.hp > 0 { return }
+        if !u.friend { return self.die(id, way, ev) }
+        ev.push(Event::Fell(id));
+        self.limping.push(id);
+        self.units.retain(|u| u.hunter.id != id);
     }
     /// It is dead, and that gives you a breath: 1 AP, now or when the night is over.
     fn die(&mut self, id: u32, way: Way, ev: &mut Vec<Event>) {
@@ -905,7 +910,7 @@ impl Fight {
         if u.hunter.has(Gift::Shell) {
             return ev.push(Event::Glance(id, Way::Slam));
         }
-        let (from, fly) = (u.at, u.hunter.flies());
+        let from = u.at;
         let (mut at, mut back, mut crash, mut bump, mut left) = (from, from, Crash::None, None, n);
         while left > 0 {
             let h = at.step(dir);
@@ -922,7 +927,6 @@ impl Fight {
             (back, at) = (at, h);
             left -= 1;
             match t {
-                _ if fly => {}
                 Tile::Water => crash = Crash::Water,
                 Tile::Pit => crash = Crash::Pit,
                 Tile::Ice => left = left.max(1),
@@ -1073,7 +1077,7 @@ impl Fight {
                 _ if h == self.at => -1000,
                 Some(u) if u.friend => -1000,
                 Some(u) => {
-                    let n = (n * u.hunter.takes(Way::Kin)).min(u.hp);
+                    let n = u.hunter.loses(n, Way::Kin).min(u.hp);
                     n * 20 + 60 * (n == u.hp) as i32 + 25 * (b.skill == Some(Skill::Dust) && u.blow.is_some()) as i32
                 }
                 None => 90 * self.stone(h).is_some() as i32,
@@ -1161,7 +1165,7 @@ impl Fight {
             self.harm(id, 1, Way::Venom, ev);
             if let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id) { u.poison -= 1 }
         }
-        let on = |f: &Self, h: Hex| f.unit_at(h).filter(|u| !u.hunter.flies()).map(|u| u.id());
+        let on = |f: &Self, h: Hex| f.unit_at(h).map(|u| u.id());
         let spouts = std::mem::take(&mut self.spouts);
         if !spouts.is_empty() {
             ev.push(Event::Burst(spouts.clone()));

@@ -26,7 +26,8 @@ pub struct Item {
 /// Parts of a kind that a piece is made of.
 pub const PIECE: i32 = 3;
 pub const ITEM_WORTH: i32 = 30;
-pub const PART_WORTH: i32 = 6;
+/// What Tamsin gives you for a part. A piece brings no more than the parts it is made of.
+pub const PART_WORTH: i32 = 2;
 impl Item {
     pub fn all() -> impl Iterator<Item = Item> {
         GIFTS.into_iter().flat_map(|gift| SLOTS.into_iter().map(move |slot| Item { slot, gift }))
