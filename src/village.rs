@@ -21,7 +21,7 @@ pub const LAND_ART: [&str; 5] = ["hollow", "grotto", "frost", "brink", "heart"];
 // ---- small things that come back on many pages
 
 pub fn tool_pic(t: Tool) -> String {
-    ["goods/cake", "goods/salt", "goods/smoke", "goods/firepot", "icons/tale-snare"][t as usize].into()
+    ["goods/cake", "goods/salt", "goods/smoke", "goods/firepot", "goods/snare"][t as usize].into()
 }
 fn gear_pic(i: &Item) -> String {
     format!("gear/{}-{}", BLOOD[i.gift as usize], ["hand", "coat", "charm"][i.slot as usize])
