@@ -189,11 +189,11 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(4 + 2 * self.hunt / LAND + 3 * age);
+                might = Some(2 + 4 * self.hunt / LAND + 3 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(34 + 3 * age);
+                might = Some(42 + 3 * age);
             }
             _ => {}
         }
