@@ -136,7 +136,7 @@ fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
     }
     s - a.drain as f32 * 2.
 }
-fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
+pub fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
     let mut v: Vec<Act> = if bot == Bot::Rooted { vec![] } else { f.reach().into_iter().map(|(h, _)| Act::Walk(h)).collect() };
     for i in 0..f.skills().len() {
         if f.ready(i) && (bot != Bot::Rush || f.skills()[i].damage() == 0) {

@@ -118,8 +118,8 @@ impl Goal {
             "Walk onto all three.",
             "Only a beast can break them. Make their blows land there.",
             "Open the cage. If it lives, it is yours.",
-            "The oldest of the wood. It has two gifts.",
-            "It has learned what the whole wood learned.",
+            "The oldest of the wood. What you do most can't hurt it.",
+            "It has seen all you do. Bring something new.",
         ][self as usize]
     }
 }
