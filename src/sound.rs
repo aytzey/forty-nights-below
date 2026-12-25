@@ -43,6 +43,8 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
         Stage::End(false) => &["music-lost"],
         Stage::Home => &["music-home", "music-home-2", "music-home-3"],
         Stage::Dusk(_) => &["music-dusk"],
+        // It kneels, and its piece plays on without the danger.
+        Stage::Mercy => &["music-hart"],
         // The violin is alone.
         Stage::Fight(_) if g.show.as_ref().is_some_and(|s| s.over.is_some_and(|o| o.0 == Outcome::Dead)) => &[],
         Stage::Fight(f) => match (f.board.goal, f.board.place) {
@@ -261,10 +263,11 @@ mod tests {
         let files = files();
         let all: HashSet<&str> = files.iter().map(|f| if short(f) { stem(f) } else { f.strip_suffix(".ogg").unwrap() }).collect();
         let quoted = |line: &'static str| line.split('"').skip(1).step_by(2);
-        let source = [include_str!("show.rs"), include_str!("show/scene.rs"), include_str!("game.rs"), include_str!("night.rs"), include_str!("town.rs")].into_iter().flat_map(str::lines);
-        let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\"", "vec![(at"].iter().any(|c| l.contains(c))).flat_map(quoted);
+        let source = [include_str!("show.rs"), include_str!("show/scene.rs"), include_str!("game.rs"), include_str!("town.rs")].into_iter().flat_map(str::lines);
+        let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\""].iter().any(|c| l.contains(c))).flat_map(quoted);
+        let night = include_str!("night.rs").split("pub fn cues").nth(1).unwrap().split("\n}").next().unwrap().lines().flat_map(quoted);
         let mine = include_str!("sound.rs").split("mod tests").next().unwrap().lines().filter(|l| ["=> [\"", "music-", "air-", "SOLO: "].iter().any(|c| l.contains(c))).flat_map(quoted);
-        let missing: Vec<&str> = cues.chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
+        let missing: Vec<&str> = cues.chain(night).chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
     }
     /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.

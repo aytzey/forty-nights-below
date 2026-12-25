@@ -700,7 +700,7 @@ impl Game {
 fn cast(run: &Run, art: &Art) -> Vec<String> {
     let all: Vec<&Hunter> = match &run.stage {
         Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.coming).chain(&f.cub).collect(),
-        Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).collect(),
+        Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).chain(run.beasts.iter().map(|b| &b.0)).collect(),
         _ => run.wood.iter().chain(run.beasts.iter().map(|b| &b.0)).chain(&run.camp.den).collect(),
     };
     all.into_iter().map(|h| wear(h, art).0).chain([hero_sheet(run.hero.class)]).collect()
