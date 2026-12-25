@@ -160,7 +160,7 @@ impl Stage {
                         let (lo, hi) = ([0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MAX, f32::min)), [0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MIN, f32::max)));
                         let (ya, yb) = ((lo[1].floor().max(y0 as f32)) as usize, (hi[1].ceil().min((y0 + lines) as f32)).max(0.) as usize);
                         let t0 = &t.copies[0];
-                        let texels = ((c[1].uv[0] - c[0].uv[0]) * (c[2].uv[1] - c[0].uv[1]) - (c[2].uv[0] - c[0].uv[0]) * (c[1].uv[1] - c[0].uv[1])).abs() * (t0.0 * t0.1) as f32 / if p.kind == Layer::Picture { 1. } else { p.coat.frame[3].abs().max(1.) };
+                        let texels = ((c[1].uv[0] - c[0].uv[0]) * (c[2].uv[1] - c[0].uv[1]) - (c[2].uv[0] - c[0].uv[0]) * (c[1].uv[1] - c[0].uv[1])).abs() * (t0.0 * t0.1) as f32 / if matches!(p.kind, Layer::Picture | Layer::Deep) { 1. } else { p.coat.frame[3].abs().max(1.) };
                         let level = ((texels / area.abs()).log2() / 2.).clamp(0., t.copies.len() as f32 - 1.);
                         for y in ya..yb {
                             for x in lo[0].floor().max(0.) as usize..hi[0].ceil().clamp(0., w as f32) as usize {
@@ -175,7 +175,7 @@ impl Stage {
                                 if matches!(p.kind, Layer::Water | Layer::Air) { continue }
                                 if p.kind == Layer::Light { for i in 0..3 { to[i] = (to[i] * col[i]).min(1.) } continue }
                                 let (u, v) = (of(&|c| c.uv[0]), of(&|c| c.uv[1]));
-                                let c = if p.kind == Layer::Picture { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level) };
+                                let c = if matches!(p.kind, Layer::Picture | Layer::Deep) { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level) };
                                 for i in 0..3 { to[i] = mix(to[i], c[i], c[3].min(1.)).clamp(0., 1.) }
                             }
                         }

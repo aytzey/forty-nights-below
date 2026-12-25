@@ -23,6 +23,15 @@ struct FNightsImage
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Wet;
 };
 
+USTRUCT()
+struct FNightsRack
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
+	/** Worn in this page. */
+	int32 Worn = 0;
+};
+
 /** Holds the game, hands it what the player does, and shows and sounds what it answers. */
 UCLASS()
 class ANightsStage : public AActor
@@ -45,10 +54,8 @@ private:
 	UPROPERTY() TObjectPtr<UNightsSheet> Sheet;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Styles;
 	UPROPERTY() TMap<uint32, FNightsImage> Images;
-	/** Figures and shadows: every one in the page wears its own, by its place in the page. */
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Lights;
+	/** By kind. Whatever has a coat wears its own, by its place in the page. */
+	UPROPERTY() TArray<FNightsRack> Racks;
 	UPROPERTY() TMap<uint32, TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundWave>> Waves;
 	Nights* Game = nullptr;

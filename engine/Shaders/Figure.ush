@@ -129,6 +129,32 @@ float4 NightsWater(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint,
 	return float4(C.rgb, Still.a) * Tint;
 }
 
+// A painting that knows how near everything in it is. The eye looks along a slanted line, from the front to the back,
+// until the line goes under the paint.
+float4 NightsDeep(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float2 Uv, float4 Tint, float4 Lamp, float Ends, float2 At)
+{
+	const float2 Lean = Lamp.xy * Lamp.w * (1 - smoothstep(Ends - 45, Ends, At.y));
+	float2 To = Uv;
+	if (dot(Lean, Lean) > 1e-9)
+	{
+		const int Steps = 12;
+		float Over = 1, Level = 1;
+		for (int I = 0; I <= Steps; I++)
+		{
+			Level = 1 - float(I) / Steps;
+			if (Relief.SampleLevel(Smooth, Uv - Lean * (Level - Lamp.z), 0).z >= Level) break;
+			Over = Level;
+		}
+		// Between the last step over the paint and the first one under it.
+		for (int J = 0; J < 5; J++)
+		{
+			const float Half = (Over + Level) * 0.5;
+			if (Relief.SampleLevel(Smooth, Uv - Lean * (Half - Lamp.z), 0).z >= Half) Level = Half; else Over = Half;
+		}
+		To = Uv - Lean * (Level - Lamp.z);
+	}
+	return Sheet.SampleGrad(Smooth, To, ddx(Uv), ddy(Uv)) * Tint;
+}
 // The light that lies on the ground: it knows the stones and the tufts of the plate, and the leaves above.
 float4 NightsLamps(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float2 From, float3 Tint, float4 Frame, float4 Lamp, float2 At, float Now)
 {
@@ -142,15 +168,15 @@ float4 NightsLamps(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float
 		dot(Sheet.Sample(Smooth, Uv - float2(0, Px.y)).rgb - Sheet.Sample(Smooth, Uv + float2(0, Px.y)).rgb, Luma)) * 3.2 * In;
 	const float Far = length(From), Power = saturate(Far * 1.4);
 	const float3 N = normalize(float3(Shape.xy * 0.8 + Rough, max(Shape.z, 0.2))), To = normalize(float3(From / max(Far, 0.001), 0.6));
-	const float Rel = dot(N, To) - To.z, Ground = smoothstep(150, 260, At.y);
+	const float Rel = dot(N, To) - To.z, Ground = smoothstep(Lamp.x, Lamp.x + 110, At.y);
 	const float Sun = lerp(1, lerp(0.66, 1.36, NightsLeaves(At, Now)), saturate(Lamp.z * 2) * Ground);
 	// Dark paint sinks and light paint comes forward.
-	const float Deep = lerp(1, lerp(0.62, 1.45, smoothstep(0.012, 0.28, dot(Sheet.Sample(Smooth, Uv).rgb, Luma))), In * Ground);
+	const float Deep = lerp(1, lerp(0.76, 1.45, smoothstep(0.012, 0.28, dot(Sheet.Sample(Smooth, Uv).rgb, Luma))), In * Ground * Lamp.y);
 	return float4(Tint * Sun * Deep * (1 + Power * clamp(Rel * 1.9, -0.6, 1.1)), 1);
 }
 
 // Two slow clouds, one bent by the other. Thicker far away and at the edges of the clearing.
-float4 NightsAir(float4 Tint, float2 At, float Now, float Sun, float Warm)
+float4 NightsAir(float4 Tint, float2 At, float Now, float Sun, float3 Beams)
 {
 	const float2 P = At * float2(0.0022, 0.0052) + float2(Now * 0.02, 0);
 	const float Bend = NightsCloud(P * 1.3 + float2(Now * 0.03, 4.2));
@@ -163,6 +189,5 @@ float4 NightsAir(float4 Tint, float2 At, float Now, float Sun, float Warm)
 	const float Beam = NightsCloud(float2(Across * 0.011 + Now * 0.03, Now * 0.05)) * 0.65 + NightsCloud(float2(Across * 0.034 - Now * 0.05, 7.3 + Now * 0.07)) * 0.35;
 	const float Ray = smoothstep(0.46, 0.84, Beam) * Down * smoothstep(0.1, 0.75, Down) * Sun * (0.45 + M) * 0.3;
 	const float A = 1 - (1 - Mist) * (1 - Ray);
-	const float3 Gold = lerp(float3(0.5, 1.5, 1.6), float3(2.1, 1.25, 0.42), smoothstep(0.86, 1.25, Warm));
-	return float4(lerp(Tint.rgb, Gold, Ray / max(A, 0.001)), A);
+	return float4(lerp(Tint.rgb, Beams, Ray / max(A, 0.001)), A);
 }

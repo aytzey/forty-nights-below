@@ -255,6 +255,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     stands.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut covered = false;
     let seed = s.carrying && s.over.is_none() && f.board.goal == Goal::Seed;
+    // A gust runs over trees and thorns from the left; stones do not care.
+    let sway = |kind: &str, at: Vec2| if !kind.starts_with('t') { 0. } else {
+        let t = g.now - at.x * 0.0025;
+        ((t * 1.3 + at.y * 0.01).sin() * 0.012 + (t * 2.9).sin() * 0.006) * (0.6 + 0.4 * (t * 0.37).sin())
+    };
     for (_, x) in stands {
         match x {
             Stand::Block(h) => {
@@ -264,12 +269,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
                 let up = s.stage.grown(h);
                 let q = c + s.jolt.1 * 10. * hit + vec2(0., (1. - up) * 60.);
-                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up, light.lamp(c));
+                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up, light.lamp(c), sway(kind, c));
             }
             Stand::Bush(h, n) => {
                 let (c, k) = (spot(h), salt(h, 11 + n as u64));
                 let (kind, w, tall, y) = [(["thorn1", "thorn2"][k % 2], 168., [0.62, 0.55][k % 2], 27.), ("thorn3", 156., 0.43, 49.)][n];
-                p.lit(&format!("kit/{ground}-{kind}"), c.x + (k / 5 % 14) as f32 - 7., c.y + y - w * tall * 0.5, w, w * tall, k / 3 % 2 == 0, light.at(c, 0.62), light.lamp(c));
+                p.lit(&format!("kit/{ground}-{kind}"), c.x + (k / 5 % 14) as f32 - 7., c.y + y - w * tall * 0.5, w, w * tall, k / 3 % 2 == 0, light.at(c, 0.62), light.lamp(c), sway(kind, c));
             }
             Stand::Old(h) => scene::old(p, g, s, h, &light),
             Stand::Hole(h) => scene::hole(p, g, s, h, &light),
@@ -288,7 +293,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 p.glyph(Icon::Dot, c.x, c.y + 16., 92., 26., 0x030608, 0.5);
                 if shut { p.glow(c.x, c.y - 14., 170. + 20. * pulse, GOLD, 0.35) }
                 let (w, tall) = if shut { (84., 82.) } else { (72., 85.) };
-                p.lit(if shut { "props/chest" } else { "props/chest-open" }, c.x, c.y + 26. - tall * 0.5, w, tall, false, light.at(c, 1.), light.lamp(c));
+                p.lit(if shut { "props/chest" } else { "props/chest-open" }, c.x, c.y + 26. - tall * 0.5, w, tall, false, light.at(c, 1.), light.lamp(c), 0.);
             }
             Stand::Hare(h) => {
                 let c = spot(h);
@@ -663,11 +668,21 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         "grotto" => (vec3(1.1, 1.3, 1.3), vec3(0.17, 0.3, 0.44)),
         "brink" => (vec3(1.35, 1.25, 1.45), vec3(0.26, 0.25, 0.5)),
         "heart" => (vec3(1.42, 1.3, 1.1), vec3(0.4, 0.34, 0.36)),
-        _ => (vec3(1.42, 1.3, 1.1), vec3(0.17, 0.27, 0.48)),
+        _ => (vec3(1.62, 1.46, 1.2), vec3(0.17, 0.27, 0.48)),
     };
     // While the pack acts the ground goes dark and the figures stay lit.
     let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.15 * s.dusk));
-    let mut l = Light { room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![] };
+    // Sun by day, moon by night, each land through its own leaves.
+    let day_beam = match place {
+        "grotto" => vec3(0.5, 1.5, 1.6),
+        "frost" => vec3(0.95, 1.25, 1.75),
+        "brink" => vec3(1.4, 0.85, 2.),
+        _ => vec3(2.1, 1.25, 0.42),
+    };
+    let mut l = Light {
+        room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![], sky: 150., grade: 1.,
+        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: (1. - 1.7 * dark).max(0.75 * dark),
+    };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
     l.lamps.push((s.hero.at, 330., 0.35 + 1.5 * dark, 0xffc890));
     if matches!(f.board.goal, Goal::Seed | Goal::Cage | Goal::Flight) {
@@ -681,6 +696,12 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         };
         l.lamps.push((spot(h), r, 0.4 + 2.6 * dark, c));
     }
+    // Whatever flies or bursts lights up what is around it.
+    l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), r.col)));
+    l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
+        let (r, k, c) = match b.kind { Shot::Moon => (300., 1.5, 0xb58cff), Shot::Dust => (300., 1.3, 0xe3b6ff), Shot::Arrow => (170., 0.5, 0xffe9b8), Shot::Tongue => (1., 0., 0) };
+        (b.from.lerp(b.to, (b.age / b.life).min(1.)) + vec2(0., 40.), r, k, c)
+    }));
     l.lamps.extend(s.hares.iter().map(|&h| (spot(h) - vec2(0., 20.), 150., 0.45 + 1.3 * dark, 0xfff0d8)));
     l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.6 + 1.6 * dark, 0xff7a30)));
     l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
@@ -748,10 +769,12 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
     // One border round everything you can reach, one round everything that will be hit.
     let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();
     let red: Vec<Hex> = marks.iter().filter(|m| f.unit(m.0).is_none_or(|u| !u.friend)).flat_map(|m| m.1.iter().copied()).collect();
-    for (area, c, wash, line, soft) in [(&reach, TEAL, 0.012, 0.8, 0.085), (&red, 0xff3a1c, 0.05, 1., 0.36)] {
+    for (area, c, wash, line, soft) in [(&reach, TEAL, 0.012, 0.8, 0.13), (&red, 0xff3a1c, 0.045, 1., 0.3 + 0.07 * (g.now * 2.6).sin())] {
         for h in Hex::all().filter(|h| area.contains(h)) {
             full(p, "gen/hex", h, 0.995, c, wash);
-            full(p, "gen/soft", h, 0.985, c, soft);
+            for d in (0..6).filter(|&d| !area.contains(&h.step(d))) {
+                full(p, &format!("gen/bank{d}"), h, 1., c, soft);
+            }
         }
         outline(p, area, c, line);
     }
@@ -882,6 +905,7 @@ fn site(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, i: usize, pulse: f32) {
             }
             let (name, w, h) = if k > 0.4 { ("props/fire", 112., 140. * (1. + flick)) } else { ("props/fire-low", 112., 81.) };
             p.pic(name, c.x, c.y + 34. - h * 0.5, w, h, if s.fire > 0 { WHITE } else { 0x59626c }, if hides { 0.55 } else { 1. });
+            if s.fire > 0 { p.embers(vec2(c.x, c.y - 10.), 5 + (9. * k) as usize, g.now) }
             p.bar(c.x, c.y - 116., 92., 10., k, k, 0xffa040);
             p.loud(c.x, c.y - 134., 18., 0xffd08a, 1., s.fire);
         }

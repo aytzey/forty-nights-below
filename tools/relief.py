@@ -4,7 +4,7 @@ Red and green are the slope (0.5 is flat), blue is the height, near is bright. N
   python tools/relief.py units/fox-1 kit/hollow-plate ...      no names: everything that stands in the world"""
 import glob, os, re, sys
 import numpy as np, torch
-from PIL import Image
+from PIL import Image, ImageFilter
 from moge.model.v1 import MoGeModel
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
@@ -54,7 +54,12 @@ def relief(model, name):
         out[:, x0:x1] = np.where(on[..., None], cell, 0.5)
     to = f"{ROOT}/relief/{name}.png"
     os.makedirs(os.path.dirname(to), exist_ok=True)
-    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((im.width // 2, im.height // 2), Image.BOX).save(to)
+    shape = Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((im.width // 2, im.height // 2), Image.BOX)
+    if name.startswith(("art/", "fields/")):
+        # What is near takes the soft edge of its paint along when it slides.
+        r, g, b = shape.split()
+        shape = Image.merge("RGB", (r, g, b.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.8))))
+    shape.save(to)
 
 
 if __name__ == "__main__":

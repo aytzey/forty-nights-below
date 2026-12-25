@@ -166,9 +166,11 @@ pub enum Layer {
     Water,
     /// Mist over the ground. Its colour says what light it hangs in.
     Air,
+    /// A painting that knows how near everything in it is: what is near slides over what is far.
+    Deep,
 }
 /// NIGHTS_PLAIN: only what the reference painter (examples/snap.rs) knows too, for comparing the two.
-fn plain() -> bool {
+pub fn plain() -> bool {
     static PLAIN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_PLAIN").is_some());
     *PLAIN
 }
@@ -218,7 +220,7 @@ pub struct Sheet {
 impl Sheet {
     fn piece(&mut self, kind: Layer, image: u32, relief: u32, coat: Coat) -> &mut Piece {
         // Neighbours from the same painting go to the screen together.
-        let joins = matches!(kind, Layer::Picture | Layer::Water) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
+        let joins = matches!(kind, Layer::Picture | Layer::Water | Layer::Air) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
         if !joins {
             self.pieces.push(Piece { kind, image, first: self.faces.len() as u32, count: 0, corner: self.corners.len() as u32, relief, coat });
         }
@@ -331,6 +333,13 @@ pub struct Light {
     pub room: Vec3,
     pub sun: f32,
     pub lamps: Vec<(Vec2, f32, f32, u32)>,
+    /// What falls through the leaves, sun or moon: its colour, and how much of it.
+    pub beam: Vec3,
+    pub shine: f32,
+    /// Above this line is scenery that no lamp reaches.
+    pub sky: f32,
+    /// How far dark paint sinks and light paint comes forward.
+    pub grade: f32,
 }
 impl Light {
     /// What falls on somebody who stands here, never darker than `least`.
@@ -368,7 +377,7 @@ impl Light {
             hues += c * way.length() / (way.length() + 45.);
             all += c.max_element();
         }
-        Lamp { from: (from / all.max(0.001)).clamp_length_max(1.), sun: self.sun, hue: hues / hues.max_element().max(0.001) }
+        Lamp { from: (from / all.max(0.001)).clamp_length_max(1.), sun: self.shine, hue: hues / hues.max_element().max(0.001) }
     }
 }
 fn hue(c: u32) -> Vec3 {
@@ -391,12 +400,16 @@ pub struct Canvas<'a> {
     /// How much of the plane the window shows, 1600 x 900 or more, and window pixels to one of ours.
     view: Vec2,
     dots: f32,
+    /// Which way the eye leans, in pixels of the page.
+    pub lean: Vec2,
+    /// The light that everybody stands in who brings none of its own.
+    pub hour: Option<Light>,
     /// The painting under the light, its corner on the page and one over its size.
     under: (u32, [f32; 4]),
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lean: Vec2::ZERO, hour: None, under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -451,20 +464,37 @@ impl<'a> Canvas<'a> {
         let wet = (name.ends_with("-pool") || name.ends_with("-spout")) && !plain();
         self.paint_as(if wet { Layer::Water } else { Layer::Picture }, image, uv, x, y, w, h, angle, ink(c, a));
     }
-    /// Mist that drifts over everything painted so far.
+    /// Mist that drifts over everything painted so far, and the shafts of light in it.
     pub fn mist(&mut self, l: &Light, a: f32) {
         if plain() { return }
         let white = self.art.get("gen/white");
         let c = (l.room * vec3(0.13, 0.23, 0.26)).min(Vec3::ONE);
-        // Where it lies on the page is all the mist needs to know, so its place in the painting can say how much sun is left.
-        // The rest of it carries the colour of the hour: how red and how blue next to green.
-        let sun = Rect { min: vec2(l.sun, l.room.x / l.room.z), max: vec2(l.sun, l.room.x / l.room.z) };
-        self.paint_as(Layer::Air, white, sun, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
+        let coat = Coat { lamp: [0., 0., l.shine, 0.], hue: l.beam.extend(0.).to_array(), ..default() };
+        self.sheet.piece(Layer::Air, white, 0, coat);
+        self.paint_as(Layer::Air, white, WHOLE, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
+    }
+    /// A spark, brighter than the page.
+    pub fn spark(&mut self, x: f32, y: f32, size: f32, a: f32) {
+        let glow = self.art.get("gen/glow");
+        self.paint(glow, WHOLE, x, y, size, size, 0., [3.2, 1.2, 0.28, a]);
+    }
+    /// Embers that rise from a fire.
+    pub fn embers(&mut self, at: Vec2, n: usize, t: f32) {
+        if plain() { return }
+        for i in 0..n {
+            let a = i as f32 * 0.618 + at.x * 0.013;
+            let k = (t * (0.32 + 0.16 * (a * 7.).fract()) + a).fract();
+            let x = at.x + ((a * 13.).fract() - 0.5) * 44. + (t * 1.7 + a * 9.).sin() * 16. * k + 26. * k * k;
+            self.spark(x, at.y - 150. * k, 13. * (1. - 0.6 * k), (k * 8.).min(1.) * (1. - k));
+        }
+    }
+    /// What falls on somebody at `at` and from where, on a page with an hour of its own.
+    pub fn falls(&self, at: Vec2) -> Option<(Vec3, Lamp)> {
+        self.hour.as_ref().map(|l| (l.at(at, 0.8), l.lamp(at)))
     }
     /// How far something `near` the eye slides when the cursor moves, 0 to 1.
     pub fn slide(&self, near: f32) -> Vec2 {
-        if plain() || self.mouse.x < -900. { return Vec2::ZERO }
-        (vec2(800., 450.) - self.mouse).clamp(vec2(-800., -450.), vec2(800., 450.)) * 0.015 * near
+        self.lean * near
     }
     pub fn pic(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
         self.stamp(name, None, x, y, w, h, 0., c, a);
@@ -495,18 +525,32 @@ impl<'a> Canvas<'a> {
         let w = 1600. + top * 2. + 16.;
         let h = w * 941. / 1672.;
         let y = 450. + (h * 0.5 - top * 1.05 - 454.) * k;
-        self.pic(name, 800., y, w * k, h * k, c, 1.);
-        self.lies(name, y, vec2(w, h) * k);
+        // How far the near things slide, and what stays where it is because somebody stands on it.
+        let (far, still) = match name { "art/below" => (2.2, 0.42), "fields/village" => (1.4, 0.28), "fields/map" | "fields/roads" => (0., 0.), n if n.starts_with("kit/") => (0., 0.), _ => (1.2, 0.4) };
+        self.deep(name, y, vec2(w, h) * k, c, far, still, 9999.);
     }
-    /// The painting that the next light falls on.
-    fn lies(&mut self, name: &str, y: f32, size: Vec2) {
-        let (from, size) = (self.place(800. - size.x * 0.5, y - size.y * 0.5), size * self.lens.1);
-        self.under = (self.art.get(name), [from.x, from.y, 1. / size.x, 1. / size.y]);
+    /// A painting with depth. The next light falls on it.
+    #[expect(clippy::too_many_arguments)]
+    fn deep(&mut self, name: &str, y: f32, size: Vec2, c: u32, far: f32, still: f32, ends: f32) {
+        let (image, on) = (self.art.get(name), size * self.lens.1);
+        let (relief, from, slide) = (self.art.all[image as usize].relief, self.place(800. - size.x * 0.5, y - size.y * 0.5), self.slide(far));
+        self.under = (image, [from.x, from.y, 1. / on.x, 1. / on.y]);
+        self.pic(name, 800., y, size.x, size.y, c, 1.);
+        if relief == 0 || far == 0. { return }
+        // Not one of the pictures that go to the screen together: it has a coat.
+        let mut own = self.sheet.pieces.pop().unwrap();
+        if own.count > 6 {
+            let rest = Piece { count: own.count - 6, ..own };
+            self.sheet.pieces.push(rest);
+            (own.first, own.count, own.corner) = (own.first + rest.count, 6, self.sheet.corners.len() as u32 - 4);
+        }
+        let coat = Coat { frame: self.under.1, lamp: [slide.x / on.x, slide.y / on.y, still, 0.], warp: [ends, 0., 0., 0.], ..default() };
+        self.sheet.pieces.push(Piece { kind: Layer::Deep, relief, coat, ..own });
     }
     /// The plate of a valley, as large as the page.
     pub fn ground(&mut self, name: &str) {
-        self.pic(name, 800., 450., 1616., 909.6, WHITE, 1.);
-        self.lies(name, 450., vec2(1616., 909.6));
+        // The ground itself keeps still, or the hexes would leave it.
+        self.deep(name, 450., vec2(1616., 909.6), WHITE, 1.6, 0.16, 185.);
     }
     fn wide(&self) -> f32 {
         (self.view.x / 1600.).max(self.view.y / 900.).max(1.)
@@ -554,7 +598,7 @@ impl<'a> Canvas<'a> {
         // The light finds the stones and the grass of the plate that it falls on.
         let (plate, frame) = self.under;
         let relief = self.art.all[plate as usize].relief;
-        self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [0., 0., if plain() { 0. } else { l.sun }, 0.], ..default() }).count += nx * ny * 6;
+        self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [l.sky, if plain() { 0. } else { l.grade }, if plain() { 0. } else { l.shine }, 0.], ..default() }).count += nx * ny * 6;
         let (n, hues) = (self.sheet.corners.len() as u32, l.lamps.iter().map(|l| hue(l.3) * l.2).collect::<Vec<_>>());
         for j in 0..=ny {
             for i in 0..=nx {
@@ -566,7 +610,7 @@ impl<'a> Canvas<'a> {
                     if d < 1. { c += *hue * (1. - d).powf(1.7) }
                 }
                 // The scenery above the ground only takes the hour, not the lamps.
-                let c = (l.room * 0.5 + 0.35).lerp(c, ((at.y - 150.) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
+                let c = (l.room * 0.5 + 0.35).lerp(c, ((at.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
                 let p = self.place(at.x, at.y);
                 self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array() });
             }
@@ -605,11 +649,11 @@ impl<'a> Canvas<'a> {
         bend(self.art, p, &mut body);
         self.lay(Layer::Shadow, &p.sheet, body);
     }
-    /// Something that stands in the valley and never moves.
+    /// Something that stands in the valley. Only the wind moves it.
     #[expect(clippy::too_many_arguments)]
-    pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3, lamp: Lamp) {
+    pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3, lamp: Lamp, sway: f32) {
         if lamp != Lamp::default() {
-            let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), ..default() };
+            let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), warp: [sway, 0., 0., 0.], ..default() };
             let body = Body {
                 coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
                 at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
@@ -629,6 +673,8 @@ impl<'a> Canvas<'a> {
         if p.fade <= 0. {
             return;
         }
+        let told = self.falls(vec2(p.x, p.y)).filter(|_| p.lamp == Lamp::default()).map(|(light, lamp)| Puppet { light: p.light * light, lamp, ..p.clone() });
+        let p = told.as_ref().unwrap_or(p);
         let (count, aspect, feet) = self.art.cut(&p.sheet);
         let k = self.lens.1;
         let wide = p.face.abs().max(0.12) / p.squash.max(0.3).sqrt();
@@ -925,6 +971,9 @@ impl Art {
         art.draw("gen/soft", 256, 197, move |p| (rim(p) / 0.8).clamp(0., 1.) * (-rim(p).max(0.) / 11.).exp());
         for i in 0..6 {
             art.draw(&format!("gen/side{i}"), 256, 197, move |p| (rim(p) / 0.8 + 0.5).clamp(0., 1.) * ((3.4 - far(p, i)).clamp(0., 1.) + 0.55 * (-far(p, i).max(0.) / 7.).exp()).min(1.));
+        }
+        for i in 0..6 {
+            art.draw(&format!("gen/bank{i}"), 256, 197, move |p| (rim(p) / 0.8).clamp(0., 1.) * (-far(p, i).max(0.) / 12.).exp());
         }
         // Light falls off softly; blending happens in linear space, so the tail has to be long.
         art.draw("gen/glow", 192, 192, |p| (1. - p.length() * 2.).max(0.).powf(2.6));

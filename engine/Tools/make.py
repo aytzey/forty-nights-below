@@ -1,4 +1,4 @@
-"""Makes everything in Content from its sources: the six materials and the sounds. Run by build.sh in the editor without a window.
+"""Makes everything in Content from its sources: the seven materials and the sounds. Run by build.sh in the editor without a window.
 Content is never edited by hand: change the shader or the sound file and run this again."""
 import glob, os, unreal
 
@@ -60,7 +60,8 @@ material("Shadow", soft, "return NightsShadow(Sheet, SheetSampler, Uv, Tint, Fra
 material("Light", unreal.BlendMode.BLEND_MODULATE, "return NightsLamps(Sheet, Relief, SheetSampler, Uv, Tint.rgb, Frame, Lamp, At, View.GameTime);", ("Frame", "Lamp"), both)
 
 material("Water", soft, "return NightsWater(Sheet, SheetSampler, Uv, Tint, At, View.GameTime);")
-material("Air", soft, "return NightsAir(Tint, At, View.GameTime, Uv.x, Uv.y);", sheet=())
+material("Air", soft, "return NightsAir(Tint, At, View.GameTime, Lamp.z, Hue.rgb);", ("Lamp", "Hue"), ())
+material("Deep", soft, "return NightsDeep(Sheet, Relief, SheetSampler, Uv, Tint, Lamp, Warp.x, At);", ("Lamp", "Warp"), both)
 
 files = [f for f in sorted(glob.glob(f"{ROOT}/assets/audio/*")) if f.endswith((".ogg", ".wav"))]
 old = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
@@ -73,4 +74,4 @@ for f in old:
 tools.import_asset_tasks(jobs)
 missing = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
 assert not missing, missing
-unreal.log(f"Nights: 6 materials, {len(old)} of {len(files)} sounds are new")
+unreal.log(f"Nights: 7 materials, {len(old)} of {len(files)} sounds are new")

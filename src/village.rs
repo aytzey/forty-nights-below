@@ -244,6 +244,8 @@ const SITES: [(House, Vec2, Vec2, [(f32, f32); 2]); 4] = [
     (House::Forge, vec2(1396., 384.), vec2(1430., 426.), [(391., 381.), (401., 458.)]),
     (House::Tower, vec2(832., 254.), vec2(808., 294.), [(303., 406.), (277., 463.)]),
 ];
+/// The lanterns in the painting.
+const LANTERNS: [(f32, f32); 6] = [(644., 338.), (981., 338.), (264., 474.), (1347., 474.), (712., 594.), (900., 594.)];
 /// Its feet, and how large it is now.
 pub fn site(h: House) -> (Vec2, f32) {
     (SITES[h as usize].1, [0.58, 0.55, 0.52, 0.35][h as usize])
@@ -272,7 +274,11 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
         p.glyph(Icon::Dot, at.x, at.y - 6., w * 1.05, w * 0.24, 0x05080c, 0.5 * a);
         if n > 0 { p.glow(at.x, at.y - tall * 0.3, w * 2., 0xffb45a, (0.22 + 0.05 * (g.now * 2.3 + at.x).sin()) * a) }
         if over { p.glow(at.x, at.y - tall * 0.45, w * 2.3, GOLD, 0.4) }
-        p.pic(&format!("village/{name}-{}", (n > 0) as usize), at.x, at.y - tall * 0.5, w, tall, if over || n > 0 { WHITE } else { 0xb4bcc6 }, a);
+        let name = format!("village/{name}-{}", (n > 0) as usize);
+        match p.falls(at).filter(|_| a >= 1.) {
+            Some((light, lamp)) => p.lit(&name, at.x, at.y - tall * 0.5, w, tall, false, light * if over { 1.15 } else if n > 0 { 1. } else { 0.6 }, lamp, 0.),
+            None => p.pic(&name, at.x, at.y - tall * 0.5, w, tall, if over || n > 0 { WHITE } else { 0xb4bcc6 }, a),
+        }
         (w, tall)
     };
     let (w, tall) = { let (w, t) = sizes[(n > 0) as usize]; let k = site(h).1 * [0.9, 0.9, 1., 1.1][n]; (w * k, t * k) };
@@ -314,8 +320,13 @@ pub fn house_at(p: &mut Canvas, g: &Game, run: &Run, h: House, works: Option<f32
 pub fn village(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
     let home = &run.home;
-    p.backdrop("fields/village", 0., 0x4a525c);
-    p.pic("fields/village", 800., 450., 1616., 909.6, WHITE, 1.);
+    p.backdrop("fields/village", 0., WHITE);
+    // The moon over the ridge, and every lantern on the bridges.
+    let flick = |i: usize| 1. + 0.05 * (g.now * 7.3 + i as f32 * 2.1).sin() + 0.04 * (g.now * 12.7 + i as f32).sin();
+    let mut light = Light { room: vec3(0.86, 0.95, 1.12), sun: 0.3, shine: 0.3, grade: 0.35, beam: vec3(0.42, 0.72, 1.35), sky: -999., lamps: vec![] };
+    light.lamps = LANTERNS.iter().enumerate().map(|(i, &(x, y))| (vec2(x, y + 22.), 235. * flick(i), 0.62 * flick(i), 0xffa84c)).collect();
+    p.light(&light);
+    p.hour = Some(light);
     // The Hart sinks: every night the dark below stands a little higher.
     p.glyph(Icon::ShadeBottom, 800., 740., 5000., 200. + 9. * run.night as f32, 0x040a10, 0.35 + 0.012 * run.night as f32);
     for i in 0..26 {
@@ -323,6 +334,7 @@ pub fn village(p: &mut Canvas, g: &Game) {
         p.glow((i as f32 * 127.) % 1600. + (g.now * 0.5 + i as f32).sin() * 30., k * 900., 8. + (i % 3) as f32 * 4., 0xe8f0ff, 0.5);
     }
     g.town.draw(p, g, run);
+    p.hour = None;
     trail(p, run, 44., 0);
     p.rect(100., 112., 130., 46., INK, 0.7);
     amber(p, 66., 112., 28., BONE, home.amber);

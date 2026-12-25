@@ -352,6 +352,8 @@ pub struct Game {
     pub unsaved: bool,
     /// You want to leave.
     pub quit: bool,
+    /// Where the eye leans, a little behind the cursor.
+    lean: Vec2,
     path: PathBuf,
 }
 impl Game {
@@ -365,7 +367,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, quit: false, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            asked: 0., early: None, pair: (None, None), fate: None, place: Place::Village, pick: None, town: default(), reply: None, spoke: 0., way_out: Cmd::Heroes, leaf: 0, petted: None, said: (None, 0.), peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: false, path,
         }
     }
@@ -951,7 +953,14 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         }
     }
 
+    // Nobody holds a head quite still, unless the shaking is off.
+    let to = if g.save.still || crate::paint::plain() { Vec2::ZERO } else {
+        let hand = if hands.mouse[0] > -900. { (vec2(800., 450.) - at).clamp(vec2(-800., -450.), vec2(800., 450.)) * 0.015 } else { Vec2::ZERO };
+        hand + vec2((g.now * 0.31).sin() * 2.4, (g.now * 0.23).cos() * 1.5)
+    };
+    g.lean = g.lean.lerp(to, 1. - (-dt * 5.).exp());
     let mut page = Canvas::new(art, at, size / scale, scale);
+    page.lean = g.lean;
     match g.page {
         Page::Title => pages::title(&mut page, g),
         Page::Story(i) => village::story(&mut page, g, i),

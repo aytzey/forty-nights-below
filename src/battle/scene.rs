@@ -106,7 +106,7 @@ pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
 pub fn hole(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
     let (c, n) = (spot(h), s.stage.play.as_ref().map_or(0, |q| q.waiting.len()));
     let full = n > 0;
-    p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75), light.lamp(c));
+    p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75), light.lamp(c), 0.);
     for i in 0..n.min(3) {
         // Each pair blinks in its own time.
         let blink = (g.now * 0.4 + i as f32 * 0.37).fract();

@@ -16,6 +16,10 @@ pub fn ground_shadow(p: &mut Canvas, x: f32, y: f32, w: f32, a: f32) {
 
 pub fn title(p: &mut Canvas, g: &Game) {
     p.backdrop("art/below", 0., WHITE);
+    let bell = 1. + 0.12 * (g.now * 1.7).sin();
+    let light = Light { room: Vec3::splat(0.98), sun: 0.05, shine: 0.22, grade: 0.2, beam: vec3(0.9, 1.5, 1.1), sky: -999., lamps: vec![(vec2(995., 620.), 300. * bell, 0.35 * bell, 0xffc25a)] };
+    p.light(&light);
+    p.mist(&light, 0.02);
     p.glyph(Icon::ShadeLeft, 420., 450., 860., 920., 0x050d14, 0.75);
     for i in 0..16 {
         let a = i as f32 * 0.618;
