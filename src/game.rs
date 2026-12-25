@@ -718,8 +718,8 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     let fields = |all: &[&str]| all.iter().map(|n| format!("fields/{n}")).collect::<Vec<_>>();
     let folk = |kinds: &[&str]| village::FACES.iter().flat_map(|n| kinds.iter().map(move |k| format!("folk/{n}{k}"))).collect::<Vec<_>>();
     let home = || {
-        let props = ["anvil", "straw", "cart", "soup", "scaffold", "boards", "den-0", "den-1", "market-0", "market-1", "forge-0", "forge-1", "tower-0", "tower-1"];
-        [folk(&["-figure", "-large", ""]), props.map(|n| format!("village/{n}")).to_vec(), fields(&["village", "in-den", "in-market", "in-forge", "wood"])].concat()
+        let props = ["straw", "cart", "soup", "den-1", "market-1", "forge-1", "tower-1"];
+        [folk(&["-figure", "-large"]), props.map(|n| format!("village/{n}")).to_vec(), fields(&["village", "in-den", "in-market", "in-forge", "wood"])].concat()
     };
     match (g.page, g.run()) {
         (Page::Farewell(_), Some(r)) => [cast(r, art), r.fight().map_or(vec![], |f| ground(&f.board))].concat(),
