@@ -79,8 +79,8 @@ fn main() {
             of.iter().flat_map(|n| &n.pack).for_each(|h| g[h.gift.map_or(6, |g| g as usize)] += 1);
             let who: Vec<usize> = BODIES.iter().map(|b| of.iter().flat_map(|n| &n.pack).filter(|h| h.body == *b).count()).collect();
             println!("   hunt {h:2}: bodies fox, shell, moth, boar, toad, newt {:?} of {}   killed {:?}", who, who.iter().sum::<usize>(), BODIES.map(|b| of.iter().flat_map(|n| &n.kills).filter(|k| k.1 == b).count()));
-            println!("   hunt {h:2}: n={:3} dead {:3}%  hp {:.1}->{:.1}  stages {:.1}  gifts {}", of.len(), 100 * of.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() / of.len(), of.iter().map(|n| n.hp.0 as f32).sum::<f32>() / of.len() as f32,
-                of.iter().map(|n| n.hp.1 as f32).sum::<f32>() / of.len() as f32, of.iter().flat_map(|n| &n.pack).map(|h| h.stage() as f32).sum::<f32>() / of.iter().map(|n| n.foes).sum::<usize>() as f32,
+            println!("   hunt {h:2}: n={:3} dead {:3}%  hp {:.1}->{:.1}  oldest {:.1}  stages {:.1}  gifts {}", of.len(), 100 * of.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() / of.len(), of.iter().map(|n| n.hp.0 as f32).sum::<f32>() / of.len() as f32,
+                of.iter().map(|n| n.hp.1 as f32).sum::<f32>() / of.len() as f32, of.iter().filter_map(|n| n.pack.iter().map(|h| h.age).max()).sum::<i32>() as f32 / of.len() as f32, of.iter().flat_map(|n| &n.pack).map(|h| h.stage() as f32).sum::<f32>() / of.iter().map(|n| n.foes).sum::<usize>() as f32,
                 GIFTS.iter().map(|g| format!("{g:?}")).chain(["none".into()]).zip(g).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(" "));
         }
     }

@@ -156,7 +156,8 @@ impl Run {
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
         let own = h.body.gift();
-        let mut all = self.learned().into_iter().chain(GIFTS).filter(|&g| g != own);
+        let first = Known::plain(self.hero.class.kit()[0]).way().gift();
+        let mut all = self.learned().into_iter().chain([first]).chain(GIFTS).filter(|&g| g != own);
         h.gift = all.next();
         h.second = all.find(|&g| self.hunt > LAND && Some(g) != h.gift);
         h
@@ -173,6 +174,8 @@ impl Run {
         let mut young = young;
         self.rng.shuffle(&mut young);
         pack.extend(young);
+        // Whoever you let live grows, and the Elder and the Hart with it.
+        let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0);
         let mut might = None;
         match road.goal {
             // The strongest wears the crown.
@@ -181,17 +184,16 @@ impl Run {
                 pack[..=i.min(self.wood.len().saturating_sub(1))].rotate_right(1);
             }
             Goal::Elder => {
-                let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0);
                 if let Some(h) = self.heir() {
                     pack.retain(|o| o.id != h.id);
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(8 + 2 * self.hunt / LAND + 2 * age);
+                might = Some(4 + 2 * self.hunt / LAND + 3 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(36);
+                might = Some(34 + 3 * age);
             }
             _ => {}
         }
