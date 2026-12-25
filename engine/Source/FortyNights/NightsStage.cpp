@@ -88,7 +88,7 @@ void ANightsStage::BeginPlay()
 	// Beside the program when it is installed, in the source tree otherwise.
 	FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
 	if (!IFileManager::Get().DirectoryExists(*Art)) Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
-	if (FParse::Value(FCommandLine::Get(), TEXT("NightsTape="), ReelFile)) FFileHelper::LoadFileToArray(Reel, *ReelFile);
+	if (FParse::Value(FCommandLine::Get(), TEXT("NightsTape="), ReelFile)) GEngine->SetMaxFPS(0), FFileHelper::LoadFileToArray(Reel, *ReelFile);
 	Game = nights_open(TCHAR_TO_UTF8(*Art));
 	if (APlayerController* Who = GetWorld()->GetFirstPlayerController())
 	{
@@ -192,11 +192,15 @@ void ANightsStage::Tape(NightsInput& In)
 void ANightsStage::Pictures()
 {
 	NightsPicture P;
+	bool Let = false;
 	for (const double Start = FPlatformTime::Seconds(); FPlatformTime::Seconds() - Start < Budget && nights_picture(Game, &P);)
 	{
 		if (P.What == ENightsPicture::Gone)
 		{
-			Images.Remove(P.Id);
+			// The collector comes once a minute, and by then a quick player has seen gigabytes of figures.
+			FNightsImage Image;
+			if (Images.RemoveAndCopyValue(P.Id, Image)) Image.Texture->ReleaseResource();
+			Let = true;
 			continue;
 		}
 		if (P.What == ENightsPicture::Patch)
@@ -232,6 +236,7 @@ void ANightsStage::Pictures()
 		Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
 		Image.Paint->SetTextureParameterValue(SheetName, T);
 	}
+	if (Let) GEngine->ForceGarbageCollection(false);
 }
 
 void ANightsStage::Paint(const NightsPage& Page)
