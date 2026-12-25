@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn the_music_believes_in_danger_early_and_in_safety_late() {
         let mut f = nights_rules::Run::new(nights_rules::Class::Lal, 5).fight().unwrap().clone();
-        f.board.goal = Goal::Alpha;
+        f.board.goal = Goal::Stones;
         let mut at = |hp: i32, turn: i32, was| {
             (f.hero.hp, f.hero.max_hp, f.turn) = (hp, 100, turn);
             danger(&f, was)

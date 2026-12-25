@@ -135,7 +135,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)));
     if Key::Weak.new(g) && run.hunt > 1 && let Some(n) = told(weak(f)) { return Some(n) }
     if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
-        return note(Key::Leave, true, HOME, "You have what you came for. Go home, or hunt on. Whoever you leave alive grows up.");
+        return note(Key::Leave, true, HOME, "Go home, or hunt on for more. Whoever you leave alive grows up, and comes back.");
     }
     if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe() && !g.omen.dies.iter().any(|d| d.0 == u.id())) && let Some(n) = told(who(Key::Crown, true, u, format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
         return Some(n);

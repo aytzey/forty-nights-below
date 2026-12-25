@@ -1447,23 +1447,32 @@ mod tests {
     #[test]
     fn the_picture_ends_where_the_rules_do() {
         for seed in 0..40 {
-            // From the second hunt on there are other goals, other ground and somebody new.
-            let mut run = Run::new(CLASSES[seed as usize % 3], seed);
+            // From the second valley on there are other goals, other ground and a beast of your own.
+            let mut run = Run::set_out(Class::Boran, seed, vec![], (seed % 2 == 0).then_some((Body::Newt, Some(Gift::Wings))), 0);
             run.hero.max_hp = 300;
             for _ in 0..seed % 8 {
-                if let Stage::Fight(f) = &mut run.stage { f.over = Some(Outcome::Goal) }
+                if let Stage::Fight(f) = &mut run.stage {
+                    f.over = Some(Outcome::Goal);
+                }
                 run.leave();
                 while run.fight().is_none() {
-                    match run.stage {
-                        Stage::Cards(_) => run.choose_card(0, 0),
+                    match run.stage.clone() {
+                        Stage::Boon(_) => run.choose_boon(0),
                         Stage::Relic(_) => run.choose_relic(0),
-                        Stage::Home => run.go(seed as usize % run.roads.len()),
+                        Stage::Home => run.depart(seed as usize % run.home.trips.len()),
+                        Stage::Map(_) => {
+                            run.force(SCENES[seed as usize % 7]);
+                            run.go(run.trip.as_ref().unwrap().ahead()[0])
+                        }
+                        Stage::Meet(_) => run.choose_meet(None),
+                        Stage::Fire => run.choose_fire(0),
+                        Stage::Tale(t) => run.choose_tale(!t.open(&run, 0) as usize),
                         _ => run.proceed(),
                     }
                 }
             }
             if let Stage::Fight(f) = &mut run.stage {
-                f.hero.tools = vec![TOOLS[seed as usize % 5], TOOLS[(seed as usize + 1) % 5]];
+                f.hero.tools = vec![TOOLS[seed as usize % 6], TOOLS[(seed as usize + 1) % 6]];
                 // Every eighth is an Elder with half its blood gone.
                 if seed % 8 == 0 {
                     f.board.goal = Goal::Elder;
@@ -1487,6 +1496,9 @@ mod tests {
                     acts.extend(f.sends(u.id()).into_iter().map(|h| Act::Send(u.id(), h)));
                 }
                 for i in 0..f.hero.tools.len() { acts.extend(f.throws(i).into_iter().map(|h| Act::Tool(i, h))) }
+                if !f.kneeling.is_empty() {
+                    acts = vec![Act::Finish, Act::Spare(0)];
+                }
                 let act = acts[dice.pick(acts.len())];
                 let events = run.act(act).unwrap();
                 let f = run.fight().unwrap();
@@ -1498,14 +1510,13 @@ mod tests {
                     assert!(n < 3600, "playback hangs");
                 }
                 assert_eq!((show.hero.hex, show.hero.hp, show.hero.at), (f.at, f.hero.hp, spot(f.at)));
-                // Once it is over, nothing hangs over anybody any more.
-                if f.over.is_some() { break }
                 assert_eq!((&show.lit, show.spouts.len(), show.flames.len()), (&f.lit, f.spouts.len(), f.flames.len()));
+                assert_eq!((&show.hares, &show.chests), (&f.hares, &f.chests));
                 assert_eq!((&show.stage.tiles, show.stage.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))), (&f.board.tiles, f.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))));
                 assert_eq!((show.ap, show.xp, show.marks.len()), (f.ap, f.hero.xp, f.units.iter().filter(|u| u.blow.is_some()).count()));
                 for u in &f.units {
                     let a = show.units.iter().find(|a| a.id() == u.id()).unwrap();
-                    assert_eq!((a.hex, a.hp, a.dazed, a.winding), (u.at, u.hp, u.dazed, u.blow.is_some()));
+                    assert_eq!((a.hex, a.hp, a.dazed, a.winding, a.open), (u.at, u.hp, u.dazed, u.blow.is_some(), u.open()));
                     assert_eq!(a.hunter.as_ref().unwrap().stage(), u.hunter.stage());
                 }
             }
