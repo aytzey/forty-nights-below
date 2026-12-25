@@ -1239,7 +1239,8 @@ impl Show {
                 0.12
             }
             Event::Hurt(who, n) => {
-                let p = self.head(who);
+                // Over the white heart of the mark as well.
+                let p = self.actor(who).map_or(Vec2::ZERO, |a| a.at - vec2(0., (a.tall() + 26.).max(168.)));
                 let bare = self.bare.take().is_some_and(|id| who == Who::Unit(id));
                 // A blow, the shove it gives and everybody it hits are one moment.
                 let (one, dies) = match self.queue.front() {
@@ -1283,7 +1284,8 @@ impl Show {
                 if bare {
                     // This is what its weak spot was for.
                     if let Some(f) = self.floats.iter_mut().find(|f| f.who == Some((who, n))) { f.px *= 1.3 }
-                    self.say(p + vec2(dir.x * 26. + 98., 6.), "x2", GOLD, 40.);
+                    // Next to the number, or to the sign of its death.
+                    self.say(if dies { at + vec2(92., -128.) } else { p + vec2(dir.x * 26. + 98., 6.) }, "x2", GOLD, 40.);
                     self.rings.push(Ring { at, col: GOLD, size: 240., age: 0. });
                     self.burst(at + vec2(0., -30.), 18, 300., &[GOLD, 0xfff0c0], 300.);
                     self.cue("slam", 0.6, 1.35);
@@ -1337,6 +1339,7 @@ impl Show {
             Event::Drain(n) => {
                 let p = self.head(Who::Hero);
                 self.say(p, format!("-{n} AP next turn"), 0xcdb0ff, 23.);
+                self.burst(self.hero.at + middle, 12, 170., &[0xcf86f0, 0xe3b6ff], -40.);
                 0.18
             }
             Event::Daze(id) => {
