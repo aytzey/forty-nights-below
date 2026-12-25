@@ -109,7 +109,12 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         return go(Key::Step, false, h, "Every red hex gets hit when your turn ends. You stand on one. Step out, here.");
     }
     if Key::End.new(g) && (f.turn == 1 || f.ap == 0) {
-        return note(Key::End, false, END, if g.omen.hurt.is_empty() { "End your turn. They strike, and you get all your flames back." } else { "Now they will hit each other. End your turn, and watch." });
+        let hit: Vec<&Unit> = f.units.iter().filter(|u| u.foe() && g.omen.hurt.contains_key(&u.id())).collect();
+        return note(Key::End, false, END, match hit[..] {
+            [] => "End your turn. They strike, and you get all your flames back.".into(),
+            [u] => format!("Now {} gets hit instead of you. End your turn, and watch.", u.hunter.name),
+            _ => "Now they will hit each other. End your turn, and watch.".into(),
+        });
     }
     // Your own blows: the first one, and the first one that kills.
     if (Key::Hit.new(g) || Key::Kill.new(g)) && f.ready(0) {
@@ -129,7 +134,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
         return note(Key::Leave, true, HOME, "You have what you came for. Go home, or hunt on. Whoever you leave alive grows up.");
     }
-    if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) && let Some(n) = told(who(Key::Crown, true, u, format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
+    if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe() && !g.omen.dies.iter().any(|d| d.0 == u.id())) && let Some(n) = told(who(Key::Crown, true, u, format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
         return Some(n);
     }
     if Key::Stones.new(g) && f.board.goal == Goal::Stones && let Some(h) = f.next_site() && let Some(n) = told(note(Key::Stones, true, Some(far(spot(h) - vec2(0., 110.)).0), "You can't break the stones, but they can. Stand so that one is in their way.")) {
@@ -218,7 +223,7 @@ pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
     let t = g.now - g.noted.1;
     let a = ease((t / 0.3).min(1.));
     let beat = (g.now * 3.4).sin();
-    if let Some(h) = n.hex {
+    if let Some(h) = n.hex.filter(|&h| g.fight().is_none_or(|f| f.unit_at(h).is_none())) {
         let (c, k) = (spot(h), (g.now * 0.8).fract());
         p.lie = Lie::Ground;
         p.pic("gen/hex", c.x, c.y, HEX.x * 0.97, HEX.y * 0.97, GOLD, a * (0.16 + 0.06 * beat));
