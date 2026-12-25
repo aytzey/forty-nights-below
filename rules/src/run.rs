@@ -90,6 +90,9 @@ pub struct Run {
     pub slain: Vec<Body>,
     /// An Elder's hoard still to be opened.
     pub hoard: bool,
+    /// The last Elder you killed.
+    #[serde(default)]
+    pub trophy: Option<Hunter>,
     /// Pages of the diary you have read, in earlier winters too.
     pub pages: usize,
     pub page_due: bool,
@@ -110,7 +113,7 @@ impl Run {
         let cub = minas(seed, &mut next);
         let mut run = Self {
             seed, hero: Hero::new(class), hunt: 1, tree: wood.iter().chain([&cub]).cloned().collect(), wood, beasts: vec![(cub, false)], stage: Stage::Home, camp: Camp { amber: 15, ..Default::default() },
-            roads: vec![], road: None, spoils: Spoils::default(), lessons: [0; 6], next, shape: SHAPES, slain: vec![], hoard: false, pages: 0, page_due: false, falls: 0, kills: 0, killer: None, mercy: false,
+            roads: vec![], road: None, spoils: Spoils::default(), lessons: [0; 6], next, shape: SHAPES, slain: vec![], hoard: false, trophy: None, pages: 0, page_due: false, falls: 0, kills: 0, killer: None, mercy: false,
             folk: People::default(), rng,
         };
         let board = Board::shaped(Goal::Alpha, 7, 0, &mut run.rng);
@@ -262,6 +265,7 @@ impl Run {
             return;
         }
         self.hoard = road.goal == Goal::Elder && outcome == Outcome::Goal;
+        if self.hoard { self.trophy = self.heir() }
         for g in 0..6 { self.camp.parts[g] += spoils.parts[g] }
         self.camp.amber += spoils.amber;
         match spoils.prize.clone() {

@@ -1,5 +1,5 @@
 //! Every page that isn't the board.
-use crate::{battle::{portrait, relic_icon, skill_icon, title as rank}, game::*, paint::*, show::*};
+use crate::{battle::{gift_icon, relic_icon, skill_icon, title as rank}, game::*, night::{clearing, emblem, most, prove}, paint::*, show::*};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -24,9 +24,10 @@ pub fn title(p: &mut Canvas, g: &Game) {
         let k = (g.now * (0.02 + 0.01 * (i % 3) as f32) + a).fract();
         p.glow(700. + (i as f32 * 61.) % 880. + (g.now * 0.6 + a * 7.).sin() * 30., 900. - k * 860., 14. + (i % 4) as f32 * 5., 0xffc25a, 0.75 * (k * 3.14).sin());
     }
+    lesson(p, g);
     p.title_left(112., 214., 82., BONE, "Forty Nights");
     p.title_left(112., 306., 82., BONE, "Below");
-    p.left(116., 376., 23., GOLD, "The wood learns how you hunt.");
+    p.whisper_left(116., 380., 31., GOLD, 1., "The wood learns how you hunt.");
     let run = g.run().filter(|r| !matches!(r.stage, Stage::End(_)));
     let mut y = 484.;
     if let Some(r) = run {
@@ -45,6 +46,34 @@ pub fn title(p: &mut Canvas, g: &Game) {
     }
     switches(p, g, 1552.);
 }
+/// The whole game without a word: how somebody dies, and what gets up again.
+fn lesson(p: &mut Canvas, g: &Game) {
+    const LONG: f32 = 4.4;
+    const BLOOM: f32 = 1.75;
+    const ALL: [(Body, Way); 4] = [(Body::Boar, Way::Shot), (Body::Fox, Way::Slam), (Body::Newt, Way::Kin), (Body::Toad, Way::Strike)];
+    let (n, t) = ((g.now / LONG) as usize, g.now % LONG);
+    let both = |i: usize| { let (b, w) = ALL[i % ALL.len()]; [Hunter::new(0, b, None), Hunter::new(0, b, Some(w.gift()))] };
+    let way = ALL[n % ALL.len()].1;
+    let [was, now] = both(n).map(|h| wear(&h, p.art));
+    // The next two are fetched in time.
+    for h in both(n + 1) { let sheet = wear(&h, p.art).0; p.art.get(&sheet); }
+    let (at, bloom, k) = (vec2(700., 812.), t - BLOOM, 1.55);
+    let a = span(t, 0.1, 0.3) * (1. - span(t, LONG - 0.35, 0.3));
+    p.glow(at.x, at.y - 70., 640., 0xffc25a, 0.22 * a);
+    ground_shadow(p, at.x, at.y - 2., 190., a);
+    let mut f = figure(was.0.clone(), at.x, at.y, was.1 * k, 1., g.now);
+    if bloom > -0.9 { evolve(&mut f, (was.0, was.1 * k), (now.0, now.1 * k), bloom) } else { scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0.46, 0.06, Pose::Hurt)]) }
+    f.flash = (0xffe4b8, f.flash.1 * 0.84);
+    f.fade = a;
+    if bloom > 0.75 { prove(p, way.gift(), f, bloom - 0.75, 1.) } else { p.puppet(&f) }
+    // How it died falls on it, and what it learned hangs there afterwards.
+    let (down, turn) = (span(t, 0.3, 0.16), span(bloom, -0.1, 0.25));
+    let hit = ((t - 0.44) / 0.3).clamp(0., 1.);
+    let over = vec2(at.x + 14., at.y - 262.);
+    if t > 0.44 && hit < 1. { p.piece(fx::STAR, over.x, over.y, 170. + 90. * hit, 170. + 90. * hit, 0., WHITE, 1. - hit) }
+    emblem(p, way, over.x, over.y, 84. * (2.4 - 1.4 * down), down * (1. - turn) * a);
+    if turn > 0. && a > 0.5 { p.badge(gift_icon(way.gift()), over.x, over.y, 68. * turn, WHITE) }
+}
 fn switches(p: &mut Canvas, g: &Game, x: f32) {
     p.small(x, 42., if g.save.sound { Icon::Sound } else { Icon::Mute }, Cmd::Sound, if g.save.sound { "Sound on" } else { "Sound off" });
 }
@@ -52,40 +81,44 @@ fn switches(p: &mut Canvas, g: &Game, x: f32) {
 pub fn heroes(p: &mut Canvas, g: &Game) {
     p.backdrop("fields/ridge", 0., 0xb9c2d6);
     p.vignette(0.8);
-    p.whisper(800., 78., 46., BONE, 1., "Who goes after her?");
-    let lines = ["Pushes them from afar, leaps clear.", "Knocks and throws whoever comes near.", "Burns crowds, trades places."];
+    p.whisper(800., 52., 46., BONE, 1., "Who goes after her?");
+    let best = ["Shoots from afar and leaps away.", "Knocks them into each other.", "Burns crowds and trades places."];
     // Who they are to her.
-    let ties = ["The archer. Climbed every branch here with Mina.", "The warden. Carried the great bell up the tower.", "The witch. Dreams what the Hart dreams."];
+    let ties = ["Climbed every branch here with Mina", "Carried the great bell up the tower", "Dreams what the Hart dreams"];
+    p.glyph(Icon::ShadeBottom, 800., 740., 5000., 380., INK, 0.7);
     for (i, c) in CLASSES.into_iter().enumerate() {
-        let x = 400. + i as f32 * 400.;
+        let x = 390. + i as f32 * 410.;
         let on = g.save.hero == i;
-        let over = p.hit(x, 440., 380., 660., Cmd::Hero(i));
+        let over = p.hit(x, 440., 396., 680., Cmd::Hero(i));
         if on {
-            p.glow(x, 400., 900., GOLD, 0.35);
+            p.glow(x, 390., 940., GOLD, 0.35);
         }
-        ground_shadow(p, x, 596., 260., 1.);
-        let mut f = figure(hero_sheet(c), x, 604., if on { 470. } else { 410. }, 1., g.now);
-        f.tint = if on || over { WHITE } else { 0x8794a8 };
+        ground_shadow(p, x, 560., 270., 1.);
+        let mut f = figure(hero_sheet(c), x, 568., if on { 480. } else { 420. }, 1., g.now);
+        f.tint = if on || over { WHITE } else { 0x929eb2 };
         if on {
             // A short show of what the hero does.
             scene(&mut f, true, g.t % 4.2, &[(-1., 0.1, Pose::Rest), (0.5, 0.16, Pose::Wind), (0.95, 0.06, Pose::Hit), (1.4, 0.24, Pose::Rest)]);
             f.glow = (GOLD, 0.6);
         }
         p.puppet(&f);
-        p.whisper(x - 22., 652., 40., if on { GOLD } else { MILK }, 1., c.name());
-        p.left(x + 58., 657., 18., GRAY, format!("{} HP", c.hp()));
-        p.center(x, 691., 17.5, if on { 0xe9d9a8 } else { 0x9fabb3 }, ties[i]);
-        p.center(x, 716., 17.5, MILK, lines[i]);
+        let wide = p.art.letters.line(2, 44., c.name()).wide;
+        p.whisper(x - 40., 616., 44., if on { GOLD } else { MILK }, 1., c.name());
+        p.pic("ui/heart", x - 40. + wide * 0.5 + 32., 620., 27., 24., WHITE, 1.);
+        p.left(x - 40. + wide * 0.5 + 50., 620., 23., BONE, c.hp());
+        p.center(x, 660., 23., if on { BONE } else { MILK }, best[i]);
+        p.center(x, 690., 18., if on { 0xd9c48a } else { GRAY }, ties[i]);
         for (j, s) in c.kit().into_iter().enumerate() {
-            let sx = x - 42. + j as f32 * 84.;
-            p.badge(skill_icon(s), sx, 766., 58., if on { WHITE } else { 0x98a0a8 });
-            if p.inside(sx, 766., 64., 64.) {
+            let sx = x - 64. + j as f32 * 128.;
+            p.badge(skill_icon(s), sx, 746., 68., if on { WHITE } else { 0x98a0a8 });
+            p.center(sx, 794., 17., if on { MILK } else { GRAY }, s.name());
+            if p.inside(sx, 746., 74., 74.) {
                 p.tip = Some((s.name().into(), format!("{} AP. {}", s.cost(), s.text())));
             }
         }
     }
-    p.button(800., 842., 320., 80., "Descend", Cmd::Begin, true);
-    p.button(130., 842., 170., 60., "Back", Cmd::Home, false);
+    p.button(800., 852., 320., 72., "Descend", Cmd::Begin, true);
+    p.button(130., 852., 170., 60., "Back", Cmd::Home, false);
 }
 /// Everything about a hunter that a row has no room for.
 pub fn told(h: &Hunter) -> String {
@@ -198,80 +231,144 @@ pub fn diary(p: &mut Canvas, g: &Game, i: usize) {
 
 // ---- choices
 
-/// Three cards in a row, each with a picture, a name and a line or two.
+/// The narrowest column that needs no more lines than `wide` does, so that no word stands alone.
+fn even(text: &str, wide: usize) -> usize {
+    let n = wrap(text, wide).len();
+    (8..=wide).find(|&w| wrap(text, w).len() == n && wrap(text, w).iter().all(|l| l.chars().count() < wide)).unwrap_or(wide)
+}
+#[test]
+fn an_even_column_has_no_word_alone() {
+    let text = "Stuns a beast: it loses its blow.";
+    assert_eq!(wrap(text, even(text, 30)), ["Stuns a beast:", "it loses its blow."]);
+}
+/// Cards come up from below, one after the other. `fill` paints what stands on one, around its middle.
 #[expect(clippy::too_many_arguments)]
-fn choice(p: &mut Canvas, g: &Game, i: usize, n: usize, cmd: Cmd, icon: &str, name: &str, lines: &[(&str, u32)]) {
-    let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 384.;
-    let over = p.hit(x, 552., 346., 500., cmd);
-    let y = 552. + (1. - span(g.t, 0.1 + i as f32 * 0.08, 0.3)) * 60. - if over { 8. } else { 0. };
+fn choice(p: &mut Canvas, g: &Game, i: usize, n: usize, cmd: Cmd, y: f32, size: Vec2, late: f32, fill: impl FnOnce(&mut Canvas, f32, f32, bool)) {
+    let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * (size.x + 38.);
+    let k = span(g.t, late + i as f32 * 0.09, 0.34);
+    let over = k > 0.9 && p.hit(x, y, size.x, size.y, cmd);
+    let y = y + (1. - k) * 560. - if over { 10. } else { 0. };
     if over {
-        p.glow(x, y, 740., GOLD, 0.25);
+        p.glow(x, y, size.y * 1.6, GOLD, 0.3);
     }
-    p.card(x, y, 346., 500., over);
-    let low = -46.;
-    p.badge(icon, x, y - 22. + low, 126., WHITE);
-    p.title(x, y + 78. + low, 33., if over { GOLD } else { MILK }, name);
-    let mut line = y + 122. + low;
-    for &(text, c) in lines {
-        line += p.prose(x, line, 20., c, 26, 0, text) as f32 * 26.4 + 12.;
-    }
+    p.card(x, y, size.x, size.y, over);
+    fill(p, x, y, over);
     if n > 1 {
-        p.key(x - 132., y - 208., &(i + 1).to_string());
+        p.key(x - size.x * 0.5 + 42., y - size.y * 0.5 + 42., &(i + 1).to_string());
+    }
+}
+/// What a skill costs and does, in pictures: a gem for every action point, the way it hurts, and how much.
+fn facts(p: &mut Canvas, s: Skill, x: f32, y: f32, k: f32) {
+    let (gems, harm) = (s.cost() as f32, s.damage());
+    let mut x = x - (gems * 34. + if harm > 0 { 112. } else { 0. }) * 0.5 * k;
+    for _ in 0..s.cost() { p.pic("ui/gem", x + 17. * k, y, 34. * k, 34. * k, WHITE, 1.); x += 34. * k }
+    if harm > 0 {
+        emblem(p, Known::plain(s).way(), x + 50. * k, y, 50. * k, 1.);
+        p.left(x + 82. * k, y, 30. * k, BONE, harm);
     }
 }
 /// What an Elder leaves behind: each of these gives and takes.
 pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
-    p.backdrop("fields/wood", 0., 0x8c97ad);
-    p.vignette(0.8);
-    let a = span(g.t, 0., 0.35);
-    p.glow(800., 330., 900., GOLD, 0.2 * a);
-    p.badge("elder", 800., 108., 92., WHITE);
-    p.whisper(800., 206., 46., GOLD, a, "The Elder leaves something behind");
-    p.whisper(800., 254., 20., MILK, a, "Take one. It gives, and it takes.");
+    let Some(run) = g.run() else { return };
+    let up = span(g.t, 0., 0.9);
+    p.lens = (vec2(805., 300.), 1.04 + 0.06 * up);
+    clearing(p, g, 0.2 + 1. * up, vec3(0.4, 0.46, 0.74), 0xffc46a);
+    p.lens.1 = 1.;
+    p.glyph(Icon::ShadeTop, 800., 70., 5000., 190., INK, 0.85);
+    // It stands once more in the light it came from.
+    if let Some(h) = run.trophy.clone().or_else(|| run.heir()) {
+        let (sheet, tall) = wear(&h, p.art);
+        let mut f = figure(sheet, 800., 428., tall * 1.72, 1., g.now);
+        p.shine("gen/glow", vec2(800., 290.), 900., 620., 0., 0xffc46a, 0.45 * up);
+        scene(&mut f, false, g.t, &[(-9., 0.1, Pose::Down), (0.2, 0.5, Pose::Rest), (0.9, 0.3, Pose::Call), (1.9, 0.4, Pose::Rest)]);
+        (f.tint, f.flash, f.glow, f.fade) = (0xe8d8b8, (0xffe6b0, 1. - up), (GOLD, 1.), span(g.t, 0., 0.3));
+        ground_shadow(p, 800., 424., 260., up);
+        p.puppet(&f);
+        p.whisper(800., 48., 46., GOLD, span(g.t, 0.3, 0.4), format!("{} the Elder is gone", h.name));
+    }
+    p.glyph(Icon::ShadeBottom, 800., 690., 5000., 460., INK, 0.75);
+    p.whisper(800., 98., 24., MILK, span(g.t, 0.7, 0.4), "Take what it leaves. It gives, and it takes.");
     for (i, r) in all.iter().enumerate() {
-        let (gives, takes) = r.text();
-        choice(p, g, i, all.len(), Cmd::Relic(i), relic_icon(*r), r.name(), &[(gives, MILK), (takes, CORAL)]);
+        choice(p, g, i, all.len(), Cmd::Relic(i), 654., vec2(380., 440.), 0.85, |p, x, y, over| {
+            let (gives, takes) = r.text();
+            p.badge(relic_icon(*r), x, y - 98., 164., WHITE);
+            p.title(x, y + 26., 34., if over { GOLD } else { BONE }, r.name());
+            let n = p.prose(x, y + 72., 22., MILK, even(gives, 27), 0, gives) as f32;
+            p.prose(x, y + 72. + n * 29. + 12., 22., CORAL, even(takes, 27), 0, takes);
+        });
     }
 }
 /// The picture of a boon.
 pub fn boon_icon(b: Boon) -> &'static str {
     ["stride", "boon-second-wind", "boon-bulwark", "boon-landslide", "boon-daze", "boon-sleepwalk", "boon-domino", "boon-goad", "boon-rot", "boon-plague", "boon-wildfire", "boon-pyre"][b as usize]
 }
+/// Whose skill it was.
+fn teacher(s: Skill) -> String {
+    BODIES.into_iter().find(|b| b.skill() == s).map_or(String::new(), |b| format!("The {} taught you this", b.plural().to_lowercase()))
+}
 pub fn cards(p: &mut Canvas, g: &Game, all: &[Card]) {
     let Some(run) = g.run() else { return };
-    p.backdrop("fields/wood", 0., 0x8c97ad);
-    p.vignette(0.8);
     let h = &run.hero;
+    clearing(p, g, 0.45, vec3(0.5, 0.56, 0.8), 0xffc46a);
     let a = span(g.t, 0., 0.35);
-    p.glow(800., 330., 900., GOLD, 0.2 * a);
-    portrait(p, h.class as usize, 800., 112., 168.);
-    p.whisper(800., 232., 46., GOLD, a, format!("{} reaches level {}", h.class.name(), h.level));
-    p.whisper(800., 276., 19., MILK, a, "1 more max HP, and one of these.");
+    p.glyph(Icon::ShadeTop, 800., 90., 5000., 230., INK, 0.75);
+    p.whisper(800., 74., 50., GOLD, a, format!("{} reaches level {}", h.class.name(), h.level));
+    p.whisper(800., 126., 24., MILK, a, "1 more max HP, and one of these.");
+    let full = h.learned.len() >= h.slots();
     for (i, c) in all.iter().enumerate() {
-        match c {
-            Card::Boon(b) => choice(p, g, i, all.len(), Cmd::Card(i), boon_icon(*b), b.name(), &[(b.text(), MILK)]),
-            Card::Skill(s) => {
-                let from = BODIES.into_iter().find(|b| b.skill() == *s).map_or(String::new(), |b| format!("You learned this from the {}.", b.plural().to_lowercase()));
-                choice(p, g, i, all.len(), Cmd::Card(i), skill_icon(*s), s.name(), &[(s.text(), MILK), (&from, GOLD)]);
-            }
-        }
+        choice(p, g, i, all.len(), Cmd::Card(i), 520., vec2(400., 660.), 0.05, |p, x, y, over| {
+            let (icon, name, text) = match c { Card::Boon(b) => (boon_icon(*b), b.name(), b.text()), Card::Skill(s) => (skill_icon(*s), s.name(), s.text()) };
+            p.badge(icon, x, y - 134., 236., WHITE);
+            p.title(x, y + 26., 40., if over { GOLD } else { BONE }, name);
+            match c { Card::Skill(s) => facts(p, *s, x, y + 82., 1.), Card::Boon(_) => p.center(x, y + 80., 21., TEAL, "Always on") }
+            p.prose(x, y + 134., 24., MILK, even(text, 30), 0, text);
+            if let Card::Skill(s) = c { p.center(x, y + 252., 19., if full { CORAL } else { 0xd9c48a }, if full { "Another skill has to go".into() } else { teacher(*s) }) }
+        });
     }
+}
+/// How somebody has hunted: every way that killed, the most first. Returns the end of the row.
+fn ways(p: &mut Canvas, run: &Run, x: f32, y: f32, s: f32, a: f32) -> f32 {
+    let mut all: Vec<(i32, Way)> = WAYS.into_iter().map(|w| (run.lessons[w as usize], w)).filter(|l| l.0 > 0).collect();
+    all.sort_by_key(|l| (-l.0, l.1));
+    let step = s * 2.05;
+    let mut x = x - all.len() as f32 * step * 0.5;
+    for (n, w) in all {
+        emblem(p, w, x + s * 0.5, y, s, a);
+        p.whisper_left(x + s * 1.12, y, s * 0.5, BONE, a, n);
+        x += step;
+    }
+    x
 }
 /// The Hart kneels, and Mina's question is yours.
 pub fn mercy(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
-    p.backdrop("fields/end-dawn", 40., 0xb0b8c8);
-    p.vignette(0.8);
-    let (sheet, size) = wear(&run.hart(), p.art);
-    ground_shadow(p, 800., 640., size, 1.);
-    let mut f = figure(sheet, 800., 648., size * 1.5, -1., g.now);
-    f.now = Pose::Down.frame(false);
+    let down = span(g.t, 0.9, 0.7);
+    p.lens = (vec2(840., 560.), 1.04 + 0.05 * down);
+    p.backdrop("kit/heart-plate", 0., WHITE);
+    let light = Light { room: vec3(0.62, 0.66, 1.), sun: 0., lamps: vec![(vec2(820., 330.), 1000., 0.9, 0xffc98a), (vec2(890., 640.), 520., 0.45, 0xfff0d8)], beam: vec3(1.3, 1., 0.7), shine: 0.3, sky: -999., grade: 0.3 };
+    p.light(&light);
+    p.hour = Some(light);
+    snow(p, g, 0.8);
+    p.vignette(0.6);
+    let (sheet, _) = wear(&run.hart(), p.art);
+    ground_shadow(p, 890., 652., 470., 1.);
+    let mut f = figure(sheet, 890., 660., 720., -1., g.now);
+    scene(&mut f, false, g.t, &[(-9., 0.1, Pose::Rest), (0.9, 0.7, Pose::Down)]);
+    f.glow = (0xffe9c0, 0.5 * down);
     p.puppet(&f);
-    p.glyph(Icon::Dot, 800., 130., 1500., 330., INK, 0.55);
-    p.whisper(800., 96., 52., BONE, span(g.t, 0.1, 0.5), "The White Hart kneels");
-    p.whisper(800., 154., 24., MILK, span(g.t, 0.6, 0.5), "It knows everything you did here, and it waits.");
-    p.button(630., 800., 300., 80., "Let it live", Cmd::Judge(true), true);
-    p.button(970., 800., 300., 80., "End it", Cmd::Judge(false), false);
+    ground_shadow(p, 330., 690., 200., 1.);
+    p.puppet(&figure(hero_sheet(run.hero.class), 330., 698., 390., 1., g.now + 1.));
+    p.lens.1 = 1.;
+    p.glyph(Icon::ShadeTop, 800., 100., 5000., 260., INK, 0.85);
+    p.glyph(Icon::ShadeBottom, 800., 780., 5000., 290., INK, 0.85);
+    p.whisper(800., 70., 54., BONE, span(g.t, 0.9, 0.5), "The White Hart kneels");
+    p.whisper(800., 124., 24., MILK, span(g.t, 1.3, 0.5), "Its children learned all this from you.");
+    ways(p, run, 800., 176., 46., span(g.t, 1.5, 0.4));
+    for (x, label, line, mercy) in [(560., "Let it live", "It is a mother too. Let it go home.", true), (1040., "End it", "No more dark. No more Hart.", false)] {
+        p.button(x, 782., 340., 82., label, Cmd::Judge(mercy), mercy);
+        p.key(x - 184., 782., if mercy { "1" } else { "2" });
+        p.whisper(x, 846., 22., if mercy { GOLD } else { CORAL }, span(g.t, 1.7, 0.4), line);
+    }
 }
 pub fn goal_icon(g: Goal) -> &'static str {
     ["icons/goal-alpha", "icons/goal-lanterns", "icons/goal-stones", "icons/goal-cage", "icons/goal-elder", "icons/goal-hart"][g as usize]
@@ -300,6 +397,22 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
     p.glyph(Icon::ShadeBottom, 800., 640., 5000., 560., INK, 0.85);
     if won {
         p.glyph(Icon::Dot, if run.mercy { 560. } else { 800. }, 150., 1100., 420., INK, 0.5);
+        // What the wood has become stands behind them, and hunts nobody any more.
+        let mut all: Vec<&Hunter> = run.wood.iter().collect();
+        all.sort_by_key(|h| (h.id * 37) % 101);
+        let n = all.len();
+        for (i, h) in all.into_iter().enumerate() {
+            // The middle is free for whoever made it.
+            let side = if i * 2 < n { -1. } else { 1. };
+            let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 102. + side * 104.;
+            let (sheet, tall) = wear(h, p.art);
+            let a = span(g.t, 1.2 + 0.08 * i as f32, 0.5);
+            let y = 612. + (i % 2) as f32 * 40.;
+            ground_shadow(p, x, y - 2., tall * 0.5, a);
+            let mut f = figure(sheet, x, y, tall * (0.9 + 0.12 * (i % 2) as f32), -side, g.now);
+            (f.fade, f.tint) = (a, 0xc4c8d8);
+            p.puppet(&f);
+        }
         // The one who made it.
         let a = span(g.t, 0.9, 0.5);
         ground_shadow(p, 800. - 300. * (1. - span(g.t, 0.9, 1.5)), 690., 190., a);
@@ -323,29 +436,30 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
         });
         let n = line.len();
         for (i, h) in line.iter().enumerate() {
-            let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 270.;
+            // The one who did it stands large under the words, its fathers before it.
+            let last = i == n - 1;
+            let x = 1190. - (n - 1 - i) as f32 * (900. / n as f32).min(250.) - if last { 0. } else { 50. };
             let a = span(g.t, 1.4 + i as f32 * 0.45, 0.4);
             let (sheet, size) = wear(h, p.art);
-            ground_shadow(p, x, 660., size, a);
-            let mut f = figure(sheet, x, 668., size * 1.45, 1., g.now);
+            let size = size * if last { 1.95 } else { 1.25 };
+            ground_shadow(p, x, 654., size * 0.7, a);
+            let mut f = figure(sheet, x, 662., size, 1., g.now);
             f.fade = a;
-            if i == n - 1 { f.glow = (CORAL, 0.6) }
+            if last { f.glow = (CORAL, 0.6) }
             p.puppet(&f);
-            p.whisper(x, 702., 23., BONE, a, &h.name);
-            p.whisper(x, 729., 16., GRAY, a, rank(h));
-            if i > 0 { p.arrow(x - 135., 600., 34., 0., BONE, a * 0.8) }
+            p.whisper(x, 696., 23., if last { CORAL } else { BONE }, a, &h.name);
+            if !last { p.arrow(x + (900. / n as f32).min(250.) * 0.5, 680., 34., 0., BONE, a * 0.8) }
         }
     }
-    // What the wood has learned from you, the most first.
-    let mut ways: Vec<(i32, Way)> = WAYS.into_iter().map(|w| (run.lessons[w as usize], w)).filter(|l| l.0 > 0).collect();
-    ways.sort_by_key(|l| (-l.0, l.1));
-    for (i, (n, w)) in ways.iter().enumerate() {
-        let x = 800. + (i as f32 - (ways.len() - 1) as f32 * 0.5) * 108.;
-        crate::night::emblem(p, *w, x - 16., 764., 50., a);
-        p.whisper_left(x + 14., 764., 24., BONE, a, n);
+    // How you hunted, and what the wood became of it.
+    let row = ways(p, run, if run.wood.is_empty() { 800. } else { 740. }, 758., 54., a);
+    if let Some((gift, _)) = most(&run.wood).filter(|_| a > 0.9) {
+        p.arrow(row + 14., 760., 32., 0., GOLD, a);
+        p.badge(gift_icon(gift), row + 72., 758., 58., WHITE);
+        if p.inside(row + 72., 758., 64., 64.) { p.tip = Some((format!("Most of them have {}", gift.name()), gift.text().into())) }
     }
-    p.whisper(800., 804., 18., MILK, a, format!("Hunts {}     Kills {}     Falls {}     Level {}", run.hunt, run.kills, run.falls, run.hero.level));
-    p.button(800., 852., 320., 76., "To the surface", Cmd::Home, true);
+    p.whisper(800., 805., 19., MILK, a, format!("{} killed in {} hunts", run.kills, run.hunt));
+    p.button(800., 854., 320., 70., "To the surface", Cmd::Home, true);
 }
 
 pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
@@ -354,17 +468,24 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     match m {
         Menu::Swap(i) => {
             let Some(run) = g.run() else { return };
+            let Stage::Cards(all) = &run.stage else { return };
+            let Some(Card::Skill(new)) = all.get(i) else { return };
             let learned = &run.hero.learned;
-            p.card(800., 440., 700., 400., true);
-            p.title(800., 300., 34., BONE, "Which one goes?");
+            p.rect(800., 450., 5000., 3000., INK, 0.975);
+            p.whisper(800., 116., 46., BONE, 1., "Your hands are full. Which one goes?");
+            p.badge(skill_icon(*new), 800., 226., 112., WHITE);
+            p.whisper(800., 308., 28., GOLD, 1., format!("{} comes in for", new.name()));
             for (k, s) in learned.iter().enumerate() {
-                let x = 800. + (k as f32 - (learned.len() - 1) as f32 * 0.5) * 190.;
-                let over = p.hit(x, 430., 170., 180., Cmd::Swap(i, k));
-                p.badge(skill_icon(*s), x, 410., if over { 112. } else { 100. }, WHITE);
-                p.center(x, 490., 20., if over { GOLD } else { MILK }, s.name());
-                if over { p.tip = Some((s.name().into(), s.text().into())) }
+                let x = 800. + (k as f32 - (learned.len() - 1) as f32 * 0.5) * 350.;
+                let over = p.hit(x, 552., 320., 420., Cmd::Swap(i, k));
+                let y = if over { 544. } else { 552. };
+                p.card(x, y, 320., 420., over);
+                p.badge(skill_icon(*s), x, y - 82., 150., WHITE);
+                p.title(x, y + 26., 32., if over { CORAL } else { BONE }, s.name());
+                facts(p, *s, x, y + 74., 0.85);
+                p.prose(x, y + 116., 20., MILK, even(s.text(), 28), 0, s.text());
             }
-            p.button(800., 580., 220., 62., "Back", Cmd::Close, false);
+            p.button(800., 826., 220., 62., "Back", Cmd::Close, false);
         }
         Menu::Pause => {
             p.card(800., 450., 470., 700., true);
@@ -387,28 +508,28 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.button(930., 510., 230., 68., "Start over", Cmd::Heroes, false);
         }
         Menu::Help => {
-            p.card(800., 450., 900., 700., true);
-            p.title(800., 162., 42., BONE, "How to play");
+            p.card(800., 450., 1080., 780., true);
+            p.title(800., 128., 44., BONE, "How to play");
             let rows = [
-                ("ui/gem", "You have 3 action points a turn. A step costs 1, a skill 1 or 2. Every kill gives 1 back."),
-                ("ui/moon", "Red hexes are hit when you end your turn, whoever stands there. Push one of them in, and its friends do the work."),
-                ("icons/swift", "The wood learns from every kill. A child is born that knows the answer to how the last one died."),
-                ("icons/young", "Whoever you leave alive grows up, and has the children."),
-                ("icons/shell", "Every trait has a weak spot. Hit it the right way, and it hurts twice as much."),
-                ("ui/plate-dark", "You can go home whenever you like. Do what you came for, and you bring home the prize too."),
-                ("goods/part-0", "What they leave behind, Orrin makes into things to wear. Three of a kind make a piece."),
-                ("goods/amber", "Beasts in the den bring you something every night. One walks with you and lends your attack its trait."),
-                ("icons/elder", "Every fifth hunt is an Elder's: the one that has lived longest, with the two best answers."),
-                ("ui/skull", "The third fall is the last."),
+                ("ui/gem", "3 action points a turn. A step costs 1, a skill 1 or 2, a kill gives 1 back."),
+                ("", "Red hexes are hit when you end your turn. Push a beast into one."),
+                ("icons/swift", "Every kill teaches the wood. A child is born that knows the answer."),
+                ("icons/young", "Whoever you leave alive grows up and has the children."),
+                ("icons/shell", "Every trait has a weak spot. Hit it there, and it hurts double."),
+                ("icons/boots", "Go home when you like. Reach the goal first, and the prize is yours."),
+                ("goods/part-0", "Three parts of a kind make something to wear."),
+                ("icons/elder", "Every fifth hunt is an Elder's. Your third fall is the last."),
             ];
             for (i, (icon, text)) in rows.into_iter().enumerate() {
-                let y = 218. + i as f32 * 50.;
-                p.pic(icon, 450., y, 42., 42., WHITE, 1.);
-                let up = if wrap(text, 72).len() > 1 { 11.5 } else { 0. };
-                p.prose(494., y - up, 17.5, MILK, 72, -1, text);
+                let y = 206. + i as f32 * 66.;
+                if icon.is_empty() {
+                    p.pic("gen/hex", 382., y, 58., 45., CORAL, 0.9);
+                    p.glyph(Icon::Claw, 382., y, 30., 25., BONE, 1.);
+                } else { p.pic(icon, 382., y, 52., 52., WHITE, 1.) }
+                p.left(432., y, 23., MILK, text);
             }
-            p.button(655., 740., 260., 66., "Good", Cmd::Close, true);
-            p.button(945., 740., 260., 66., "Show me again", Cmd::Again, false);
+            p.button(655., 764., 260., 66., "Good", Cmd::Close, true);
+            p.button(945., 764., 260., 66., "Show me again", Cmd::Again, false);
         }
     }
 }
