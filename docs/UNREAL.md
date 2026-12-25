@@ -44,7 +44,7 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 
 ## Where it stands (25 December 2026)
 
-The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, two long random games (14,465 frames each, the last one under 0.5 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8 ms, at 1920x1080 under 10. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
+The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, two long random games (14,465 frames each, the last one under 0.5 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8 ms, at 1920x1080 about 10. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
 
 Never done: sound judged by ear, other computers than these two, Windows.
 
