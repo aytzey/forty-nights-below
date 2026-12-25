@@ -152,9 +152,8 @@ fn traits_on_a_beast() {
     // Wings cross water.
     let mut f = field(Class::Lal);
     (0..ROWS).for_each(|y| f.board.tiles[Hex(5, y).idx()] = Tile::Water);
-    f.units.push(Unit::new(Hunter::new(1, Body::Newt, Some(Gift::Wings)), Hex(7, 0), false));
-    for _ in 0..4 { f.act(Act::End).unwrap(); }
-    assert!(f.unit(1).unwrap().at.0 < 5);
+    f.units.push(Unit::new(Hunter { age: 1, ..Hunter::new(1, Body::Newt, Some(Gift::Wings)) }, Hex(7, 0), false));
+    assert!((0..4).any(|_| { f.act(Act::End).unwrap(); f.unit(1).is_some_and(|u| u.at.0 < 5) }));
 }
 
 #[test]

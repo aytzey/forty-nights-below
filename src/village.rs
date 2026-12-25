@@ -291,7 +291,7 @@ pub fn market(p: &mut Canvas, g: &Game) {
         let (x, y) = (980. + k as f32 * 78., 630.);
         let over = p.hit(x, y + 12., 74., 130., Cmd::SellItem(*i));
         piece(p, i, x, y - if over { 4. } else { 0. }, 80., WHITE, 0x8f7446);
-        amber(p, x - 18., y + 62., 17., if over { GOLD } else { MILK }, ITEM_WORTH / 2);
+        amber(p, x - 18., y + 62., 17., if over { GOLD } else { MILK }, PIECE * PART_WORTH);
         if over { p.tip = Some((i.name(), i.text())) }
     }
 }

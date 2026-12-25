@@ -69,6 +69,7 @@ fn every_board_is_fair() {
         let b = Board::make(goal, dice.pick(9) as u8, dice.pick(5), &mut dice);
         let map = b.flood(b.start, false, |h| b.tile(h) == Tile::Thorn);
         assert!(b.sites.iter().all(|&s| map.steps(s).is_some()), "{b:?}");
+        assert!(b.tiles.iter().filter(|&&t| t != Tile::Ground).count() >= 5, "a bare field: {b:?}");
         assert!(b.start.near().filter(|&h| b.tile(h) == Tile::Ground).count() >= 2, "{b:?}");
         assert!(Hex::all().filter(|&h| matches!(b.tile(h), Tile::Ground | Tile::Ice) && h.dist(b.start) > 3).count() >= 8, "room for the pack: {b:?}");
     }
