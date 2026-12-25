@@ -76,10 +76,9 @@ pub fn prey(f: &Fight) -> Option<(&Unit, bool)> {
     let foes = f.targets(0);
     let hits = |u: &Unit| {
         let left = f.after(Act::Use(0, u.at)).map_or(u.hp, |o| o.unit(u.id()).map_or(0, |v| v.hp));
-        // Whoever can't be hurt this way comes last.
         if left < u.hp { (u.hp + u.hp - left - 1) / (u.hp - left) } else { 99 }
     };
-    f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).map(|u| (u, hits(u))).min_by_key(|(u, n)| (*n, !u.crowned, u.hp)).map(|(u, n)| (u, n == 1))
+    f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).map(|u| (u, hits(u))).filter(|h| h.1 < 99).min_by_key(|(u, n)| (*n, !u.crowned, u.hp)).map(|(u, n)| (u, n == 1))
 }
 /// A step after which you can still strike, off the red.
 pub fn closer(f: &Fight) -> Option<Hex> {
