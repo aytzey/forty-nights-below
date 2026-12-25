@@ -598,6 +598,7 @@ impl Game {
         }
         let Some(Stage::Fight(f)) = self.save.run.as_ref().map(|r| &r.stage) else { return };
         let Some(show) = &mut self.show else { return };
+        show.calm = self.save.still;
         show.update(dt, f);
         self.cues.append(&mut show.sounds);
         if f.over.is_some() && !show.busy() && show.over.is_some_and(|o| o.1 > match o.0 { Outcome::Dead => 4., Outcome::Goal => 2.6, Outcome::Failed => 3. }) {

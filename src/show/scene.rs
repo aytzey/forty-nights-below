@@ -150,7 +150,7 @@ impl Show {
                     a.at
                 });
                 self.marks.push((id, hexes, -0.5));
-                self.close_in(at, 1.1, REAR - 0.5);
+                self.close_in(at, 1.3, 0.35, REAR - 0.7);
                 self.shake = 1.1;
                 self.cue("yelp", 0.8, 0.5);
                 self.cue("nightfall", 0.6, 0.8);
@@ -161,7 +161,7 @@ impl Show {
             Event::Great(id, hexes) => {
                 let who = Who::Unit(id);
                 self.strikes(who);
-                self.edge = 0;
+                self.look = None;
                 let body = self.actor(who).and_then(|a| {
                     a.act(&[(0., Pose::Wind), (0.18, Pose::Hit), (0.6, Pose::Rest)]);
                     a.travel([a.at], 0.26, 74.);
