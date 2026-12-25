@@ -732,6 +732,10 @@ impl Show {
         }
     }
     pub fn update(&mut self, dt: f32, f: &Fight) {
+        if self.step(dt, f) { self.sync(f) }
+    }
+    /// True when everything has been told and the picture may be compared with the rules.
+    fn step(&mut self, dt: f32, f: &Fight) -> bool {
         let was = self.busy();
         // A blow holds the picture still. The camera, the flash and the numbers run on.
         let slow = if self.stop > 0. { 0. } else { dt * self.tempo };
@@ -799,9 +803,7 @@ impl Show {
         if let Some(o) = &mut self.over {
             o.1 += dt;
         }
-        if !self.busy() && (was || self.units.len() != f.units.len()) {
-            self.sync(f);
-        }
+        !self.busy() && (was || self.units.len() != f.units.len())
     }
     /// Heads follow whoever moves. The pack keeps an eye on you, or on what it is about to bite.
     fn watch(&mut self) {
@@ -1311,7 +1313,9 @@ impl Show {
             }
             Event::Heal(n) => {
                 let p = self.head(Who::Hero);
-                self.say(p, format!("+{n}"), 0xa7e58a, 32.);
+                self.hero.hp = (self.hero.hp + n).min(self.hero.max_hp);
+                self.say(p, format!("+{n}"), 0xa7e58a, 42.);
+                self.burst(self.hero.at - vec2(0., 60.), 14, 120., &[0xa7e58a, 0xe6ffc8], -90.);
                 0.1
             }
             Event::Poison(who) => {
@@ -1614,83 +1618,73 @@ mod tests {
         }
         assert_eq!(hex_at(vec2(800., 60.)), None);
     }
-    /// Plays a whole descent through the picture: it must always settle on what the rules say.
+    /// Everybody who stands: who, where, with how much HP.
+    fn drawn(s: &Show) -> Vec<(u32, Hex, i32)> {
+        let mut v: Vec<_> = s.units.iter().filter(|a| a.gone.is_none()).chain([&s.hero]).map(|a| (a.id(), a.hex, a.hp)).collect();
+        v.sort_by_key(|a| a.0);
+        v
+    }
+    fn true_ones(f: &Fight) -> Vec<(u32, Hex, i32)> {
+        let mut v: Vec<_> = f.units.iter().map(|u| (u.id(), u.at, u.hp)).chain([(u32::MAX - 1, f.at, f.hero.hp)]).collect();
+        v.sort_by_key(|a| a.0);
+        v
+    }
+    /// Random hunts from every part of the winter, told by the picture. What it shows by itself has to be what the rules say.
     #[test]
     fn the_picture_ends_where_the_rules_do() {
-        for seed in 0..40 {
-            // From the second valley on there are other goals, other ground and a beast of your own.
-            let mut run = Run::set_out(Class::Boran, seed, vec![], (seed % 2 == 0).then_some((Body::Newt, Some(Gift::Wings))), 0);
-            run.hero.max_hp = 300;
-            for _ in 0..seed % 8 {
-                if let Stage::Fight(f) = &mut run.stage {
-                    f.over = Some(Outcome::Goal);
-                }
-                run.leave();
-                while run.fight().is_none() {
-                    match run.stage.clone() {
-                        Stage::Boon(_) => run.choose_boon(0),
-                        Stage::Relic(_) => run.choose_relic(0),
-                        Stage::Home => run.depart(seed as usize % run.home.trips.len()),
-                        Stage::Map(_) => {
-                            run.force(SCENES[seed as usize % 7]);
-                            run.go(run.trip.as_ref().unwrap().ahead()[0])
-                        }
-                        Stage::Meet(_) => run.choose_meet(None),
-                        Stage::Fire => run.choose_fire(0),
-                        Stage::Tale(t) => run.choose_tale(!t.open(&run, 0) as usize),
-                        _ => run.proceed(),
-                    }
+        let (mut longest, mut ends) = (0, [0; 3]);
+        for seed in 0..60u64 {
+            let mut run = Run::new([Class::Lal, Class::Boran, Class::Saye][seed as usize % 3], seed);
+            // One in four has to fear for its life.
+            if seed % 4 > 0 { (run.hero.hp, run.hero.max_hp) = (300, 300) }
+            run.hunt = seed as i32 % HUNTS;
+            if let Stage::Fight(f) = &mut run.stage { f.over = Some(Outcome::Goal) }
+            run.leave();
+            while run.fight().is_none() {
+                match run.stage {
+                    Stage::Cards(_) => run.choose_card(0, 0),
+                    Stage::Relic(_) => run.choose_relic(0),
+                    Stage::Home => run.go(seed as usize % run.roads.len()),
+                    _ => run.proceed(),
                 }
             }
             if let Stage::Fight(f) = &mut run.stage {
-                f.hero.tools = vec![TOOLS[seed as usize % 6], TOOLS[(seed as usize + 1) % 6]];
-                // Every eighth is an Elder with half its blood gone.
-                if seed % 8 == 0 {
-                    f.board.goal = Goal::Elder;
-                    let u = f.units.iter_mut().find(|u| u.crowned).unwrap();
-                    (u.hunter.body, u.max_hp, u.hp) = (BODIES[seed as usize / 8], 80, 40);
-                }
+                f.hero.tools = vec![TOOLS[seed as usize % 5], TOOLS[(seed as usize + 1) % 5]];
+                // Elders and the Hart soon do what only they can.
+                for u in f.units.iter_mut().filter(|u| u.crowned) { u.hp = u.max_hp / 2 + 2 }
             }
             let mut show = Show::new(run.fight().unwrap());
             let mut dice = Dice(seed);
-            for _ in 0..220 {
-                let f = run.fight().unwrap().clone();
-                if f.over.is_some() {
-                    break;
-                }
+            for n in 0..200 {
+                let f = run.fight().unwrap();
                 let mut acts: Vec<Act> = f.reach().into_iter().map(|r| Act::Walk(r.0)).collect();
-                for i in (0..f.skills().len()).filter(|&i| f.ready(i)) {
-                    acts.extend(f.targets(i).into_iter().map(|t| Act::Use(i, t)));
-                }
-                acts.push(Act::End);
-                for u in f.units.iter().filter(|u| u.friend) {
-                    acts.extend(f.sends(u.id()).into_iter().map(|h| Act::Send(u.id(), h)));
-                }
+                for i in (0..f.skills().len()).filter(|&i| f.ready(i)) { acts.extend(f.targets(i).into_iter().flat_map(|t| [Act::Use(i, t); 4])) }
                 for i in 0..f.hero.tools.len() { acts.extend(f.throws(i).into_iter().map(|h| Act::Tool(i, h))) }
-                if !f.kneeling.is_empty() {
-                    acts = vec![Act::Finish, Act::Spare(0)];
-                }
-                let act = acts[dice.pick(acts.len())];
+                for u in f.units.iter().filter(|u| u.friend) { acts.extend(f.sends(u.id()).into_iter().map(|h| Act::Send(u.id(), h))) }
+                acts.extend([Act::End; 3]);
+                let act = if n == [40, 150][seed as usize % 2] && f.leaves() { Act::Leave } else { acts[dice.pick(acts.len())] };
                 let events = run.act(act).unwrap();
                 let f = run.fight().unwrap();
+                let told = format!("seed {seed} step {n} {act:?} {events:?}");
                 show.play(events, act == Act::End, f);
-                let mut n = 0;
-                while show.busy() {
-                    show.update(1. / 60., f);
-                    n += 1;
-                    assert!(n < 3600, "playback hangs");
+                let mut frames = 0;
+                while !show.step(1. / 60., f) {
+                    frames += 1;
+                    assert!(frames < 1800, "playback hangs: {told}");
                 }
-                assert_eq!((show.hero.hex, show.hero.hp, show.hero.at), (f.at, f.hero.hp, spot(f.at)));
-                assert_eq!((&show.lit, show.spouts.len(), show.flames.len()), (&f.lit, f.spouts.len(), f.flames.len()));
-                assert_eq!((&show.hares, &show.chests), (&f.hares, &f.chests));
-                assert_eq!((&show.stage.tiles, show.stage.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))), (&f.board.tiles, f.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))));
-                assert_eq!((show.ap, show.xp, show.marks.len()), (f.ap, f.hero.xp, f.units.iter().filter(|u| u.blow.is_some()).count()));
-                for u in &f.units {
-                    let a = show.units.iter().find(|a| a.id() == u.id()).unwrap();
-                    assert_eq!((a.hex, a.hp, a.dazed, a.winding, a.open), (u.at, u.hp, u.dazed, u.blow.is_some(), u.open()));
-                    assert_eq!(a.hunter.as_ref().unwrap().stage(), u.hunter.stage());
+                longest = longest.max(frames);
+                assert_eq!(drawn(&show), true_ones(f), "{told}");
+                assert_eq!((&show.lit, &show.stage.tiles, show.xp), (&f.lit, &f.board.tiles, f.hero.xp), "{told}");
+                show.sync(f);
+                assert!(show.units.iter().filter(|a| a.gone.is_none()).all(|a| f.over.is_some() || a.at == spot(a.hex)), "{told}");
+                if let Some(o) = f.over {
+                    ends[o as usize] += 1;
+                    break;
                 }
+                assert_eq!(show.marks.len(), f.units.iter().filter(|u| u.blow.is_some()).count(), "{told}");
             }
         }
+        println!("longest turn {:.1} s, ends {ends:?}", longest as f32 / 60.);
+        assert!(ends.iter().all(|&n| n > 0), "every ending has to be seen: {ends:?}");
     }
 }

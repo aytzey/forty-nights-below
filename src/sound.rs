@@ -31,7 +31,7 @@ pub fn voice(h: &Hunter, m: Mood) -> (&'static str, f32) {
         Body::Newt => ["newt-hurt", "newt-call", "newt-happy"],
         Body::Hart => ["hart-hurt", "hart-call", "hart-happy"],
     }[m as usize];
-    (name, [1.22, 1., 0.86][h.stage()] * (0.94 + 0.12 * (h.id * 37 % 100) as f32 / 100.))
+    (name, [1.22, 1., 0.86][h.stage()] * (0.94 + 0.12 * (h.id % 100 * 37 % 100) as f32 / 100.))
 }
 
 /// The pieces for where you are. Several take turns. In a fight there is a calm one and one for danger.
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn the_music_believes_in_danger_early_and_in_safety_late() {
         let mut f = nights_rules::Run::new(nights_rules::Class::Lal, 5).fight().unwrap().clone();
-        f.board.goal = Goal::Seed;
+        f.board.goal = Goal::Stones;
         let mut at = |hp: i32, turn: i32, was| {
             (f.hero.hp, f.hero.max_hp, f.turn) = (hp, 100, turn);
             danger(&f, was)
