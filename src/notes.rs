@@ -45,11 +45,12 @@ fn go(key: Key, read: bool, h: Hex, text: impl Into<String>) -> Option<Note> {
 fn over(u: &Unit) -> Option<Vec2> {
     let (at, k) = far(spot(u.at));
     let tall = [172., 202., 232.][u.hunter.stage()] * if u.crowned { 0.95 } else { 0.76 };
-    Some(at - vec2(0., (tall + 10.) * k))
+    // Room for what the wood would learn from its death, when that hangs there.
+    Some(at - vec2(0., (tall + 44.) * k))
 }
 /// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
 const LOW: Vec2 = vec2(800., 744.);
-const HIGH: Vec2 = vec2(800., 158.);
+const HIGH: Vec2 = vec2(800., 130.);
 /// The button that ends the turn, and the one that takes you home, as battle/hud.rs draws them.
 const END: Option<Vec2> = Some(vec2(1475., 786.));
 const HOME: Option<Vec2> = Some(vec2(1258., 806.));
@@ -93,7 +94,7 @@ pub fn now(g: &Game) -> Option<Note> {
     match &run.stage {
         Stage::Fight(f) => fight(g, run, f).map(|n| Note { spot: free(f, &n), ..n }),
         // It has just happened before your eyes: a child got up with the answer.
-        Stage::Dusk(d) if d.born.iter().any(|b| b.why.is_some()) => page(Key::Night, 2.4, vec2(800., 812.), "The wood learns from you. However you kill them, their children are born with an answer."),
+        Stage::Dusk(d) if d.born.iter().any(|b| b.why.is_some()) => page(Key::Night, 2.4, vec2(800., 84.), "The wood learns from you. However you kill them, their children are born with an answer."),
         Stage::Home if g.town.climbs() => None,
         Stage::Home => match g.place {
             Place::Roads if run.roads.len() > 1 => page(Key::Roads, 0.8, vec2(800., 850.), "The same beasts come to every hunt. So pick the prize you want."),
@@ -150,14 +151,14 @@ fn weak(f: &Fight) -> Option<Note> {
     let has = |w: Way| match w { Way::Kin => true, Way::Slam => bar.iter().any(|k| k.push() > 0 || k.skill == Skill::Heave), w => bar.iter().any(|k| k.damage() > 0 && k.way() == w) };
     let u = f.units.iter().filter(|u| u.foe() && u.hunter.gift.is_some()).max_by_key(|u| (u.hunter.gift.unwrap().weak().is_some_and(&has), u.at.0))?;
     let how = [
-        "Quick now! But slam it into something, and it hurts double.",
-        "You can't push it, but its own kind hurts it double.",
-        "The others can't reach it, but every shot hurts it double.",
-        "Strike it, and its spines sting you. Fire hurts it double.",
-        "It spits, and it bursts when it dies. Don't stand beside it.",
-        "Fire can't hurt it, but a strike up close hurts double.",
+        "was born ready for shots. But slam it into something, and it hurts double.",
+        "was born ready for slams. But a blow of its own kind hurts it double.",
+        "was born ready for its own kind. But a shot hurts it double.",
+        "was born ready for strikes up close. But fire hurts it double.",
+        "spits from afar, and it bursts when it dies. Don't stand beside it then.",
+        "was born ready for fire. But a strike up close hurts it double.",
     ][u.hunter.gift.unwrap() as usize];
-    note(Key::Weak, true, over(u), format!("{} was born ready for you. {how}", u.hunter.name))
+    note(Key::Weak, true, over(u), format!("{} {how}", u.hunter.name))
 }
 /// The small things, each when it is about to count.
 fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
