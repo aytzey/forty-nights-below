@@ -180,12 +180,13 @@ impl Run {
                 pack[..=i.min(self.wood.len().saturating_sub(1))].rotate_right(1);
             }
             Goal::Elder => {
+                let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0);
                 if let Some(h) = self.heir() {
                     pack.retain(|o| o.id != h.id);
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(lab("might", 3) + lab("mightup", 5) * self.hunt / LAND);
+                might = Some(lab("might", 4) + lab("mightup", 4) * self.hunt / LAND + lab("mightage", 2) * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());

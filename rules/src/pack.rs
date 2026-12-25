@@ -181,10 +181,10 @@ impl Hunter {
         if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + lab("hp", 0) + [0, 1, 3][self.stage()] + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + lab("hp", 0) + [0, lab("h1", 2), lab("h2", 5)][self.stage()] + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
-        self.body.base().1 + (self.stage() == 2) as i32 + lab("bite", 0)
+        self.body.base().1 + [0, lab("b1", 1), lab("b2", 2)][self.stage()]
     }
     pub fn speed(&self) -> i32 {
         self.body.base().2 + (self.stage() > 0) as i32 + 2 * self.has(Gift::Swift) as i32

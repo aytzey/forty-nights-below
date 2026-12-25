@@ -14,6 +14,8 @@ fn main() {
             "rash" => (Bot::Think, false), "rush" => (Bot::Rush, false), "blind" => (Bot::Blind, false), "shy" => (Bot::Shy, false), "still" => (Bot::Think, true), "human" => (Bot::Human, false), "hstill" => (Bot::Human, true),
             "shot" => (Bot::Likes(Way::Shot), false), "strike" => (Bot::Likes(Way::Strike), false), "slam" => (Bot::Likes(Way::Slam), false),
             "fire" => (Bot::Likes(Way::Fire), false), "kin" => (Bot::Likes(Way::Kin), false), "venom" => (Bot::Likes(Way::Venom), false),
+            "coward" => (Bot::Coward, false), "rooted" => (Bot::Rooted, false),
+            "shot2" => (Bot::Turns(Way::Shot), false), "strike2" => (Bot::Turns(Way::Strike), false), "slam2" => (Bot::Turns(Way::Slam), false), "fire2" => (Bot::Turns(Way::Fire), false), "kin2" => (Bot::Turns(Way::Kin), false),
             _ => (Bot::Think, false),
         };
         let t0 = std::time::Instant::now();

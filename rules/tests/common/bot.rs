@@ -16,6 +16,21 @@ pub enum Bot {
     Human,
     /// Fights like Think but never looks at the marked hexes.
     Blind,
+    /// Likes one way for five hunts, then the one that hurts its answer, and on around the wheel.
+    Turns(Way),
+    /// Goes home from everything it can go home from.
+    Coward,
+    /// Never leaves the hex it starts on.
+    Rooted,
+}
+impl Bot {
+    /// What it is after in this hunt.
+    fn tonight(self, hunt: i32) -> Bot {
+        match self {
+            Bot::Turns(w) => Bot::Likes((1..(hunt + 4) / 5).fold(w, |w, _| w.gift().weak().unwrap_or(Way::Slam))),
+            b => b,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rules {
@@ -74,8 +89,12 @@ pub struct Trip {
     pub notes: Vec<Note>,
 }
 
-fn fast(h: &Hunter) -> bool {
-    h.speed() > 1
+pub fn fast(h: &Hunter) -> bool {
+    h.has(Gift::Swift)
+}
+/// Whoever has this way in hand from the start.
+pub fn master(w: Way) -> Option<Class> {
+    match w { Way::Shot => Some(Class::Lal), Way::Strike => Some(Class::Boran), Way::Fire => Some(Class::Saye), _ => None }
 }
 fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
     let fc = f.night_of(false);
@@ -118,7 +137,7 @@ fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
     s - a.drain as f32 * 2.
 }
 fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
-    let mut v: Vec<Act> = f.reach().into_iter().map(|(h, _)| Act::Walk(h)).collect();
+    let mut v: Vec<Act> = if bot == Bot::Rooted { vec![] } else { f.reach().into_iter().map(|(h, _)| Act::Walk(h)).collect() };
     for i in 0..f.skills().len() {
         if f.ready(i) && (bot != Bot::Rush || f.skills()[i].damage() == 0) {
             v.extend(f.targets(i).into_iter().map(|h| Act::Use(i, h)));
@@ -177,6 +196,7 @@ fn hurt(ev: &[Event]) -> i32 {
     ev.iter().map(|e| if let Event::Hurt(Who::Unit(_), n) = e { *n } else { 0 }).sum()
 }
 pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
+    let bot = bot.tonight(run.hunt);
     let f = run.fight().unwrap();
     let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
     for _ in 0..30 {
@@ -186,6 +206,10 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
         let marks: Vec<(bool, bool)> = f.units.iter().filter(|u| u.foe()).map(|u| (fast(&u.hunter), f.marks(u).contains(&f.at))).collect();
         let c = |s: bool, m: bool| marks.iter().filter(|k| k.0 == s && (!m || k.1)).count() as i32;
         n.threat.push((f.turn, c(true, true), c(true, false), c(false, true), c(false, false)));
+        if bot == Bot::Coward && f.leaves() {
+            run.act(Act::Leave).unwrap();
+            break;
+        }
         let (acts, ties) = plan(&f, bot, 6);
         n.ties += (ties > 1) as i32;
         let (hp, max) = (f.hero.hp, f.hero.max_hp);
