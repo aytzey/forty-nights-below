@@ -1,6 +1,6 @@
 //! Mina's notebook: how they hunt, one line at a time, when it matters, and never twice.
 //! It only points. Whatever you do instead is done, and a line you had time to read goes when you go on.
-use crate::{battle::TITLE, game::*, paint::*, show::*, village::Place};
+use crate::{battle::{TITLE, crown}, game::*, paint::*, show::*, village::Place};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -14,7 +14,7 @@ impl Key {
 pub struct Note {
     pub key: u8,
     pub text: String,
-    /// What it is about: a place on the page the arrow points down at, and a hex to go round.
+    /// What it is about: a place on the page the arrow points down at, and the hex that glows.
     pub at: Option<Vec2>,
     pub hex: Option<Hex>,
     /// It is only told. The others wait until you have done it.
@@ -41,12 +41,11 @@ fn go(key: Key, read: bool, h: Hex, text: impl Into<String>) -> Option<Note> {
     let (at, k) = far(spot(h));
     note(key, read, Some(at + vec2(0., 30. * k)), text).map(|n| Note { hex: Some(h), ..n })
 }
-/// Over the head of whoever stands there.
-fn over(u: &Unit) -> Option<Vec2> {
+/// The same about somebody on the board: the arrow is over its head, with room for what the wood would learn from its death.
+fn who(key: Key, read: bool, u: &Unit, text: impl Into<String>) -> Option<Note> {
     let (at, k) = far(spot(u.at));
-    let tall = [172., 202., 232.][u.hunter.stage()] * if u.crowned { 0.95 } else { 0.76 };
-    // Room for what the wood would learn from its death, when that hangs there.
-    Some(at - vec2(0., (tall + 44.) * k))
+    let tall = [172., 202., 232.][u.hunter.stage()] * crown(Some(&u.hunter)) + if u.crowned { 60. } else { 30. };
+    note(key, read, Some(at - vec2(0., tall * k)), text).map(|n| Note { hex: Some(u.at), ..n })
 }
 /// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
 const LOW: Vec2 = vec2(800., 744.);
@@ -118,8 +117,8 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         let does = ["shoot", "strike", "burn"][f.hero.class as usize];
         let out = g.clear.filter(|_| f.ap <= f.cost(0));
         match prey(f) {
-            Some((u, true)) => return note(Key::Kill, false, over(u), format!("{}Click {} to {does} it. A kill gives you a flame back.", if first { "Now you. " } else { "" }, u.hunter.name)),
-            Some((u, _)) if first => return note(Key::Hit, false, over(u), format!("Now you. Click {} to {does} it. That costs two flames.", u.hunter.name)),
+            Some((u, true)) => return who(Key::Kill, false, u, format!("{}Click {} to {does} it. A kill gives you a flame back.", if first { "Now you. " } else { "" }, u.hunter.name)),
+            Some((u, _)) if first => return who(Key::Hit, false, u, format!("Now you. Click {} to {does} it. That costs two flames.", u.hunter.name)),
             None if first && out.is_none() && let Some(h) = closer(f) => return go(Key::Hit, false, h, "Nobody is in reach. Go closer, but keep off the red."),
             _ => {}
         }
@@ -130,20 +129,21 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
         return note(Key::Leave, true, HOME, "You have what you came for. Go home, or hunt on. Whoever you leave alive grows up.");
     }
-    if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) && let Some(n) = told(note(Key::Crown, true, over(u), format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
+    if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) && let Some(n) = told(who(Key::Crown, true, u, format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
         return Some(n);
     }
     if Key::Stones.new(g) && f.board.goal == Goal::Stones && let Some(h) = f.next_site() && let Some(n) = told(note(Key::Stones, true, Some(far(spot(h) - vec2(0., 110.)).0), "You can't break the stones, but they can. Stand so that one is in their way.")) {
         return Some(n);
     }
     if Key::Cub.new(g) && f.turn > 2 && let Some(u) = f.units.iter().find(|u| u.friend && !f.sends(u.id()).is_empty()) {
-        return note(Key::Cub, false, over(u), format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
+        return who(Key::Cub, false, u, format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
     }
     if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && !f.targets(1).is_empty() {
         let k = f.skills()[1].skill;
         return note(Key::Skill, false, None, format!("Press 2 for {}. {}", k.name(), k.text()));
     }
-    told(tell(g, run, f))
+    // Whoever is about to fall has other worries.
+    told(tell(g, run, f)).filter(|_| !g.omen.dead)
 }
 /// Somebody who was born with an answer, and the way that hurts it twice as much. The first who has one you can use.
 fn weak(f: &Fight) -> Option<Note> {
@@ -158,7 +158,7 @@ fn weak(f: &Fight) -> Option<Note> {
         "spits from afar, and it bursts when it dies. Don't stand beside it then.",
         "was born ready for fire. But a strike up close hurts it double.",
     ][u.hunter.gift.unwrap() as usize];
-    note(Key::Weak, true, over(u), format!("{} {how}", u.hunter.name))
+    who(Key::Weak, true, u, format!("{} {how}", u.hunter.name))
 }
 /// The small things, each when it is about to count.
 fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {

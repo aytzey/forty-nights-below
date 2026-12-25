@@ -107,7 +107,7 @@ fn the_notebook_teaches_every_hero_to_hunt() {
                 let c = match note.filter(|n| !n.read || f.quest == Quest::Won) {
                     Some(n) if n.key == Key::End as u8 => Cmd::End,
                     Some(n) if n.key == Key::Leave as u8 => Cmd::Leave,
-                    Some(n) if n.hex.is_some() => Cmd::Walk(n.hex.unwrap()),
+                    Some(n) if let Some(h) = n.hex.filter(|&h| f.unit_at(h).is_none()) => Cmd::Walk(h),
                     // Off the red, strike, and end the turn.
                     _ if f.quest == Quest::Won => Cmd::Leave,
                     _ if f.ap <= 2 && let Some(h) = notes::way_out(f) => Cmd::Walk(h),

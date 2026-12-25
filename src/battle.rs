@@ -26,7 +26,7 @@ fn salt(h: Hex, n: u64) -> usize {
     Dice(h.idx() as u64 * 977 + n).draw() as usize >> 8
 }
 /// How high the head is, as a part of the cell.
-fn crown(h: Option<&Hunter>) -> f32 {
+pub fn crown(h: Option<&Hunter>) -> f32 {
     h.map_or(0.9, |h| [0.66, 0.74, 0.84, 0.76, 0.68, 0.62, 0.92][h.body as usize])
 }
 /// Of a shot that follows somebody only the end counts: whoever stands on the way there.
