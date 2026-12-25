@@ -152,13 +152,12 @@ pub fn chip(p: &mut Canvas, f: &Fight, s: &Show) {
         (_, Some(q)) => (scene_icon(q.scene).into(), q.scene.name(), q.scene.text()),
         _ => return,
     };
-    let w = 116. + text.chars().count().max(name.chars().count()) as f32 * 8.2 + 24.;
-    p.rect(w * 0.5, 110., w, 76., INK, 0.72);
-    p.rect(62., 110., 84., 64., 0x05090d, 1.);
-    p.rect(62., 110., 80., 60., if old.is_some() { CORAL } else { 0x8f7446 }, 1.);
-    if old.is_some() { p.pic(&pic, 62., 110., 56., 56., WHITE, 1.) } else { p.pic(&pic, 62., 110., 76., 56., WHITE, 1.) }
-    p.whisper_left(116., 96., 22., if old.is_some() { CORAL } else { GOLD }, 1., name);
-    p.whisper_left(116., 122., 17., MILK, 1., text);
+    let c = if old.is_some() { CORAL } else { GOLD };
+    p.pic("gen/glow", 200., 150., 1100., 190., INK, 0.95);
+    p.pic(&pic, 62., 146., if old.is_some() { 60. } else { 78. }, 60., WHITE, 1.);
+    p.pic("ui/slot", 62., 146., if old.is_some() { 74. } else { 94. }, 74., if old.is_some() { 0xff9a80 } else { WHITE }, 1.);
+    p.left(118., 134., 23., c, name);
+    p.left(118., 161., 18., MILK, text);
 }
 /// An Elder rears: its name, what it does, and nothing else on the page.
 pub fn rear(p: &mut Canvas, f: &Fight, s: &Show) {
@@ -171,11 +170,11 @@ pub fn rear(p: &mut Canvas, f: &Fight, s: &Show) {
     p.whisper(800., 208., 23., BONE, a, text);
 }
 /// What a hex of the scene does, for whoever wonders.
-pub fn tip(f: &Fight, h: Hex) -> Option<String> {
+pub fn tip(f: &Fight, h: Hex) -> Option<(String, String)> {
     let q = f.play.as_ref().filter(|q| q.hexes.contains(&h))?;
-    Some(match q.scene {
+    Some((q.scene.name().into(), match q.scene {
         Scene::Herd => format!("The herd runs here when the turn ends: {TRAMPLE} HP, and it takes you along."),
         Scene::Sleeper => format!("Older than the Elders. Wake it, and it takes {ROAR} HP from everybody within 2 hexes."),
         _ => return None,
-    })
+    }))
 }

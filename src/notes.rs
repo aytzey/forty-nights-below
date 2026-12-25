@@ -1,5 +1,5 @@
 //! Mina's notebook: how they hunt and how home works. One line at a time, when it matters, and never twice.
-use crate::{battle::TITLE, game::*, paint::*, show::*, village::Place};
+use crate::{battle::{self, TITLE}, game::*, paint::*, show::*, village::Place};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -24,7 +24,7 @@ fn note(key: Key, read: bool, at: Option<Vec2>, text: impl Into<String>) -> Opti
 }
 /// Over the head of whoever stands there.
 fn over(h: Hex) -> Option<Vec2> { Some(spot(h) - vec2(0., 128.)) }
-const END: Option<Vec2> = Some(vec2(1420., 752.));
+const END: Option<Vec2> = Some(battle::END);
 
 /// The hexes the pack will hit tonight.
 fn red(f: &Fight) -> Vec<Hex> { f.units.iter().filter(|u| u.foe()).flat_map(|u| f.marks(u)).collect() }
@@ -98,19 +98,16 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
             None => note(Key::Hit, false, None, "Nobody is in reach. Walk up to them, but keep off the red."),
         };
     }
-    // The bar in the middle: skills first, then your beasts.
-    let (skills, mine) = (f.skills(), f.units.iter().filter(|u| u.friend).count());
-    let places = (skills.len() + mine) as f32 + if mine > 0 { 0.3 } else { 0. };
-    let slot = |i: f32| Some(vec2(800. - (places - 1.) * 52. + i * 104., 778.));
+    let slot = |i: usize| battle::bar(f).get(i).map(|b| vec2(b.1, 796.));
     if Key::Cub.new(g) && let Some(u) = f.units.iter().find(|u| u.friend && !u.sent && !u.dazed).filter(|u| !f.sends(u.id()).is_empty()) {
         return note(Key::Cub, false, over(u.at), format!("{} fights for you, once a turn. Click it, then a golden hex.", u.hunter.name));
     }
     if Key::Skill.new(g) && f.ready(1) && !f.targets(1).is_empty() {
-        let k = skills[1].skill;
-        return note(Key::Skill, false, slot(1.), format!("{}. {} Click it, then a golden hex.", k.name(), k.text()));
+        let k = f.skills()[1].skill;
+        return note(Key::Skill, false, slot(1), format!("{}. {} Click it, then a golden hex.", k.name(), k.text()));
     }
     if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
-        return note(Key::Leave, true, Some(vec2(1420., 640.)), "You have what you came for. Go home now, or stay for more. Whoever lives is older tomorrow, and whoever dies teaches the others.");
+        return note(Key::Leave, true, Some(vec2(1258., 806.)), "You have what you came for. Go home now, or stay for more. Whoever lives is older tomorrow, and whoever dies teaches the others.");
     }
     if Key::More.new(g) && let Some(h) = f.track.filter(|_| f.turn > 1) {
         return Some(Note { hex: Some(h), ..note(Key::More, true, Some(spot(h) - vec2(0., 52.)), "Tracks. The next one comes out of the wood here when your turn ends, unless somebody stands on them.")? });
