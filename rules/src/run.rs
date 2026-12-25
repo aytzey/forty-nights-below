@@ -265,7 +265,7 @@ impl Run {
             return;
         }
         self.hoard = road.goal == Goal::Elder && outcome == Outcome::Goal;
-        if self.hoard { self.trophy = self.heir() }
+        if self.hoard { self.trophy = self.heir().and_then(|h| f.dead.iter().find(|d| d.0.id == h.id)).map(|d| d.0.clone()) }
         for g in 0..6 { self.camp.parts[g] += spoils.parts[g] }
         self.camp.amber += spoils.amber;
         match spoils.prize.clone() {
