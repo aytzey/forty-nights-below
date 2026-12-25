@@ -166,7 +166,7 @@ pub unsafe extern "C" fn nights_played(n: *mut Nights, id: u32) {
 fn both_sides_of_the_door_agree() {
     use std::mem::{offset_of, size_of};
     assert_eq!((size_of::<Input>(), offset_of!(Input, hit), offset_of!(Input, focused)), (32, 20, 28));
-    assert_eq!((size_of::<Corner>(), size_of::<Piece>(), offset_of!(Piece, coat)), (32, 84, 20));
+    assert_eq!((size_of::<Corner>(), size_of::<Piece>(), offset_of!(Piece, coat)), (32, 116, 20));
     assert_eq!((size_of::<Page>(), offset_of!(Page, loops), offset_of!(Page, quit)), (80, 48, 77));
     assert_eq!((size_of::<Bed>(), size_of::<Call>(), size_of::<Picture>(), offset_of!(Picture, bytes)), (24, 16, 48, 40));
 }

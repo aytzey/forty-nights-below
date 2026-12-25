@@ -49,7 +49,6 @@ private:
 	UPROPERTY() TMap<uint32, TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundWave>> Waves;
 	Nights* Game = nullptr;
-#if !UE_BUILD_SHIPPING
 	/** -NightsTape=file: an evening recorded by examples/snap.rs plays instead of the player, takes its pictures, tells its times and quits. */
 	void Tape(NightsInput& In);
 	FString ReelFile;
@@ -57,7 +56,6 @@ private:
 	int32 Beat = 0;
 	double Since = 0;
 	TArray<float> Took, Drew;
-#endif
 	bool Full = false;
 };
 

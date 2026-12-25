@@ -33,7 +33,7 @@ namespace
 	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
 	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
 		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
-	const FName SheetName("Sheet"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp" };
+	const FName SheetName("Sheet"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp", "Lamp", "Hue" };
 	FLinearColor Four(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
 }
 
@@ -88,9 +88,7 @@ void ANightsStage::BeginPlay()
 	// Beside the program when it is installed, in the source tree otherwise.
 	FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
 	if (!IFileManager::Get().DirectoryExists(*Art)) Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
-#if !UE_BUILD_SHIPPING
 	if (FParse::Value(FCommandLine::Get(), TEXT("NightsTape="), ReelFile)) FFileHelper::LoadFileToArray(Reel, *ReelFile);
-#endif
 	Game = nights_open(TCHAR_TO_UTF8(*Art));
 	if (APlayerController* Who = GetWorld()->GetFirstPlayerController())
 	{
@@ -113,9 +111,7 @@ void ANightsStage::Tick(float Dt)
 	Super::Tick(Dt);
 	if (!Game) return;
 	NightsInput In = Hands(Dt);
-#if !UE_BUILD_SHIPPING
 	Tape(In);
-#endif
 	const float Scale = FMath::Max(FMath::Min(In.Size[0] / Wide, In.Size[1] / High), 0.01f);
 	Eye->SetFieldOfView(FMath::RadiansToDegrees(2 * FMath::Atan(In.Size[0] / Scale / 2 / Far)));
 	NightsPage Page;
@@ -157,21 +153,22 @@ NightsInput ANightsStage::Hands(float Dt) const
 	return In;
 }
 
-#if !UE_BUILD_SHIPPING
 void ANightsStage::Tape(NightsInput& In)
 {
 	if (Reel.IsEmpty()) return;
 	const double Now = FPlatformTime::Seconds();
 	if (Beat == Reel.Num() / int32(sizeof(NightsInput)))
 	{
-		const auto Tell = [](TArray<float>& T, const TCHAR* What)
+		FString Said;
+		const auto Tell = [&Said](TArray<float>& T, const TCHAR* What)
 		{
 			if (T.IsEmpty()) return;
 			T.Sort();
-			UE_LOG(LogTemp, Display, TEXT("Nights: %s, %d frames, half under %.2f ms, 99 of 100 under %.2f ms, worst %.1f ms"), What, T.Num(), T[T.Num() / 2], T[T.Num() * 99 / 100], T.Last());
+			Said += FString::Printf(TEXT("%s, %d frames, half under %.2f ms, 99 of 100 under %.2f ms, worst %.1f ms\n"), What, T.Num(), T[T.Num() / 2], T[T.Num() * 99 / 100], T.Last());
 		};
 		Tell(Took, TEXT("frame"));
 		Tell(Drew, TEXT("graphics card"));
+		FFileHelper::SaveStringToFile(Said, *(FPaths::GetPath(ReelFile) / TEXT("ue/times.txt")));
 		Reel.Empty();
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 		return;
@@ -191,7 +188,6 @@ void ANightsStage::Tape(NightsInput& In)
 	In.Dt = 0;
 	In.Hit = 0;
 }
-#endif
 
 void ANightsStage::Pictures()
 {
@@ -273,8 +269,8 @@ void ANightsStage::Paint(const NightsPage& Page)
 			if (Worn[Row] == Rack.Num()) Rack.Add(UMaterialInstanceDynamic::Create(Styles[int32(P.Kind)], this));
 			UMaterialInstanceDynamic* Coat = Rack[Worn[Row]++];
 			Coat->SetTextureParameterValue(SheetName, Image->Texture);
-			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp };
-			for (int32 K = 0; K < 4; K++) Coat->SetVectorParameterValue(CoatNames[K], Four(Values[K]));
+			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp, P.Lamp, P.Hue };
+			for (int32 K = 0; K < UE_ARRAY_COUNT(CoatNames); K++) Coat->SetVectorParameterValue(CoatNames[K], Four(Values[K]));
 			Wears = Coat;
 		}
 		F->Pieces.Add({ int32(P.First), int32(P.Count), Wears->GetRenderProxy() });

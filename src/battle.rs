@@ -264,12 +264,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
                 let up = s.stage.grown(h);
                 let q = c + s.jolt.1 * 10. * hit + vec2(0., (1. - up) * 60.);
-                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up);
+                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up, light.lamp(c));
             }
             Stand::Bush(h, n) => {
                 let (c, k) = (spot(h), salt(h, 11 + n as u64));
                 let (kind, w, tall, y) = [(["thorn1", "thorn2"][k % 2], 168., [0.62, 0.55][k % 2], 27.), ("thorn3", 156., 0.43, 49.)][n];
-                p.lit(&format!("kit/{ground}-{kind}"), c.x + (k / 5 % 14) as f32 - 7., c.y + y - w * tall * 0.5, w, w * tall, k / 3 % 2 == 0, light.at(c, 0.62));
+                p.lit(&format!("kit/{ground}-{kind}"), c.x + (k / 5 % 14) as f32 - 7., c.y + y - w * tall * 0.5, w, w * tall, k / 3 % 2 == 0, light.at(c, 0.62), light.lamp(c));
             }
             Stand::Old(h) => scene::old(p, g, s, h, &light),
             Stand::Hole(h) => scene::hole(p, g, s, h, &light),
@@ -288,14 +288,14 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 p.glyph(Icon::Dot, c.x, c.y + 16., 92., 26., 0x030608, 0.5);
                 if shut { p.glow(c.x, c.y - 14., 170. + 20. * pulse, GOLD, 0.35) }
                 let (w, tall) = if shut { (84., 82.) } else { (72., 85.) };
-                p.lit(if shut { "props/chest" } else { "props/chest-open" }, c.x, c.y + 26. - tall * 0.5, w, tall, false, light.at(c, 1.));
+                p.lit(if shut { "props/chest" } else { "props/chest-open" }, c.x, c.y + 26. - tall * 0.5, w, tall, false, light.at(c, 1.), light.lamp(c));
             }
             Stand::Hare(h) => {
                 let c = spot(h);
                 let scared = marks.iter().any(|m| m.1.contains(&h)) && s.dusk < 0.5;
                 let came = (s.hopped / 0.42).min(1.);
                 let mut hare = Puppet {
-                    sheet: "props/hare".into(), x: c.x, y: c.y + 24., h: 156., face: if c.x > s.hero.at.x { -1. } else { 1. }, glow: (0x0a1116, 1.), light: light.at(c, 1.),
+                    sheet: "props/hare".into(), x: c.x, y: c.y + 24., h: 156., face: if c.x > s.hero.at.x { -1. } else { 1. }, glow: (0x0a1116, 1.), light: light.at(c, 1.), lamp: light.lamp(c),
                     breath: (g.now * 3.1).sin() * 0.03, t: g.now + c.x, ..default()
                 };
                 // Now and then it sits up and listens.
@@ -338,7 +338,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     p.pic("props/open", a.at.x, a.at.y + 14., 172. * k, 134. * k, WHITE, 1.);
                 }
                 let mut fig = puppet(a, g, p.art);
-                fig.light = light.at(a.at, 0.92);
+                (fig.light, fig.lamp) = (light.at(a.at, 0.92), light.lamp(a.at));
                 let wide = fig.h * if a.hero() { 0.5 } else { 0.68 };
                 shadow(p, a, wide);
                 if a.hero() {
@@ -655,9 +655,40 @@ fn block(place: &str, k: usize) -> (&'static str, f32, f32) {
         _ => [("rock", 164., 0.95), ("stone", 158., 1.036), ("tree", 166., 0.933)][k % 3],
     }
 }
+/// The hour and every lamp of this valley.
+fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
+    let (day, night) = match place {
+        "frost" => (vec3(1.05, 1.1, 1.22), vec3(0.17, 0.27, 0.48)),
+        "grotto" => (vec3(1.1, 1.3, 1.3), vec3(0.17, 0.3, 0.44)),
+        "brink" => (vec3(1.35, 1.25, 1.45), vec3(0.26, 0.25, 0.5)),
+        "heart" => (vec3(1.42, 1.3, 1.1), vec3(0.4, 0.34, 0.36)),
+        _ => (vec3(1.42, 1.3, 1.1), vec3(0.17, 0.27, 0.48)),
+    };
+    // While the pack acts the ground goes dark and the figures stay lit.
+    let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.15 * s.dusk));
+    let mut l = Light { room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![] };
+    let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
+    l.lamps.push((s.hero.at, 330., 0.35 + 1.5 * dark, 0xffc890));
+    if matches!(f.board.goal, Goal::Seed | Goal::Cage | Goal::Flight) {
+        l.lamps.push((spot(f.board.gate), 360., 0.35 + 2.4 * dark, 0xffb850));
+    }
+    for (i, &h) in f.board.sites.iter().enumerate() {
+        let (r, c) = match f.board.goal {
+            Goal::Lanterns if !s.lit.get(i).copied().unwrap_or(false) => continue,
+            Goal::Lanterns | Goal::Fire => (420. * flick, 0xff9a40),
+            _ => (300., 0xffd890),
+        };
+        l.lamps.push((spot(h), r, 0.4 + 2.6 * dark, c));
+    }
+    l.lamps.extend(s.hares.iter().map(|&h| (spot(h) - vec2(0., 20.), 150., 0.45 + 1.3 * dark, 0xfff0d8)));
+    l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.6 + 1.6 * dark, 0xff7a30)));
+    l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
+    l
+}
 #[expect(clippy::too_many_arguments)]
 /// Everything the light falls on: grooves, small finds, holes and shadows. Then the light, then what you can do and what will hurt.
 fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark: f32, marks: &[(u32, Vec<Hex>, f32)], reach: &[(Hex, i32)]) -> Light {
+    let l = lamps(g, f, s, place, dark);
     let full = |p: &mut Canvas, name: &str, h: Hex, k: f32, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, c, a);
     for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground) {
         let k = salt(h, 7);
@@ -701,42 +732,16 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         match f.board.tile(h) {
             Tile::Rock => {
                 let (kind, w, tall) = block(place, k);
-                p.cast(&format!("kit/{place}-{kind}"), 1., 0, k / 7 % 2 == 0 && kind != "stone", 0.985, c.x, c.y + 39., w, w * tall, 0.8);
+                p.cast(&format!("kit/{place}-{kind}"), 1., 0, k / 7 % 2 == 0 && kind != "stone", 0.985, c.x, c.y + 39., w, w * tall, 0.8, l.lamp(c));
             }
-            Tile::Thorn => p.cast(&format!("kit/{place}-thorn2"), 1., 0, false, 0.985, c.x, c.y + 29., 168., 92., 0.7),
+            Tile::Thorn => p.cast(&format!("kit/{place}-thorn2"), 1., 0, false, 0.985, c.x, c.y + 29., 168., 92., 0.7, l.lamp(c)),
             _ => {}
         }
     }
     for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
         let fig = puppet(a, g, p.art);
-        p.shade(&fig, a.at.y + 20., 0.8);
+        p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 20., 0.8);
     }
-    let (day, night) = match place {
-        "frost" => (vec3(1.05, 1.1, 1.22), vec3(0.17, 0.27, 0.48)),
-        "grotto" => (vec3(1.1, 1.3, 1.3), vec3(0.17, 0.3, 0.44)),
-        "brink" => (vec3(1.35, 1.25, 1.45), vec3(0.26, 0.25, 0.5)),
-        "heart" => (vec3(1.42, 1.3, 1.1), vec3(0.4, 0.34, 0.36)),
-        _ => (vec3(1.42, 1.3, 1.1), vec3(0.17, 0.27, 0.48)),
-    };
-    // While the pack acts the ground goes dark and the figures stay lit.
-    let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.15 * s.dusk));
-    let mut l = Light { room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![] };
-    let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
-    l.lamps.push((s.hero.at, 330., 0.35 + 1.5 * dark, 0xffc890));
-    if matches!(f.board.goal, Goal::Seed | Goal::Cage | Goal::Flight) {
-        l.lamps.push((spot(f.board.gate), 360., 0.35 + 2.4 * dark, 0xffb850));
-    }
-    for (i, &h) in f.board.sites.iter().enumerate() {
-        let (r, c) = match f.board.goal {
-            Goal::Lanterns if !s.lit.get(i).copied().unwrap_or(false) => continue,
-            Goal::Lanterns | Goal::Fire => (420. * flick, 0xff9a40),
-            _ => (300., 0xffd890),
-        };
-        l.lamps.push((spot(h), r, 0.4 + 2.6 * dark, c));
-    }
-    l.lamps.extend(s.hares.iter().map(|&h| (spot(h) - vec2(0., 20.), 150., 0.45 + 1.3 * dark, 0xfff0d8)));
-    l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.6 + 1.6 * dark, 0xff7a30)));
-    l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
     p.light(&l);
     // One border round everything you can reach, one round everything that will be hit.
     let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();

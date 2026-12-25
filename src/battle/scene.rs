@@ -66,7 +66,7 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
                 Body::Fox => {
                     let young = Hunter { level: (u.hunter.level - 4).max(1), second: None, ..u.hunter.clone() };
                     let (sheet, size) = wear(&young, p.art);
-                    p.puppet(&Puppet { sheet, x: c.x, y: c.y + 24., h: size, face: if c.x > s.hero.at.x { -1. } else { 1. }, fade: 0.4 + 0.12 * beat, glow: (CORAL, 0.8), light: light.at(c, 1.), ..default() });
+                    p.puppet(&Puppet { sheet, x: c.x, y: c.y + 24., h: size, face: if c.x > s.hero.at.x { -1. } else { 1. }, fade: 0.4 + 0.12 * beat, glow: (CORAL, 0.8), light: light.at(c, 1.), lamp: light.lamp(c), ..default() });
                 }
                 Body::Moth => p.glyph(Icon::Sleep, c.x, c.y - 4. + 4. * beat, 30., 30., 0xcdb0ff, 0.85),
                 Body::Boar | Body::Hart => {}
@@ -93,7 +93,7 @@ pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
     if awake { p.glow(c.x, c.y - 30., 380., CORAL, 0.3 + 0.1 * (g.now * 7.).sin()) }
     p.puppet(&Puppet {
         sheet: "props/sleeper".into(), now, was: now, x: c.x + if awake { (g.now * 60.).sin() * 1.2 } else { 0. }, y: c.y + 34., h: 214., face: if s.hero.at.x < c.x { -1. } else { 1. },
-        breath: (g.now * if awake { 5. } else { 1.3 }).sin() * 0.03, light: light.at(c, 0.95), glow: if awake { (CORAL, 0.9) } else { (0x0a1116, 0.6) }, ..default()
+        breath: (g.now * if awake { 5. } else { 1.3 }).sin() * 0.03, light: light.at(c, 0.95), lamp: light.lamp(c), glow: if awake { (CORAL, 0.9) } else { (0x0a1116, 0.6) }, ..default()
     });
     if !awake && roar > 1. {
         for i in 0..2 {
@@ -106,7 +106,7 @@ pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
 pub fn hole(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
     let (c, n) = (spot(h), s.stage.play.as_ref().map_or(0, |q| q.waiting.len()));
     let full = n > 0;
-    p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75));
+    p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75), light.lamp(c));
     for i in 0..n.min(3) {
         // Each pair blinks in its own time.
         let blink = (g.now * 0.4 + i as f32 * 0.37).fract();
@@ -137,7 +137,7 @@ pub fn stags(s: &Show) -> Vec<(Vec2, u32, f32)> {
 pub fn stag(p: &mut Canvas, g: &Game, at: Vec2, now: u32, face: f32, light: &Light) {
     p.glyph(Icon::Dot, at.x, at.y + 22., 120., 30., 0x030608, 0.45);
     let still = now as f32 + at.y;
-    p.puppet(&Puppet { sheet: "props/herd".into(), now, was: now, x: at.x, y: at.y + 26., h: 176., face, breath: (g.now * 4. + still).sin() * 0.02, light: light.at(at, 1.), ..default() });
+    p.puppet(&Puppet { sheet: "props/herd".into(), now, was: now, x: at.x, y: at.y + 26., h: 176., face, breath: (g.now * 4. + still).sin() * 0.02, light: light.at(at, 1.), lamp: light.lamp(at), ..default() });
 }
 /// Wind you can see.
 pub fn air(p: &mut Canvas, g: &Game, s: &Show) {

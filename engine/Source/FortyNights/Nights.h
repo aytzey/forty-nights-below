@@ -30,7 +30,7 @@ struct NightsPiece
 	uint32_t Image;
 	uint32_t First, Count;
 	uint32_t Corner;
-	float Frame[4], Flash[4], Glow[4], Warp[4];
+	float Frame[4], Flash[4], Glow[4], Warp[4], Lamp[4], Hue[4];
 };
 
 struct NightsLoop
@@ -82,6 +82,6 @@ void nights_played(Nights*, uint32_t Loop);
 }
 
 static_assert(sizeof(NightsInput) == 32 && offsetof(NightsInput, Hit) == 20 && offsetof(NightsInput, Focused) == 28);
-static_assert(sizeof(NightsCorner) == 32 && sizeof(NightsPiece) == 84 && offsetof(NightsPiece, Frame) == 20);
+static_assert(sizeof(NightsCorner) == 32 && sizeof(NightsPiece) == 116 && offsetof(NightsPiece, Frame) == 20);
 static_assert(sizeof(NightsPage) == 80 && offsetof(NightsPage, Loops) == 48 && offsetof(NightsPage, Quit) == 77);
 static_assert(sizeof(NightsLoop) == 24 && sizeof(NightsCall) == 16 && sizeof(NightsPicture) == 48 && offsetof(NightsPicture, Bytes) == 40);

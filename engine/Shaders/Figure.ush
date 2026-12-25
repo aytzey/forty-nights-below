@@ -28,6 +28,28 @@ float NightsCloud(float2 Q)
 	return lerp(lerp(NightsGrain(I), NightsGrain(I + float2(1, 0)), U.x), lerp(NightsGrain(I + float2(0, 1)), NightsGrain(I + float2(1, 1)), U.x), U.y);
 }
 
+// How the paint swells: a soft copy of the cut-out is high in the middle and falls off to its edges, and light paint lies on top of dark.
+float2 NightsSlope(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Frame)
+{
+	float W, H;
+	Sheet.GetDimensions(W, H);
+	const float N = abs(Frame.w), Lod = log2(H / 32);
+	const float2 Cell = float2(1 / N, 1), At = float2((Frame.x + clamp(Uv.x, 0.004, 0.996)) / N, clamp(Uv.y, 0.004, 0.996));
+	const float2 Px = float2(H * N / W, 1) / 32 * Cell;
+	float2 Slope = 0;
+	for (int I = 0; I < 2; I++)
+	{
+		const float2 X = float2(Px.x, 0) * (I + 1), Y = float2(0, Px.y) * (I + 1);
+		Slope += 0.6 * float2(Sheet.SampleLevel(Smooth, At + X, Lod + I).a - Sheet.SampleLevel(Smooth, At - X, Lod + I).a,
+			Sheet.SampleLevel(Smooth, At + Y, Lod + I).a - Sheet.SampleLevel(Smooth, At - Y, Lod + I).a);
+	}
+	const float3 Luma = float3(0.3, 0.59, 0.11);
+	const float2 X = float2(Px.x, 0) / 4, Y = float2(0, Px.y) / 4;
+	Slope += 0.9 * float2(dot(Sheet.SampleLevel(Smooth, At + X, Lod - 2).rgb - Sheet.SampleLevel(Smooth, At - X, Lod - 2).rgb, Luma),
+		dot(Sheet.SampleLevel(Smooth, At + Y, Lod - 2).rgb - Sheet.SampleLevel(Smooth, At - Y, Lod - 2).rgb, Luma));
+	return Slope;
+}
+
 float4 NightsShadow(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint, float4 Frame, float4 Warp)
 {
 	// Softer the farther it falls.
@@ -37,7 +59,7 @@ float4 NightsShadow(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 	return float4(0, 0, 0, A * Tint.a);
 }
 
-float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint, float4 Frame, float4 Flash, float4 Glow, float4 Warp)
+float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint, float4 Frame, float4 Flash, float4 Glow, float4 Warp, float4 Lamp, float4 Hue)
 {
 	const float Up = clamp(0.96 - Uv.y, 0, 1);
 	Uv.x += Warp.x * Up * Up;
@@ -53,7 +75,18 @@ float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 	Rgb = lerp(Rgb, dot(Rgb, float3(0.3, 0.59, 0.11)) * float3(0.72, 0.8, 0.95), Warp.z) * Tint.rgb;
 	// Light from the upper right finds the edge of the paper.
 	const float Away = NightsBody(Sheet, Smooth, Uv + float2(0.011 * sign(Frame.w), -0.013), Frame).a;
-	Rgb += float3(1, 0.8, 0.5) * saturate(C.a - Away) * 0.45 * Tint.rgb;
+	const float Far = length(Lamp.xy), Power = saturate(Far * 1.4);
+	Rgb += float3(1, 0.8, 0.5) * saturate(C.a - Away) * 0.45 * Tint.rgb * (1 - Power);
+	if (Power > 0.01)
+	{
+		// The side that looks at the lamp takes its colour, the other one falls back.
+		const float2 Way = Lamp.xy / Far, Turned = float2(Way.x * sign(Frame.w), Way.y);
+		const float3 Up3 = normalize(float3(-NightsSlope(Sheet, Smooth, Uv, Frame), 1)), To = normalize(float3(Turned, 0.6));
+		const float Rel = dot(Up3, To) - To.z;
+		Rgb *= 1 + Power * (Rel > 0 ? Rel * 1.7 * Hue.rgb : Rel * 0.8);
+		const float Past = NightsBody(Sheet, Smooth, Uv + Turned * float2(0.018, 0.02), Frame).a;
+		Rgb += Hue.rgb * (Rgb * 1.3 + 0.12 * max(Tint.r, max(Tint.g, Tint.b))) * saturate(C.a - Past) * Power;
+	}
 	Rgb = lerp(Rgb, Flash.rgb, Flash.a);
 	Rgb = lerp(Rgb, float3(1.6, 0.62, 0.16), Rim);
 	float A = C.a * Left;

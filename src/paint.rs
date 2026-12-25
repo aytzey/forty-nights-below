@@ -183,6 +183,10 @@ pub struct Coat {
     pub glow: [f32; 4],
     /// Sway, breath, grey, burn. A shadow: where the feet are.
     pub warp: [f32; 4],
+    /// Which way the light comes from (y grows down) and how much of it has a direction at all.
+    pub lamp: [f32; 4],
+    /// Its colour, the brightest part of it 1.
+    pub hue: [f32; 4],
 }
 #[derive(Default)]
 pub struct Sheet {
@@ -235,6 +239,8 @@ pub struct Puppet {
     /// 0 whole, 1 burnt away.
     pub burn: f32,
     pub light: Vec3,
+    /// Where that light comes from. All zero is light from everywhere, as in a book.
+    pub lamp: Lamp,
     /// Its own clock. At 0 nothing moves by itself.
     pub t: f32,
     /// How far it lifts its head to look at something, in radians.
@@ -248,7 +254,7 @@ impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
-            tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE,
+            tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE, lamp: Lamp::default(),
             t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO,
         }
     }
@@ -276,8 +282,10 @@ struct Body {
     tint: [f32; 4],
     /// Size of a mesh square and its first corner, in parts of the cell.
     grid: Vec4,
-    /// The cell in the pixels of the bones, where the feet are, and how far a shadow leans.
-    size: Vec4,
+    /// The cell in the pixels of the bones, and where the feet are.
+    size: Vec3,
+    /// Where a shadow falls for every height above the feet, in cells.
+    fall: Vec2,
     bones: limb::Bones,
     /// The painted pose whose skin this is. A stiff card has none.
     pose: Option<u32>,
@@ -313,6 +321,33 @@ impl Light {
         let top = c.max_element().max(0.001);
         let full = top.clamp(least, 1.12);
         c / top * full * 0.55 + Vec3::splat(full * 0.45)
+    }
+}
+/// The one direction that all the light on somebody adds up to.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Lamp {
+    /// Towards the light on the page, as long as its share of all the light, 0 to 1.
+    pub from: Vec2,
+    pub hue: Vec3,
+}
+impl Light {
+    /// Where the light comes from for somebody who stands at `p`.
+    pub fn lamp(&self, p: Vec2) -> Lamp {
+        // NIGHTS_PLAIN: every figure flat, for comparing with the reference painter.
+        static PLAIN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_PLAIN").is_some());
+        if *PLAIN { return Lamp::default() }
+        let sun = ((p.x - 300.) / 1500. + (500. - p.y) / 1400.).clamp(0., 1.) * self.sun;
+        let day = self.room * 0.62 * (0.35 + sun);
+        let (mut from, mut hues, mut all) = (vec2(0.76, -0.65) * day.max_element(), day, (self.room * 0.8).max_element() + day.max_element());
+        for l in &self.lamps {
+            let way = l.0 - p;
+            let c = hue(l.3) * l.2 * (1. - (way * vec2(1., 1.6)).length() / l.1).max(0.).powf(1.2);
+            // Whoever stands in a lamp is lit from the front.
+            from += way / (way.length() + 45.) * c.max_element();
+            hues += c * way.length() / (way.length() + 45.);
+            all += c.max_element();
+        }
+        Lamp { from: (from / all.max(0.001)).clamp_length_max(1.), hue: hues / hues.max_element().max(0.001) }
     }
 }
 fn hue(c: u32) -> Vec3 {
@@ -487,28 +522,43 @@ impl<'a> Canvas<'a> {
             }
         }
     }
-    /// The shadow of a cut-out on the ground, away from the light at the upper right.
+    /// The shadow of a cut-out on the ground, away from its lamp. Without one the light is at the upper right.
     #[expect(clippy::too_many_arguments)]
-    pub fn cast(&mut self, sheet: &str, poses: f32, pose: u32, flip: bool, feet: f32, x: f32, y: f32, w: f32, h: f32, a: f32) {
-        let body = self.lying(poses, pose, flip, feet, x, y, w, h, a);
+    pub fn cast(&mut self, sheet: &str, poses: f32, pose: u32, flip: bool, feet: f32, x: f32, y: f32, w: f32, h: f32, a: f32, lamp: Lamp) {
+        let body = self.lying(poses, pose, flip, feet, x, y, w, h, a, lamp);
         self.lay(Layer::Shadow, sheet, body);
     }
     #[expect(clippy::too_many_arguments)]
-    fn lying(&self, poses: f32, pose: u32, flip: bool, feet: f32, x: f32, y: f32, w: f32, h: f32, a: f32) -> Body {
+    fn lying(&self, poses: f32, pose: u32, flip: bool, feet: f32, x: f32, y: f32, w: f32, h: f32, a: f32, lamp: Lamp) -> Body {
         let frame = [pose as f32, pose as f32, 1., poses * if flip { -1. } else { 1. }];
+        let fall = if lamp == Lamp::default() { vec2(-0.62, 0.2) } else {
+            // From the front it hardly shows, and it never jumps when two lamps change places.
+            let way = lamp.from + vec2(0.05, -0.04);
+            way / way.length().max(0.01) * vec2(-0.82, -0.36) * (0.3 + 0.7 * (lamp.from.length() / 0.4).min(1.))
+        };
         Body {
-            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec4(1., 1., feet, 0.62 * h / w), bones: limb::STILL, pose: None,
+            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None,
             at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
         }
     }
     /// The shadow a figure throws on the ground at `y`.
     pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
         let (count, aspect, feet) = self.art.cut(&p.sheet);
-        let mut body = self.lying(count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y, p.h * aspect, p.h, a);
+        let mut body = self.lying(count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y, p.h * aspect, p.h, a, p.lamp);
         bend(self.art, p, &mut body);
         self.lay(Layer::Shadow, &p.sheet, body);
     }
-    pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3) {
+    /// Something that stands in the valley and never moves.
+    #[expect(clippy::too_many_arguments)]
+    pub fn lit(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, flip: bool, l: Vec3, lamp: Lamp) {
+        if lamp != Lamp::default() {
+            let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(0.).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), ..default() };
+            let body = Body {
+                coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
+                at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
+            };
+            return self.lay(Layer::Figure, name, body);
+        }
         let image = self.art.get(name);
         self.paint(image, if flip { MIRRORED } else { WHOLE }, x, y, w, h, 0., l.extend(1.).to_array());
     }
@@ -532,8 +582,10 @@ impl<'a> Canvas<'a> {
                 flash: ink(p.flash.0, p.flash.1.clamp(0., 1.)),
                 glow: ink(p.glow.0, p.glow.1.clamp(0., 1.)),
                 warp: [p.sway, p.breath, p.grey, p.burn],
+                lamp: p.lamp.from.extend(0.).extend(0.).to_array(),
+                hue: p.lamp.hue.extend(0.).to_array(),
             },
-            tint: [r * p.light.x, g * p.light.y, b * p.light.z, a], grid: CARD_GRID, size: vec4(1., 1., feet, 0.), bones: limb::STILL, pose: None,
+            tint: [r * p.light.x, g * p.light.y, b * p.light.z, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
             at: self.place(p.x, p.y) - Vec2::from_angle(p.lean).rotate(vec2(0., (feet - 0.5) * p.h * p.squash * k)),
             angle: p.lean,
             scale: vec2(p.h * aspect * wide, p.h * p.squash) * k,
@@ -557,18 +609,18 @@ impl<'a> Canvas<'a> {
         self.sheet.faces.extend(skin.faces.iter().map(|i| n + i));
         self.sheet.corners.extend(skin.corners.iter().map(|c| {
             let uv = vec2(c[0] as f32, c[1] as f32) * b.grid.xy() + b.grid.zw();
-            let at = (uv * b.size.xy()).extend(1.).extend(0.);
+            let at = (uv * b.size.truncate()).extend(1.).extend(0.);
             let mut to = Vec2::ZERO;
             for k in 0..4 {
                 let (bone, share) = (c[2 + k] as usize * 2, c[6 + k] as f32 / 255.);
                 if share > 0. { to += share * vec2(b.bones[bone].dot(at), b.bones[bone + 1].dot(at)) }
             }
-            to /= b.size.xy();
+            to /= b.size.truncate();
             let mut q = vec2((to.x - 0.5) * mirror, to.y - 0.5);
             if kind == Layer::Shadow {
-                // The same body laid down to the lower left.
+                // The same body laid down.
                 let up = b.size.z - to.y;
-                q = vec2(q.x - b.size.w * up, 0.2 * up);
+                q = vec2(q.x, 0.) + b.fall * up;
             }
             Corner { at: (b.at + turn.rotate(q * b.scale)).to_array(), uv: uv.to_array(), col: b.tint }
         }));

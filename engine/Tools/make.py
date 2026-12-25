@@ -51,9 +51,9 @@ def material(name, blend, code, coat=(), sheet=True):
     lib.save_asset(path)
 
 
-soft, coat = unreal.BlendMode.BLEND_TRANSLUCENT, ("Frame", "Flash", "Glow", "Warp")
+soft, coat = unreal.BlendMode.BLEND_TRANSLUCENT, ("Frame", "Flash", "Glow", "Warp", "Lamp", "Hue")
 material("Picture", soft, "return Sheet.Sample(SheetSampler, Uv) * Tint;")
-material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Frame, Flash, Glow, Warp);", coat)
+material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Frame, Flash, Glow, Warp, Lamp, Hue);", coat)
 material("Shadow", soft, "return NightsShadow(Sheet, SheetSampler, Uv, Tint, Frame, Warp);", ("Frame", "Warp"))
 material("Light", unreal.BlendMode.BLEND_MODULATE, "return float4(Tint.rgb, 1);", sheet=False)
 
