@@ -17,13 +17,12 @@ const WAYS: [(usize, usize); 21] = [(0, 5), (5, 6), (6, 3), (0, 7), (7, 8), (8, 
 /// Up out of the light, one turn round the stairs.
 const STAIRS: [Vec2; 6] = [at(880., 828.), at(790., 800.), at(762., 768.), at(766., 742.), at(800., 715.), at(860., 688.)];
 /// How high the cell of somebody your size is.
-const TALL: f32 = 148.;
+const TALL: f32 = 206.;
 const YARD: Vec2 = at(1235., 655.);
 /// Where everybody works, and how tall they are beside you.
 const POSTS: [(Vec2, f32); 4] = [(at(790., 262.), 0.74), (at(1212., 392.), 1.06), (at(470., 385.), 1.), (at(545., 668.), 0.7)];
 /// Where the beasts of the Den spend an evening: most of them in the straw, the rest wherever it smells good.
-const HAUNTS: [(Vec2, Vec2); 7] = [
-    (at(530., 655.), vec2(34., 12.)), (at(610., 620.), vec2(34., 10.)), (at(545., 612.), vec2(30., 8.)), (at(1345., 662.), vec2(30., 9.)), (at(420., 432.), vec2(34., 7.)), (at(1290., 436.), vec2(30., 7.)), (at(1100., 632.), vec2(26., 7.)),
+const HAUNTS: [(Vec2, Vec2); 4] = [(at(540., 664.), vec2(26., 8.)), (at(1296., 424.), vec2(24., 5.)), (at(1396., 668.), vec2(20., 6.)), (at(622., 622.), vec2(20., 6.)),
 ];
 
 fn nearest(p: Vec2) -> usize {
@@ -148,13 +147,16 @@ pub struct Town {
     words: Vec<Bubble>,
     /// You were carried.
     fell: bool,
+    /// Parts and gear when you last looked, and the piece Orrin made since, with its moment.
+    stock: ([i32; 6], [Option<Item>; 3]),
+    made: Option<(Item, f32)>,
     pub sounds: Vec<&'static str>,
 }
 impl Default for Town {
     fn default() -> Self {
         Self {
             key: -1, dice: Dice(7), t: 0., folk: POSTS.iter().map(|p| Walker::new(p.0, 1.)).collect(), you: Walker::new(YARD, -1.), beasts: vec![], words: vec![],
-            fell: false, sounds: vec![],
+            fell: false, stock: default(), made: None, sounds: vec![],
         }
     }
 }
@@ -198,14 +200,18 @@ impl Town {
         }
         // Whoever stayed at home has been out, and shows what it found.
         for (h, got) in &run.camp.chores {
-            self.words.push(Bubble { who: Talker::Beast(h.id), text: format!("{} found {}", h.name, got.name().to_lowercase()), got: Some(*got), from: when, len: 4. });
-            when += 1.6;
+            self.words.push(Bubble { who: Talker::Beast(h.id), text: String::new(), got: Some(*got), from: when, len: 6. });
+            when += 0.8;
         }
         if climbs {
             for i in 0..4 { self.folk[i].start(Doing::Greet, 3.4 + i as f32 * 0.4) }
             // Bly can't wait.
             self.folk[3].go(route(POSTS[3].0, at(1050., 662.)), 270.);
         }
+    }
+    /// The piece Orrin has just made, and how many seconds ago.
+    pub fn made(&self) -> Option<(Item, f32)> {
+        self.made.map(|m| (m.0, self.t - m.1))
     }
     /// You don't have to watch.
     pub fn skip(&mut self, run: &Run) {
@@ -218,6 +224,10 @@ impl Town {
         let was = self.t;
         self.t += dt;
         self.you.step(dt);
+        // Three parts fewer, and something new on you: that was the anvil.
+        let new = run.hero.worn.into_iter().flatten().find(|i| !self.stock.1.contains(&Some(*i)) && self.stock.0[i.gift as usize] - run.camp.parts[i.gift as usize] == PIECE);
+        if let Some(i) = new { self.made = Some((i, self.t)) }
+        self.stock = (run.camp.parts, run.hero.worn);
         if was < 0.4 && self.t >= 0.4 && self.you.moves() { self.sounds.push("step") }
         // Everybody goes about their evening.
         for i in 0..4 {
@@ -301,7 +311,7 @@ impl Town {
         things.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, thing) in things {
             match thing {
-                Thing::House(h) => house_at(p, g, run, h),
+                Thing::House(h) => house_at(p, g, h),
                 Thing::Prop(name, x) => {
                     let (y, s) = match name { "cart" => (at(0., 340.).y, 96.), "straw" => (at(0., 612.).y, 78.), _ => (at(0., 622.).y, 84.) };
                     p.pic(&format!("village/{name}"), x, y - s * 0.42, s, s, WHITE, 1.);
@@ -312,9 +322,9 @@ impl Town {
                     let (sheet, size) = wear(h, p.art);
                     let (x, y) = (w.at.x, w.at.y);
                     let rise = climb(y);
-                    ground_shadow(p, x, y, size * 0.3, rise);
+                    ground_shadow(p, x, y, size * 0.42, rise);
                     let hop = if w.doing == Doing::Play && !w.moves() { (w.t * 9.).sin().abs() * 13. } else { 0. };
-                    let mut f = figure(sheet, x, y + 4. - hop, size * 0.5 * far(y), w.face, g.now);
+                    let mut f = figure(sheet, x, y + 4. - hop, size * 0.7 * far(y), w.face, g.now);
                     f.fade = rise;
                     if w.moves() {
                         let k = w.walked / 34.;
@@ -338,8 +348,8 @@ impl Town {
                 Thing::You => {
                     let w = &self.you;
                     let rise = climb(w.at.y);
-                    ground_shadow(p, w.at.x, w.at.y, 70., rise);
-                    let mut f = figure(hero_sheet(run.hero.class), w.at.x, w.at.y + 4., 144. * far(w.at.y), if w.moves() { w.face } else { -1. }, g.now);
+                    ground_shadow(p, w.at.x, w.at.y, 96., rise);
+                    let mut f = figure(hero_sheet(run.hero.class), w.at.x, w.at.y + 4., 204. * far(w.at.y), if w.moves() { w.face } else { -1. }, g.now);
                     f.fade = rise;
                     if w.moves() && self.fell {
                         // Dragged by the collar.
@@ -364,10 +374,14 @@ impl Town {
         if w.moves() { f.y -= (w.walked / 26. * 3.14).sin().abs() * 3. }
         // Mended iron flies.
         if i == 1 && w.doing == Doing::Work && !w.moves() && f.now == 2 && f.mix < 1. { p.glow(x + 26. * w.face, y - 22., 60., 0xffa040, 0.9 * (1. - f.mix) + 0.2) }
+        // Whoever speaks stands in the light, and the others listen.
+        let speaks = |i| self.words.iter().any(|b| b.who == Talker::Folk(i) && (b.from..b.from + b.len).contains(&self.t));
+        f.light *= if speaks(i) { 1.5 } else if (0..4).any(speaks) { 0.95 } else { 1.15 };
+        if speaks(i) { p.glow(x, y - h * 0.45, h * 2.4, 0xffc870, 0.6) }
         let over = g.menu.is_none() && p.hit(x, y - h * 0.4, h * 0.55, h * 0.86, crate::game::Cmd::Place([Place::Roads, Place::Forge, Place::Market, Place::Den][i]));
         if over { f.glow = (GOLD, 0.9) }
         p.puppet(&f);
-        if over { tag(p, x, y + 16., 17., GOLD, FOLK[i].name()) }
+        if over || speaks(i) { tag(p, x, y + 18., 17., GOLD, FOLK[i].name()) }
     }
     /// What is being said, over everything else.
     pub fn talk(&self, p: &mut Canvas) {
@@ -377,9 +391,9 @@ impl Town {
             if !(0. ..b.len).contains(&k) { continue }
             let head = match b.who {
                 Talker::Folk(i) => self.folk[i].at - vec2(0., TALL * POSTS[i].1 * far(self.folk[i].at.y) * 0.9),
-                Talker::Beast(id) => match self.beasts.iter().find(|w| w.0.id == id) { Some(w) => w.1.at - vec2(0., 74.), None => continue },
+                Talker::Beast(id) => match self.beasts.iter().find(|w| w.0.id == id) { Some(w) => w.1.at - vec2(0., 96.), None => continue },
             };
-            bubble(p, head, if let Talker::Folk(i) = b.who { FOLK[i].name() } else { "" }, &b.text, b.got.as_ref(), span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)), &mut taken);
+            bubble(p, head, &b.text, b.got.as_ref(), span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)), &mut taken);
         }
     }
 }
@@ -394,31 +408,28 @@ pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
         p.pic("gen/glow", x + (a * 5. + i as f32).sin() * 7. + a * 26., y - a * 84. * k, s, s * 0.9, 0xc9d3dc, 0.4 * (a * 3.14).sin());
     }
 }
-#[expect(clippy::too_many_arguments)]
-fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>, a: f32, taken: &mut Vec<Rect>) {
-    let lines = wrap(text, 34);
-    let wide = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32 * 8.6 + 34. + if got.is_some() { 54. } else { 0. };
-    let tall = lines.len() as f32 * 22. + if name.is_empty() { 20. } else { 40. };
-    let tall = if got.is_some() { tall.max(72.) } else { tall };
-    let x = head.x.clamp(wide * 0.5 + 16., 1584. - wide * 0.5);
-    // The wish has the right corner.
-    let lid = if x + wide * 0.5 > 1160. { 172. } else { 66. };
-    let mut y = (head.y - 16. - tall * 0.5).max(tall * 0.5 + lid);
+/// What somebody says, or the thing it holds up, on paper. The tail points at the head, and the rest leans towards the middle.
+fn bubble(p: &mut Canvas, head: Vec2, text: &str, got: Option<&Good>, a: f32, taken: &mut Vec<Rect>) {
+    let lines = if got.is_some() { vec![] } else { wrap(text, 25) };
+    let long = lines.iter().map(|l| p.art.letters.line(0, 18., l).wide).fold(0., f32::max);
+    let size = if got.is_some() { vec2(108., 104.) } else { vec2(long * 1.3 + 40., (lines.len() as f32 * 23. + 36.) * 1.42) };
+    let flip = head.x > 800.;
+    let side = if flip { -1. } else { 1. };
+    let mut at = head + vec2(side * size.x * 0.21, -size.y * 0.5);
+    // No room above: beside the head, and clear of the face.
+    if at.y - size.y * 0.5 < 66. { at = vec2(head.x + side * size.x * if 66. + size.y * 0.78 > head.y + 12. { 0.6 } else { 0.38 }, 66. + size.y * 0.5) }
     // Nobody talks across somebody else.
-    while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(vec2(x, y), vec2(wide + 8., tall + 8.))).is_empty()) { y = r.min.y - tall * 0.5 - 14. }
-    taken.push(Rect::from_center_size(vec2(x, y), vec2(wide, tall)));
-    let y = y + (1. - a) * 8.;
-    p.rect(x, y, wide + 3., tall + 3., 0x8f7446, 0.95 * a);
-    p.rect(x, y, wide, tall, 0x0d1c25, 0.96 * a);
-    p.glyph(Icon::Dot, head.x.clamp(x - wide * 0.5 + 14., x + wide * 0.5 - 14.), y + tall * 0.5 + 7., 9., 9., 0x0d1c25, a);
-    let mut mid = x;
+    while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(at, size * 0.9)).is_empty()) { at.y = r.min.y - size.y * 0.5 }
+    taken.push(Rect::from_center_size(at, size * 0.9));
+    let y = at.y + (1. - a) * 10.;
+    p.paper(at.x, y, size.x, size.y, flip, a);
+    let mid = y - size.y * 0.115;
     if let Some(g) = got {
-        good(p, g, x - wide * 0.5 + 34., y, 52., WHITE);
-        mid += 27.;
+        let n = if let Good::Amber(n) = g { Some(*n) } else { None };
+        good(p, g, at.x - if n.is_some() { 14. } else { 0. }, mid, 44., WHITE);
+        if let Some(n) = n { p.written(at.x + 27., mid, 21., 0x3a2412, a, n) }
     }
-    let mut line = y - tall * 0.5 + 21.;
-    if !name.is_empty() { p.whisper(mid, line, 16., GOLD, a, name); line += 21. }
-    for l in &lines { p.whisper(mid, line, 16.5, BONE, a, l); line += 22. }
+    for (i, l) in lines.iter().enumerate() { p.written(at.x, mid + (i as f32 - (lines.len() - 1) as f32 * 0.5) * 23., 18., 0x2b1a10, a, l) }
 }
 /// Every beast that is at home, yours first.
 fn all(run: &Run) -> Vec<&Hunter> {
