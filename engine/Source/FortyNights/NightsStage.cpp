@@ -120,10 +120,11 @@ void ANightsStage::Tick(float Dt)
 	Pictures();
 	Paint(Page);
 	if (Page.Quit) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
-	if (Page.FullScreen != Full && !GIsEditor)
+	// The engine keeps a file of its own about the window. The game's save is the one that counts.
+	UGameUserSettings* S = GEngine->GetGameUserSettings();
+	const bool Full = Page.FullScreen;
+	if (Full != (S->GetFullscreenMode() != EWindowMode::Windowed) && !GIsEditor && ReelFile.IsEmpty())
 	{
-		Full = Page.FullScreen;
-		UGameUserSettings* S = GEngine->GetGameUserSettings();
 		S->SetFullscreenMode(Full ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
 		if (Full) S->SetScreenResolution(S->GetDesktopResolution());
 		else S->SetScreenResolution(FIntPoint(1440, 810));

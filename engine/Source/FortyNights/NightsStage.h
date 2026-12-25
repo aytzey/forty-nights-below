@@ -58,7 +58,6 @@ private:
 	int32 Beat = 0;
 	double Since = 0;
 	TArray<float> Took, Drew;
-	bool Full = false;
 };
 
 UCLASS()

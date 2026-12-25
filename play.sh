@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 cd -- "$(dirname -- "$(readlink -f -- "$0")")"
-game=./dipkok
-if [[ -x ./target/release/dipkok ]]; then game=./target/release/dipkok; fi
-if [[ ! -x "$game" || ! -r assets/art/below.png ]]; then
-    echo 'Missing game files. In a source checkout run cargo build --release --locked.' >&2
+game=dist/Linux/FortyNights/Binaries/Linux/FortyNights-Linux-Shipping
+if [[ ! -x "$game" || ! -r dist/Linux/FortyNights/assets/art/below.png ]]; then
+    echo 'Missing game files. In a source checkout run ./build.sh pack.' >&2
     exit 1
 fi
 if [[ -z ${DISPLAY:-} && -S /tmp/.X11-unix/X0 ]]; then export DISPLAY=:0; fi
@@ -23,4 +22,4 @@ if ! flock -n 9; then
     exit 0
 fi
 printf '%s\n' "$$" > "$save/oyun.lock"
-exec "$game"
+exec "$game" FortyNights "$@"
