@@ -5,7 +5,7 @@ Branch `unreal`. `main` stays the Bevy version (13.0, unfinished: docs/13/durum.
 ## How it is built
 
 - **The game** is `rules/` and `src/`, in Rust, without any engine. Every frame it answers with a list: painted pieces in the order they lie on each other, already bent by their bones, words as glyphs, the light of the valley, and what sounds. `src/bridge.rs` is the door, in plain C.
-- **Unreal** is `engine/`. `NightsStage` hands the game mouse and keys, uploads its paintings and plays its sounds. `NightsSheet` draws the list as one primitive, through six materials (`engine/Shaders/Figure.ush`).
+- **Unreal** is `engine/`. `NightsStage` hands the game mouse and keys, uploads its paintings and plays its sounds. `NightsSheet` draws the list as one primitive, through seven materials (`engine/Shaders/Figure.ush`).
 - `engine/Content` is made by `engine/Tools/make.py` from the shader and `assets/audio`, never by hand, and is not in git. Paintings are read from `assets/` while the game runs.
 - `src/` keeps its place and names, so that the unfinished branches of 13 (fights, beasts, village, motion) still merge.
 
