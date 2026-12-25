@@ -143,10 +143,11 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     let ties = firsts.iter().filter(|k| k.0 > best.0 - 4.).count() as i32;
     (best.1, ties)
 }
-pub fn hunt(run: &mut Run, bot: Bot) -> Note {
+pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
     let f = run.fight().unwrap();
     let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
     for _ in 0..30 {
+        see(run);
         let f = run.fight().unwrap().clone();
         if f.over.is_some() { break }
         let marks: Vec<(bool, bool)> = f.units.iter().filter(|u| u.foe()).map(|u| (fast(&u.hunter), f.marks(u).contains(&f.at))).collect();
@@ -205,13 +206,18 @@ fn home(run: &mut Run, dice: &mut Dice) {
     run.go(i);
 }
 pub fn winter(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32) -> Trip {
+    watched(class, seed, bot, rules, until, &mut |_| {})
+}
+/// The same, and `see` is shown every turn and every page.
+pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see: &mut dyn FnMut(&Run)) -> Trip {
     let mut run = Run::new(class, seed);
     let mut dice = Dice(seed ^ 0xb07);
     let mut notes = vec![];
     loop {
+        if run.fight().is_none() { see(&run) }
         match &run.stage {
             Stage::Fight(_) => {
-                let n = hunt(&mut run, bot);
+                let n = hunt(&mut run, bot, see);
                 notes.push(n);
                 let before = run.wood.clone();
                 run.leave();

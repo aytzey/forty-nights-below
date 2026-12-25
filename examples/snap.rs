@@ -2,7 +2,7 @@
 //! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
-//! The save is $XDG_DATA_HOME/dipkok/nights-13.json, as in the game.
+//! The save is $XDG_DATA_HOME/dipkok/nights-14.json, as in the game.
 use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
 use std::collections::HashMap;
 
@@ -132,7 +132,12 @@ impl Stage {
     fn snap(&mut self, name: &str) {
         // Whatever is still being read belongs in the picture.
         self.hands.dt = 0.;
-        for _ in 0..60 { std::thread::sleep(std::time::Duration::from_millis(12)); self.tick_on() }
+        for i in 0..500 {
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            self.tick_on();
+            let pieces = unsafe { std::slice::from_raw_parts(self.page.pieces, self.page.piece_count as usize) };
+            if i > 8 && pieces.iter().all(|p| self.tex.contains_key(&p.image)) { break }
+        }
         // On the tape a frame of less than no time asks for a picture.
         self.tape.extend(bytes(Input { dt: -1., hit: self.snaps, ..self.hands }));
         self.snaps += 1;
