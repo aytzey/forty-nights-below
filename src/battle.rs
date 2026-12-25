@@ -536,7 +536,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             p.pic("ui/heart", top.x, top.y - 26. + pulse * 5., 36., 32., WHITE, 1.);
         }
     }
-    p.pic(&format!("kit/{ground}-front"), 800., 450., 1616., 909.6, WHITE, 1.);
+    let near = p.slide(1.);
+    p.pic(&format!("kit/{ground}-front"), 800. + near.x, 450. + near.y, 1642., 924., WHITE, 1.);
     weather(p, g, ground, air);
     scene::air(p, g, s);
     air_layer(p, s);
@@ -743,6 +744,7 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 20., 0.8);
     }
     p.light(&l);
+    p.mist(&l, 0.13 + 0.25 * dark);
     // One border round everything you can reach, one round everything that will be hit.
     let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();
     let red: Vec<Hex> = marks.iter().filter(|m| f.unit(m.0).is_none_or(|u| !u.friend)).flat_map(|m| m.1.iter().copied()).collect();

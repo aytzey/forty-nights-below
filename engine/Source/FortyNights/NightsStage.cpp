@@ -28,8 +28,8 @@ namespace
 	constexpr float Wide = 1600, High = 900;
 	/** Units from the camera to the page. */
 	constexpr float Far = 3000;
-	/** Thirty paintings arrive at once when a valley opens. So many bytes a frame reach the GPU. */
-	constexpr int64 Budget = 24 << 20;
+	/** Thirty paintings arrive at once when a valley opens. So many seconds of a frame are for them. */
+	constexpr double Budget = 0.004;
 	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
 	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
 		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
@@ -71,7 +71,7 @@ ANightsStage::ANightsStage()
 void ANightsStage::BeginPlay()
 {
 	Super::BeginPlay();
-	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light") })
+	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light"), TEXT("/Game/Paint/Water"), TEXT("/Game/Paint/Air") })
 		Styles.Add(LoadObject<UMaterialInterface>(nullptr, Name));
 	Sheet->Paints = Styles;
 	Sheet->MarkRenderStateDirty();
@@ -192,7 +192,7 @@ void ANightsStage::Tape(NightsInput& In)
 void ANightsStage::Pictures()
 {
 	NightsPicture P;
-	for (int64 Sent = 0; Sent < Budget && nights_picture(Game, &P);)
+	for (const double Start = FPlatformTime::Seconds(); FPlatformTime::Seconds() - Start < Budget && nights_picture(Game, &P);)
 	{
 		if (P.What == ENightsPicture::Gone)
 		{
@@ -208,7 +208,6 @@ void ANightsStage::Pictures()
 			FMemory::Memcpy(Copy, P.Bytes, Bytes);
 			FUpdateTextureRegion2D* Where = new FUpdateTextureRegion2D(P.X, P.Y, 0, 0, P.W, P.H);
 			Image->Texture->UpdateTextureRegions(0, 1, Where, P.W * 4, 4, Copy, [](uint8* Data, const FUpdateTextureRegion2D* R) { FMemory::Free(Data); delete R; });
-			Sent += Bytes;
 			continue;
 		}
 		UTexture2D* T = UTexture2D::CreateTransient(P.W, P.H, PF_R8G8B8A8);
@@ -228,7 +227,6 @@ void ANightsStage::Pictures()
 			From += Bytes;
 		}
 		T->UpdateResource();
-		Sent += From - P.Bytes;
 		FNightsImage& Image = Images.Add(P.Id);
 		Image.Texture = T;
 		Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
@@ -250,7 +248,7 @@ void ANightsStage::Paint(const NightsPage& Page)
 		V.TextureCoordinate[0] = FVector2f(C.Uv[0], C.Uv[1]);
 		V.TextureCoordinate[1] = FVector2f(C.Col[0], C.Col[1]);
 		V.TextureCoordinate[2] = FVector2f(C.Col[2], C.Col[3]);
-		V.TextureCoordinate[3] = FVector2f::ZeroVector;
+		V.TextureCoordinate[3] = FVector2f(C.At[0], C.At[1]);
 	}
 	F->Faces = TArray<uint32>(Page.Faces, Page.FaceCount);
 	F->Pieces.Reserve(Page.PieceCount);
@@ -258,10 +256,19 @@ void ANightsStage::Paint(const NightsPage& Page)
 	for (uint32 I = 0; I < Page.PieceCount; I++)
 	{
 		const NightsPiece& P = Page.Pieces[I];
-		const FNightsImage* Image = Images.Find(P.Image);
+		FNightsImage* Image = Images.Find(P.Image);
 		// Still being read.
 		if (!Image || !P.Count) continue;
-		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light ? Styles[int32(P.Kind)].Get() : Image->Paint.Get();
+		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light || P.Kind == ENightsLayer::Air ? Styles[int32(P.Kind)].Get() : Image->Paint.Get();
+		if (P.Kind == ENightsLayer::Water)
+		{
+			if (!Image->Wet)
+			{
+				Image->Wet = UMaterialInstanceDynamic::Create(Styles[int32(P.Kind)], this);
+				Image->Wet->SetTextureParameterValue(SheetName, Image->Texture);
+			}
+			Wears = Image->Wet;
+		}
 		if (P.Kind == ENightsLayer::Figure || P.Kind == ENightsLayer::Shadow)
 		{
 			const int32 Row = P.Kind == ENightsLayer::Shadow;

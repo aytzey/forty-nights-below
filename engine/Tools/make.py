@@ -1,4 +1,4 @@
-"""Makes everything in Content from its sources: the four materials and the sounds. Run by build.sh in the editor without a window.
+"""Makes everything in Content from its sources: the six materials and the sounds. Run by build.sh in the editor without a window.
 Content is never edited by hand: change the shader or the sound file and run this again."""
 import glob, os, unreal
 
@@ -16,7 +16,7 @@ def material(name, blend, code, coat=(), sheet=True):
         m.set_editor_property(k, v)
     add = lambda cls, y: mel.create_material_expression(m, cls, -900, y)
     c = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 0)
-    pins = [("Uv", 0), ("ColA", 1), ("ColB", 2)]
+    pins = [("Uv", 0), ("ColA", 1), ("ColB", 2), ("At", 3)]
     names = [p[0] for p in pins] + (["Sheet"] if sheet else []) + list(coat)
     inputs = [unreal.CustomInput() for _ in names]
     for i, n in zip(inputs, names):
@@ -57,6 +57,9 @@ material("Figure", soft, "return NightsFigure(Sheet, SheetSampler, Uv, Tint, Fra
 material("Shadow", soft, "return NightsShadow(Sheet, SheetSampler, Uv, Tint, Frame, Warp);", ("Frame", "Warp"))
 material("Light", unreal.BlendMode.BLEND_MODULATE, "return float4(Tint.rgb, 1);", sheet=False)
 
+material("Water", soft, "return NightsWater(Sheet, SheetSampler, Uv, Tint, At, View.GameTime);")
+material("Air", soft, "return NightsAir(Tint, At, View.GameTime);", sheet=False)
+
 files = [f for f in sorted(glob.glob(f"{ROOT}/assets/audio/*")) if f.endswith((".ogg", ".wav"))]
 old = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
 jobs = []
@@ -68,4 +71,4 @@ for f in old:
 tools.import_asset_tasks(jobs)
 missing = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]
 assert not missing, missing
-unreal.log(f"Nights: 4 materials, {len(old)} of {len(files)} sounds are new")
+unreal.log(f"Nights: 6 materials, {len(old)} of {len(files)} sounds are new")

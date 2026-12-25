@@ -15,7 +15,7 @@ struct NightsInput
 	bool Look, Left, LeftHit, RightHit, Focused;
 };
 
-enum class ENightsLayer : uint32_t { Picture, Figure, Shadow, Light };
+enum class ENightsLayer : uint32_t { Picture, Figure, Shadow, Light, Water, Air };
 
 struct NightsCorner
 {

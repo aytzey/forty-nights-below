@@ -172,6 +172,7 @@ impl Stage {
                                 let of = |g: &dyn Fn(&Corner) -> f32| s[0] * g(&c[0]) + s[1] * g(&c[1]) + s[2] * g(&c[2]);
                                 let col: [f32; 4] = std::array::from_fn(|i| of(&|c| c.col[i]));
                                 let to = &mut out[(y - y0) * w + x];
+                                if matches!(p.kind, Layer::Water | Layer::Air) { continue }
                                 if p.kind == Layer::Light { for i in 0..3 { to[i] = (to[i] * col[i]).min(1.) } continue }
                                 let (u, v) = (of(&|c| c.uv[0]), of(&|c| c.uv[1]));
                                 let c = if p.kind == Layer::Picture { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level) };

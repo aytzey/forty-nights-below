@@ -11,3 +11,4 @@ cargo build --release --locked
 "$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$P" -platform=Linux -clientconfig=Shipping -build -cook -stage -pak -iostore -package -nodebuginfo -archive -archivedirectory="$PWD/dist" -unattended -nop4 -utf8output
 rsync -a --delete assets/ --exclude=audio dist/Linux/FortyNights/assets/
 cp docs/CREDITS.md dist/Linux/
+rm -f dist/Linux/FortyNights/Binaries/Linux/*.{debug,sym} dist/Linux/Manifest_*.txt

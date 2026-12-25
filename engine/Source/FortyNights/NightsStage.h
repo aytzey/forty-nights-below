@@ -19,6 +19,8 @@ struct FNightsImage
 	GENERATED_BODY()
 	UPROPERTY() TObjectPtr<UTexture2D> Texture;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint;
+	/** The same picture as water, for those that ever are. */
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Wet;
 };
 
 /** Holds the game, hands it what the player does, and shows and sounds what it answers. */

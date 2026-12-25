@@ -152,6 +152,15 @@ pub enum Layer {
     Figure,
     Shadow,
     Light,
+    /// A picture whose blue parts are wet and move.
+    Water,
+    /// Mist over the ground. Its colour says what light it hangs in.
+    Air,
+}
+/// NIGHTS_PLAIN: only what the reference painter (examples/snap.rs) knows too, for comparing the two.
+fn plain() -> bool {
+    static PLAIN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_PLAIN").is_some());
+    *PLAIN
 }
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
@@ -197,15 +206,15 @@ pub struct Sheet {
 impl Sheet {
     fn piece(&mut self, kind: Layer, image: u32, coat: Coat) -> &mut Piece {
         // Neighbours from the same painting go to the screen together.
-        let joins = kind == Layer::Picture && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
+        let joins = matches!(kind, Layer::Picture | Layer::Water) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
         if !joins {
             self.pieces.push(Piece { kind, image, first: self.faces.len() as u32, count: 0, corner: self.corners.len() as u32, coat });
         }
         self.pieces.last_mut().unwrap()
     }
-    fn square(&mut self, image: u32, at: [Vec2; 4], uv: Rect, col: [f32; 4]) {
+    fn square(&mut self, kind: Layer, image: u32, at: [Vec2; 4], uv: Rect, col: [f32; 4]) {
         let n = self.corners.len() as u32;
-        self.piece(Layer::Picture, image, default()).count += 6;
+        self.piece(kind, image, default()).count += 6;
         self.faces.extend([n, n + 1, n + 2, n + 1, n + 3, n + 2]);
         let uv = [[uv.min.x, uv.min.y], [uv.max.x, uv.min.y], [uv.min.x, uv.max.y], [uv.max.x, uv.max.y]];
         self.corners.extend(at.iter().zip(uv).map(|(p, uv)| Corner { at: p.to_array(), uv, col }));
@@ -333,9 +342,7 @@ pub struct Lamp {
 impl Light {
     /// Where the light comes from for somebody who stands at `p`.
     pub fn lamp(&self, p: Vec2) -> Lamp {
-        // NIGHTS_PLAIN: every figure flat, for comparing with the reference painter.
-        static PLAIN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_PLAIN").is_some());
-        if *PLAIN { return Lamp::default() }
+        if plain() { return Lamp::default() }
         let sun = ((p.x - 300.) / 1500. + (500. - p.y) / 1400.).clamp(0., 1.) * self.sun;
         let day = self.room * 0.62 * (0.35 + sun);
         let (mut from, mut hues, mut all) = (vec2(0.76, -0.65) * day.max_element(), day, (self.room * 0.8).max_element() + day.max_element());
@@ -398,9 +405,13 @@ impl<'a> Canvas<'a> {
     }
     #[expect(clippy::too_many_arguments)]
     fn paint(&mut self, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {
+        self.paint_as(Layer::Picture, image, uv, x, y, w, h, angle, col);
+    }
+    #[expect(clippy::too_many_arguments)]
+    fn paint_as(&mut self, kind: Layer, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {
         let (c, half, turn) = (self.place(x, y), vec2(w, h) * 0.5 * self.lens.1, Vec2::from_angle(angle));
         let at = [vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.)].map(|q| c + turn.rotate(q * half));
-        self.sheet.square(image, at, uv, col);
+        self.sheet.square(kind, image, at, uv, col);
     }
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
         if w > 0. && h > 0. && a > 0. {
@@ -421,7 +432,20 @@ impl<'a> Canvas<'a> {
         let image = self.art.get(name);
         let size = self.art.all[image as usize].size;
         let uv = cut.map_or(WHOLE, |r| Rect { min: r.min / size, max: r.max / size });
-        self.paint(image, uv, x, y, w, h, angle, ink(c, a));
+        let wet = (name.ends_with("-pool") || name.ends_with("-spout")) && !plain();
+        self.paint_as(if wet { Layer::Water } else { Layer::Picture }, image, uv, x, y, w, h, angle, ink(c, a));
+    }
+    /// Mist that drifts over everything painted so far.
+    pub fn mist(&mut self, l: &Light, a: f32) {
+        if plain() { return }
+        let white = self.art.get("gen/white");
+        let c = (l.room * 0.3).min(Vec3::ONE);
+        self.paint_as(Layer::Air, white, WHOLE, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
+    }
+    /// How far something `near` the eye slides when the cursor moves, 0 to 1.
+    pub fn slide(&self, near: f32) -> Vec2 {
+        if plain() || self.mouse.x < -900. { return Vec2::ZERO }
+        (vec2(800., 450.) - self.mouse).clamp(vec2(-800., -450.), vec2(800., 450.)) * 0.015 * near
     }
     pub fn pic(&mut self, name: &str, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
         self.stamp(name, None, x, y, w, h, 0., c, a);
@@ -575,7 +599,9 @@ impl<'a> Canvas<'a> {
         let (count, aspect, feet) = self.art.cut(&p.sheet);
         let k = self.lens.1;
         let wide = p.face.abs().max(0.12) / p.squash.max(0.3).sqrt();
+        // Fire is brighter than the page, so that it glows.
         let [r, g, b, a] = ink(p.tint, p.fade.min(1.));
+        let hot = if p.sheet == "props/flame" && !plain() { 1.8 } else { 1. };
         let mut body = Body {
             coat: Coat {
                 frame: [limb::have(count as u32, p.now) as f32, limb::have(count as u32, p.was) as f32, p.mix.clamp(0., 1.), count * if p.face < 0. { -1. } else { 1. }],
@@ -585,7 +611,7 @@ impl<'a> Canvas<'a> {
                 lamp: p.lamp.from.extend(0.).extend(0.).to_array(),
                 hue: p.lamp.hue.extend(0.).to_array(),
             },
-            tint: [r * p.light.x, g * p.light.y, b * p.light.z, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
+            tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
             at: self.place(p.x, p.y) - Vec2::from_angle(p.lean).rotate(vec2(0., (feet - 0.5) * p.h * p.squash * k)),
             angle: p.lean,
             scale: vec2(p.h * aspect * wide, p.h * p.squash) * k,
@@ -655,7 +681,7 @@ impl<'a> Canvas<'a> {
                 let image = self.art.words(g.page);
                 let whole = letters::SHEET as f32;
                 let four = [corner, corner + vec2(size.x, 0.), corner + vec2(0., size.y), corner + size].map(to);
-                self.sheet.square(image, four, Rect { min: g.cut.min / whole, max: g.cut.max / whole }, col);
+                self.sheet.square(Layer::Picture, image, four, Rect { min: g.cut.min / whole, max: g.cut.max / whole }, col);
             }
         }
     }
