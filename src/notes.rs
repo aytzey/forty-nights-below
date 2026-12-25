@@ -47,7 +47,7 @@ fn go(key: Key, read: bool, h: Hex, text: impl Into<String>) -> Option<Note> {
 /// The same about somebody on the board: the arrow is over its head, with room for what the wood would learn from its death.
 fn who(key: Key, read: bool, u: &Unit, text: impl Into<String>) -> Option<Note> {
     let (at, k) = far(spot(u.at));
-    let tall = [172., 202., 232.][u.hunter.stage()] * crown(Some(&u.hunter)) + if u.crowned { 60. } else { 30. };
+    let tall = [172., 202., 232.][u.hunter.stage()] * crown(Some(&u.hunter)) + if u.crowned { 56. } else { 16. };
     note(key, read, Some(at - vec2(0., tall * k)), text).map(|n| Note { hex: Some(u.at), ..n })
 }
 /// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
@@ -232,8 +232,8 @@ pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
     if let Some(h) = n.hex.filter(|&h| g.fight().is_none_or(|f| f.unit_at(h).is_none())) {
         let (c, k) = (spot(h), (g.now * 0.8).fract());
         p.lie = Lie::Ground;
-        p.pic("gen/hex", c.x, c.y, HEX.x * 0.97, HEX.y * 0.97, GOLD, a * (0.16 + 0.06 * beat));
-        p.pic("gen/ring", c.x, c.y, HEX.x, HEX.y, GOLD, a);
+        p.pic("gen/hex", c.x, c.y, HEX.x * 0.9, HEX.y * 0.9, GOLD, a * (0.16 + 0.06 * beat));
+        p.pic("gen/ring", c.x, c.y, HEX.x * 0.93, HEX.y * 0.93, GOLD, a);
         p.pic("gen/ring", c.x, c.y, HEX.x * (1. + 0.35 * k), HEX.y * (1. + 0.35 * k), GOLD, a * (1. - k));
         p.lie = Lie::Page;
     }
