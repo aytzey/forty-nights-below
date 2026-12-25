@@ -155,7 +155,8 @@ impl Run {
     /// The first Elder can't be hurt the way you like most. Later ones, and the Hart, know the two ways you like most.
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
-        let mut all = self.learned().into_iter().chain(GIFTS);
+        let own = h.body.gift();
+        let mut all = self.learned().into_iter().chain(GIFTS).filter(|&g| g != own);
         h.gift = all.next();
         h.second = all.find(|&g| self.hunt > LAND && Some(g) != h.gift);
         h

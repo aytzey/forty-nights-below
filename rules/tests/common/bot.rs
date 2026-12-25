@@ -153,6 +153,20 @@ fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
     }
     v
 }
+/// Somebody with a habit reaches for the same way first and leaves the others for when nothing else is left.
+fn habit(f: &Fight, a: Act, bot: Bot) -> f32 {
+    let Bot::Likes(l) = bot else { return 0. };
+    let own = match a {
+        Act::Use(i, _) => match f.skills()[i] {
+            k if matches!(k.skill, Skill::Heave | Skill::Switch) => l == Way::Slam,
+            k if k.damage() == 0 => return 0.,
+            k => k.way() == l || k.has(l.gift()) || l == Way::Slam && k.push() > 0,
+        },
+        Act::Send(..) => l == Way::Kin,
+        _ => return 0.,
+    };
+    if own { 10. } else { -20. }
+}
 /// The best way to spend a turn, and how many plans with another outcome were about as good.
 fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     let from = f.dead.len();
@@ -171,7 +185,7 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
                 if matches!((acts.last(), a), (Some(Act::Walk(_)), Act::Walk(_))) { continue }
                 let Some(h) = g.after(a) else { continue };
                 let tool = matches!(a, Act::Tool(..)) as i32 as f32 * 9.;
-                let v = worth(&h, bot, from) - tool + if bot == Bot::Human { dice.pick(28) as f32 - 14. } else { 0. };
+                let v = worth(&h, bot, from) + habit(g, a, bot) - tool + if bot == Bot::Human { dice.pick(28) as f32 - 14. } else { 0. };
                 let mut p = acts.clone();
                 p.push(a);
                 next.push((v, p, h));
@@ -322,8 +336,8 @@ fn picks(run: &Run, c: Card) -> f32 {
         Card::Boon(b) => 4. + [0.5, 1., 1., 0.5, 1., 0.5, 1., 0.5, 2., 1.5, 1.5, 0.][b as usize],
     }
 }
-/// Everything before the next hunt. A `wise` one looks at who is out there and dresses for them; the other takes what comes.
-fn home(run: &mut Run, dice: &mut Dice, wise: bool) {
+/// Everything before the next hunt. A `wise` one looks at who is out there and dresses for them, somebody with a habit for the habit, and the others take what comes.
+fn home(run: &mut Run, dice: &mut Dice, wise: bool, bot: Bot) {
     let mut order: Vec<usize> = (0..run.camp.shelf.len()).collect();
     if !wise { dice.shuffle(&mut order) }
     order.sort_by_key(|&k| match run.camp.shelf[k] { Some(Good::Tool(Tool::Cake)) => 0, Some(Good::Item(i)) if run.hero.worn[i.slot as usize].is_none() => 1, Some(Good::Tool(_)) => 2, _ => 3 });
@@ -333,7 +347,7 @@ fn home(run: &mut Run, dice: &mut Dice, wise: bool) {
     for s in SLOTS {
         let mut all: Vec<Item> = Item::all().filter(|&i| i.slot == s && (run.owns(i) || run.forges(i))).collect();
         dice.shuffle(&mut all);
-        if wise { all.sort_by(|&a, &b| wants(run, b).total_cmp(&wants(run, a))) } else if run.hero.worn[s as usize].is_some() { continue }
+        if let Bot::Likes(l) = bot { all.sort_by_key(|i| i.gift != l.gift()) } else if wise { all.sort_by(|&a, &b| wants(run, b).total_cmp(&wants(run, a))) } else if run.hero.worn[s as usize].is_some() { continue }
         if let Some(&i) = all.first() { if !run.dress(i) { run.forge(i); } }
     }
     for g in GIFTS { while run.camp.parts[g as usize] > PIECE { run.sell_part(g); } }
@@ -389,7 +403,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
             Stage::Home if run.hunt > until => return Trip { won: false, run, notes },
             Stage::Home => {
                 if let Some(Extra::Tool(t)) = rules.extra { run.hero.tools.insert(0, t); }
-                home(&mut run, &mut dice, wise)
+                { let b = bot.tonight(run.hunt); home(&mut run, &mut dice, wise, b) }
             }
             Stage::Mercy => run.judge(true),
             Stage::End(won) => return Trip { won: *won, run, notes },

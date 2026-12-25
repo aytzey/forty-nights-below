@@ -60,7 +60,7 @@ impl Gift {
     }
     /// The way that hurts it twice as much.
     pub fn weak(self) -> Option<Way> {
-        [Some(Way::Slam), Some(Way::Kin), Some(Way::Shot), Some(Way::Fire), None, Some(Way::Strike)][self as usize]
+        [Some(Way::Strike), Some(Way::Kin), Some(Way::Shot), Some(Way::Fire), None, Some(Way::Slam)][self as usize]
     }
     /// What it does for a hunter.
     pub fn text(self) -> &'static str {
