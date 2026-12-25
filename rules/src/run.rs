@@ -190,7 +190,7 @@ impl Run {
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(34);
+                might = Some(36);
             }
             _ => {}
         }

@@ -40,8 +40,3 @@ impl Dice {
         }
     }
 }
-/// LAB: numbers from outside, only while tuning.
-pub fn lab(name: &str, or: i32) -> i32 {
-    static ALL: std::sync::OnceLock<Vec<(String, i32)>> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| std::env::var("LAB").unwrap_or_default().split(',').filter_map(|p| { let (a, b) = p.split_once('=')?; Some((a.to_string(), b.parse().ok()?)) }).collect()).iter().find(|k| k.0 == name).map_or(or, |k| k.1)
-}

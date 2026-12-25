@@ -126,7 +126,7 @@ impl Skill {
         match self {
             Skill::Shoot | Skill::Hammer | Skill::Moonfire => 0,
             Skill::Heave | Skill::Switch => 1,
-            Skill::Quake | Skill::Dust => 3,
+            Skill::Tumble | Skill::Quake | Skill::Dust => 3,
             _ => 2,
         }
     }
@@ -188,7 +188,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [8, 18, 16][self as usize]
+        [7, 18, 16][self as usize]
     }
 }
 /// What a new level offers.
