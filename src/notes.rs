@@ -26,6 +26,9 @@ pub struct Note {
 pub const READ: f32 = 1.5;
 /// A few words, or two lines of about the same length: a small slip finds a free place more easily than a long one.
 fn rows(text: &str) -> Vec<String> {
+    // Best of all, each line is a sentence.
+    let halves = text.match_indices(". ").map(|(i, _)| [&text[..=i], &text[i + 2..]]).min_by_key(|h| h[0].len().max(h[1].len()));
+    if let Some(h) = halves.filter(|h| h.iter().all(|s| s.len() < 42)) { return h.map(String::from).to_vec() }
     (24..).map(|w| wrap(text, w)).find(|l| l.len() < 3).unwrap()
 }
 fn size(text: &str) -> Vec2 {
@@ -231,7 +234,8 @@ pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
         p.pic("gen/ring", c.x, c.y, HEX.x * (1. + 0.35 * k), HEX.y * (1. + 0.35 * k), GOLD, a * (1. - k));
         p.lie = Lie::Page;
     }
-    if let Some(at) = n.at {
+    // Whoever already points at something sees what it would do. No arrow lies on that.
+    if let Some(at) = n.at.filter(|_| g.plan.is_none()) {
         let c = vec2(at.x, at.y.max(60.) - 22. + beat * 7.);
         p.glow(c.x, c.y, 130., GOLD, 0.55 * a);
         // The double arrow of the icon sheet, turned down.
