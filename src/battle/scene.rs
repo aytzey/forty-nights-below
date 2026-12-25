@@ -3,13 +3,7 @@ use super::*;
 use crate::show::scene::*;
 
 pub fn scene_icon(s: Scene) -> &'static str {
-    ["icons/scene-wind", "icons/scene-herd", "icons/scene-edge", "icons/scene-sleeper", "icons/scene-packs", "icons/scene-burrow", "icons/scene-duel"][s as usize]
-}
-/// The two packs, by the ground they stand on.
-pub const SIDES: [u32; 2] = [0xffa63c, 0xa98cff];
-/// The colour of the pack it runs with, when there are two.
-pub fn pack(s: &Show, a: &Actor) -> Option<u32> {
-    (!a.hero() && !a.friend && a.gone.is_none() && s.stage.play.as_ref().is_some_and(|q| q.scene == Scene::Packs)).then(|| SIDES[a.side as usize % 2])
+    ["icons/scene-wind", "icons/scene-herd", "icons/scene-sleeper"][s as usize]
 }
 const DRAUGHT: u32 = 0xd6ecff;
 const HOOVES: u32 = 0xffc878;
@@ -29,16 +23,6 @@ pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             }
             outline(p, &q.hexes, HOOVES, 0.85);
         }
-        Scene::Edge => {
-            for &h in &q.hexes {
-                let c = spot(h) + vec2((t * 41. + (salt(h, 1) % 100) as f32).sin(), (t * 37. + (salt(h, 2) % 100) as f32).cos()) * 0.9;
-                p.pic("gen/hex", c.x, c.y, HEX.x * 0.98, HEX.y * 0.98, 0x160a04, 0.3);
-                let n = (salt(h, 3) % 4) as f32 * 308.;
-                p.stamp("props/cracks", Some(Rect::new(n + 0.5, 0.5, n + 307.5, 235.5)), c.x, c.y, HEX.x, HEX.y, 0., WHITE, 1.);
-            }
-            outline(p, &q.hexes, 0xff9a3c, 0.8);
-        }
-        Scene::Burrow if !q.waiting.is_empty() => outline(p, &q.hexes, SIDES[0], 0.6 + 0.3 * (t * 3.).sin()),
         Scene::Sleeper if q.awake => {
             let near = f.threatened();
             for &h in &near { p.pic("gen/hex", spot(h).x, spot(h).y, HEX.x * 0.99, HEX.y * 0.99, 0xff4a2c, 0.2) }
@@ -64,7 +48,7 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
                 Body::Toad => p.stamp(&format!("kit/{ground}-pool"), Some(Rect::new(0.5, 0.5, 377.5, 290.5)), c.x, c.y, HEX.x * (0.7 + 0.12 * beat), HEX.y * (0.7 + 0.12 * beat), 0., WHITE, 0.75),
                 Body::Newt => p.puppet(&Puppet { sheet: "props/flame".into(), x: c.x, y: c.y + 17., h: 40. + 8. * beat, fade: 0.55, sway: (t * 7. + (salt(h, 4) % 100) as f32).sin() * 0.16, ..default() }),
                 Body::Fox => {
-                    let young = Hunter { level: (u.hunter.level - 4).max(1), second: None, ..u.hunter.clone() };
+                    let young = Hunter { age: 0, second: None, ..u.hunter.clone() };
                     let (sheet, size) = wear(&young, p.art);
                     p.puppet(&Puppet { sheet, x: c.x, y: c.y + 24., h: size, face: if c.x > s.hero.at.x { -1. } else { 1. }, fade: 0.4 + 0.12 * beat, glow: (CORAL, 0.8), light: light.at(c, 1.), lamp: light.lamp(c), ..default() });
                 }
@@ -99,22 +83,6 @@ pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
         for i in 0..2 {
             let k = (g.now * 0.35 + i as f32 * 0.5).fract();
             p.glyph(Icon::Sleep, c.x + 62. + 20. * k, c.y - 78. - 46. * k, 20. + 12. * k, 20. + 12. * k, 0xcdb0ff, (k * 5.).min(1.) * (1. - k));
-        }
-    }
-}
-/// A hole in the ground, and whoever looks out of it.
-pub fn hole(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
-    let (c, n) = (spot(h), s.stage.play.as_ref().map_or(0, |q| q.waiting.len()));
-    let full = n > 0;
-    p.lit(if full { "props/burrow" } else { "props/burrow-shut" }, c.x, c.y - 8., 150., if full { 86. } else { 66. }, false, light.at(c, 0.75), light.lamp(c), 0.);
-    for i in 0..n.min(3) {
-        // Each pair blinks in its own time.
-        let blink = (g.now * 0.4 + i as f32 * 0.37).fract();
-        if blink > 0.94 { continue }
-        let q = c + [vec2(-4., -2.), vec2(-26., 6.), vec2(20., 8.)][i] + vec2((g.now * 0.7 + i as f32 * 2.).sin() * 2., 0.);
-        for x in [-5.5, 5.5] {
-            p.glow(q.x + x, q.y, 30., [0xffb84a, 0x9be07a, 0xffb84a][i], 0.8);
-            p.glyph(Icon::Dot, q.x + x, q.y, 6.5, 5.5, [0xffe08a, 0xd8ffb0, 0xffe08a][i], 1.);
         }
     }
 }
@@ -207,12 +175,7 @@ pub fn tip(f: &Fight, h: Hex) -> Option<String> {
     let q = f.play.as_ref().filter(|q| q.hexes.contains(&h))?;
     Some(match q.scene {
         Scene::Herd => format!("The herd runs here when the turn ends: {TRAMPLE} HP, and it takes you along."),
-        Scene::Edge => format!("This falls when the turn ends. Hunters go with it. You and the leader lose {FALL} HP."),
         Scene::Sleeper => format!("Older than the Elders. Wake it, and it takes {ROAR} HP from everybody within 2 hexes."),
-        Scene::Burrow => match f.coming().first() {
-            Some(n) => format!("Next one out: {}, {}. Not while somebody stands here.", n.name, title(n).to_lowercase()),
-            None => "Nobody is left down there.".into(),
-        },
         _ => return None,
     })
 }

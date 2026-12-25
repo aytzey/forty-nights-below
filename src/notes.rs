@@ -5,7 +5,7 @@ use nights_rules::*;
 
 /// What there is to know. Each is a bit of `Save::learnt`; the goals follow from `GOAL` on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key { Red, Step, End, Crown, Hit, Skill, Cub, Meal, Rest, Judge, Water, Thorn, Pit, Ice, Home, Ways, Map, Den, Market, Forge, Dusk, Moons }
+pub enum Key { Red, Step, End, Crown, Hit, Skill, Cub, Rest, Water, Thorn, Pit, Ice, Home, Roads, Den, Market, Forge, Moons, Leave, Weak, More }
 const GOAL: u8 = 32;
 impl Key {
     pub fn new(self, g: &Game) -> bool { g.save.learnt >> self as u8 & 1 == 0 }
@@ -31,7 +31,7 @@ fn red(f: &Fight) -> Vec<Hex> { f.units.iter().filter(|u| u.foe()).flat_map(|u| 
 /// The step that costs you least and them most.
 pub fn way_out(f: &Fight) -> Option<Hex> {
     let red = red(f);
-    if !red.contains(&f.at) || !f.kneeling.is_empty() { return None }
+    if !red.contains(&f.at) { return None }
     let free = f.reach().into_iter().filter(|r| r.0 != f.at && !red.contains(&r.0));
     free.filter_map(|(h, cost)| { let o = Omen::read(&f.after(Act::Walk(h))?); Some((h, (-o.loss, o.hurt.values().sum::<i32>(), -cost))) }).max_by_key(|k| k.1).map(|k| k.0)
 }
@@ -42,24 +42,18 @@ pub fn now(g: &Game) -> Option<Note> {
     let page = |k: Key, text: &str| if k.new(g) && g.t > 0.8 { note(k, true, None, text) } else { None };
     match &run.stage {
         Stage::Fight(f) => fight(g, run, f),
-        Stage::Dusk(d) if d.born.is_empty() => page(Key::Dusk, "Every dusk two of them have a child. If you spared somebody, you choose the parents, and the child comes with you."),
         Stage::Home if g.town.climbs() => None,
         Stage::Home => match g.place {
-            Place::Village => page(Key::Home, "This is home. Whoever has a golden mark wants to talk to you. When you're done, go down again."),
-            Place::Ways if run.home.trips.len() < 2 => None,
-            Place::Ways => page(Key::Ways, "Pick a way down. You see who hunts there and what lies at the end. Every stop takes a night."),
-            Place::Den => page(Key::Den, "Your beasts sleep here. Take one along, and send the others on errands while you're away."),
-            Place::Market => page(Key::Market, "Amber buys things that help you down there. What you don't need, you can sell."),
-            Place::Forge => page(Key::Forge, "Two parts of one kind make something to wear. Orrin shows you three, and you keep one."),
+            Place::Village => page(Key::Home, "This is home. Look in on everybody, or go straight out again."),
+            Place::Roads => page(Key::Roads, "Pick a hunt. Down there you see everybody who lives in the wood now, and what they were born with."),
+            Place::Den => page(Key::Den, "One beast walks with you, and your attack gets its trait. The others bring you something every night."),
+            Place::Market => page(Key::Market, "Amber buys things that help you out there. What you don't need, you can sell."),
+            Place::Forge => page(Key::Forge, "Three parts of one kind make a piece. What they grew against you, you can wear against them."),
         },
-        Stage::Map(_) => page(Key::Map, "Go on to the next stop, or go home with your sack. If you fall, whatever is in it is lost."),
         _ => None,
     }
 }
 fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
-    if let Some(u) = f.kneeling.first().and_then(|&id| f.unit(id)) {
-        return note(Key::Judge, false, None, "Finish it for XP, and it's gone. Spare it, and you learn what it does. It will come back, and it won't forget.").filter(|_| Key::Judge.new(g) && u.hunter.body != Body::Hart && g.asked > 0.);
-    }
     if !g.idle() || g.t < TITLE || g.peek > REST_ON { return None }
     if let Some(i) = g.aim {
         let k = if i >= TOOL { return None } else if i >= BEAST { Key::Cub } else { Key::Skill };
@@ -70,16 +64,13 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     // What this valley is about.
     let goal = f.board.goal;
     if goal != Goal::Alpha && g.save.learnt >> (GOAL + goal as u8) & 1 == 0 {
-        let at = f.board.sites.first().copied().or((goal == Goal::Flight).then_some(f.board.gate));
+        let at = f.board.sites.first().copied();
         let crowned = f.units.iter().find(|u| u.crowned && u.foe()).map(|u| u.at);
         let text = match goal {
-            Goal::Seed => "Step on the Sunseed and carry it to the gate. You don't have to beat anybody.",
             Goal::Lanterns => "Step on all three lanterns. They can put each of them out again, once.",
-            Goal::Fire => "Keep this fire alive for six turns. They want to stamp it out, so get in their way.",
             Goal::Stones => "You can't break these three stones, but they can. Stand so that their blows land there.",
-            Goal::Flight => "The dark swallows two columns a turn. Run for the gate.",
-            Goal::Cage => "Open the cage, then get to the gate. If the young one lives, it may come with you.",
-            Goal::Elder => "An Elder. The oldest blood down here, and it wears two gifts. Take your time with it.",
+            Goal::Cage => "Open the cage, and let the young one out. It will be yours if you both get home.",
+            Goal::Elder => "An Elder. The one that has lived longest, and it knows the two best answers to you.",
             _ => goal.text(),
         };
         return Some(Note { key: GOAL + goal as u8, text: text.into(), at: at.or(crowned).and_then(over), hex: at, read: true });
@@ -89,21 +80,21 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         else { note(Key::Red, true, over(h), "When your turn ends, every red hex gets hit. Keep off them.") };
     }
     if Key::Step.new(g) && let Some(h) = g.clear {
-        return Some(Note { hex: Some(h), ..note(Key::Step, false, Some(spot(h) - vec2(0., 52.)), "So step out. Click this hex. A step costs one flame, and getting away from somebody one more.")? });
+        return Some(Note { hex: Some(h), ..note(Key::Step, false, Some(spot(h) - vec2(0., 52.)), "So step out. Click this hex. A step costs one flame.")? });
     }
     if Key::End.new(g) && (f.turn == 1 || f.ap == 0) {
         return note(Key::End, false, END, if g.omen.hurt.is_empty() { "End your turn. They strike, and then you have all your flames again." } else { "Now they hit each other. That's the whole trick. End your turn and watch." });
     }
     if Key::Crown.new(g) && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe()) {
-        return note(Key::Crown, true, over(u.at), format!("{} wears the crown. Beat it, and the valley is yours. The others you can leave alone.", u.hunter.name));
+        return note(Key::Crown, true, over(u.at), format!("{} wears the crown. Bring it down, and the prize is yours. The others are up to you.", u.hunter.name));
     }
     if Key::Hit.new(g) && f.ap > 0 {
         let foes = f.targets(0);
-        let best = f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).max_by_key(|u| (u.open(), u.crowned, -u.hp));
+        // Whoever it hurts most: a beast with a weak spot for it, or one that is nearly down.
+        let best = f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).max_by_key(|u| (f.hero.skills(None)[0].damage() * u.hunter.takes(f.skills()[0].way()) >= u.hp, u.crowned, -u.hp));
         return match best {
             _ if !f.ready(0) => None,
-            Some(u) if u.open() => note(Key::Hit, false, over(u.at), format!("A golden ring: {} has lost its balance, and your next hit counts double. Click it.", u.hunter.name)),
-            Some(u) => note(Key::Hit, false, over(u.at), format!("Now you. Click {} to hit it.", u.hunter.name)),
+            Some(u) => note(Key::Hit, false, over(u.at), format!("Now you. Click {} to hit it. A kill gives you a flame back.", u.hunter.name)),
             None => note(Key::Hit, false, None, "Nobody is in reach. Walk up to them, but keep off the red."),
         };
     }
@@ -111,17 +102,24 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     let (skills, mine) = (f.skills(), f.units.iter().filter(|u| u.friend).count());
     let places = (skills.len() + mine) as f32 + if mine > 0 { 0.3 } else { 0. };
     let slot = |i: f32| Some(vec2(800. - (places - 1.) * 52. + i * 104., 778.));
-    if Key::Cub.new(g) && let Some(u) = f.units.iter().find(|u| u.friend && u.up() && !u.sent && !u.dazed).filter(|u| !f.sends(u.id()).is_empty()) {
+    if Key::Cub.new(g) && let Some(u) = f.units.iter().find(|u| u.friend && !u.sent && !u.dazed).filter(|u| !f.sends(u.id()).is_empty()) {
         return note(Key::Cub, false, over(u.at), format!("{} fights for you, once a turn. Click it, then a golden hex.", u.hunter.name));
     }
     if Key::Skill.new(g) && f.ready(1) && !f.targets(1).is_empty() {
         let k = skills[1].skill;
         return note(Key::Skill, false, slot(1.), format!("{}. {} Click it, then a golden hex.", k.name(), k.text()));
     }
-    if Key::Meal.new(g) && let Some(u) = g.omen.meals.first().and_then(|m| f.unit(m.0)) {
-        return note(Key::Meal, true, over(u.at), format!("What eats, grows. {} is after that hare. Push it away, or stand in between.", u.hunter.name));
+    if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
+        return note(Key::Leave, true, Some(vec2(1420., 640.)), "You have what you came for. Go home now, or stay for more. Whoever lives is older tomorrow, and whoever dies teaches the others.");
     }
-    if Key::Moons.new(g) && f.turn + 2 >= f.night && !matches!(goal, Goal::Flight | Goal::Fire) {
+    if Key::More.new(g) && let Some(h) = f.track.filter(|_| f.turn > 1) {
+        return Some(Note { hex: Some(h), ..note(Key::More, true, Some(spot(h) - vec2(0., 52.)), "Tracks. The next one comes out of the wood here when your turn ends, unless somebody stands on them.")? });
+    }
+    if Key::Weak.new(g) && let Some((u, w)) = f.units.iter().filter(|u| u.foe()).find_map(|u| WAYS.into_iter().find(|&w| u.hunter.takes(w) == 2).map(|w| (u, w))) && f.turn > 1 {
+        let how = ["Shots", "Strikes up close", "Slams", "Fire", "Blows of its own kind", "Venom"][w as usize];
+        return note(Key::Weak, true, over(u.at), format!("Everybody has a weak spot. {how} hurt {} twice as much. Rest the mouse on it to see why.", u.hunter.name));
+    }
+    if Key::Moons.new(g) && f.turn + 2 >= f.night {
         return note(Key::Moons, true, None, format!("The moons up there are your turns. {} left. After the last one the dark takes HP, more every turn.", (f.night - f.turn + 1).max(0)));
     }
     if Key::Rest.new(g) && f.turn > 2 {
@@ -133,7 +131,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         (Key::Pit, Tile::Pit, "Push one of them into a pit, and it's beaten. Keep away from the edge yourself.".into()),
         (Key::Ice, Tile::Ice, "Whoever is pushed onto ice slides on until something stops it.".into()),
     ] {
-        if run.valleys > 0 && k.new(g) && let Some(h) = Hex::all().find(|&h| f.board.tile(h) == t) {
+        if run.hunt > 1 && k.new(g) && let Some(h) = Hex::all().find(|&h| f.board.tile(h) == t) {
             return Some(Note { hex: Some(h), ..note(k, true, Some(spot(h) - vec2(0., 52.)), text)? });
         }
     }
@@ -147,7 +145,6 @@ pub fn learnt_by(g: &Game, a: Act) -> u64 {
         Act::Use(0, _) => &[Key::Hit],
         Act::Use(1, _) => &[Key::Skill],
         Act::Send(..) => &[Key::Cub],
-        Act::Finish | Act::Spare(_) => &[Key::Judge],
         // Whoever lets the skill or the beast wait has read about it.
         Act::End => match now(g).map(|n| n.key) {
             Some(k) if k == Key::Skill as u8 => &[Key::End, Key::Skill],
@@ -162,11 +159,10 @@ pub fn learnt_by(g: &Game, a: Act) -> u64 {
 pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
     let t = g.now - g.noted.1;
     let a = ease((t / 0.3).min(1.));
-    let judge = n.key == Key::Judge as u8;
     // Over a page it waits in the middle, over the board it keeps to the edge.
     let page = g.fight().is_none();
     if page { p.rect(800., 450., 5000., 3000., INK, 0.6 * a) }
-    let (x, y) = (800., if judge { 74. } else if page { 430. } else { 152. } - (1. - a) * 18.);
+    let (x, y) = (800., if page { 430. } else { 152. } - (1. - a) * 18.);
     let beat = (g.now * 3.4).sin();
     if let Some(h) = n.hex {
         let (c, k) = (spot(h), (g.now * 0.8).fract());
@@ -192,7 +188,7 @@ pub fn draw(p: &mut Canvas, g: &Game, n: &Note) {
         let cut = Some(Rect::from_corners(vec2(769.5, 257.5), vec2(894.5, 382.5)));
         p.stamp("art/damga", cut, x + 398. + beat * 4., y, 40., 40., 0., 0x8a4b1c, a);
         // Any click goes on, but the menu stays a menu.
-        if !matches!(p.hot, Some(Cmd::Open(Menu::Pause | Menu::Bag) | Cmd::Sound)) { p.hot = Some(Cmd::Learn(n.key)) }
+        if !matches!(p.hot, Some(Cmd::Open(Menu::Pause) | Cmd::Sound)) { p.hot = Some(Cmd::Learn(n.key)) }
         p.tip = None;
     }
 }
@@ -212,7 +208,7 @@ mod tests {
         for (i, class) in [Class::Lal, Class::Boran, Class::Saye].into_iter().enumerate() {
             for seed in 0..40 {
                 let mut g = Game::open(dir.join(format!("{i}-{seed}.json")));
-                (g.save.run, g.save.begun) = (Some(Run::first(class, seed)), true);
+                (g.save.run, g.save.begun) = (Some(Run::new(class, seed)), true);
                 g.command(Cmd::Resume);
                 let mut order = vec![];
                 for _ in 0..400 {
@@ -221,9 +217,8 @@ mod tests {
                     let Some(f) = g.fight().filter(|f| f.over.is_none()) else { break };
                     let n = now(&g);
                     if let Some(n) = &n && order.last() != Some(&n.key) { order.push(n.key) }
-                    let foe = f.units.iter().filter(|u| u.foe() && f.targets(0).contains(&u.at)).max_by_key(|u| (u.open(), u.crowned)).map(|u| u.at);
+                    let foe = f.units.iter().filter(|u| u.foe() && f.targets(0).contains(&u.at)).max_by_key(|u| (u.crowned, -u.hp)).map(|u| u.at);
                     let c = match n {
-                        _ if !f.kneeling.is_empty() => Cmd::Spare(crate::battle::weakest(f)),
                         Some(n) if n.read => Cmd::Learn(n.key),
                         Some(n) if n.key == Key::Step as u8 => Cmd::Walk(n.hex.unwrap()),
                         Some(n) if n.key == Key::Hit as u8 && foe.is_some() => Cmd::Use(0, foe.unwrap()),
@@ -240,7 +235,7 @@ mod tests {
                     g.refusal = None;
                 }
                 assert_eq!(order[..3], [Key::Red as u8, Key::Step as u8, Key::End as u8], "{class:?} {seed}: {order:?}");
-                for k in [Key::Red, Key::Step, Key::End, Key::Crown, Key::Hit, Key::Cub, Key::Judge] { assert!(!k.new(&g), "{class:?} {seed}: {k:?} never came, {order:?}") }
+                for k in [Key::Red, Key::Step, Key::End, Key::Crown, Key::Hit, Key::Cub] { assert!(!k.new(&g), "{class:?} {seed}: {k:?} never came, {order:?}") }
                 assert!(g.save.run.as_ref().unwrap().falls == 0 && g.fight().is_none_or(|f| f.over != Some(Outcome::Dead)), "{class:?} {seed} fell");
             }
         }

@@ -120,7 +120,6 @@ struct Bubble {
     who: Talker,
     text: String,
     got: Option<Good>,
-    good: bool,
     from: f32,
     len: f32,
 }
@@ -139,37 +138,26 @@ enum Thing<'a> {
 }
 
 pub struct Town {
-    /// The visit and the night that are shown.
-    key: (i32, i32),
+    /// The hunt that comes next.
+    key: i32,
     dice: Dice,
     pub t: f32,
     folk: Vec<Walker>,
     you: Walker,
     beasts: Vec<(Hunter, Walker)>,
     words: Vec<Bubble>,
-    /// A house that is being built, and for how long.
-    works: Option<(House, f32)>,
-    /// Trust that has just grown.
-    trust: [(u8, f32); 4],
     /// You were carried.
     fell: bool,
-    /// It is the morning after a night at home.
-    slept: bool,
     pub sounds: Vec<&'static str>,
-    /// Whoever you are talking to stands still for it.
-    pub host: Option<Folk>,
 }
 impl Default for Town {
     fn default() -> Self {
         Self {
-            key: (-1, -1), dice: Dice(7), t: 0., folk: POSTS.iter().map(|p| Walker::new(p.0, 1.)).collect(), you: Walker::new(YARD, -1.), beasts: vec![], words: vec![],
-            works: None, trust: [(0, 9.); 4], fell: false, slept: false, sounds: vec![], host: None,
+            key: -1, dice: Dice(7), t: 0., folk: POSTS.iter().map(|p| Walker::new(p.0, 1.)).collect(), you: Walker::new(YARD, -1.), beasts: vec![], words: vec![],
+            fell: false, sounds: vec![],
         }
     }
 }
-/// How long a house takes.
-pub const BUILDING: f32 = 3.6;
-
 impl Town {
     fn roll(&mut self, from: f32, to: f32) -> f32 {
         from + (to - from) * self.dice.pick(1000) as f32 / 1000.
@@ -181,34 +169,22 @@ impl Town {
     }
     /// The village comes up: you climb the stairs, or it is simply the next morning.
     pub fn enter(&mut self, run: &Run) {
-        let key = (run.home.visits, run.night);
+        let key = run.hunt;
         if self.key == key { return }
-        let climbs = self.key.0 != key.0 && !run.folk.since.slept;
-        *self = Self { key, dice: Dice(run.seed ^ (key.0 as u64) << 8 ^ key.1 as u64), trust: run.folk.trust.map(|t| (t, 9.)), sounds: std::mem::take(&mut self.sounds), ..default() };
+        // Whoever opens an old winter finds everybody at home already.
+        let climbs = self.key >= 0 || run.spoils.outcome.is_some();
+        *self = Self { key, dice: Dice(run.seed ^ (key as u64) << 8), sounds: std::mem::take(&mut self.sounds), ..default() };
         for (i, w) in self.folk.iter_mut().enumerate() {
             w.start(Doing::Work, 5. + i as f32 * 2.);
         }
-        let since = &run.folk.since;
-        (self.fell, self.slept) = (climbs && since.foe.is_some(), since.slept);
+        self.fell = run.spoils.outcome == Some(Outcome::Dead);
         let pace = if self.fell { 170. } else { 250. };
         if climbs { self.you.at = STAIRS[0]; self.you.go(up(YARD + vec2(46., 0.)), pace) }
-        // Whoever has something to tell comes up after you, one by one.
-        let mut later = if climbs { 3.4 } else { 0.5 };
-        let own: Vec<u32> = run.beast.iter().chain(&run.other).map(|b| b.0.id).collect();
+        let own: Vec<u32> = run.beasts.iter().map(|b| b.0.id).collect();
         for (n, h) in all(run).into_iter().enumerate() {
             let place = if let Some(i) = own.iter().position(|&o| o == h.id) { YARD + vec2(-62. - 84. * i as f32, 2. + 6. * i as f32) } else { self.spot(n - own.len()) };
             let mut w = Walker::new(place, 1.);
-            let news: Vec<&Tiding> = run.home.tidings.iter().filter(|t| t.who.as_ref().is_some_and(|w| w.id == h.id)).collect();
-            if !news.is_empty() {
-                w.at = STAIRS[0];
-                w.go(up(place), 230.);
-                // It waits below until it is its turn.
-                w.t = -later;
-                for (k, t) in news.into_iter().enumerate() {
-                    self.words.push(Bubble { who: Talker::Beast(h.id), text: t.text.clone(), got: t.got.clone(), good: t.good, from: later + 2.4 + 4.2 * k as f32, len: 4.4 });
-                }
-                later += 2.6;
-            } else if climbs && own.contains(&h.id) {
+            if climbs && own.contains(&h.id) {
                 w.at = STAIRS[1];
                 w.go(up(place), pace);
             }
@@ -216,17 +192,19 @@ impl Town {
         }
         // Somebody has seen you.
         let mut when = if climbs { if self.fell { 4.2 } else { 3. } } else { 1. };
-        for f in &run.folk.calls {
-            let i = *f as usize;
-            let Some(text) = run.home.talk.get(i) else { continue };
-            self.words.push(Bubble { who: Talker::Folk(i), text: text.clone(), got: None, good: true, from: when, len: 6.5 });
+        for (f, text) in &run.folk.calls {
+            self.words.push(Bubble { who: Talker::Folk(*f as usize), text: text.clone(), got: None, from: when, len: 6.5 });
             when += 3.2;
+        }
+        // Whoever stayed at home has been out, and shows what it found.
+        for (h, got) in &run.camp.chores {
+            self.words.push(Bubble { who: Talker::Beast(h.id), text: format!("{} found {}", h.name, got.name().to_lowercase()), got: Some(*got), from: when, len: 4. });
+            when += 1.6;
         }
         if climbs {
             for i in 0..4 { self.folk[i].start(Doing::Greet, 3.4 + i as f32 * 0.4) }
-            // Bly can't wait, and on the first evening Edda stands at the stairs.
-            if run.folk.calls.contains(&Folk::Bly) { self.folk[3].go(route(POSTS[3].0, at(1050., 662.)), 270.) }
-            if run.folk.wish == 1 { self.folk[0].at = at(1088., 662.); self.folk[0].face = 1. }
+            // Bly can't wait.
+            self.folk[3].go(route(POSTS[3].0, at(1050., 662.)), 270.);
         }
     }
     /// You don't have to watch.
@@ -236,34 +214,16 @@ impl Town {
     pub fn climbs(&self) -> bool {
         self.you.moves()
     }
-    pub fn build(&mut self, h: House) {
-        self.works = Some((h, 0.));
-        let i = Folk::Orrin as usize;
-        let way = route(self.folk[i].at, site(h).0 + vec2(-52., 8.));
-        let long = way.iter().zip(&way[1..]).map(|(a, b)| a.distance(*b)).sum::<f32>() + way.last().map_or(0., |w| w.distance(self.folk[i].at));
-        self.folk[i].go(way, (long / 0.9).max(200.));
-        self.words.retain(|w| w.who != Talker::Folk(i));
-    }
     pub fn update(&mut self, dt: f32, run: &Run) {
         let was = self.t;
         self.t += dt;
         self.you.step(dt);
         if was < 0.4 && self.t >= 0.4 && self.you.moves() { self.sounds.push("step") }
-        if let Some((_, t)) = &mut self.works {
-            let old = *t;
-            *t += dt;
-            if [1., 1.45, 1.9, 2.35].iter().any(|&b| old < b && *t >= b) { self.sounds.push("anvil") }
-            if *t > BUILDING { self.works = None }
-        }
         // Everybody goes about their evening.
         for i in 0..4 {
-            if self.host == Some(FOLK[i]) && self.works.is_none() { continue }
             let mut w = self.folk[i].clone();
             let done = w.step(dt);
-            let busy = i == Folk::Orrin as usize && self.works.is_some();
-            if busy {
-                if !w.moves() { (w.doing, w.face) = (Doing::Work, 1.) }
-            } else if done {
+            if done {
                 let home = w.at.distance(POSTS[i].0) < 6.;
                 match (w.doing, self.dice.pick(5)) {
                     _ if self.t < 6. && !home => w.start(Doing::Stand, 4.),
@@ -276,13 +236,9 @@ impl Town {
             }
             self.folk[i] = w;
         }
-        for i in 0..4 {
-            let now = run.folk.trust[i];
-            self.trust[i] = if now > self.trust[i].0 { (now, 0.) } else { (now, self.trust[i].1 + dt) };
-        }
         // Beasts come, go, chase each other and sleep.
         let here: Vec<&Hunter> = all(run);
-        let own: Vec<u32> = run.beast.iter().chain(&run.other).map(|b| b.0.id).collect();
+        let own: Vec<u32> = run.beasts.iter().map(|b| b.0.id).collect();
         for h in &here {
             if !self.beasts.iter().any(|b| b.0.id == h.id && !b.1.leaves) {
                 let place = self.spot(here.len() - own.len() - 1);
@@ -319,16 +275,7 @@ impl Town {
         }
         self.beasts.retain(|b| !b.1.leaves || b.1.moves());
     }
-    /// How much of the night is still over everything.
-    pub fn dark(&self) -> f32 {
-        if self.slept { 1. - span(self.t, 0.5, 0.7) } else { 0. }
-    }
-    /// Everybody has said what they came for.
-    pub fn quiet(&self) -> bool {
-        self.t > 3.4 && self.words.iter().all(|w| self.t > w.from + w.len * 0.6)
-    }
     fn pose(&self, w: &Walker, i: usize) -> (u32, u32, f32) {
-        if self.host == Some(FOLK[i]) && self.works.is_none() { return (3, 3, 1.) }
         if w.moves() {
             let k = w.walked / 26.;
             return if k as i32 % 2 == 0 { (4, 5, (k.fract() * 4.).min(1.)) } else { (5, 4, (k.fract() * 4.).min(1.)) };
@@ -344,10 +291,7 @@ impl Town {
         }
     }
     pub fn draw(&self, p: &mut Canvas, g: &crate::game::Game, run: &Run) {
-        let home = &run.home;
-        let mut things: Vec<(f32, Thing)> = HOUSES.iter().map(|&h| (site(h).0.y, Thing::House(h as usize))).collect();
-        let stump = home.level(House::Forge) == 0;
-        if stump { things.push((at(0., 393.).y, Thing::Prop("anvil", at(1248., 0.).x))) }
+        let mut things: Vec<(f32, Thing)> = (0..4).map(|h| (site(h).y, Thing::House(h))).collect();
         things.push((at(0., 340.).y, Thing::Prop("cart", at(500., 0.).x)));
         things.push((at(0., 612.).y, Thing::Prop("straw", at(600., 0.).x)));
         things.push((at(0., 622.).y, Thing::Prop("soup", at(1385., 0.).x)));
@@ -357,16 +301,13 @@ impl Town {
         things.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, thing) in things {
             match thing {
-                Thing::House(h) => {
-                    let works = self.works.filter(|w| w.0 as usize == h).map(|w| w.1);
-                    house_at(p, g, run, HOUSES[h], works);
-                }
+                Thing::House(h) => house_at(p, g, run, h),
                 Thing::Prop(name, x) => {
-                    let (y, s) = match name { "anvil" => (at(0., 393.).y, 62.), "cart" => (at(0., 340.).y, 96.), "straw" => (at(0., 612.).y, 78.), _ => (at(0., 622.).y, 84.) };
+                    let (y, s) = match name { "cart" => (at(0., 340.).y, 96.), "straw" => (at(0., 612.).y, 78.), _ => (at(0., 622.).y, 84.) };
                     p.pic(&format!("village/{name}"), x, y - s * 0.42, s, s, WHITE, 1.);
                     if name == "soup" { p.glow(x, y - 12., 110., 0xffa040, 0.35 + 0.08 * (g.now * 7.).sin()); smoke(p, g.now, x, y - 58., 0.6) }
                 }
-                Thing::Folk(i) => self.person(p, g, run, i),
+                Thing::Folk(i) => self.person(p, g, i),
                 Thing::Beast(h, w) => {
                     let (sheet, size) = wear(h, p.art);
                     let (x, y) = (w.at.x, w.at.y);
@@ -386,14 +327,11 @@ impl Town {
                             p.glyph(Icon::Sleep, x + 16. + k * 14., y - 44. - k * 30., 16. + k * 8., 16. + k * 8., MILK, (k * 3.14).sin() * 0.7);
                         }
                     } else if hop > 7. { f.now = 2 }
-                    let own = run.beast.iter().chain(&run.other).any(|b| b.0.id == h.id);
+                    let own = run.beasts.iter().any(|b| b.0.id == h.id);
                     if own && !w.moves() { f.glow = (TEAL, 0.55) }
                     if p.inside(x, y - 26., 64., 62.) {
                         f.glow = (BONE, 0.8);
-                        // What it told you when it came up can be asked again.
-                        let news: String = home.tidings.iter().filter(|t| t.who.as_ref().is_some_and(|w| w.id == h.id)).map(|t| format!("\n{}", t.text)).collect();
-                        let more = if h.minas() { "\nIt always finds the way home." } else { "" };
-                        p.tip = Some((format!("{}, {}", h.name, temper(h).name().to_lowercase()), told(h) + more + &news));
+                        p.tip = Some((h.name.clone(), told(h) + if h.minas() { "\nIt was Mina's." } else { "" }));
                     }
                     p.puppet(&f);
                 }
@@ -417,7 +355,7 @@ impl Town {
             }
         }
     }
-    fn person(&self, p: &mut Canvas, g: &crate::game::Game, run: &Run, i: usize) {
+    fn person(&self, p: &mut Canvas, g: &crate::game::Game, i: usize) {
         let w = &self.folk[i];
         let (x, y, h) = (w.at.x, w.at.y, TALL * POSTS[i].1 * far(w.at.y));
         ground_shadow(p, x, y, h * 0.5, 1.);
@@ -426,20 +364,10 @@ impl Town {
         if w.moves() { f.y -= (w.walked / 26. * 3.14).sin().abs() * 3. }
         // Mended iron flies.
         if i == 1 && w.doing == Doing::Work && !w.moves() && f.now == 2 && f.mix < 1. { p.glow(x + 26. * w.face, y - 22., 60., 0xffa040, 0.9 * (1. - f.mix) + 0.2) }
-        let over = g.menu.is_none() && p.hit(x, y - h * 0.4, h * 0.55, h * 0.86, crate::game::Cmd::Talk(FOLK[i]));
+        let over = g.menu.is_none() && p.hit(x, y - h * 0.4, h * 0.55, h * 0.86, crate::game::Cmd::Place([Place::Roads, Place::Forge, Place::Market, Place::Den][i]));
         if over { f.glow = (GOLD, 0.9) }
         p.puppet(&f);
-        let top = y - h * 0.86;
         if over { tag(p, x, y + 16., 17., GOLD, FOLK[i].name()) }
-        else if !self.words.iter().any(|b| b.who == Talker::Folk(i) && self.t < b.from + b.len) {
-            if wants(run, FOLK[i]) { mark(p, x + h * 0.2, top - 8., g.now + i as f32) } else if run.scene(FOLK[i]).is_some() { hint(p, x + h * 0.2, top - 8., g.now + i as f32) }
-        }
-        let risen = self.trust[i].1;
-        if risen < 2.4 {
-            let a = span(risen, 0., 0.2) * (1. - span(risen, 1.8, 0.6));
-            p.glow(x, top - 10. - risen * 14., 90., GOLD, 0.8 * a);
-            p.glyph(Icon::Dot, x, top - 10. - risen * 14., 18., 18., GOLD, a);
-        }
     }
     /// What is being said, over everything else.
     pub fn talk(&self, p: &mut Canvas) {
@@ -451,13 +379,9 @@ impl Town {
                 Talker::Folk(i) => self.folk[i].at - vec2(0., TALL * POSTS[i].1 * far(self.folk[i].at.y) * 0.9),
                 Talker::Beast(id) => match self.beasts.iter().find(|w| w.0.id == id) { Some(w) => w.1.at - vec2(0., 74.), None => continue },
             };
-            bubble(p, head, if let Talker::Folk(i) = b.who { FOLK[i].name() } else { "" }, &b.text, b.got.as_ref(), b.good, span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)), &mut taken);
+            bubble(p, head, if let Talker::Folk(i) = b.who { FOLK[i].name() } else { "" }, &b.text, b.got.as_ref(), span(k, 0., 0.18) * (1. - span(k, b.len - 0.4, 0.4)), &mut taken);
         }
     }
-}
-/// Somebody has a job for you, or waits for what you carry.
-pub fn wants(run: &Run, f: Folk) -> bool {
-    run.wish().is_some_and(|w| w.0 == f && w.1) || run.home.orders.iter().any(|o| o.folk == f && run.fills(o).is_some())
 }
 /// Out of the light, step by step.
 fn climb(y: f32) -> f32 {
@@ -471,7 +395,7 @@ pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
     }
 }
 #[expect(clippy::too_many_arguments)]
-fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>, good_news: bool, a: f32, taken: &mut Vec<Rect>) {
+fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>, a: f32, taken: &mut Vec<Rect>) {
     let lines = wrap(text, 34);
     let wide = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32 * 8.6 + 34. + if got.is_some() { 54. } else { 0. };
     let tall = lines.len() as f32 * 22. + if name.is_empty() { 20. } else { 40. };
@@ -484,7 +408,7 @@ fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>
     while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(vec2(x, y), vec2(wide + 8., tall + 8.))).is_empty()) { y = r.min.y - tall * 0.5 - 14. }
     taken.push(Rect::from_center_size(vec2(x, y), vec2(wide, tall)));
     let y = y + (1. - a) * 8.;
-    p.rect(x, y, wide + 3., tall + 3., if good_news { 0x8f7446 } else { 0x9a4a3c }, 0.95 * a);
+    p.rect(x, y, wide + 3., tall + 3., 0x8f7446, 0.95 * a);
     p.rect(x, y, wide, tall, 0x0d1c25, 0.96 * a);
     p.glyph(Icon::Dot, head.x.clamp(x - wide * 0.5 + 14., x + wide * 0.5 - 14.), y + tall * 0.5 + 7., 9., 9., 0x0d1c25, a);
     let mut mid = x;
@@ -498,7 +422,7 @@ fn bubble(p: &mut Canvas, head: Vec2, name: &str, text: &str, got: Option<&Good>
 }
 /// Every beast that is at home, yours first.
 fn all(run: &Run) -> Vec<&Hunter> {
-    run.beast.iter().chain(&run.other).map(|b| &b.0).chain(run.home.den.iter().map(|k| &k.h)).collect()
+    run.beasts.iter().map(|b| &b.0).chain(&run.camp.den).collect()
 }
 #[cfg(test)]
 mod tests {
@@ -509,16 +433,14 @@ mod tests {
         for i in 0..NODES.len() { assert!(WAYS.iter().any(|w| w.0 == i || w.1 == i)) }
         let mut run = Run::new(Class::Lal, 3);
         run.stage = Stage::Home;
-        run.home.visits = 1;
-        run.home.den = (50..55).map(|i| Kin { h: Hunter { id: i, ..run.pack[0].clone() }, tired: 0 }).collect();
+        run.camp.den = (50..54).map(|i| Hunter { id: i, ..run.wood[0].clone() }).collect();
         let mut t = Town::default();
         t.enter(&run);
         for i in 0..6000 {
-            if i == 900 { run.home.den.remove(0); }
-            if i == 1500 { t.build(House::Market) }
+            if i == 900 { run.camp.den.remove(0); }
             t.update(0.05, &run);
             assert!(t.folk.iter().chain(t.beasts.iter().map(|b| &b.1)).chain([&t.you]).all(|w| w.at.is_finite() && w.at.x > 100. && w.at.x < 1500. && w.at.y > 200. && w.at.y < 820.));
         }
-        assert!(!t.you.moves() && t.beasts.len() == all(&run).len() && t.works.is_none() && t.quiet());
+        assert!(!t.you.moves() && t.beasts.len() == all(&run).len());
     }
 }

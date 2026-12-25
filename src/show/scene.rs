@@ -47,11 +47,6 @@ impl Show {
         self.stage.gust < 0.9 || self.stage.herd.2 < HERD
     }
     pub(super) fn set_stage(&mut self, f: &Fight) {
-        let cracks = f.cracked().len();
-        if cracks > 0 && self.stage.play.as_ref().is_none_or(|p| p.hexes != f.cracked()) {
-            self.cue("shell", 0.5, 0.55);
-            self.shake = self.shake.max(0.7);
-        }
         self.stage.play.clone_from(&f.play);
     }
     /// Starts one of the scene's own events.
@@ -67,7 +62,6 @@ impl Show {
             }
             Event::Herd(row, dir) => {
                 self.part();
-                self.hares.retain(|h| !row.contains(h));
                 self.stage.herd = (row, dir, 0.);
                 self.cue("sars", 0.8, 1.2);
                 self.shake = 1.;
@@ -80,7 +74,6 @@ impl Show {
                     self.stage.tiles[h.idx()] = t;
                     self.stage.fresh.push((h, 0.));
                     self.flames.retain(|&o| o != h);
-                    self.chests.retain(|&o| o != h);
                     match t {
                         Tile::Water => {
                             self.puff(fx::CROWN, c - vec2(0., 20.), (90., 180.), 0.8, 0., 0.45);
@@ -131,13 +124,11 @@ impl Show {
             Event::Emerge(id, h) => {
                 if let Some(u) = f.unit(id) {
                     let mut a = Actor::new(Who::Unit(id), Some(u.hunter.clone()), h, u.max_hp, u.max_hp);
-                    a.side = u.side;
                     a.at = spot(h) + vec2(0., 20.);
                     a.travel([spot(h)], 0.3, 70.);
                     a.act(&[(0., Pose::Leap), (0.3, Pose::Rest)]);
                     self.units.push(a);
                 }
-                if let Some(p) = self.stage.play.as_mut().filter(|p| p.scene == Scene::Burrow && !p.waiting.is_empty()) { p.waiting.remove(0); }
                 self.puff(fx::DUST, spot(h) + vec2(0., 12.), (90., 190.), 0.55, 0., 0.4);
                 self.burst(spot(h), 14, 240., &[0x6a5136, 0x3d2e20, 0xcbbd98], 800.);
                 self.cue("yelp", 0.5, 1.2);
@@ -149,15 +140,6 @@ impl Show {
                 self.cue("thud", 0.5, 0.7);
                 if let Some(a) = self.units.iter_mut().chain([&mut self.hero]).find(|a| a.hex == h && !a.down()) { a.hop(20.) }
                 0.35
-            }
-            Event::Parted => {
-                if let Some(a) = self.units.iter_mut().find(|a| a.crowned) {
-                    a.winding = false;
-                    a.look = -a.look;
-                    a.hop(10.);
-                }
-                self.marks.clear();
-                0.5
             }
             Event::Rear(id, hexes) => {
                 self.part();

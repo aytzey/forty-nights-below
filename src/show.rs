@@ -8,10 +8,10 @@ use std::collections::VecDeque;
 
 pub mod scene;
 use scene::Staged;
-pub const HEX: Vec2 = vec2(154., 118.);
+pub const HEX: Vec2 = vec2(166., 127.);
 /// Centre of a hex on the page.
 pub fn spot(h: Hex) -> Vec2 {
-    vec2(800. + (h.0 as f32 - 4.25 + (h.1 & 1) as f32 * 0.5) * HEX.x, 246. + h.1 as f32 * HEX.y * 0.75)
+    vec2(800. + (h.0 as f32 - 3.75 + (h.1 & 1) as f32 * 0.5) * HEX.x, 246. + h.1 as f32 * HEX.y * 0.75)
 }
 /// The board is flat for the rules and for whoever moves on it. On the page it lies in a valley: what is far is small and close together.
 /// The page of a place on the board, and how large things are there.
@@ -27,10 +27,10 @@ pub fn near(p: Vec2) -> Vec2 {
     vec2(800. + (p.x - 800.) / k, 246. + t * (ROWS - 1) as f32 * HEX.y * 0.75)
 }
 /// How large things are in the last row and in the first, where the page puts these rows, and what follows from that.
-const BACK: f32 = 0.86;
-const FRONT: f32 = 1.16;
-const REAR_ROW: f32 = 418.;
-const FRONT_ROW: f32 = 764.;
+const BACK: f32 = 0.82;
+const FRONT: f32 = 1.10;
+const REAR_ROW: f32 = 398.;
+const FRONT_ROW: f32 = 716.;
 const DROP: f32 = (FRONT_ROW - REAR_ROW) / (FRONT - BACK);
 const HORIZON: f32 = REAR_ROW - DROP * BACK;
 pub fn hex_at(p: Vec2) -> Option<Hex> {
@@ -137,8 +137,6 @@ pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32
     f.grey = 0.;
 }
 
-/// How long you see who stands before you, in seconds.
-pub const BRAVE: f32 = 1.9;
 /// The sheet a hunter wears, and how tall its cell is drawn on the board.
 pub fn wear(h: &Hunter, art: &Art) -> (String, f32) {
     let body = ["fox", "shell", "moth", "boar", "toad", "newt", "hart"][h.body as usize];
@@ -226,14 +224,9 @@ pub struct Actor {
     pub crowned: bool,
     /// Fights for you.
     pub friend: bool,
-    /// Which of two packs it runs with.
-    pub side: u8,
-    /// Off balance: the next hit counts double. And for how long it has been.
-    pub open: bool,
-    pub opened: f32,
     /// Where its next blow will go.
     eye: Option<Vec2>,
-    /// Finished (true) or spared (false), and for how long.
+    /// Dead (true) or on its way home (false), and for how long.
     pub gone: Option<(bool, f32)>,
 }
 impl Actor {
@@ -244,7 +237,7 @@ impl Actor {
             who, hunter, hex, hp, max_hp, lag: hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
             was: Pose::Rest, mix: 1., done: 1., melt: 0.1, script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO, gaze: None, nod: 0., last: at,
             glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
-            stretch: 0., spring: 0., dazed: false, winding: false, crowned: false, friend: false, side: 0, open: false, opened: 0., eye: None, gone: None,
+            stretch: 0., spring: 0., dazed: false, winding: false, crowned: false, friend: false, eye: None, gone: None,
         }
     }
     pub fn hero(&self) -> bool {
@@ -313,7 +306,6 @@ impl Actor {
     /// `real` runs on while a blow holds everything else still.
     fn update(&mut self, dt: f32, real: f32) {
         self.flash = (self.flash - real * 15.).max(0.);
-        self.opened += real;
         self.sting = (self.sting - dt * 3.6).max(0.);
         // What a blow does to a body goes on while everything else holds still.
         let time = if matches!(self.pose, Pose::Hit | Pose::Hurt) { real } else { dt };
@@ -397,17 +389,6 @@ impl Actor {
     }
 }
 
-/// How long a meal takes, and when the new body stands there.
-/// Seconds the one you judged stays before your eyes.
-pub fn verdict_len(a: &Actor, finished: bool) -> f32 {
-    match a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) {
-        true if finished => 1.9,
-        true => 4.,
-        false => 0.6,
-    }
-}
-pub const MEAL: f32 = 2.05;
-pub const BLOOM: f32 = 0.95;
 /// The small bounce of a step. Leaps go higher, shoves lower.
 const WALK: f32 = 9.;
 const HOP: f32 = 0.24;
@@ -505,8 +486,6 @@ pub struct Ring {
     pub age: f32,
 }
 
-/// How long a new skill flies.
-pub const FLIGHT: f32 = 0.55;
 pub struct Show {
     pub hero: Actor,
     pub units: Vec<Actor>,
@@ -529,20 +508,12 @@ pub struct Show {
     /// How often the pack has hit itself tonight.
     chain: usize,
     tempo: f32,
-    /// Chests, and the ones you have emptied.
-    pub chests: Vec<Hex>,
-    pub opened: Vec<Hex>,
-    /// Moon-hares on the board, and seconds since the last one came out.
-    pub hares: Vec<Hex>,
-    pub hopped: f32,
-    /// Somebody is eating: who, what it was before if it grew, and for how long.
-    pub meal: Option<(u32, Option<Hunter>, f32)>,
     /// The next harm to this one counts double.
     bare: Option<u32>,
-    /// The judged one, large, for the moment after the choice.
-    pub sentence: Option<(Actor, bool, f32, String)>,
-    /// Somebody stands between you and a blow, large: who, whose blow, and for how long.
-    pub brave: Option<(Actor, Actor, f32)>,
+    /// Whoever has just died: where, how, and for how long. The wood is watching.
+    pub deaths: Vec<(Vec2, Way, f32)>,
+    /// A word across the valley: what you came for is done, or lost.
+    pub word: Option<(&'static str, f32)>,
     /// Camera: a spring for blows, a slow push towards a place.
     pub cam: Vec2,
     cam_v: Vec2,
@@ -561,11 +532,6 @@ pub struct Show {
     pub lit: Vec<bool>,
     pub flames: Vec<Hex>,
     pub spouts: Vec<Hex>,
-    /// Columns the night has swallowed.
-    pub gone: f32,
-    swallowed: i32,
-    pub carrying: bool,
-    pub fire: i32,
     pub block: i32,
     pub turn: i32,
     pub ap: i32,
@@ -574,8 +540,7 @@ pub struct Show {
     /// The XP bar runs after the number, and how long ago it filled up.
     pub purse: f32,
     pub ripe: f32,
-    /// A new skill on its way to its slot, and a relic that has just done something.
-    pub learnt: Option<(Skill, f32)>,
+    /// A relic that has just done something.
     pub pulse: Option<(Relic, f32)>,
     /// Seconds since the last turn began.
     pub since: f32,
@@ -588,8 +553,8 @@ impl Show {
     pub fn new(f: &Fight) -> Self {
         let mut s = Self {
             hero: Actor::new(Who::Hero, None, f.at, f.hero.hp, f.hero.max_hp), units: vec![], queue: default(), wait: 0., stop: 0., floats: vec![],
-            bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, edge: 0, chain: 0, tempo: 1., chests: vec![], opened: vec![], hares: vec![], hopped: 9., meal: None, bare: None, sentence: None, brave: None,
-            cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1., eye: vec2(800., 450.), push_in: (1., 0.), dusk: 0., shake: 0., marks: vec![], night: false, tossed: false, lit: vec![], flames: vec![], spouts: vec![], gone: 0., swallowed: 0, carrying: false, fire: 0, block: 0, turn: 1, ap: 0, rest: vec![], xp: 0, purse: f.hero.xp as f32, ripe: 9., learnt: None, pulse: None,
+            bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, edge: 0, chain: 0, tempo: 1., bare: None, deaths: vec![], word: None,
+            cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1., eye: vec2(800., 450.), push_in: (1., 0.), dusk: 0., shake: 0., marks: vec![], night: false, tossed: false, lit: vec![], flames: vec![], spouts: vec![], block: 0, turn: 1, ap: 0, rest: vec![], xp: 0, purse: f.hero.xp as f32, ripe: 9., pulse: None,
             since: 0., over: None, stage: Staged::new(f), sounds: vec![], dice: Dice(7),
         };
         s.sync(f);
@@ -618,10 +583,9 @@ impl Show {
             settle(a, u.at, u.hp);
             a.max_hp = u.max_hp;
             a.hunter = Some(u.hunter.clone());
-            a.open = u.open();
             a.dazed = u.dazed;
             a.winding = u.blow.is_some();
-            (a.crowned, a.friend, a.side) = (u.crowned, u.friend, u.side);
+            (a.crowned, a.friend) = (u.crowned, u.friend);
         }
         self.mark(f);
         (self.night, self.xp) = (false, f.hero.xp);
@@ -629,15 +593,9 @@ impl Show {
         self.lit.clone_from(&f.lit);
         self.flames = f.flames.iter().map(|x| x.0).collect();
         self.spouts.clone_from(&f.spouts);
-        if f.hares.iter().any(|h| !self.hares.contains(h)) {
-            self.hopped = 0.;
-        }
-        self.hares.clone_from(&f.hares);
-        self.chests.clone_from(&f.chests);
-        self.swallowed = f.swallowed().0;
         self.stage.tiles.clone_from(&f.board.tiles);
         self.set_stage(f);
-        (self.carrying, self.fire, self.block, self.turn) = (f.carrying, f.fire, f.block, f.turn);
+        (self.block, self.turn) = (f.block, f.turn);
         if self.over.is_none() {
             self.over = f.over.map(|o| (o, 0.));
         }
@@ -705,7 +663,7 @@ impl Show {
         self.busy() && !self.night && self.over.is_none()
     }
     pub fn busy(&self) -> bool {
-        !self.queue.is_empty() || self.wait > 0. || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.55)) || self.sentence.as_ref().is_some_and(|s| s.2 < verdict_len(&s.0, s.1) - 0.08)
+        !self.queue.is_empty() || self.wait > 0. || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.55))
     }
     fn travelling(&self) -> bool {
         self.hero.travelling() || self.units.iter().any(Actor::travelling)
@@ -714,7 +672,6 @@ impl Show {
         match who {
             Who::Hero => Some(&mut self.hero),
             Who::Unit(id) => self.units.iter_mut().find(|u| u.id() == id),
-            Who::Fire => None,
         }
     }
     pub fn update(&mut self, dt: f32, f: &Fight) {
@@ -736,23 +693,18 @@ impl Show {
         self.live(dt, was);
         self.since += dt;
         self.stage.update(slow);
-        self.gone += (self.swallowed as f32 - self.gone) * (1. - (-dt * 5.).exp());
         self.shake = (self.shake - dt * 2.6).max(0.);
         self.marks.iter_mut().for_each(|m| m.2 += slow);
-        if let Some(l) = &mut self.learnt {
-            l.1 += dt;
-        }
         if let Some(l) = &mut self.pulse {
             l.1 += dt;
         }
-        self.learnt = self.learnt.filter(|l| l.1 < FLIGHT + 0.5);
+        self.deaths.retain_mut(|d| { d.2 += dt; d.2 < 1.6 });
+        if let Some(w) = &mut self.word { w.1 += dt }
+        self.word = self.word.filter(|w| w.1 < 2.2);
         self.pulse = self.pulse.filter(|l| l.1 < 0.9);
         self.ripe += dt;
         let (old, need) = (self.purse, f.hero.need() as f32);
-        // It starts once the verdict is off the screen.
-        if self.sentence.is_none() {
-            self.purse += (self.xp as f32 - old).clamp(-99., dt * need * 0.7);
-        }
+        self.purse += (self.xp as f32 - old).clamp(-99., dt * need * 0.7);
         if old < need && self.purse >= need {
             self.ripe = 0.;
             self.cue("short-bell", 0.5, 1.2);
@@ -783,8 +735,7 @@ impl Show {
             }
             x.age < x.life
         });
-        // The word about the night waits until the one you judged has left.
-        if let Some(o) = self.over.as_mut().filter(|_| self.sentence.is_none()) {
+        if let Some(o) = &mut self.over {
             o.1 += dt;
         }
         if !self.busy() && (was || self.units.len() != f.units.len()) {
@@ -813,29 +764,10 @@ impl Show {
         self.zoom += (goal - self.zoom) * (1. - (-dt * rate).exp());
         self.dusk += ((self.night && busy) as i32 as f32 - self.dusk) * (1. - (-dt * 9.).exp());
         self.jolt.2 += dt;
-        self.hopped += dt;
-        if let Some(m) = &mut self.meal {
-            m.2 += dt;
-            if m.2 > MEAL {
-                self.meal = None;
-            }
-        }
         self.puffs.retain_mut(|p| {
             p.age += dt;
             p.age < p.life
         });
-        if let Some(s) = &mut self.sentence {
-            s.2 += dt;
-            if s.2 > verdict_len(&s.0, s.1) {
-                self.sentence = None;
-            }
-        }
-        if let Some(b) = &mut self.brave {
-            let lands = b.2 < 0.62 && b.2 + dt >= 0.62;
-            b.2 += dt;
-            if b.2 > BRAVE { self.brave = None }
-            if lands { self.cue("slam", 0.9, 0.85) }
-        }
         if let Some(s) = self.slam.take() {
             if self.actor(s.who).is_some_and(|a| a.travelling()) { self.slam = Some(s) } else { self.hit_wall(s) }
         }
@@ -976,9 +908,8 @@ impl Show {
         self.say(at, format!("-{n}{times}"), col, size(n));
         self.floats.last_mut().unwrap().who = Some((who, n));
     }
-    fn head(&mut self, who: Who, f: &Fight) -> Vec2 {
+    fn head(&mut self, who: Who) -> Vec2 {
         match who {
-            Who::Fire => spot(f.board.sites[0]) - vec2(0., 100.),
             w => self.actor(w).map_or(vec2(800., 450.), |a| a.at - vec2(0., if a.hero() { 142. } else { 118. })),
         }
     }
@@ -1150,69 +1081,48 @@ impl Show {
                 self.cue("latch", 0.22, 1.);
                 0.
             }
-            Event::Eat(id, h, grew) => {
-                self.hares.retain(|&o| o != h);
-                let fur = spot(h);
-                self.shed(fur, vec2(0., -1.), fx::FUR, 5, 200., 15.);
-                self.burst(fur - vec2(0., 20.), 12, 150., &[BONE, WHITE, 0xcfe0ff], -60.);
-                self.part();
-                let Some(a) = self.actor(Who::Unit(id)) else { return 0. };
-                let (at, old) = (a.at, a.hunter.clone());
-                if let Some(h) = &mut a.hunter {
-                    h.fed = (h.fed + 1).min(2);
-                }
-                a.hp = a.max_hp;
-                if !grew {
-                    self.say(at - vec2(0., 118.), "Heals", BONE, 26.);
-                    self.cue("eat", 0.5, 1.);
-                    return 0.35;
-                }
-                // The one moment everybody waits for.
-                self.meal = Some((id, old, 0.));
-                self.close_in(at, 1.09, MEAL - 0.15);
-                // The bloom of the sound lies 0.9 s in.
-                self.cue("evolve", 0.75, 0.9 / BLOOM);
-                self.cry(id, Mood::Call, 0.35);
-                for o in self.units.iter_mut().filter(|o| o.gone.is_none() && !o.down() && o.id() != id) {
-                    o.glance(at, MEAL);
-                }
-                self.hero.glance(at, MEAL);
-                MEAL
-            }
-            Event::Bare(id) => {
+            Event::Weak(id) => {
                 self.bare = Some(id);
-                if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.open = false;
-                }
                 0.
             }
-            Event::Crack(id) => {
-                if let Some(a) = self.actor(Who::Unit(id)).filter(|a| !a.open) {
-                    (a.open, a.opened) = (true, 0.);
-                    let at = a.at;
-                    self.puff(fx::CRACK, at + vec2(0., 14.), (70., 150.), 0.5, 0.6, 0.5);
-                    self.cue("shell", 0.25, 0.8);
+            Event::Glance(id, way) => {
+                let p = self.head(Who::Unit(id));
+                self.say(p, ["Too fast", "Spines", "Too heavy", "Fireproof", "Out of reach", "Immune"][way as usize], TEAL, 26.);
+                if let Some(a) = self.actor(Who::Unit(id)) { (a.flash, a.flash_col) = (0.6, TEAL) }
+                self.cue("shell", 0.4, 1.3);
+                0.05
+            }
+            Event::Come(id, h) => {
+                let edge = spot(h) + if h.0 > 5 { vec2(240., 0.) } else { vec2(60., if h.1 == 0 { -150. } else { 190. }) };
+                if let Some(u) = f.unit(id) {
+                    let mut a = Actor::new(Who::Unit(id), Some(u.hunter.clone()), h, u.max_hp, u.max_hp);
+                    a.at = edge;
+                    a.travel([spot(h)], 0.34, WALK);
+                    self.units.push(a);
                 }
-                0.
+                self.cry(id, Mood::Call, 0.4);
+                0.12
+            }
+            Event::Pop(h) => {
+                let at = spot(h);
+                self.part();
+                self.puff(fx::SMOKE, at - vec2(0., 30.), (120., 420.), 0.8, 0., 0.5);
+                self.burst(at - vec2(0., 30.), 34, 380., &[0xb9e45a, 0x7fae3a, 0xe6ff9a], 260.);
+                self.rings.push(Ring { at, col: 0xb9e45a, size: 480., age: 0. });
+                self.cue("slime", 0.8, 0.8);
+                self.shake = self.shake.max(0.6);
+                0.12
             }
             Event::Hurt(who, n) => {
-                let p = self.head(who, f);
+                let p = self.head(who);
                 let bare = self.bare.take().is_some_and(|id| who == Who::Unit(id));
                 // A blow, the shove it gives and everybody it hits are one moment.
                 let one = match self.queue.front() {
                     Some(Event::Shove(..)) => true,
                     Some(Event::Hurt(w, ..)) => *w != who,
-                    Some(Event::Kneel(_) | Event::Daze(_) | Event::Bare(_) | Event::Crack(_)) => true,
+                    Some(Event::Die(..) | Event::Daze(_) | Event::Weak(_) | Event::Glance(..)) => true,
                     _ => false,
                 };
-                if who == Who::Fire {
-                    self.fire = (self.fire - n).max(0);
-                    self.say(p, format!("-{n}"), CORAL, 38.);
-                    self.burst(p + vec2(0., 60.), 8, 150., &[0xffb04a, 0xff7a3c], -120.);
-                    self.cue("thud", 0.5, 0.9);
-                    self.cue("spark", 0.4, 1.);
-                    return if one { 0. } else { 0.1 };
-                }
                 let hero = who == Who::Hero;
                 let from = self.striker.is_some().then_some(self.from);
                 let own = self.night && !hero && matches!(self.striker, Some(Who::Unit(_))) && self.striker != Some(who);
@@ -1282,18 +1192,18 @@ impl Show {
                 if one { 0. } else { (0.145 - self.stop.max(0.)).clamp(0.03, 0.09) }
             }
             Event::Heal(n) => {
-                let p = self.head(Who::Hero, f);
+                let p = self.head(Who::Hero);
                 self.say(p, format!("+{n}"), 0xa7e58a, 32.);
                 0.1
             }
             Event::Poison(who) => {
                 self.part();
-                let p = self.head(who, f);
+                let p = self.head(who);
                 self.say(p + vec2(0., 20.), "Venom", 0xb9e45a, 22.);
                 0.08
             }
             Event::Drain(n) => {
-                let p = self.head(Who::Hero, f);
+                let p = self.head(Who::Hero);
                 self.say(p, format!("-{n} AP next turn"), 0xcdb0ff, 23.);
                 0.18
             }
@@ -1303,7 +1213,7 @@ impl Show {
                     a.winding = false;
                 }
                 self.marks.retain(|m| m.0 != id);
-                let p = self.head(Who::Unit(id), f);
+                let p = self.head(Who::Unit(id));
                 self.say(p, "Stunned", 0xcdb0ff, 24.);
                 0.1
             }
@@ -1314,45 +1224,48 @@ impl Show {
                 }
                 0.16
             }
-            Event::Kneel(id) => {
+            Event::Die(id, way, xp) => {
+                self.xp += xp;
+                let Some(a) = self.actor(Who::Unit(id)) else { return 0. };
+                a.hp = 0;
+                a.winding = false;
+                a.gone = Some((true, 0.));
+                a.act(&[(0., Pose::Hurt), (0.1, Pose::Down)]);
+                a.spring = -2.4;
+                let at = a.at;
+                self.marks.retain(|m| m.0 != id);
+                self.deaths.push((at, way, 0.));
+                self.cue("dus", 0.5, 1.);
+                self.puff(fx::DUST, at + vec2(0., 10.), (90., 210.), 0.5, 0., 0.45);
+                self.burst(at + middle, 16, 260., &[BONE, GOLD, WHITE], -80.);
+                self.startle(id);
+                self.stop = self.stop.max(0.1);
+                0.16
+            }
+            Event::Tame(id) => {
+                let p = self.head(Who::Unit(id));
                 if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.hp = 0;
-                    a.winding = false;
-                    a.act(&[(0., Pose::Hurt), (0.1, Pose::Down)]);
-                    a.spring = -2.4;
+                    a.gone = Some((false, 0.));
+                    a.act(&[(0., Pose::Hurt)]);
                 }
                 self.marks.retain(|m| m.0 != id);
-                self.cue("dus", 0.5, 1.);
-                let at = self.actor(Who::Unit(id)).map_or(Vec2::ZERO, |a| a.at);
-                self.puff(fx::DUST, at + vec2(0., 10.), (90., 190.), 0.5, 0., 0.45);
-                self.startle(id);
-                self.close_in(at, 1.045, 0.3);
-                self.stop = self.stop.max(0.13);
-                0.24
+                self.say(p, "Yours", GOLD, 30.);
+                self.cue("yeni", 0.5, 1.);
+                self.cry(id, Mood::Happy, 0.4);
+                0.4
             }
-            // The one moment everything stops for: it jumps between you and the blow.
-            Event::Shield(id, by) => {
-                let me = self.hero.at;
-                let foe = self.actor(Who::Unit(by)).map_or(me, |a| a.at);
-                let to = me + (foe - me).normalize_or(vec2(1., 0.)) * 62.;
-                if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.travel([to], 0.2, 90.);
-                    a.toward(foe);
-                    a.act(&[(0., Pose::Leap), (0.22, Pose::Hurt)]);
-                    (a.flash, a.flash_col) = (1., GOLD);
-                }
-                self.rings.push(Ring { at: me, col: GOLD, size: 420., age: 0. });
-                self.burst(to - vec2(0., 60.), 26, 320., &[GOLD, BONE, WHITE], 420.);
-                // The board holds its breath while you see who it is.
-                if let (Some(a), Some(b)) = (self.units.iter().find(|a| a.id() == id), self.units.iter().find(|a| a.id() == by)) {
-                    self.brave = Some((Actor { hp: a.max_hp, ..a.clone() }, b.clone(), 0.));
-                    self.stop = BRAVE - 0.15;
-                }
-                self.cue("short-bell", 0.6, 0.8);
-                0.75
+            Event::Won => {
+                self.word = Some(("won", 0.));
+                self.cue("zafer", 0.5, 1.);
+                0.5
+            }
+            Event::Lost => {
+                self.word = Some(("lost", 0.));
+                self.cue("dus", 0.4, 0.9);
+                0.3
             }
             Event::Fell(id) => {
-                let p = self.head(Who::Unit(id), f);
+                let p = self.head(Who::Unit(id));
                 if let Some(a) = self.actor(Who::Unit(id)) {
                     a.hp = 1;
                     a.gone = Some((false, 0.));
@@ -1378,7 +1291,6 @@ impl Show {
                 0.3
             }
             Event::Free(id, h) => {
-                self.carrying = true;
                 if let Some(u) = f.unit(id) {
                     let mut a = Actor::new(Who::Unit(id), Some(u.hunter.clone()), h, u.hp, u.max_hp);
                     (a.friend, a.look, a.at) = (true, 1., self.hero.at);
@@ -1414,51 +1326,11 @@ impl Show {
                 self.cue("spring", 0.6, 1.);
                 0.24
             }
-            Event::Swallow(n) => {
-                self.part();
-                self.swallowed = n;
-                self.cue("gece", 0.4, 1.);
-                0.35
-            }
-            Event::Finished(id, xp) => {
-                if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.gone = Some((true, 9.));
-                    self.sentence = Some((a.clone(), true, 0., format!("+{xp} XP")));
-                }
-                self.xp += xp;
-                self.cue("ruh", 0.5, 1.);
-                0.5
-            }
-            Event::Spared(id, got) => {
-                let hart = self.actor(Who::Unit(id)).is_some_and(|a| a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart));
-                self.learnt = got.map(|k| (k.skill, -0.45));
-                let word = match got {
-                    Some(k) => format!("You learn {}", k.skill.name()),
-                    None => if hart { "Free" } else { "Gone, for now" }.into(),
-                };
-                if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.hp = 1;
-                    a.gone = Some((false, 9.));
-                    self.sentence = Some((a.clone(), false, 0., word));
-                }
-                self.cue(if hart { "long-bell" } else { "spare" }, 0.45, 1.);
-                self.cry(id, Mood::Happy, 0.4);
-                0.5
-            }
-            Event::Loot(h) => {
-                self.chests.retain(|&o| o != h);
-                self.opened.push(h);
-                self.rings.push(Ring { at: spot(h), col: GOLD, size: 260., age: 0. });
-                self.burst(spot(h) - vec2(0., 40.), 26, 210., &[GOLD, 0xffa33c, BONE], 320.);
-                self.say(spot(h) - vec2(0., 96.), "In your sack", GOLD, 25.);
-                self.cue("chest", 0.6, 1.);
-                0.12
-            }
             Event::Tool(t, h) => {
-                let col = [0xa7e58a, 0x9fd8ff, 0xcdb0ff, 0xff8a3c, BONE, GOLD][t as usize];
+                let col = [0xa7e58a, 0x9fd8ff, 0xcdb0ff, 0xff8a3c, GOLD][t as usize];
                 self.rings.push(Ring { at: spot(h), col, size: 300., age: 0. });
                 self.burst(spot(h) - vec2(0., 40.), 22, 190., &[col, BONE], if t == Tool::Smoke { -120. } else { 120. });
-                self.cue(["bite", "mote", "smoke", "flask", "fur", "pour"][t as usize], 0.55, 1.);
+                self.cue(["bite", "mote", "smoke", "flask", "latch"][t as usize], 0.55, 1.);
                 0.18
             }
             Event::Lamp(h, on) => {
@@ -1473,22 +1345,15 @@ impl Show {
                 self.cue(if on { "lamp" } else { "snuff" }, 0.5, 1.);
                 0.24
             }
-            Event::Lift(h) => {
-                self.carrying = true;
-                self.rings.push(Ring { at: spot(h), col: GOLD, size: 280., age: 0. });
-                self.burst(spot(h) + middle, 20, 170., &[GOLD, 0xfff2c0], -50.);
-                self.cue("yeni", 0.4, 1.);
-                0.3
-            }
             Event::Relic(r) => {
                 self.pulse = Some((r, 0.));
-                let p = self.head(Who::Hero, f);
+                let p = self.head(Who::Hero);
                 self.say(p - vec2(0., 26.), r.name(), GOLD, 22.);
                 0.
             }
             Event::Dark(n) => {
                 self.part();
-                let p = self.head(Who::Hero, f);
+                let p = self.head(Who::Hero);
                 self.say(p - vec2(0., 28.), format!("The dark: {n}"), 0x9fb6ff, 24.);
                 self.cue("gece", 0.4, 1.);
                 0.2

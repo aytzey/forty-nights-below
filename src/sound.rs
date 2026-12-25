@@ -60,25 +60,22 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
 fn airs(g: &Game) -> Vec<(&'static str, f32)> {
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return vec![("air-dark", 0.6)] };
     let wind = |land: usize| ["air-hollow", "air-grotto", "air-frost", "air-brink"][land.min(3)];
-    // Between two valleys you are still out there.
-    let way = run.trip.as_ref().map_or("air-home", |t| wind(t.land));
     match &run.stage {
         Stage::Home => vec![("air-home", 1.), ("air-fire", if g.place == Place::Village { 0. } else { 0.5 })],
-        Stage::Fire => vec![("air-fire", 1.), (way, 0.6)],
         Stage::End(won) => vec![(if *won { "air-dawn" } else { "air-dark" }, 0.8)],
         Stage::Fight(f) => {
-            let fire = if f.board.goal == Goal::Fire { 0.3 + 0.7 * f.fire as f32 / f.max_fire as f32 } else { 0.7 * f.flames.len().min(3) as f32 / 3. };
+            let fire = 0.7 * f.flames.len().min(3) as f32 / 3.;
             let dark = (f.turn - f.night + 1).clamp(0, 3) as f32 / 3.;
             vec![(wind(f.board.place), 1.), ("air-fire", fire), ("air-dark", dark)]
         }
-        _ => vec![(way, 0.7)],
+        _ => vec![(wind(run.land()), 0.7)],
     }
 }
-/// Danger: little health, a fire that dies, the dark at the door. It has to get clearly better before the music believes it.
+/// Danger: little health, or the dark at the door. It has to get clearly better before the music believes it.
 pub fn danger(f: &Fight, was: bool) -> bool {
     let low = if was { 0.6 } else { 0.45 };
-    let dark = !matches!(f.board.goal, Goal::Flight | Goal::Fire) && f.turn >= f.night;
-    (f.hero.hp as f32) < f.hero.max_hp as f32 * low || dark || f.board.goal == Goal::Fire && (f.fire as f32) < f.max_fire as f32 * low
+    let dark = f.turn >= f.night;
+    (f.hero.hp as f32) < f.hero.max_hp as f32 * low || dark
 }
 /// `name` in the land you stand in, or `name` as it is everywhere.
 fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<String>)>, name: &str, land: Option<&str>) -> Option<&'a str> {
@@ -160,7 +157,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
     }
     let land = fight.map(|f| LANDS[f.board.place.min(3)]);
     // Ending the turn now would kill you. You hear that before you read it.
-    let heart = g.save.sound && g.omen.dead && g.idle() && g.asked == 0.;
+    let heart = g.save.sound && g.omen.dead && g.idle();
 
     // ---- what should sound now
     let set = if g.save.music { pieces(g, ear.hot) } else { &[] };
@@ -187,7 +184,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
         wanted.push(("heart", HIT));
     }
     ear.solo -= dt;
-    let back = if ear.solo > 0. { 0.2 } else if heart || g.asked > 0. { 0.45 } else { 1. };
+    let back = if ear.solo > 0. { 0.2 } else if heart { 0.45 } else { 1. };
     ear.back += (back - ear.back) * (1. - (-dt * 3.).exp());
 
     let mut playing = std::mem::take(&mut ear.playing);
