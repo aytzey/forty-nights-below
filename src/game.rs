@@ -961,6 +961,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     g.lean = g.lean.lerp(to, 1. - (-dt * 5.).exp());
     let mut page = Canvas::new(art, at, size / scale, scale);
     page.lean = g.lean;
+    page.now = g.now;
     match g.page {
         Page::Title => pages::title(&mut page, g),
         Page::Story(i) => village::story(&mut page, g, i),

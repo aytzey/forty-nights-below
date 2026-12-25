@@ -402,6 +402,7 @@ pub struct Canvas<'a> {
     dots: f32,
     /// Which way the eye leans, in pixels of the page.
     pub lean: Vec2,
+    pub now: f32,
     /// The light that everybody stands in who brings none of its own.
     pub hour: Option<Light>,
     /// The painting under the light, its corner on the page and one over its size.
@@ -409,7 +410,7 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lean: Vec2::ZERO, hour: None, under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lean: Vec2::ZERO, now: 0., hour: None, under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -478,6 +479,14 @@ impl<'a> Canvas<'a> {
         let glow = self.art.get("gen/glow");
         self.paint(glow, WHOLE, x, y, size, size, 0., [3.2, 1.2, 0.28, a]);
     }
+    /// Paint that gives light, stretched along `v`. Pale colours shine, dull ones are dust.
+    #[expect(clippy::too_many_arguments)]
+    pub fn shine(&mut self, name: &str, at: Vec2, w: f32, h: f32, angle: f32, c: u32, a: f32) {
+        let image = self.art.get(name);
+        let [r, g, b, a] = ink(c, a);
+        let k = if r.max(g).max(b) > 0.8 && !plain() { 2.2 } else { 1. };
+        self.paint(image, WHOLE, at.x, at.y, w, h, angle, [r * k, g * k, b * k, a]);
+    }
     /// Embers that rise from a fire.
     pub fn embers(&mut self, at: Vec2, n: usize, t: f32) {
         if plain() { return }
@@ -528,6 +537,26 @@ impl<'a> Canvas<'a> {
         // How far the near things slide, and what stays where it is because somebody stands on it.
         let (far, still) = match name { "art/below" => (2.2, 0.42), "fields/village" => (1.4, 0.28), "fields/map" | "fields/roads" => (0., 0.), n if n.starts_with("kit/") => (0., 0.), _ => (1.2, 0.4) };
         self.deep(name, y, vec2(w, h) * k, c, far, still, 9999.);
+        // Every flame in the painting burns: where it is, and how far it shines.
+        let flames: &[(f32, f32, f32)] = match name {
+            "fields/map" => &[(1400., 70., 560.)],
+            "fields/in-den" => &[(356., 222., 440.), (1364., 196., 360.)],
+            "fields/in-market" => &[(398., 190., 440.), (1456., 152., 340.)],
+            "fields/in-forge" => &[(110., 420., 700.)],
+            "fields/life" => &[(50., 90., 380.)],
+            "fields/stones" => &[(102., 310., 280.), (160., 382., 280.), (1492., 392., 320.)],
+            _ => return,
+        };
+        if plain() { return }
+        let mut l = Light { room: vec3(1.22, 1.26, 1.38), grade: 0.2, sky: -999., ..default() };
+        for (i, &(x, y, r)) in flames.iter().enumerate() {
+            let t = self.now + i as f32 * 2.7;
+            let flick = 1. + 0.05 * (t * 8.3).sin() + 0.04 * (t * 13.1).sin() + 0.05 * (t * 1.9).sin();
+            let at = vec2(800. + (x - 800.) * k, 450. + (y - 450.) * k);
+            l.lamps.push((at, r * k * flick, 0.75 * flick, 0xffa84c));
+            self.shine("gen/glow", at, r * 0.42 * k * flick, r * 0.42 * k * flick, 0., 0xffb45a, 0.14 * flick);
+        }
+        self.light(&l);
     }
     /// A painting with depth. The next light falls on it.
     #[expect(clippy::too_many_arguments)]
@@ -975,6 +1004,11 @@ impl Art {
         for i in 0..6 {
             art.draw(&format!("gen/bank{i}"), 256, 197, move |p| (rim(p) / 0.8).clamp(0., 1.) * (-far(p, i).max(0.) / 12.).exp());
         }
+        // A shock that runs over the ground: a crisp front, and what it leaves behind it.
+        art.draw("gen/wave", 256, 256, |p| {
+            let d = 0.92 - p.length() * 2.;
+            if d < 0. { (-(d / 0.022).powi(2)).exp() } else { 0.75 * (-d / 0.035).exp() + 0.25 * (-d / 0.16).exp() }
+        });
         // Light falls off softly; blending happens in linear space, so the tail has to be long.
         art.draw("gen/glow", 192, 192, |p| (1. - p.length() * 2.).max(0.).powf(2.6));
         for n in ["icons", "ui", "props"].into_iter().flat_map(names) {

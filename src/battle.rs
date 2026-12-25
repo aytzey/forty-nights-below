@@ -186,6 +186,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             let flick = 1. + 0.05 * (g.now * 9. + salt(h, 1) as f32).sin();
             p.glow(c.x, c.y, 190., 0xff8a3c, 0.3);
             p.puppet(&Puppet { sheet: "props/flame".into(), x: c.x, y: c.y + 17., h: 50. * flick, sway: (g.now * 7. + salt(h, 4) as f32).sin() * 0.16, ..default() });
+            p.embers(c, 4, g.now);
         }
         // The running dark: gone, and gone after this turn.
         let next = f.swallowed().1;
@@ -543,7 +544,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     let near = p.slide(1.);
     p.pic(&format!("kit/{ground}-front"), 800. + near.x, 450. + near.y, 1642., 924., WHITE, 1.);
-    weather(p, g, ground, air);
+    weather(p, g, ground, air, dark);
     scene::air(p, g, s);
     air_layer(p, s);
     // Somebody has something to say. Whoever wants to hear it again looks at the speaker.
@@ -702,6 +703,7 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         let (r, k, c) = match b.kind { Shot::Moon => (300., 1.5, 0xb58cff), Shot::Dust => (300., 1.3, 0xe3b6ff), Shot::Arrow => (170., 0.5, 0xffe9b8), Shot::Tongue => (1., 0., 0) };
         (b.from.lerp(b.to, (b.age / b.life).min(1.)) + vec2(0., 40.), r, k, c)
     }));
+    l.lamps.extend(s.puffs.iter().filter(|x| x.age >= 0.).filter_map(|x| Some((x.at + vec2(0., 40.), x.size.1 * 2.6, 1.8 * (1. - x.age / x.life).max(0.), burns(x.cell)?))));
     l.lamps.extend(s.hares.iter().map(|&h| (spot(h) - vec2(0., 20.), 150., 0.45 + 1.3 * dark, 0xfff0d8)));
     l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.6 + 1.6 * dark, 0xff7a30)));
     l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
@@ -766,6 +768,12 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
     }
     p.light(&l);
     p.mist(&l, 0.05 + 0.2 * dark);
+    for r in s.rings.iter().filter(|r| r.age >= 0.) {
+        let k = (r.age / 0.5).min(1.);
+        let w = r.size * (0.3 + 0.95 * (1. - (1. - k).powi(3)));
+        p.shine("gen/wave", r.at, w, w * 0.6, 0., r.col, 0.75 * (1. - k).powf(1.4));
+        p.shine("gen/glow", r.at, w * 1.3, w * 0.8, 0., r.col, 0.5 * (1. - k).powi(2));
+    }
     // One border round everything you can reach, one round everything that will be hit.
     let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();
     let red: Vec<Hex> = marks.iter().filter(|m| f.unit(m.0).is_none_or(|u| !u.friend)).flat_map(|m| m.1.iter().copied()).collect();
@@ -983,12 +991,17 @@ fn plate(p: &mut Canvas, g: &Game, s: &Show, a: &Actor, at: Vec2, plan: Option<&
 /// What hunters lose to each other. Good news, so it is not coral.
 const NIGHTFALL: u32 = 0xffb35c;
 
+/// The light of an effect that gives any.
+fn burns(cell: u8) -> Option<u32> {
+    match cell { fx::STAR => Some(0xffdca0), fx::MOON => Some(0xb58cff), fx::WHIRL => Some(0xffd890), _ => None }
+}
 fn puff(p: &mut Canvas, x: &Puff) {
     if x.age < 0. {
         return;
     }
     let k = x.age / x.life;
     let w = x.size.0 + (x.size.1 - x.size.0) * (1. - (1. - k) * (1. - k));
+    if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 0.6 * (1. - k)) }
     p.piece(x.cell, x.at.x, x.at.y, w, w * x.flat, x.angle, WHITE, 1. - span(k, 0.45, 0.55));
 }
 /// A steady number from 0 to 1 for one thing among many.
@@ -996,7 +1009,18 @@ fn toss(i: i32) -> f32 {
     ((i as f32 * 12.9898).sin() * 43758.547).fract().abs()
 }
 /// Leaves, snow, sparks: one slow loop each, carried by the same wind.
-fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32) {
+fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32, dark: f32) {
+    // Fireflies come out when it is dark and warm.
+    if matches!(ground, "hollow" | "heart" | "grotto") && dark > 0.2 && !crate::paint::plain() {
+        for i in 0..14 {
+            let (a, b) = (toss(i + 30), toss(i + 110));
+            let t = g.now * (0.25 + 0.2 * a) + a * 40.;
+            let at = vec2(90. + b * 1420. + (t * 1.7).sin() * 70. + (t * 0.6).cos() * 40., 190. + a * 520. + (t * 2.3).cos() * 34.);
+            let on = ((g.now * (0.9 + b) + a * 20.).sin() * 1.6).clamp(0., 1.) * (dark - 0.2);
+            p.shine("gen/glow", at, 15., 15., 0., 0xe8ff7a, on);
+            p.shine("gen/glow", at, 70., 60., 0., 0xc8ff5a, 0.16 * on);
+        }
+    }
     let n = if ground == "frost" { 46 } else { 16 };
     for i in 0..n {
         let (a, b) = (toss(i), toss(i + 70));
@@ -1018,12 +1042,6 @@ fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32) {
 fn air_layer(p: &mut Canvas, s: &Show) {
     for x in s.puffs.iter().filter(|x| !x.under) {
         puff(p, x);
-    }
-    for r in s.rings.iter().filter(|r| r.age >= 0.) {
-        let k = r.age / 0.5;
-        let w = r.size * (0.25 + 0.75 * (1. - (1. - k) * (1. - k)));
-        p.glyph(Icon::Halo, r.at.x, r.at.y, w, w * 0.62, r.col, 1. - k);
-        p.glow(r.at.x, r.at.y, w * 1.2, r.col, 0.4 * (1. - k));
     }
     for b in s.bolts.iter().filter(|b| b.age >= 0.) {
         let k = b.age / b.life;
@@ -1055,7 +1073,11 @@ fn air_layer(p: &mut Canvas, s: &Show) {
         let k = b.age / b.life;
         match b.cell {
             Some(c) => p.piece(c, b.at.x, b.at.y, b.size * 1.5, b.size * 1.5, b.angle, WHITE, 1. - span(k, 0.7, 0.3)),
-            None => p.glyph(Icon::Dot, b.at.x, b.at.y, b.size * (1. - k * 0.6), b.size * (1. - k * 0.6), b.col, 1. - k * k),
+            // A spark is as long as it is fast.
+            None => {
+                let (w, fast) = (b.size * (1. - k * 0.6), b.v.length());
+                p.shine("gen/glow", b.at - b.v * 0.016, w * 2.6 + fast * 0.085, w * 2., b.v.to_angle(), b.col, 1. - k * k);
+            }
         }
     }
     for x in &s.floats {
