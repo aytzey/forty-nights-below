@@ -61,7 +61,7 @@ material("Light", unreal.BlendMode.BLEND_MODULATE, "return NightsLamps(Sheet, Re
 
 material("Water", soft, "return NightsWater(Sheet, SheetSampler, Uv, Tint, At, View.GameTime);")
 material("Air", soft, "return NightsAir(Tint, At, View.GameTime, Lamp.z, Hue.rgb);", ("Lamp", "Hue"), ())
-material("Deep", soft, "return NightsDeep(Sheet, Relief, SheetSampler, Uv, Tint, Lamp, Warp.x, At);", ("Lamp", "Warp"), both)
+material("Deep", soft, "return NightsDeep(Sheet, Relief, SheetSampler, Uv, Tint, Lamp, Warp.xy, At, View.GameTime);", ("Lamp", "Warp"), both)
 
 files = [f for f in sorted(glob.glob(f"{ROOT}/assets/audio/*")) if f.endswith((".ogg", ".wav"))]
 old = [f for f in files if not lib.does_asset_exist(f"/Game/Audio/{os.path.basename(f).rsplit('.', 1)[0]}")]

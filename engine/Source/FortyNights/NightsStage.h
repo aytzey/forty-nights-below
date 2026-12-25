@@ -17,7 +17,7 @@ USTRUCT()
 struct FNightsImage
 {
 	GENERATED_BODY()
-	UPROPERTY() TObjectPtr<UTexture2D> Texture;
+	UPROPERTY() TObjectPtr<UTexture2DDynamic> Texture;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint;
 	/** The same picture as water, for those that ever are. */
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Wet;
@@ -45,6 +45,7 @@ public:
 private:
 	NightsInput Hands(float Dt) const;
 	void Pictures();
+	void Slices(int64& Room);
 	void Paint(const NightsPage& Page);
 	void Sound(const NightsPage& Page);
 	USoundWave* Wave(const char* Name);
@@ -70,6 +71,10 @@ private:
 	FString Late;
 	int64 Read = 0;
 	int32 Left = 0;
+	/** The painting that is on its way to the graphics card, slice by slice, and how far it has come. */
+	UPROPERTY() TObjectPtr<UTexture2DDynamic> Coming;
+	NightsPicture Half{};
+	uint32 Mip = 0, Row = 0;
 };
 
 UCLASS()

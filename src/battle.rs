@@ -542,8 +542,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             p.pic("ui/heart", top.x, top.y - 26. + pulse * 5., 36., 32., WHITE, 1.);
         }
     }
-    let near = p.slide(1.);
-    p.pic(&format!("kit/{ground}-front"), 800. + near.x, 450. + near.y, 1642., 924., WHITE, 1.);
+    p.front(&format!("kit/{ground}-front"));
     weather(p, g, ground, air, dark);
     scene::air(p, g, s);
     air_layer(p, s);
@@ -725,13 +724,15 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         full(p, "gen/groove", h, 1.012, 0x081310, 0.5);
     }
     let kind = |h: Hex| if f.spouts.contains(&h) && f.board.tile(h) == Tile::Ground { None } else { Some(f.board.tile(h)) };
-    for h in Hex::all() {
+    let pools: Vec<Vec2> = Hex::all().filter(|&h| matches!(f.board.tile(h), Tile::Water | Tile::Ice)).map(spot).collect();
+    // First what fills the holes, then what stands on the shore, upside down, then the shore over both.
+    for rim in [false, true] { for h in Hex::all() {
         let (name, c) = match f.board.tile(h) {
             _ if kind(h).is_none() => ("spout", WHITE),
             Tile::Water => ("pool", WHITE),
             Tile::Pit => ("pit", WHITE),
             Tile::Ice => ("ice", 0xb4c6dc),
-            Tile::Thorn => {
+            Tile::Thorn if !rim => {
                 full(p, "gen/hex", h, 1.03, 0x0a0d06, 0.62);
                 p.pic("gen/glow", spot(h).x, spot(h).y, 200., 150., 0x060a05, 0.8);
                 continue;
@@ -743,14 +744,24 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
             let place = if name == "spout" { "grotto" } else { place };
             p.stamp(&format!("kit/{place}-{name}"), Some(cut), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., c, 1.);
         };
-        cell(p, 0, 1.015);
+        if !rim { cell(p, 0, 1.015); continue }
         // A rim only where the neighbour is something else, so that holes of one kind run together.
         for d in [4, 5, 3, 0, 2, 1] {
             if !h.step(d).valid() || kind(h.step(d)) != kind(h) {
                 cell(p, d + 1, 1.03);
             }
         }
-    }
+    } if !rim && !pools.is_empty() {
+        for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Rock) {
+            let (c, k) = (spot(h), salt(h, 3));
+            let (kind, w, tall) = block(place, k);
+            p.mirror_of(&format!("kit/{place}-{kind}"), k / 7 % 2 == 0 && kind != "stone", c.x, c.y + 39., w, w * tall, l.at(c, 0.62), &pools);
+        }
+        for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
+            let fig = puppet(a, g, p.art);
+            p.mirror(&fig, a.at.y + 24., l.at(a.at, 0.8), &pools);
+        }
+    } }
     for h in Hex::all() {
         let (c, k) = (spot(h), salt(h, 3));
         match f.board.tile(h) {
@@ -1020,6 +1031,12 @@ fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32, dark: f32) {
             p.shine("gen/glow", at, 15., 15., 0., 0xe8ff7a, on);
             p.shine("gen/glow", at, 70., 60., 0., 0xc8ff5a, 0.16 * on);
         }
+    }
+    // A few flakes pass right before the eye.
+    for i in 0..if ground == "frost" { 7 } else { 0 } {
+        let (a, b) = (toss(i + 200), toss(i + 260));
+        let k = (g.now * (0.16 + 0.07 * b) + a).fract();
+        p.glow(b * 1900. - 250. + k * 420. + (g.now * 0.8 + a * 9.).sin() * 50., -60. + k * 1020., 44. + 40. * a, 0xdfeaff, 0.3);
     }
     let n = if ground == "frost" { 46 } else { 16 };
     for i in 0..n {

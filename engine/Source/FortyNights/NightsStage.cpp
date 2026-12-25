@@ -4,7 +4,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/ObjectLibrary.h"
-#include "Engine/Texture2D.h"
+#include "Engine/Texture2DDynamic.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
@@ -30,6 +30,16 @@ namespace
 	constexpr float Far = 3000;
 	/** Thirty paintings arrive at once when a valley opens. So many seconds of a frame are for them. */
 	constexpr double Budget = 0.004;
+	/** What goes to the graphics card in one frame. */
+	constexpr int64 Slice = 6 << 20;
+	void Send(UTexture2DDynamic* To, uint32 Mip, FUpdateTextureRegion2D At, const uint8* From)
+	{
+		TArray<uint8> Bytes(From, At.Width * At.Height * 4);
+		ENQUEUE_RENDER_COMMAND(NightsSlice)([R = To->GetResource(), Mip, At, Bytes = MoveTemp(Bytes)](FRHICommandListImmediate& List)
+		{
+			List.UpdateTexture2D(R->TextureRHI->GetTexture2D(), Mip, At, At.Width * 4, Bytes.GetData());
+		});
+	}
 	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
 	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
 		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
@@ -193,11 +203,34 @@ void ANightsStage::Tape(NightsInput& In)
 	In.Hit = 0;
 }
 
+void ANightsStage::Slices(int64& Room)
+{
+	if (!Coming) return;
+	for (; Mip < Half.Copies && Room > 0;)
+	{
+		const uint32 W = Half.W >> Mip, H = Half.H >> Mip, Rows = FMath::Clamp<int64>(Room / (W * 4), 1, H - Row);
+		Send(Coming, Mip, FUpdateTextureRegion2D(0, Row, 0, 0, W, Rows), Half.Bytes);
+		const int64 Bytes = int64(W) * Rows * 4;
+		Half.Bytes += Bytes;
+		Read += Bytes;
+		Room -= Bytes;
+		if ((Row += Rows) == H) Mip++, Row = 0;
+	}
+	if (Mip < Half.Copies) return;
+	FNightsImage& Image = Images.Add(Half.Id);
+	Image.Texture = Coming;
+	Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
+	Image.Paint->SetTextureParameterValue(SheetName, Coming);
+	Coming = nullptr;
+}
+
 void ANightsStage::Pictures()
 {
 	NightsPicture P;
 	Read = Left = 0;
-	for (const double Start = FPlatformTime::Seconds(); FPlatformTime::Seconds() - Start < Budget && nights_picture(Game, &P);)
+	int64 Room = Slice;
+	Slices(Room);
+	for (const double Start = FPlatformTime::Seconds(); !Coming && Room > 0 && FPlatformTime::Seconds() - Start < Budget && nights_picture(Game, &P);)
 	{
 		if (P.What == ENightsPicture::Gone)
 		{
@@ -211,36 +244,23 @@ void ANightsStage::Pictures()
 		{
 			const FNightsImage* Image = Images.Find(P.Id);
 			if (!Image) continue;
-			const int64 Bytes = int64(P.W) * P.H * 4;
-			uint8* Copy = static_cast<uint8*>(FMemory::Malloc(Bytes));
-			FMemory::Memcpy(Copy, P.Bytes, Bytes);
-			FUpdateTextureRegion2D* Where = new FUpdateTextureRegion2D(P.X, P.Y, 0, 0, P.W, P.H);
-			Image->Texture->UpdateTextureRegions(0, 1, Where, P.W * 4, 4, Copy, [](uint8* Data, const FUpdateTextureRegion2D* R) { FMemory::Free(Data); delete R; });
+			Send(Image->Texture, 0, FUpdateTextureRegion2D(P.X, P.Y, 0, 0, P.W, P.H), P.Bytes);
 			continue;
 		}
-		UTexture2D* T = UTexture2D::CreateTransient(P.W, P.H, PF_R8G8B8A8);
+		// Made by hand, because the engine's own way copies a painting twice and sends it in one frame.
+		Coming = NewObject<UTexture2DDynamic>(this);
+		Coming->SizeX = P.W;
+		Coming->SizeY = P.H;
+		Coming->Format = PF_R8G8B8A8;
+		Coming->NumMips = P.Copies;
 		// A relief holds numbers and no colours.
-		T->SRGB = FCStringAnsi::Strncmp(P.Name, "relief/", 7) != 0;
-		T->Filter = TF_Trilinear;
-		T->AddressX = T->AddressY = TA_Clamp;
-		T->NeverStream = true;
-		const uint8* From = P.Bytes;
-		for (uint32 I = 0, W = P.W, H = P.H; I < P.Copies; I++, W /= 2, H /= 2)
-		{
-			if (I) T->GetPlatformData()->Mips.Add(new FTexture2DMipMap(W, H));
-			FTexture2DMipMap& Mip = T->GetPlatformData()->Mips[I];
-			const int64 Bytes = int64(W) * H * 4;
-			Mip.BulkData.Lock(LOCK_READ_WRITE);
-			FMemory::Memcpy(Mip.BulkData.Realloc(Bytes), From, Bytes);
-			Mip.BulkData.Unlock();
-			From += Bytes;
-			Read += Bytes;
-		}
-		T->UpdateResource();
-		FNightsImage& Image = Images.Add(P.Id);
-		Image.Texture = T;
-		Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
-		Image.Paint->SetTextureParameterValue(SheetName, T);
+		Coming->SRGB = FCStringAnsi::Strncmp(P.Name, "relief/", 7) != 0;
+		Coming->Filter = TF_Trilinear;
+		Coming->SamplerAddressMode = AM_Clamp;
+		Coming->UpdateResource();
+		Half = P;
+		Mip = Row = 0;
+		Slices(Room);
 	}
 	if (Left) GEngine->ForceGarbageCollection(false);
 }

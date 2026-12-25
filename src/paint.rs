@@ -566,15 +566,23 @@ impl<'a> Canvas<'a> {
         self.under = (image, [from.x, from.y, 1. / on.x, 1. / on.y]);
         self.pic(name, 800., y, size.x, size.y, c, 1.);
         if relief == 0 || far == 0. { return }
-        // Not one of the pictures that go to the screen together: it has a coat.
+        self.own(Layer::Deep, relief, Coat { frame: self.under.1, lamp: [slide.x / on.x, slide.y / on.y, still, 0.], warp: [ends, 0., 0., 0.], ..default() });
+    }
+    /// Leaves and roots close to the eye. The wind goes through their upper half.
+    pub fn front(&mut self, name: &str) {
+        let near = self.slide(1.);
+        self.pic(name, 800. + near.x, 450. + near.y, 1642., 924., WHITE, 1.);
+        if !plain() { self.own(Layer::Deep, 0, Coat { warp: [0., 2.4, 0., 0.], ..default() }) }
+    }
+    /// The last picture gets a coat, so it no longer goes to the screen together with its neighbours.
+    fn own(&mut self, kind: Layer, relief: u32, coat: Coat) {
         let mut own = self.sheet.pieces.pop().unwrap();
         if own.count > 6 {
             let rest = Piece { count: own.count - 6, ..own };
             self.sheet.pieces.push(rest);
             (own.first, own.count, own.corner) = (own.first + rest.count, 6, self.sheet.corners.len() as u32 - 4);
         }
-        let coat = Coat { frame: self.under.1, lamp: [slide.x / on.x, slide.y / on.y, still, 0.], warp: [ends, 0., 0., 0.], ..default() };
-        self.sheet.pieces.push(Piece { kind: Layer::Deep, relief, coat, ..own });
+        self.sheet.pieces.push(Piece { kind, relief, coat, ..own });
     }
     /// The plate of a valley, as large as the page.
     pub fn ground(&mut self, name: &str) {
@@ -671,6 +679,65 @@ impl<'a> Canvas<'a> {
             at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
         }
     }
+    /// A figure upside down in the water that begins below it. `y` is the ground under its feet.
+    pub fn mirror(&mut self, p: &Puppet, y: f32, l: Vec3, pools: &[Vec2]) {
+        let (count, aspect, feet) = self.art.cut(&p.sheet);
+        let mut body = self.lying(count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y * 2. - p.y, p.h * aspect, p.h, 0., Lamp::default());
+        body.coat.frame[1] = limb::have(count as u32, p.was) as f32;
+        body.coat.frame[2] = p.mix.clamp(0., 1.);
+        bend(self.art, p, &mut body);
+        self.sink(&p.sheet, body, l, pools);
+    }
+    /// The same for something that does not move.
+    #[expect(clippy::too_many_arguments)]
+    pub fn mirror_of(&mut self, name: &str, flip: bool, x: f32, y: f32, w: f32, h: f32, l: Vec3, pools: &[Vec2]) {
+        let body = self.lying(1., 0, flip, 0.985, x, y, w, h, 0., Lamp::default());
+        self.sink(name, body, l, pools);
+    }
+    /// Lays a body into the water: it trembles, fades with the depth, and ends where the pools end.
+    fn sink(&mut self, sheet: &str, mut body: Body, l: Vec3, pools: &[Vec2]) {
+        if plain() { return }
+        let (reach, k) = (body.scale.max_element(), self.lens.1);
+        let hex = vec2(154., 118.) * 0.5 * k;
+        let near: Vec<Vec2> = pools.iter().map(|q| self.place(q.x, q.y)).filter(|q| (q.x - body.at.x).abs() < reach * 0.5 + hex.x && (-hex.y..reach + hex.y).contains(&(q.y - body.at.y))).collect();
+        if near.is_empty() { return }
+        body.fall = vec2(0., 0.7);
+        body.tint = (l * vec3(0.62, 0.8, 0.84)).extend(0.62).to_array();
+        let (at, deep) = (body.at, body.scale.y * 0.7);
+        self.lay(Layer::Figure, sheet, body);
+        let mut piece = self.sheet.pieces.pop().unwrap();
+        let (faces, mut old) = (self.sheet.faces.split_off(piece.first as usize), self.sheet.corners.split_off(piece.corner as usize));
+        for c in &mut old {
+            c.col[3] *= 1. - 0.8 * ((c.at[1] - at.y) / deep).clamp(0., 1.);
+            c.at[0] += ((c.at[1] / k) * 0.16 + self.now * 2.6).sin() * 1.8 * k;
+        }
+        for q in near {
+            for f in faces.chunks_exact(3) {
+                let mut cut: Vec<Corner> = f.iter().map(|&i| old[(i - piece.corner) as usize]).collect();
+                // Six sides, one after the other. What is outside of one of them goes.
+                for side in [vec2(1., 0.), vec2(-1., 0.), vec2(0.5, 1.), vec2(-0.5, 1.), vec2(0.5, -1.), vec2(-0.5, -1.)] {
+                    let out = |c: &Corner| ((Vec2::from(c.at) - q) / hex).dot(side) - 1.;
+                    let was = std::mem::take(&mut cut);
+                    for (i, a) in was.iter().enumerate() {
+                        let b = &was[(i + 1) % was.len()];
+                        let (da, db) = (out(a), out(b));
+                        if da <= 0. { cut.push(*a) }
+                        if (da <= 0.) != (db <= 0.) {
+                            let t = da / (da - db);
+                            let mix = |x: f32, y: f32| x + (y - x) * t;
+                            cut.push(Corner { at: [0, 1].map(|i| mix(a.at[i], b.at[i])), uv: [0, 1].map(|i| mix(a.uv[i], b.uv[i])), col: [0, 1, 2, 3].map(|i| mix(a.col[i], b.col[i])) });
+                        }
+                    }
+                }
+                if cut.len() < 3 { continue }
+                let n = self.sheet.corners.len() as u32;
+                self.sheet.faces.extend((1..cut.len() as u32 - 1).flat_map(|i| [n, n + i, n + i + 1]));
+                self.sheet.corners.append(&mut cut);
+            }
+        }
+        piece.count = self.sheet.faces.len() as u32 - piece.first;
+        if piece.count > 0 { self.sheet.pieces.push(piece) }
+    }
     /// The shadow a figure throws on the ground at `y`.
     pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
         let (count, aspect, feet) = self.art.cut(&p.sheet);
@@ -751,7 +818,7 @@ impl<'a> Canvas<'a> {
             }
             to /= b.size.truncate();
             let mut q = vec2((to.x - 0.5) * mirror, to.y - 0.5);
-            if kind == Layer::Shadow {
+            if b.fall != Vec2::ZERO {
                 // The same body laid down.
                 let up = b.size.z - to.y;
                 q = vec2(q.x, 0.) + b.fall * up;

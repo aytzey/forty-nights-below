@@ -131,10 +131,12 @@ float4 NightsWater(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint,
 
 // A painting that knows how near everything in it is. The eye looks along a slanted line, from the front to the back,
 // until the line goes under the paint.
-float4 NightsDeep(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float2 Uv, float4 Tint, float4 Lamp, float Ends, float2 At)
+float4 NightsDeep(Texture2D Sheet, Texture2D Relief, SamplerState Smooth, float2 Uv, float4 Tint, float4 Lamp, float2 Warp, float2 At, float Now)
 {
-	const float2 Lean = Lamp.xy * Lamp.w * (1 - smoothstep(Ends - 45, Ends, At.y));
-	float2 To = Uv;
+	const float2 Lean = Lamp.xy * Lamp.w * (1 - smoothstep(Warp.x - 45, Warp.x, At.y));
+	// Leaves before the eye: so many pixels of wind at the top, none at the bottom.
+	const float2 Blow = float2(sin(Now * 1.25 + At.x * 0.011 + At.y * 0.017), 0.7 * sin(Now * 1.7 + At.x * 0.019)) * float2(1 / 1642., 1 / 924.);
+	float2 To = Uv + Blow * Warp.y * (1 - smoothstep(0.1, 0.75, Uv.y));
 	if (dot(Lean, Lean) > 1e-9)
 	{
 		const int Steps = 12;
@@ -186,7 +188,7 @@ float4 NightsAir(float4 Tint, float2 At, float Now, float Sun, float3 Beams)
 	const float Mist = smoothstep(0.38, 0.85, M) * Edge * Tint.a;
 	// Shafts of sun through the leaves, thicker where they cross the mist.
 	const float Across = At.x * 0.76 + At.y * 0.65, Down = saturate((At.x * 0.5 - At.y * 0.62 + 420) / 1100);
-	const float Beam = NightsCloud(float2(Across * 0.011 + Now * 0.03, Now * 0.05)) * 0.65 + NightsCloud(float2(Across * 0.034 - Now * 0.05, 7.3 + Now * 0.07)) * 0.35;
+	const float Beam = NightsCloud(float2(Across * 0.011 + Now * 0.015, Now * 0.025)) * 0.65 + NightsCloud(float2(Across * 0.034 - Now * 0.025, 7.3 + Now * 0.035)) * 0.35;
 	const float Ray = smoothstep(0.46, 0.84, Beam) * Down * smoothstep(0.1, 0.75, Down) * Sun * (0.45 + M) * 0.3;
 	const float A = 1 - (1 - Mist) * (1 - Ray);
 	return float4(lerp(Tint.rgb, Beams, Ray / max(A, 0.001)), A);
