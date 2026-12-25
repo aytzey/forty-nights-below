@@ -295,15 +295,19 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
     let gifts: Vec<Gift> = h.gifts().collect();
     let (does, c) = intent(f, then, omen, u);
     let (does, texts) = (wrap(&does, 36), gifts.iter().map(|g| wrap(g.text(), 34)).collect::<Vec<_>>());
-    let tall = 96. + gifts.iter().zip(&texts).map(|(&g, t)| 49. + 21. * t.len() as f32 + 30. * flawed(h, g) as i32 as f32).sum::<f32>() + 30. + 24. * does.len() as f32;
+    // What it has learned can make up for every weak spot. Then it says so.
+    let hard = !gifts.iter().any(|&g| flawed(h, g));
+    let tall = 96. + 30. * hard as i32 as f32 + gifts.iter().zip(&texts).map(|(&g, t)| 49. + 21. * t.len() as f32 + 30. * flawed(h, g) as i32 as f32).sum::<f32>() + 30. + 24. * does.len() as f32;
     let x = if far(spot(u.at)).0.x > 1110. { W * 0.5 + 18. } else { 1582. - W * 0.5 };
     let (top, left) = (if x < 800. { 146. } else { 82. }, x - W * 0.5 + 20.);
     p.slab(x, top + tall * 0.5, W, tall);
     p.title_left(left, top + 32., if h.name.len() > 12 { 27. } else { 32. }, if u.crowned { GOLD } else { BONE }, &h.name);
     let rank = if h.body == Body::Hart { "The last hunt".into() } else { title(h) };
     p.left(left, top + 66., 18., if u.friend { TEAL } else { GRAY }, match () { _ if u.friend => format!("{rank}, yours"), _ if u.crowned && f.board.goal == Goal::Elder => format!("{rank}, the Elder"), _ => rank });
-    p.pic("ui/heart", x + W * 0.5 - 98., top + 34., 28., 28., WHITE, 1.);
-    p.left(x + W * 0.5 - 78., top + 33., 25., BONE, format!("{}/{}", u.hp, u.max_hp));
+    let hp = format!("{}/{}", u.hp, u.max_hp);
+    let right = x + W * 0.5 - 20. - 13.6 * hp.len() as f32;
+    p.pic("ui/heart", right - 20., top + 34., 28., 28., WHITE, 1.);
+    p.left(right, top + 33., 25., BONE, hp);
     let mut y = top + 96.;
     for (&g, text) in gifts.iter().zip(texts) {
         p.rect(x, y, W - 40., 1.5, 0x3b5058, 1.);
@@ -316,6 +320,10 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
             p.left(left + 62., y + 4., 17., 0xffb98a, g.flaw());
             y += 30.;
         }
+    }
+    if hard {
+        p.left(left + 62., y + 4., 17., 0xffb98a, "It has no weak spot left.");
+        y += 30.;
     }
     p.rect(x, y, W - 40., 1.5, 0x3b5058, 1.);
     for (i, l) in does.iter().enumerate() { p.left(left, y + 24. + 24. * i as f32, 19., c, l) }
