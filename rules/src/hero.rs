@@ -142,7 +142,7 @@ impl Skill {
     /// Zero when the skill deals none.
     pub fn damage(self) -> i32 {
         match self {
-            Skill::Pounce | Skill::Charge => 3,
+            Skill::Pounce | Skill::Charge | Skill::Hammer => 3,
             Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust => 0,
             _ => 2,
         }
