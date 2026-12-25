@@ -68,11 +68,16 @@ fn say(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, align: i8, v: impl ToStr
     for (dx, dy, a) in [(-1., 1., 0.6), (1.5, 2., 0.9)] { p.text(x + dx, y + dy, px, 0x04090d, a, 1, align, &v) }
     p.text(x, y, px, c, 1., 1, align, v);
 }
+/// As narrow as it can be without one more line: no word stands alone on the last one.
+pub fn even(v: &str, wide: usize) -> Vec<String> {
+    let most = wrap(v, wide);
+    (wide / 2..wide).map(|w| wrap(v, w)).find(|l| l.len() == most.len()).unwrap_or(most)
+}
 /// Several lines of them, and where the last one stands.
 #[expect(clippy::too_many_arguments)]
 fn tell(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, align: i8, wide: usize, v: &str) -> f32 {
     let mut at = y;
-    for (i, l) in wrap(v, wide).iter().enumerate() {
+    for (i, l) in even(v, wide).iter().enumerate() {
         at = y + i as f32 * px * 1.25;
         say(p, x, at, px, c, align, l);
     }
@@ -110,6 +115,11 @@ pub fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
 /// How high the head is, as a part of the cell.
 fn head(h: &Hunter) -> f32 {
     [0.66, 0.74, 0.84, 0.76, 0.68, 0.62, 0.92][h.body as usize]
+}
+/// The crown on its brow.
+fn crown(p: &mut Canvas, h: &Hunter, x: f32, y: f32, size: f32, face: f32) {
+    let (along, up) = [(0.37, 0.5), (0.37, 0.5), (0.25, 0.71), (0.33, 0.48), (0.19, 0.6), (0.36, 0.47), (0., 0.)][h.body as usize];
+    p.pic("props/crown", x + size * along * face, y - size * up, size * 0.24, size * 0.16, WHITE, 1.);
 }
 
 // ---- the village
@@ -237,7 +247,7 @@ fn aim(p: &mut Canvas, g: &Game, run: &Run, r: &Road, x: f32, y: f32) {
             let size = size * 1.05;
             ground_shadow(p, x, y, size * 0.6, 1.);
             p.puppet(&Puppet { glow: (GOLD, 0.6), ..figure(sheet, x, y + 6., size, -1., g.now) });
-            p.pic("props/crown", x, y - size * head(h) - 6., 56., 38., WHITE, 1.);
+            crown(p, h, x, y, size, -1.);
         }
     }
 }
@@ -364,7 +374,7 @@ fn single(p: &mut Canvas, g: &Game, run: &Run, r: &Road) {
     p.rect(1170., y, 760., tall, 0x06121a, 0.86);
     ground_shadow(p, fx, fy, size * 0.62, 1.);
     p.puppet(&Puppet { glow: (if last { BONE } else { CORAL }, 0.6), ..figure(sheet, fx, fy + 8., size, 1., g.now) });
-    if !last { p.pic("props/crown", fx + size * 0.08, fy - size * head(&h) - 10., 92., 62., WHITE, 1.) }
+    if !last { crown(p, &h, fx, fy, size, 1.) }
     let left = 790.;
     say(p, left, y - 190., 19., GOLD, -1, if last { "The last hunt" } else { "The Elder of the wood" });
     p.title_left(left, y - 154., 48., BONE, &h.name);
@@ -491,7 +501,7 @@ pub fn den(p: &mut Canvas, g: &Game) {
     for (i, (h, limps)) in run.beasts.iter().enumerate() {
         let x = 470. + (i as f32 - (mine - 1.) * 0.5) * 210. + (mine - 1.) * 60.;
         beast(p, g, run, h, x, 690., if mine > 1. { 1.35 } else { 1.7 }, true);
-        if *limps { tag(p, x, 520., 17., CORAL, "It still limps") }
+        if *limps { tag(p, x, 868., 17., CORAL, "It still limps") }
     }
     if run.camp.den.is_empty() {
         p.pic("props/cage", 1010., 540., 150., 162., WHITE, 1.);
@@ -506,8 +516,9 @@ pub fn den(p: &mut Canvas, g: &Game) {
         p.puppet(&Puppet { now: if g.t < 1.3 { 3 } else { 2 }, ..bly });
     }
     let n = run.camp.den.len() as f32;
+    let (mid, room) = if mine > 1. { (1190., 740.) } else { (1130., 904.) };
     for (i, h) in run.camp.den.iter().enumerate() {
-        let x = 1130. + (i as f32 - (n - 1.) * 0.5) * (904. / n).min(290.);
+        let x = mid + (i as f32 - (n - 1.) * 0.5) * (room / n).min(room * 0.32);
         beast(p, g, run, h, x, 690. - (i % 2) as f32 * 46., 1.4 - (i % 2) as f32 * 0.12, false);
     }
     back(p);
@@ -552,10 +563,10 @@ fn beast(p: &mut Canvas, g: &Game, run: &Run, h: &Hunter, x: f32, y: f32, k: f32
 pub fn market(p: &mut Canvas, g: &Game) {
     let Some(run) = g.run() else { return };
     p.backdrop("fields/in-market", 0., WHITE);
-    p.vignette(0.3);
     // Tamsin stands behind her counter.
     p.puppet(&Puppet { now: if g.t < 1.4 { 3 } else if (g.now * 0.12).fract() < 0.5 { 1 } else { 2 }, ..figure("folk/tamsin-figure".into(), 372., 800., 560., 1., g.now) });
-    p.stamp("fields/in-market", Some(Rect::new(256., 706., 1672., 941.)), 1000., 794., 1368.5, 227.2, 0., WHITE, 1.);
+    p.stamp("fields/in-market", Some(Rect::new(256., 706., 1672., 941.)), 924., 794., 1368.5, 227.2, 0., WHITE, 1.);
+    p.vignette(0.3);
     for (i, w) in run.camp.shelf.iter().enumerate() {
         let (x, y) = (572. + (i % 3) as f32 * 326., 262. + (i / 3) as f32 * 212.);
         if i % 3 == 0 { shelf(p, 976., y + 86.) }

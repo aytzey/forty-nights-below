@@ -414,9 +414,7 @@ pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
 }
 /// What somebody says, or the thing it holds up, on paper. The tail points at the head, and the rest leans towards the middle.
 fn bubble(p: &mut Canvas, head: Vec2, text: &str, got: Option<&Good>, a: f32, taken: &mut Vec<Rect>) {
-    // As narrow as it can be without one more line: no word stands alone on the last one.
-    let most = wrap(text, 25).len();
-    let lines = if got.is_some() { vec![] } else { (12..=25).map(|w| wrap(text, w)).find(|l| l.len() == most).unwrap_or_default() };
+    let lines = if got.is_some() { vec![] } else { even(text, 25) };
     let long = lines.iter().map(|l| p.art.letters.line(0, 18., l).wide).fold(0., f32::max);
     let size = if got.is_some() { vec2(108., 104.) } else { vec2(long * 1.3 + 40., (lines.len() as f32 * 23. + 36.) * 1.42) };
     let flip = head.x > 800.;
