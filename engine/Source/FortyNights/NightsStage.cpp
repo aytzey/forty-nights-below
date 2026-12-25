@@ -170,6 +170,7 @@ void ANightsStage::Tape(NightsInput& In)
 		};
 		Tell(Took, TEXT("frame"));
 		Tell(Drew, TEXT("graphics card"));
+		Said += Late;
 		FFileHelper::SaveStringToFile(Said, *(FPaths::GetPath(ReelFile) / TEXT("ue/times.txt")));
 		Reel.Empty();
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
@@ -178,6 +179,7 @@ void ANightsStage::Tape(NightsInput& In)
 	In = reinterpret_cast<const NightsInput*>(Reel.GetData())[Beat];
 	if (In.Dt >= 0)
 	{
+		if (Since > 0 && Now - Since > 0.02) Late += FString::Printf(TEXT("%d: %.0f ms, %.1f MB in, %d out\n"), Beat, (Now - Since) * 1000, Read / 1048576., Left);
 		if (Since > 0) Took.Add((Now - Since) * 1000), Drew.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		Since = Now;
 		Beat++;
@@ -194,7 +196,7 @@ void ANightsStage::Tape(NightsInput& In)
 void ANightsStage::Pictures()
 {
 	NightsPicture P;
-	bool Let = false;
+	Read = Left = 0;
 	for (const double Start = FPlatformTime::Seconds(); FPlatformTime::Seconds() - Start < Budget && nights_picture(Game, &P);)
 	{
 		if (P.What == ENightsPicture::Gone)
@@ -202,7 +204,7 @@ void ANightsStage::Pictures()
 			// The collector comes once a minute, and by then a quick player has seen gigabytes of figures.
 			FNightsImage Image;
 			if (Images.RemoveAndCopyValue(P.Id, Image)) Image.Texture->ReleaseResource();
-			Let = true;
+			Left++;
 			continue;
 		}
 		if (P.What == ENightsPicture::Patch)
@@ -232,6 +234,7 @@ void ANightsStage::Pictures()
 			FMemory::Memcpy(Mip.BulkData.Realloc(Bytes), From, Bytes);
 			Mip.BulkData.Unlock();
 			From += Bytes;
+			Read += Bytes;
 		}
 		T->UpdateResource();
 		FNightsImage& Image = Images.Add(P.Id);
@@ -239,7 +242,7 @@ void ANightsStage::Pictures()
 		Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
 		Image.Paint->SetTextureParameterValue(SheetName, T);
 	}
-	if (Let) GEngine->ForceGarbageCollection(false);
+	if (Left) GEngine->ForceGarbageCollection(false);
 }
 
 void ANightsStage::Paint(const NightsPage& Page)

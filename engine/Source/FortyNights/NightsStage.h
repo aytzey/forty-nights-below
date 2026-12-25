@@ -66,6 +66,10 @@ private:
 	int32 Beat = 0;
 	double Since = 0;
 	TArray<float> Took, Drew;
+	/** Slow frames of a tape: which one, how long, and what was read or thrown away in it. */
+	FString Late;
+	int64 Read = 0;
+	int32 Left = 0;
 };
 
 UCLASS()

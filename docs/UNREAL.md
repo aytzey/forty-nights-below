@@ -33,12 +33,18 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 - Textures wait for the garbage collector, once a minute. Hence `ReleaseResource` when the game lets a painting go.
 - Two copies replaying a tape at full speed side by side filled 31 GB and the kernel killed one. Replay one at a time.
 
+## Light and depth
+
+- `tools/relief.py` reads the shape out of every painting once (MoGe v1, MIT; v2 and v3 may not be sold) and writes `assets/relief/<name>.png`: slope in red and green, nearness in blue. New or changed paintings need it again, on ev3070.
+- `Canvas::light` lays the hour and the lamps over the painting below it; the relief gives stones, fur and wood their lit and their dark side. Each land has its own beam colour, the moon takes over at night (`lamps` in `src/battle.rs`).
+- `Layer::Deep`: near paint slides over far paint when the cursor moves. The ground of a valley stays still, or the hexes would leave it.
+- `Canvas::backdrop` holds the list of painted flames; every one of them burns.
+- `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page.
+
 ## Where it stands (25 December 2026)
 
-Done: the game runs without Bevy, all pages, checked by eye against the Bevy pictures; 18 tests; 24 minutes of random hands without a crash, 99 of 100 frames under 1 ms of thought.
+The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, a long random game (14,465 frames, at most 1.3 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8.2 ms. Frames over 20 ms come only while a page is read in; a tape lists them in `ue/times.txt`.
 
-Written but never compiled: everything in `engine/`. It waits for the engine, which needs an Epic login (unrealengine.com/linux). It goes on the PC with the RTX 3070 (`ssh ev3070`, 139 GB free); this laptop has 12 GB.
-
-Next: compile, compare with `snap` page by page, sounds by ear, frame times (also on the laptop's Vega). Then what Unreal is for: light that knows the shape of a figure, depth when the camera moves, glow, weather. Then `build.sh pack` and `play.sh`.
+Never done: sound judged by ear, other computers than these two, Windows.
 
 Known difference: where a bent body folds over itself, its shadow is drawn twice as dark. Bevy used the depth buffer against that.

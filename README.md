@@ -11,7 +11,7 @@ Gear, prices, maps and packs are different every winter, and what you do in one 
 ## Play
 
 ```sh
-cargo build --release --locked   # only in a source checkout
+UE=~/UnrealEngine ./build.sh pack   # only in a source checkout, see docs/UNREAL.md
 ./play.sh
 ```
 
@@ -40,7 +40,7 @@ A golden ring means a hunter is off balance: driven into something, stunned, or 
 
 At 0 HP a hunter kneels. **Finish** it for XP and its line ends. **Spare** it and you learn its skill, but it will be back.
 
-Your winter is saved after every action in `~/.local/share/dipkok/nights-12.json`, and so is the Grove. The Grove, settings and dawns seen are taken over from version 11, 10 or 9, a descent in progress is not. Older saves are left alone.
+Your winter is saved after every action in `~/.local/share/dipkok/nights-13.json`, and so is the Grove. The Grove, settings and dawns seen are taken over from version 11, 10 or 9, a descent in progress is not. Older saves are left alone.
 
 ## For developers
 
