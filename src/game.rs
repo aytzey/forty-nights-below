@@ -309,7 +309,7 @@ impl Game {
         };
         Self {
             early: None, place: Place::Village, pick: None, town: default(), way_out: Cmd::Heroes, petted: None, peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), clear: None, noted: (None, 0.), told: None, plan: None, t: 0., now: 0., veil: 1., refusal: None,
-            sounds: vec![], cues: vec![], hot: None, fresh: false, path,
+            sounds: vec![], cues: vec![], hot: None, fresh: true, path,
         }
     }
     pub fn run(&self) -> Option<&Run> {
@@ -335,7 +335,7 @@ impl Game {
         self.aim = None;
         self.plan = None;
         self.show = self.fight().map(Show::new);
-        self.fresh = self.page == Page::Run;
+        self.fresh = true;
         if let Some(r) = self.save.run.as_ref().filter(|r| self.page == Page::Run && matches!(r.stage, Stage::Home)) { self.town.enter(r) }
         self.foresee();
     }
@@ -696,6 +696,56 @@ impl Game {
     }
 }
 
+/// The figures of a stage, by their sheets.
+fn cast(run: &Run, art: &Art) -> Vec<String> {
+    let all: Vec<&Hunter> = match &run.stage {
+        Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.coming).chain(&f.cub).collect(),
+        Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).collect(),
+        _ => run.wood.iter().chain(run.beasts.iter().map(|b| &b.0)).chain(&run.camp.den).collect(),
+    };
+    all.into_iter().map(|h| wear(h, art).0).chain([hero_sheet(run.hero.class)]).collect()
+}
+/// The ground of a hunt and everything that can stand on it.
+fn ground(b: &Board) -> Vec<String> {
+    let land = ["hollow", "grotto", "frost", "brink", "heart"][b.place.min(4)];
+    let kit = std::fs::read_dir(crate::assets().join("kit")).into_iter().flatten().flatten().filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".png")?.to_string()));
+    let mut all: Vec<String> = kit.filter(|n| n.starts_with(land) && !n.contains("plate")).map(|n| format!("kit/{n}")).collect();
+    all.push(format!("kit/{land}-plate{}", ["", "2", "3"][if land == "heart" { 0 } else { b.view % 3 }]));
+    all
+}
+/// What the page after this one will show.
+fn ahead(g: &Game, art: &Art) -> Vec<String> {
+    let fields = |all: &[&str]| all.iter().map(|n| format!("fields/{n}")).collect::<Vec<_>>();
+    let folk = |kinds: &[&str]| village::FACES.iter().flat_map(|n| kinds.iter().map(move |k| format!("folk/{n}{k}"))).collect::<Vec<_>>();
+    let home = || {
+        let props = ["anvil", "straw", "cart", "soup", "scaffold", "boards", "den-0", "den-1", "market-0", "market-1", "forge-0", "forge-1", "tower-0", "tower-1"];
+        [folk(&["-figure", "-large", ""]), props.map(|n| format!("village/{n}")).to_vec(), fields(&["village", "in-den", "in-market", "in-forge", "wood"])].concat()
+    };
+    match (g.page, g.run()) {
+        (Page::Farewell(_), Some(r)) => [cast(r, art), r.fight().map_or(vec![], |f| ground(&f.board))].concat(),
+        (Page::Title, Some(r)) if g.save.begun && g.alive() => match &r.stage {
+            Stage::Fight(f) => [cast(r, art), ground(&f.board)].concat(),
+            _ => [cast(r, art), home()].concat(),
+        },
+        (Page::Title | Page::Story(_), _) => [if g.save.begun { vec![] } else { STORY.map(|s| format!("fields/{}", s.0)).to_vec() }, fields(&["ridge"]), CLASSES.map(hero_sheet).to_vec()].concat(),
+        (Page::Heroes, _) => {
+            // Any of them can be there on the first night, and Mina's own is one of three.
+            let first = BODIES.map(|b| wear(&Hunter::new(0, b, None), art).0);
+            let hers = (0..3).map(|seed| wear(&minas(seed, &mut 0), art).0);
+            [fields(&["stones"]), folk(&["-figure", "-large"]), first.into_iter().chain(hers).collect()].concat()
+        }
+        (Page::Run, Some(r)) => match &r.stage {
+            Stage::Home => r.roads.iter().flat_map(|r| ground(&r.board)).collect(),
+            // The Hart falls: what comes then is quick.
+            Stage::Fight(f) if f.board.goal == Goal::Hart => fields(&["end-mercy", "end-dawn", "end-dark"]),
+            Stage::Fight(_) => fields(&["wood"]),
+            Stage::Dusk(_) => [home(), PAGES.get(r.pages).filter(|_| r.page_due).map(|p| format!("fields/{}", p.0)).into_iter().collect()].concat(),
+            _ => home(),
+        },
+        _ => vec![],
+    }
+}
+
 /// One frame: what you did, what it leads to, and the page as it looks now.
 pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let dt = hands.dt.min(0.08);
@@ -734,30 +784,12 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     if let Some(s) = &mut g.show {
         s.point(at, aiming);
     }
-    if std::mem::take(&mut g.fresh)
-        && let Some(run) = g.run()
-    {
-        // Fetch every figure of the scene before it steps up.
-        let cast: Vec<&Hunter> = match &run.stage {
-            Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.coming).chain(&f.cub).collect(),
-            Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).collect(),
-            _ => run.wood.iter().chain(run.beasts.iter().map(|b| &b.0)).chain(&run.camp.den).collect(),
-        };
-        let mut worn: Vec<String> = cast.into_iter().map(|h| wear(h, art).0).collect();
-        worn.push(hero_sheet(run.hero.class));
+    let fresh = std::mem::take(&mut g.fresh);
+    if fresh && let Some(run) = g.run().filter(|_| g.page == Page::Run) {
+        // Every figure of the scene, before it steps up. Those of the last one can go.
+        let worn = cast(run, art);
         art.keep(&worn);
-        for w in &worn {
-            art.get(w);
-        }
-        // The rooms of the village stand ready before you walk in.
-        if matches!(run.stage, Stage::Home) || run.hunt == 1 {
-            for n in village::FACES { art.get(&format!("folk/{n}-figure")); art.get(&format!("folk/{n}-large")); art.get(&format!("folk/{n}")); }
-            for n in ["anvil", "straw", "cart", "soup", "scaffold", "boards", "den-0", "den-1", "market-0", "market-1", "forge-0", "forge-1", "tower-0", "tower-1"] { art.get(&format!("village/{n}")); }
-            art.get("fields/village");
-        }
-        if matches!(run.stage, Stage::Home) {
-            ["in-den", "in-market", "in-forge", "wood"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
-        }
+        worn.iter().for_each(|w| { art.get(w); });
     }
 
     // Nobody holds a head quite still, unless the shaking is off.
@@ -819,6 +851,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     page.rect(800., 450., 5000., 3000., INK, veil);
     let sheet = page.sheet;
     g.hot = hot;
+    // This page has asked for its paintings. Now those of the next one, so that they hang there when it opens.
+    if fresh { for n in ahead(g, art) { art.get(&n); } }
 
     let mut click = hands.left_hit.then_some(hot).flatten();
     // What you ask for while your last move still plays is done as soon as it has.
