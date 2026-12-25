@@ -175,7 +175,7 @@ impl Run {
         self.rng.shuffle(&mut young);
         pack.extend(young);
         // Whoever you let live grows, and the Elder and the Hart with it.
-        let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0);
+        let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0).max(OLD);
         let mut might = None;
         match road.goal {
             // The strongest wears the crown.
@@ -189,11 +189,11 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(2 + 4 * self.hunt / LAND + 3 * age);
+                might = Some(4 * self.hunt / LAND + 3 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(42 + 3 * age);
+                might = Some(40 + 3 * age);
             }
             _ => {}
         }

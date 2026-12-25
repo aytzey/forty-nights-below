@@ -52,7 +52,11 @@ fn board(f: &Fight) {
 }
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut run: Option<Run> = std::fs::read_to_string(&args[0]).ok().map(|s| serde_json::from_str(&s).unwrap());
+    // A save of the game will do as well.
+    let mut run: Option<Run> = std::fs::read_to_string(&args[0]).ok().map(|s| {
+        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        serde_json::from_value(v.get("run").cloned().unwrap_or(v)).unwrap()
+    });
     for a in &args[1..] {
         let p: Vec<&str> = a.split(',').collect();
         let n = |i: usize| p.get(i).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);

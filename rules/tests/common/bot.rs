@@ -206,6 +206,23 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     ends.dedup_by(|a, b| a.1 == b.1);
     (best.1, ends.len() as i32)
 }
+/// Plans that are about as good as the best one (2 HP) and end differently: somebody else dies, or something else gets done.
+pub fn choices(f: &Fight) -> usize {
+    let from = f.dead.len();
+    let mut ends: Vec<(f32, Vec<u32>, i32)> = moves(f, Bot::Think).into_iter().filter_map(|a| {
+        let g = f.after(a)?;
+        let (acts, _) = plan(&g, Bot::Think, 3);
+        let g = acts.into_iter().try_fold(g, |g, a| g.after(a))?.night_of(false).after;
+        let mut dead: Vec<u32> = g.dead[from..].iter().map(|d| d.0.id).collect();
+        dead.sort();
+        Some((worth(&g, Bot::Blind, from), dead, g.lit.iter().filter(|l| **l).count() as i32 + g.opened as i32))
+    }).collect();
+    let best = ends.iter().map(|e| e.0).fold(f32::MIN, f32::max);
+    ends.retain(|e| e.0 >= best - 16.);
+    ends.sort_by(|a, b| (&a.1, a.2).cmp(&(&b.1, b.2)));
+    ends.dedup_by(|a, b| (&a.1, a.2) == (&b.1, b.2));
+    ends.len()
+}
 fn hurt(ev: &[Event]) -> i32 {
     ev.iter().map(|e| if let Event::Hurt(Who::Unit(_), n) = e { *n } else { 0 }).sum()
 }

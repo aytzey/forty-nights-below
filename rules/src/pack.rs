@@ -136,6 +136,8 @@ impl Body {
     }
 }
 
+/// With fewer kinds than this in the wood, new ones come over the ridge.
+pub const KINDS: usize = 4;
 /// Valleys a hunter has to live through to be grown, and to be old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
@@ -268,7 +270,8 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
         let pick = |not: Option<usize>, births: &[i32], fit: &dyn Fn(&Hunter) -> bool| {
             (0..dusk.grown.len()).filter(|&k| Some(k) != not).min_by_key(|&k| (!fit(&dusk.grown[k].1), births[k], -dusk.grown[k].1.age, k))
         };
-        let mother = pick(None, &births, &|_| true);
+        let kinds = BODIES.iter().filter(|&&b| dusk.grown.iter().any(|g| g.1.body == b) || dusk.born.iter().any(|o| o.cub.body == b)).count();
+        let mother = pick(None, &births, &|_| true).filter(|_| kinds >= KINDS);
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
             // It takes after whichever of the two there are fewer of.
@@ -281,7 +284,7 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
             cub.age = cub.gift.is_none() as i32;
             Birth { cub, mother: Some(mother), father, why }
         } else {
-            // A free place, or nobody left to have children: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
+            // A free place, or too few kinds left: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
             let here = |b: Body| dusk.grown.iter().any(|g| g.1.body == b) || dusk.born.iter().any(|o| o.cub.body == b);
             let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && !here(b)).collect();
             if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson).collect() }
