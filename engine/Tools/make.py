@@ -9,9 +9,8 @@ Out = unreal.CustomMaterialOutputType
 
 def material(name, blend, code, coat=(), sheet=True):
     path = f"/Game/Paint/{name}"
-    if lib.does_asset_exist(path):
-        lib.delete_asset(path)
-    m = tools.create_asset(name, "/Game/Paint", unreal.Material, unreal.MaterialFactoryNew())
+    m = unreal.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, "/Game/Paint", unreal.Material, unreal.MaterialFactoryNew())
+    mel.delete_all_material_expressions(m)
     for k, v in dict(blend_mode=blend, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True, disable_depth_test=True, use_translucency_vertex_fog=False,
                      translucency_pass=unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF).items():
         m.set_editor_property(k, v)
@@ -19,7 +18,10 @@ def material(name, blend, code, coat=(), sheet=True):
     c = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 0)
     pins = [("Uv", 0), ("ColA", 1), ("ColB", 2)]
     names = [p[0] for p in pins] + (["Sheet"] if sheet else []) + list(coat)
-    c.set_editor_property("inputs", [unreal.CustomInput(input_name=n) for n in names])
+    inputs = [unreal.CustomInput() for _ in names]
+    for i, n in zip(inputs, names):
+        i.set_editor_property("input_name", n)
+    c.set_editor_property("inputs", inputs)
     c.set_editor_property("output_type", Out.CMOT_FLOAT4)
     c.set_editor_property("include_file_paths", ["/Nights/Figure.ush"])
     c.set_editor_property("code", "const float4 Tint = float4(ColA, ColB);\n" + code)

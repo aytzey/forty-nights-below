@@ -2,19 +2,25 @@
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/ObjectLibrary.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "DynamicRHI.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "NightsSheet.h"
 #include "Sound/SoundWave.h"
 #include "TextureResource.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -60,14 +66,15 @@ ANightsStage::ANightsStage()
 	P.BloomIntensity = 0.6f;
 	P.BloomThreshold = 1;
 	P.VignetteIntensity = P.MotionBlurAmount = 0;
-	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light") })
-		Layers.Add(ConstructorHelpers::FObjectFinder<UMaterialInterface>(Name).Object);
-	Sheet->Paints = Layers;
 }
 
 void ANightsStage::BeginPlay()
 {
 	Super::BeginPlay();
+	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light") })
+		Styles.Add(LoadObject<UMaterialInterface>(nullptr, Name));
+	Sheet->Paints = Styles;
+	Sheet->MarkRenderStateDirty();
 	UObjectLibrary* Library = UObjectLibrary::CreateLibrary(USoundWave::StaticClass(), false, false);
 	Library->LoadAssetsFromPath(TEXT("/Game/Audio"));
 	TArray<USoundWave*> All;
@@ -81,6 +88,9 @@ void ANightsStage::BeginPlay()
 	// Beside the program when it is installed, in the source tree otherwise.
 	FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
 	if (!IFileManager::Get().DirectoryExists(*Art)) Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
+#if !UE_BUILD_SHIPPING
+	if (FParse::Value(FCommandLine::Get(), TEXT("NightsTape="), ReelFile)) FFileHelper::LoadFileToArray(Reel, *ReelFile);
+#endif
 	Game = nights_open(TCHAR_TO_UTF8(*Art));
 	if (APlayerController* Who = GetWorld()->GetFirstPlayerController())
 	{
@@ -102,7 +112,10 @@ void ANightsStage::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (!Game) return;
-	const NightsInput In = Hands(Dt);
+	NightsInput In = Hands(Dt);
+#if !UE_BUILD_SHIPPING
+	Tape(In);
+#endif
 	const float Scale = FMath::Max(FMath::Min(In.Size[0] / Wide, In.Size[1] / High), 0.01f);
 	Eye->SetFieldOfView(FMath::RadiansToDegrees(2 * FMath::Atan(In.Size[0] / Scale / 2 / Far)));
 	NightsPage Page;
@@ -143,6 +156,42 @@ NightsInput ANightsStage::Hands(float Dt) const
 	In.Focused = FSlateApplication::Get().IsActive();
 	return In;
 }
+
+#if !UE_BUILD_SHIPPING
+void ANightsStage::Tape(NightsInput& In)
+{
+	if (Reel.IsEmpty()) return;
+	const double Now = FPlatformTime::Seconds();
+	if (Beat == Reel.Num() / int32(sizeof(NightsInput)))
+	{
+		const auto Tell = [](TArray<float>& T, const TCHAR* What)
+		{
+			if (T.IsEmpty()) return;
+			T.Sort();
+			UE_LOG(LogTemp, Display, TEXT("Nights: %s, %d frames, half under %.2f ms, 99 of 100 under %.2f ms, worst %.1f ms"), What, T.Num(), T[T.Num() / 2], T[T.Num() * 99 / 100], T.Last());
+		};
+		Tell(Took, TEXT("frame"));
+		Tell(Drew, TEXT("graphics card"));
+		Reel.Empty();
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		return;
+	}
+	In = reinterpret_cast<const NightsInput*>(Reel.GetData())[Beat];
+	if (In.Dt >= 0)
+	{
+		if (Since > 0) Took.Add((Now - Since) * 1000), Drew.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		Since = Now;
+		Beat++;
+		return;
+	}
+	// Hold still until everything is read, take the picture, and go on.
+	if (Since >= 0) Since = -Now;
+	if (Now + Since > 1.2) Since = 0, Beat++;
+	else if (Now + Since > 0.9 && !FScreenshotRequest::IsScreenshotRequested()) FScreenshotRequest::RequestScreenshot(FPaths::GetPath(ReelFile) / FString::Printf(TEXT("ue/%u.png"), In.Hit), FParse::Param(FCommandLine::Get(), TEXT("NightsUI")), false);
+	In.Dt = 0;
+	In.Hit = 0;
+}
+#endif
 
 void ANightsStage::Pictures()
 {
@@ -186,7 +235,7 @@ void ANightsStage::Pictures()
 		Sent += From - P.Bytes;
 		FNightsImage& Image = Images.Add(P.Id);
 		Image.Texture = T;
-		Image.Paint = UMaterialInstanceDynamic::Create(Layers[int32(ENightsLayer::Picture)], this);
+		Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
 		Image.Paint->SetTextureParameterValue(SheetName, T);
 	}
 }
@@ -216,12 +265,12 @@ void ANightsStage::Paint(const NightsPage& Page)
 		const FNightsImage* Image = Images.Find(P.Image);
 		// Still being read.
 		if (!Image || !P.Count) continue;
-		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light ? Layers[int32(P.Kind)] : Image->Paint;
+		UMaterialInterface* Wears = P.Kind == ENightsLayer::Light ? Styles[int32(P.Kind)].Get() : Image->Paint.Get();
 		if (P.Kind == ENightsLayer::Figure || P.Kind == ENightsLayer::Shadow)
 		{
 			const int32 Row = P.Kind == ENightsLayer::Shadow;
-			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Rack = Coats[Row];
-			if (Worn[Row] == Rack.Num()) Rack.Add(UMaterialInstanceDynamic::Create(Layers[int32(P.Kind)], this));
+			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Rack = Row ? Shades : Coats;
+			if (Worn[Row] == Rack.Num()) Rack.Add(UMaterialInstanceDynamic::Create(Styles[int32(P.Kind)], this));
 			UMaterialInstanceDynamic* Coat = Rack[Worn[Row]++];
 			Coat->SetTextureParameterValue(SheetName, Image->Texture);
 			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp };

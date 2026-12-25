@@ -503,7 +503,8 @@ impl Game {
             Cmd::Begin => {
                 self.part();
                 let class = [Class::Lal, Class::Boran, Class::Saye][self.save.hero.min(2)];
-                let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+                // NIGHTS_SEED: the same winter again, for comparing pictures.
+                let seed = std::env::var("NIGHTS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64));
                 let s = &mut self.save;
                 let with = s.with.filter(|b| s.grove.contains(b));
                 let mut run = Run::set_out(class, seed, s.grove.clone(), with, s.cold.min(s.coldest));

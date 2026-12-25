@@ -41,13 +41,23 @@ private:
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() TObjectPtr<UNightsSheet> Sheet;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Layers;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Styles;
 	UPROPERTY() TMap<uint32, FNightsImage> Images;
 	/** Figures and shadows: every one in the page wears its own, by its place in the page. */
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats[2];
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
 	UPROPERTY() TMap<uint32, TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundWave>> Waves;
 	Nights* Game = nullptr;
+#if !UE_BUILD_SHIPPING
+	/** -NightsTape=file: an evening recorded by examples/snap.rs plays instead of the player, takes its pictures, tells its times and quits. */
+	void Tape(NightsInput& In);
+	FString ReelFile;
+	TArray<uint8> Reel;
+	int32 Beat = 0;
+	double Since = 0;
+	TArray<float> Took, Drew;
+#endif
 	bool Full = false;
 };
 

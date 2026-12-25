@@ -1,6 +1,7 @@
 //! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
 //! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
+//! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
 //! The save is $XDG_DATA_HOME/dipkok/nights-13.json, as in the game.
 use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
 use std::collections::HashMap;
@@ -9,8 +10,14 @@ struct Tex {
     copies: Vec<(usize, usize, Vec<u8>)>,
 }
 impl Tex {
-    /// Straight colour in linear light, taken from the copy whose texels are as large as the screen's pixels.
-    fn at(&self, u: f32, v: f32, level: usize) -> [f32; 4] {
+    /// Straight colour in linear light, between the two copies whose texels are nearest to the screen's pixels in size.
+    fn at(&self, u: f32, v: f32, level: f32) -> [f32; 4] {
+        let (a, k) = (self.of(u, v, level as usize), level.fract());
+        if k == 0. { return a }
+        let b = self.of(u, v, level as usize + 1);
+        std::array::from_fn(|i| mix(a[i], b[i], k))
+    }
+    fn of(&self, u: f32, v: f32, level: usize) -> [f32; 4] {
         let (w, h, px) = &self.copies[level.min(self.copies.len() - 1)];
         let (x, y) = (u * *w as f32 - 0.5, v * *h as f32 - 0.5);
         let (i, j, fx, fy) = (x.floor(), y.floor(), x - x.floor(), y - y.floor());
@@ -33,7 +40,7 @@ fn step(a: f32, b: f32, x: f32) -> f32 {
 }
 fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
 /// engine/Shaders/Figure.ush in Rust.
-fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: usize) -> [f32; 4] {
+fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: f32) -> [f32; 4] {
     let (n, f) = (p.coat.frame[3].abs(), &p.coat.frame);
     let cell = |u: f32, v: f32, pose: f32| -> [f32; 4] {
         if !(0. ..=1.).contains(&u) || !(0. ..=1.).contains(&v) { return [0.; 4] }
@@ -43,7 +50,7 @@ fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: usize) -> [f32; 4] {
     let (a, b) = (cell(u, v, f[1]), if f[2] > 0. { cell(u, v, f[0]) } else { [0.; 4] });
     std::array::from_fn(|i| mix(a[i], b[i], f[2]))
 }
-fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: usize) -> [f32; 4] {
+fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32) -> [f32; 4] {
     let (warp, flash, glow) = (&p.coat.warp, &p.coat.flash, &p.coat.glow);
     if p.kind == Layer::Shadow {
         let soft = 0.006 + 0.02 * (warp[0] - v).max(0.);
@@ -84,6 +91,8 @@ struct Stage {
     wide: usize,
     hands: Input,
     folder: String,
+    tape: Vec<u8>,
+    snaps: u32,
     /// Milliseconds the game thought about the last frame, without the painting here.
     took: f32,
 }
@@ -92,6 +101,10 @@ impl Stage {
         self.hands.size = [self.wide as f32, self.wide as f32 * 0.5625];
         self.hands.focused = true;
         self.hands.dt = 1. / 60.;
+        self.tape.extend(bytes(self.hands));
+        self.tick_on();
+    }
+    fn tick_on(&mut self) {
         let t = std::time::Instant::now();
         unsafe { nights_frame(self.n, &self.hands, &mut self.page) };
         self.took = t.elapsed().as_secs_f32() * 1000.;
@@ -118,7 +131,11 @@ impl Stage {
     }
     fn snap(&mut self, name: &str) {
         // Whatever is still being read belongs in the picture.
-        for _ in 0..60 { std::thread::sleep(std::time::Duration::from_millis(12)); self.hands.dt = 0.; self.tick() }
+        self.hands.dt = 0.;
+        for _ in 0..60 { std::thread::sleep(std::time::Duration::from_millis(12)); self.tick_on() }
+        // On the tape a frame of less than no time asks for a picture.
+        self.tape.extend(bytes(Input { dt: -1., hit: self.snaps, ..self.hands }));
+        self.snaps += 1;
         let (w, h) = (self.wide, self.wide * 9 / 16);
         let k = w as f32 / 1600.;
         let slice = |p: *const Corner, n| unsafe { std::slice::from_raw_parts(p, n as usize) };
@@ -142,8 +159,9 @@ impl Stage {
                         if area.abs() < 1e-6 { continue }
                         let (lo, hi) = ([0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MAX, f32::min)), [0, 1].map(|i| q.iter().map(|q| q[i]).fold(f32::MIN, f32::max)));
                         let (ya, yb) = ((lo[1].floor().max(y0 as f32)) as usize, (hi[1].ceil().min((y0 + lines) as f32)).max(0.) as usize);
-                        let texels = (c[1].uv[0] - c[0].uv[0]).hypot(c[1].uv[1] - c[0].uv[1]) * t.copies[0].0 as f32 / if p.kind == Layer::Picture { 1. } else { p.coat.frame[3].abs().max(1.) };
-                        let level = (texels / (q[1][0] - q[0][0]).hypot(q[1][1] - q[0][1]).max(0.01)).log2().round().max(0.) as usize;
+                        let t0 = &t.copies[0];
+                        let texels = ((c[1].uv[0] - c[0].uv[0]) * (c[2].uv[1] - c[0].uv[1]) - (c[2].uv[0] - c[0].uv[0]) * (c[1].uv[1] - c[0].uv[1])).abs() * (t0.0 * t0.1) as f32 / if p.kind == Layer::Picture { 1. } else { p.coat.frame[3].abs().max(1.) };
+                        let level = ((texels / area.abs()).log2() / 2.).clamp(0., t.copies.len() as f32 - 1.);
                         for y in ya..yb {
                             for x in lo[0].floor().max(0.) as usize..hi[0].ceil().clamp(0., w as f32) as usize {
                                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -175,11 +193,12 @@ impl Stage {
         for _ in 0..(seconds * 60.).ceil() as usize { self.tick() }
     }
 }
+fn bytes(hands: Input) -> [u8; 32] { unsafe { std::mem::transmute(hands) } }
 fn main() {
     use KeyCode::*;
     let mut a = std::env::args().skip(1);
     let folder = a.next().expect("a folder for the pictures");
-    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, took: 0. };
+    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, tape: vec![], snaps: 0, took: 0. };
     for step in a {
         let (what, v) = step.split_once('=').unwrap_or((&step, ""));
         let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7)].into_iter().find(|k| k.0 == what);
@@ -218,5 +237,6 @@ fn main() {
         }
         s.run(0.1);
     }
+    std::fs::write(format!("{}/tape", s.folder), &s.tape).unwrap();
     unsafe { nights_close(s.n) };
 }

@@ -1,6 +1,7 @@
 #include "NightsSheet.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialRelevance.h"
+#include "Materials/MaterialRenderProxy.h"
 #include "PrimitiveSceneProxy.h"
 #include "SceneManagement.h"
 
@@ -35,10 +36,13 @@ public:
 			FDynamicMeshBuilder Mesh(Views[V]->GetFeatureLevel(), 4, 0, false);
 			Mesh.AddVertices(Frame->Corners);
 			Mesh.AddTriangles(Frame->Faces);
+			FDynamicMeshBuilderSettings How;
+			How.CastShadow = How.bReceivesDecals = How.bUseSelectionOutline = false;
+			How.bDisableBackfaceCulling = true;
 			for (const FNightsFrame::FPiece& P : Frame->Pieces)
 			{
-				const FDynamicMeshDrawOffset Part{ uint32(P.First), uint32(P.Count / 3) };
-				Mesh.GetMesh(GetLocalToWorld(), GetLocalToWorld(), P.Paint, SDPG_World, true, false, false, V, Collector, nullptr, &Part);
+				const FDynamicMeshDrawOffset Part{ uint32(P.First), 0, uint32(Frame->Corners.Num() - 1), uint32(P.Count / 3) };
+				Mesh.GetMesh(GetLocalToWorld(), P.Paint, SDPG_World, How, &Part, V, Collector);
 			}
 		}
 	}
@@ -56,7 +60,6 @@ UNightsSheet::UNightsSheet()
 }
 FPrimitiveSceneProxy* UNightsSheet::CreateSceneProxy() { return new FNightsProxy(this); }
 FBoxSphereBounds UNightsSheet::CalcBounds(const FTransform&) const { return FBoxSphereBounds(FVector::ZeroVector, FVector(20000), 40000); }
-void UNightsSheet::GetUsedMaterials(TArray<UMaterialInterface*>& Out, bool) const { for (UMaterialInterface* P : Paints) if (P) Out.Add(P); }
 
 void UNightsSheet::Show(TUniquePtr<FNightsFrame> Frame)
 {
