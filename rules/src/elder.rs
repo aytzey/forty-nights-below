@@ -23,7 +23,7 @@ impl Unit {
 }
 impl Fight {
     pub(crate) fn rears(&self, u: &Unit) -> bool {
-        matches!(self.board.goal, Goal::Elder | Goal::Hart) && u.foe() && u.big() && u.reared < 2 && u.hp * 2 <= u.max_hp
+        matches!(self.board.goal, Goal::Elder | Goal::Hart) && u.foe() && u.crowned && u.reared < 2 && u.hp * 2 <= u.max_hp
     }
     /// The hexes of it. They depend on where the Elder stands, so they move along when you push it.
     pub(crate) fn great(&self, u: &Unit, at: Hex) -> Vec<Hex> {
@@ -58,7 +58,7 @@ impl Fight {
                 // shortcut: a drawn number instead of the run's own counter, fine until a run holds thousands of them.
                 let new = 1_000_000_000 + (self.dice.draw() % 1_000_000_000) as u32;
                 let other = self.units.iter().find(|u| u.foe() && u.id() != id).map_or(id, |u| u.id());
-                let young = Hunter { id: new, name: name(new % 60), second: None, level: (me.hunter.level - 4).max(1), parents: Some((id, other)), known: false, felled: 0, glory: 0, fed: 0, loot: None, ..me.hunter.clone() };
+                let young = Hunter { id: new, name: name(new % 60), second: None, age: 0, parents: Some((id, other)), glory: 0, felled: false, ..me.hunter.clone() };
                 ev.push(Event::Emerge(new, h));
                 self.units.push(Unit::new(young, h, false));
             },
@@ -97,11 +97,11 @@ impl Fight {
     }
     /// Turns free ground into something else, but never cuts the board in two.
     fn raise(&mut self, on: &[Hex], t: Tile, ev: &mut Vec<Event>) {
-        let ground = |f: &Self| { let map = f.board.flood(f.at, false, |_| false, |_| false); Hex::all().filter(|&h| map.steps(h).is_some()).count() };
+        let ground = |f: &Self| { let map = f.board.flood(f.at, false, |_| false); Hex::all().filter(|&h| map.steps(h).is_some()).count() };
         let mut done = vec![];
         for &h in on {
             let (was, old) = (ground(self), self.board.tile(h));
-            if self.taken(h) || !old.stands() || self.chests.contains(&h) { continue }
+            if self.taken(h) || !old.stands() { continue }
             self.board.tiles[h.idx()] = t;
             if ground(self) + 1 < was { self.board.tiles[h.idx()] = old } else { done.push(h) }
         }

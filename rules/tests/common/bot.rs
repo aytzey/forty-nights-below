@@ -1,0 +1,258 @@
+//! Plays whole winters. Every bot looks one turn ahead and wants something else.
+use nights_rules::*;
+use std::sync::Mutex;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bot {
+    /// Takes whatever works best tonight.
+    Think,
+    /// Likes one way of killing more than all the others.
+    Likes(Way),
+    /// Keeps away from everything fast and kills the slow ones: the archer of the very first idea.
+    Shy,
+    /// Never attacks, only does what it came for.
+    Rush,
+    /// Wants what Think wants, but misjudges, thinks two steps ahead and takes the first good thing.
+    Human,
+    /// Fights like Think but never looks at the marked hexes.
+    Blind,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rules {
+    /// Children are born without any answer, survivors stay as they are.
+    pub still: bool,
+}
+/// What one hunt was like.
+#[derive(Clone, Debug, Default)]
+pub struct Note {
+    pub hunt: i32,
+    pub goal: Option<Goal>,
+    pub outcome: Option<Outcome>,
+    pub turns: i32,
+    pub hp: (i32, i32),
+    pub foes: usize,
+    pub kills: Vec<(Way, Body, Option<Gift>)>,
+    /// Most kills in one turn, the night after it counted in.
+    pub burst: usize,
+    /// Gifts and bodies of whoever came.
+    pub pack: Vec<Hunter>,
+    /// Turns in which a swift or slow one marked you: (turn, swift marks, swift ones, slow marks, slow ones).
+    pub threat: Vec<(i32, i32, i32, i32, i32)>,
+    pub lost: i32,
+    /// Turns with more than one plan about as good as the best.
+    pub ties: i32,
+}
+pub struct Trip {
+    pub won: bool,
+    pub run: Run,
+    pub notes: Vec<Note>,
+}
+
+fn fast(h: &Hunter) -> bool {
+    h.speed() > 1
+}
+fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
+    let fc = f.night_of(false);
+    let a = if bot == Bot::Blind && f.over.is_none() { f } else { &fc.after };
+    let mut s = a.hero.hp as f32 * 4. - a.poison as f32 * 3.;
+    match a.over {
+        Some(Outcome::Dead) => return -5000.,
+        Some(Outcome::Goal) => s += 150.,
+        Some(Outcome::Failed) => s -= 60.,
+        None => {}
+    }
+    for (h, w) in &a.dead[from.min(a.dead.len())..] {
+        s += match bot {
+            Bot::Likes(l) if l == *w => 45.,
+            Bot::Likes(_) => 6.,
+            Bot::Shy if fast(h) => 0.,
+            _ => 22.,
+        }
+    }
+    for u in a.units.iter().filter(|u| u.foe()) {
+        s -= if bot == Bot::Rush || bot == Bot::Shy && fast(&u.hunter) { 0. } else { 8. + 3. * u.hp as f32 - 3. * u.dazed as i32 as f32 - 2. * u.poison.min(u.hp) as f32 };
+        let d = u.at.dist(a.at) as f32;
+        s += match bot {
+            Bot::Shy => (if fast(&u.hunter) { 1.6 } else { 0.4 }) * d.min(6.),
+            Bot::Rush => 0.5 * d.min(4.),
+            _ if a.hero.class == Class::Lal => 0.4 * d.min(4.),
+            _ => -0.3 * d,
+        };
+    }
+    s += a.units.iter().filter(|u| u.friend).map(|u| 4. + 2. * u.hp as f32).sum::<f32>();
+    if let Some(t) = a.next_site() && a.over.is_none() {
+        let d = a.board.flood(t, false, |_| false).steps(a.at).unwrap_or(20) as f32;
+        let left = match a.board.goal {
+            Goal::Lanterns | Goal::Stones => 14. * a.lit.iter().filter(|l| !**l).count() as f32,
+            Goal::Cage => 14.,
+            _ => 0.,
+        };
+        s -= left + d * if bot == Bot::Rush { 4. } else { 0.8 + 0.25 * a.turn as f32 };
+    }
+    s - a.drain as f32 * 2.
+}
+fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
+    let mut v: Vec<Act> = f.reach().into_iter().map(|(h, _)| Act::Walk(h)).collect();
+    for i in 0..f.skills().len() {
+        if f.ready(i) && (bot != Bot::Rush || f.skills()[i].damage() == 0) {
+            v.extend(f.targets(i).into_iter().map(|h| Act::Use(i, h)));
+        }
+    }
+    for i in 0..f.hero.tools.len() {
+        let t = f.hero.tools[i];
+        if t == Tool::Cake && f.hero.hp > f.hero.max_hp - 5 { continue }
+        v.extend(f.throws(i).into_iter().map(|h| Act::Tool(i, h)));
+    }
+    for u in f.units.iter().filter(|u| u.friend && !u.sent) {
+        v.extend(f.sends(u.id()).into_iter().map(|h| Act::Send(u.id(), h)));
+    }
+    v
+}
+/// The best way to spend a turn, and how many first steps were about as good.
+fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
+    let from = f.dead.len();
+    let width = if bot == Bot::Human { 2 } else { width };
+    let mut dice = Dice(f.at.idx() as u64 * 977 + f.turn as u64 * 31 + f.hero.hp as u64 * 7 + f.units.len() as u64);
+    let mut best = (worth(f, bot, from), vec![], f.clone());
+    let mut row = vec![best.clone()];
+    let mut firsts: Vec<(f32, Option<usize>)> = vec![(best.0, None)];
+    for step in 0..7 {
+        let mut next: Vec<(f32, Vec<Act>, Fight)> = vec![];
+        for (_, acts, g) in &row {
+            for a in moves(g, bot) {
+                // Two walks in a row are one walk.
+                if matches!((acts.last(), a), (Some(Act::Walk(_)), Act::Walk(_))) { continue }
+                let Some(h) = g.after(a) else { continue };
+                let tool = matches!(a, Act::Tool(..)) as i32 as f32 * 9.;
+                let v = worth(&h, bot, from) - tool + if bot == Bot::Human { dice.pick(28) as f32 - 14. } else { 0. };
+                let mut p = acts.clone();
+                p.push(a);
+                next.push((v, p, h));
+            }
+        }
+        next.sort_by(|a, b| b.0.total_cmp(&a.0));
+        next.dedup_by(|a, b| a.0 == b.0 && a.2.at == b.2.at && a.2.ap == b.2.ap);
+        next.truncate(width);
+        if step < 9 { firsts.extend(next.iter().map(|n| (n.0, Some(n.1.len())))) }
+        let Some(top) = next.first() else { break };
+        // A misjudged step still counts: the second look is as unsure as the first.
+        if top.0 > best.0 { best = top.clone() }
+        row = next;
+        if row.iter().all(|r| r.2.over.is_some()) { break }
+    }
+    let ties = firsts.iter().filter(|k| k.0 > best.0 - 4.).count() as i32;
+    (best.1, ties)
+}
+pub fn hunt(run: &mut Run, bot: Bot) -> Note {
+    let f = run.fight().unwrap();
+    let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
+    for _ in 0..30 {
+        let f = run.fight().unwrap().clone();
+        if f.over.is_some() { break }
+        let marks: Vec<(bool, bool)> = f.units.iter().filter(|u| u.foe()).map(|u| (fast(&u.hunter), f.marks(u).contains(&f.at))).collect();
+        let c = |s: bool, m: bool| marks.iter().filter(|k| k.0 == s && (!m || k.1)).count() as i32;
+        n.threat.push((f.turn, c(true, true), c(true, false), c(false, true), c(false, false)));
+        let (acts, ties) = plan(&f, bot, 6);
+        n.ties += (ties > 1) as i32;
+        let (hp, max) = (f.hero.hp, f.hero.max_hp);
+        let before = f.dead.len();
+        for a in acts {
+            if run.fight().unwrap().over.is_some() { break }
+            run.act(a).unwrap();
+        }
+        let g = run.fight().unwrap().clone();
+        if g.over.is_none() {
+            let out = g.night_of(false);
+            let dies = out.after.over == Some(Outcome::Dead);
+            // Home, when the work is done and it would only cost blood, or when it is hopeless.
+            let done = g.quest != Quest::Open && (bot == Bot::Rush || out.loss > 2 || g.hero.hp * 5 < max * 2 || g.turn >= g.night || bot == Bot::Shy && g.units.iter().filter(|u| u.foe()).all(|u| fast(&u.hunter)));
+            if g.leaves() && (done || dies && bot != Bot::Blind || g.hero.hp * 4 < max && out.loss > 0 && bot != Bot::Blind || g.turn > 14) {
+                run.act(Act::Leave).unwrap();
+            } else {
+                run.act(Act::End).unwrap();
+            }
+        }
+        let g = run.fight().unwrap();
+        n.burst = n.burst.max(g.dead.len() - before);
+        n.lost += (hp - g.hero.hp).max(0);
+        n.turns = g.turn;
+    }
+    let f = run.fight().unwrap();
+    n.hp.1 = f.hero.hp;
+    n.outcome = f.over;
+    n.kills = f.dead.iter().map(|(h, w)| (*w, h.body, h.gift)).collect();
+    n
+}
+fn home(run: &mut Run, dice: &mut Dice) {
+    for i in Item::all() {
+        if run.hero.worn[i.slot as usize].is_none() { run.forge(i); }
+    }
+    for i in run.camp.bag.clone() {
+        if run.hero.worn[i.slot as usize].is_none() { run.dress(i); }
+    }
+    for g in GIFTS { while run.camp.parts[g as usize] > PIECE { run.sell_part(g); } }
+    let mut order: Vec<usize> = (0..run.camp.shelf.len()).collect();
+    order.sort_by_key(|&k| match run.camp.shelf[k] { Some(Good::Item(_)) => 0, Some(Good::Tool(Tool::Cake)) => 1, _ => 2 });
+    for k in order {
+        if let Some(Good::Item(i)) = run.camp.shelf[k] && run.hero.worn[i.slot as usize].is_some() { continue }
+        if run.buys(k) { run.buy(k); }
+    }
+    for i in run.camp.bag.clone() {
+        if run.hero.worn[i.slot as usize].is_none() { run.dress(i); }
+    }
+    if let Some((h, true)) = run.beasts.first().cloned() && let Some(o) = run.camp.den.iter().find(|o| o.id != h.id) { let id = o.id; run.take_along(id); }
+    let i = dice.pick(run.roads.len());
+    run.go(i);
+}
+pub fn winter(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32) -> Trip {
+    let mut run = Run::new(class, seed);
+    let mut dice = Dice(seed ^ 0xb07);
+    let mut notes = vec![];
+    loop {
+        match &run.stage {
+            Stage::Fight(_) => {
+                let n = hunt(&mut run, bot);
+                notes.push(n);
+                let before = run.wood.clone();
+                run.leave();
+                if rules.still && matches!(run.stage, Stage::Dusk(_)) {
+                    for h in &mut run.wood {
+                        (h.gift, h.second) = before.iter().find(|o| o.id == h.id).map_or((None, None), |o| (o.gift, o.second));
+                        h.age = h.age.min(run.hunt / 4);
+                    }
+                    run.lessons = [0; 6];
+                }
+            }
+            Stage::Dusk(_) | Stage::Page(_) => run.proceed(),
+            Stage::Cards(c) => {
+                let i = dice.pick(c.len());
+                run.choose_card(i, 0);
+            }
+            Stage::Relic(r) => {
+                let i = dice.pick(r.len().max(1));
+                run.choose_relic(i);
+            }
+            Stage::Home if run.hunt > until => return Trip { won: false, run, notes },
+            Stage::Home => home(&mut run, &mut dice),
+            Stage::Mercy => run.judge(true),
+            Stage::End(won) => return Trip { won: *won, run, notes },
+        }
+    }
+}
+/// Many winters at once, the three heroes in turn.
+pub fn many(n: usize, bot: Bot, rules: Rules, until: i32, only: Option<Class>) -> Vec<Trip> {
+    let jobs = Mutex::new(0..n);
+    let out = Mutex::new(vec![]);
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+            s.spawn(|| loop {
+                let Some(i) = jobs.lock().unwrap().next() else { return };
+                let t = winter(only.unwrap_or(CLASSES[i % 3]), 1000 + i as u64, bot, rules, until);
+                out.lock().unwrap().push((i, t));
+            });
+        }
+    });
+    let mut out = out.into_inner().unwrap();
+    out.sort_by_key(|k| k.0);
+    out.into_iter().map(|k| k.1).collect()
+}

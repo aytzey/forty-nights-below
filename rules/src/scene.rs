@@ -3,47 +3,28 @@ use crate::*;
 use serde::{Deserialize, Serialize};
 
 /// What the herd does to whoever it runs down.
-pub const TRAMPLE: i32 = 5;
+pub const TRAMPLE: i32 = 2;
 /// What the sleeper does to whoever is near when it wakes.
-pub const ROAR: i32 = 8;
-/// Moons over a duel.
-pub const DUEL: i32 = 3;
+pub const ROAR: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Scene {
     Wind,
     Herd,
-    Edge,
     Sleeper,
-    Packs,
-    Burrow,
-    Duel,
 }
-pub const SCENES: [Scene; 7] = [Scene::Wind, Scene::Herd, Scene::Edge, Scene::Sleeper, Scene::Packs, Scene::Burrow, Scene::Duel];
+pub const SCENES: [Scene; 3] = [Scene::Wind, Scene::Herd, Scene::Sleeper];
 
 impl Scene {
     pub fn name(self) -> &'static str {
-        ["The wind", "The herd", "Bad ground", "The sleeper", "Two packs", "The burrow", "A duel"][self as usize]
+        ["The wind", "The herd", "The sleeper"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [
             "Every turn ends with a gust. It moves everybody.",
             "Every turn ends with the herd. It clears one row.",
-            "Cracked hexes fall when the turn ends.",
             "Hit the old one, and it hits everybody near.",
-            "They hunt each other as gladly as you.",
-            "One more comes out every turn. Stand on the hole.",
-            "Just you and it, until the last moon sets.",
         ][self as usize]
-    }
-    /// Goals this scene has something to say to.
-    pub fn fits(self, g: Goal) -> bool {
-        match self {
-            Scene::Edge | Scene::Duel => g == Goal::Alpha,
-            Scene::Burrow => matches!(g, Goal::Fire | Goal::Seed | Goal::Cage | Goal::Lanterns),
-            Scene::Herd | Scene::Sleeper => matches!(g, Goal::Alpha | Goal::Seed | Goal::Cage | Goal::Lanterns),
-            Scene::Wind | Scene::Packs => matches!(g, Goal::Alpha | Goal::Seed | Goal::Cage | Goal::Lanterns | Goal::Stones),
-        }
     }
 }
 
@@ -53,40 +34,10 @@ pub struct Play {
     pub scene: Scene,
     /// Wind and herd: the way they go when this turn ends.
     pub dir: usize,
-    /// Herd: the row. Edge: what falls next. Sleeper and burrow: where they are.
+    /// Herd: the row. Sleeper: where it is.
     pub hexes: Vec<Hex>,
     /// Somebody has hit the sleeper.
     pub awake: bool,
-    /// Whoever is still down the burrow, or has stayed out of the duel.
-    pub waiting: Vec<Hunter>,
-}
-
-impl Board {
-    /// The ground a scene needs.
-    pub fn staged(scene: Option<Scene>, goal: Goal, avoid: [u8; 2], region: usize, rng: &mut Dice) -> Self {
-        match scene {
-            Some(Scene::Duel) => {
-                let mut b = Self::shaped(goal, RING, region, rng);
-                // Nineteen hexes and nowhere to hide.
-                let (c, out) = (Hex(4, 2 + (b.start.1 > 2) as i32), if region == 3 { Tile::Pit } else { Tile::Water });
-                b.start = Hex(c.0 - 2, c.1);
-                Hex::all().for_each(|h| b.tiles[h.idx()] = if h.dist(c) > 2 { out } else if b.tile(h) == Tile::Ice { Tile::Ice } else { Tile::Ground });
-                b.gate = Hex(c.0 + 2, c.1);
-                b
-            }
-            // The middle holds longest, so it has to hold.
-            Some(Scene::Edge) => {
-                let mut b = Self::shaped(goal, 5, region, rng);
-                Hex::all().filter(|&h| rim(h) > 1).for_each(|h| b.tiles[h.idx()] = Tile::Ground);
-                b
-            }
-            _ => Self::make(goal, avoid, region, rng),
-        }
-    }
-}
-/// How many hexes lie between this one and the end of the board.
-pub fn rim(h: Hex) -> i32 {
-    h.0.min(h.1).min(COLS - 1 - h.0).min(ROWS - 1 - h.1)
 }
 
 impl Fight {
@@ -97,73 +48,29 @@ impl Fight {
     pub fn sleeper(&self) -> Option<Hex> {
         self.play.as_ref().filter(|p| p.scene == Scene::Sleeper).map(|p| p.hexes[0])
     }
-    /// Whoever still comes out of the burrow, the next one first.
-    pub fn coming(&self) -> &[Hunter] {
-        self.play.as_ref().filter(|p| p.scene == Scene::Burrow).map_or(&[], |p| &p.waiting)
-    }
-    /// Hexes that will be gone when this turn has ended.
-    pub fn cracked(&self) -> &[Hex] {
-        self.play.as_ref().filter(|p| p.scene == Scene::Edge).map_or(&[], |p| &p.hexes)
-    }
     /// Hexes the scene strikes when this turn ends.
     pub fn threatened(&self) -> Vec<Hex> {
         match &self.play {
-            Some(p) if matches!(p.scene, Scene::Herd | Scene::Edge) => p.hexes.clone(),
+            Some(p) if p.scene == Scene::Herd => p.hexes.clone(),
             Some(p) if p.scene == Scene::Sleeper && p.awake => Hex::all().filter(|h| (1..3).contains(&h.dist(p.hexes[0])) && self.board.tile(*h) != Tile::Rock).collect(),
             _ => vec![],
         }
     }
     /// Sets the scene, before anybody has moved.
     pub(crate) fn set(&mut self, scene: Scene) {
-        let mut p = Play { scene, dir: self.dice.pick(6), hexes: vec![], awake: false, waiting: vec![] };
-        // Somewhere in the middle, and never between you and where you have to go.
-        let spot = |f: &mut Self| {
-            let mut all: Vec<Hex> = Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground && !f.taken(h) && !f.board.sites.contains(&h) && h != f.board.gate && h.dist(f.at) > 1).collect();
-            f.dice.shuffle(&mut all);
-            all.sort_by_key(|&h| (h.dist(Hex(4, 2)).min(h.dist(Hex(4, 3))), h.near().filter(|&n| !f.board.tile(n).stands()).count()));
-            all.into_iter().find(|&h| {
-                let map = f.board.flood(f.at, false, |o| o == h, |_| false);
-                Hex::all().all(|s| s == h || f.board.tile(s) != Tile::Ground || map.steps(s).is_some())
-            })
-        };
-        match scene {
-            Scene::Sleeper | Scene::Burrow => {
-                let Some(h) = spot(self) else { return };
-                p.hexes = vec![h];
-            }
-            // The two packs come from two sides.
-            Scene::Packs => {
-                let n = self.units.iter().filter(|u| u.foe()).count();
-                let mut all: Vec<_> = self.units.iter().filter(|u| u.foe()).map(|u| (u.at, u.id())).collect();
-                all.sort();
-                for (_, id) in &all[n / 2..] {
-                    self.units.iter_mut().filter(|u| u.id() == *id).for_each(|u| u.side = 1);
-                }
-            }
-            _ => {}
-        }
-        if scene == Scene::Burrow {
-            let mut left = self.units.iter().filter(|u| u.foe()).count().div_ceil(3);
-            self.units.retain(|u| {
-                let stays = !u.foe() || left > 0;
-                left -= (u.foe() && left > 0) as usize;
-                if !stays { p.waiting.push(u.hunter.clone()) }
-                stays
+        let mut p = Play { scene, dir: self.dice.pick(6), hexes: vec![], awake: false };
+        if scene == Scene::Sleeper {
+            // Somewhere in the middle, and never between you and where you have to go.
+            let mut all: Vec<Hex> = Hex::all().filter(|&h| self.board.tile(h) == Tile::Ground && !self.taken(h) && !self.board.sites.contains(&h) && h.dist(self.at) > 1).collect();
+            self.dice.shuffle(&mut all);
+            all.sort_by_key(|&h| h.dist(Hex(4, 2)));
+            let spot = all.into_iter().find(|&h| {
+                let map = self.board.flood(self.at, false, |o| o == h);
+                Hex::all().all(|s| s == h || self.board.tile(s) != Tile::Ground || map.steps(s).is_some())
             });
+            let Some(h) = spot else { return };
+            p.hexes = vec![h];
         }
-        if scene == Scene::Duel {
-            self.night = DUEL;
-            self.units.retain(|u| {
-                if !u.crowned && !u.friend { p.waiting.push(u.hunter.clone()) }
-                u.crowned
-            });
-            // Three turns are enough for half a leader.
-            for u in &mut self.units {
-                u.max_hp = (u.max_hp + 1) / 2;
-                u.hp = u.max_hp;
-            }
-        }
-        if matches!(scene, Scene::Duel | Scene::Edge) { self.hares.clear() }
         self.play = Some(p);
         self.herd();
     }
@@ -196,7 +103,6 @@ impl Fight {
     /// What the scene does when the turn ends: after the blows, before the pack moves.
     pub(crate) fn perform(&mut self, ev: &mut Vec<Event>) {
         let Some(p) = self.play.clone().filter(|_| self.over.is_none()) else { return };
-        let (down, hp) = (self.kneeling.len(), self.hero.hp);
         match p.scene {
             Scene::Wind => {
                 ev.push(Event::Gust(p.dir));
@@ -206,21 +112,15 @@ impl Fight {
             }
             Scene::Herd if !p.hexes.is_empty() => {
                 ev.push(Event::Herd(p.hexes.clone(), p.dir));
-                self.hares.retain(|h| !p.hexes.contains(h));
                 for (k, id) in self.queue(p.dir, p.hexes).into_iter().enumerate() {
                     match id {
-                        Some(id) => self.scald(id, TRAMPLE, ev),
+                        Some(id) => self.harm(id, TRAMPLE, Way::Kin, ev),
                         None => self.wound(None, TRAMPLE, ev),
                     }
                     // To the end of the row, one behind the other.
                     let x = id.map_or(self.at, |id| self.unit(id).map_or(self.at, |u| u.at)).0;
                     self.carry(id, p.dir, if p.dir == 0 { COLS - 1 - x } else { x } - k as i32, ev);
                 }
-            }
-            Scene::Edge => {
-                if !p.hexes.is_empty() { self.crumble(p.hexes, ev) }
-                let next = self.turn + 1;
-                self.play.as_mut().unwrap().hexes = Hex::all().filter(|&h| next % 2 == 0 && next < 6 && rim(h) == next / 2 - 1 && self.board.tile(h) != Tile::Pit).collect();
             }
             Scene::Sleeper if p.awake => {
                 let at = p.hexes[0];
@@ -231,30 +131,14 @@ impl Fight {
                 for (_, id) in all {
                     let Some(h) = id.map_or(Some(self.at), |id| self.unit(id).filter(|u| u.up()).map(|u| u.at)) else { continue };
                     match id {
-                        Some(id) => self.scald(id, ROAR, ev),
+                        Some(id) => self.harm(id, ROAR, Way::Kin, ev),
                         None => self.wound(None, ROAR, ev),
                     }
                     self.carry(id, at.toward(h), 2, ev);
                 }
             }
-            Scene::Burrow if !p.waiting.is_empty() => {
-                let h = p.hexes[0];
-                if self.taken(h) {
-                    ev.push(Event::Stuck(h));
-                } else {
-                    let hunter = self.play.as_mut().unwrap().waiting.remove(0);
-                    ev.push(Event::Emerge(hunter.id, h));
-                    self.units.push(Unit::new(hunter, h, false));
-                }
-            }
-            Scene::Duel if self.turn >= self.night && self.kneeling.is_empty() => {
-                ev.push(Event::Parted);
-                self.close(Outcome::Failed, ev);
-            }
             _ => {}
         }
-        self.tally[0] += (self.kneeling.len() - down) as i32;
-        self.tally[1] += hp - self.hero.hp;
     }
     /// Everybody on these hexes, whoever is farthest that way first, so that nobody runs into somebody who is about to leave.
     fn queue(&self, dir: usize, on: Vec<Hex>) -> Vec<Option<u32>> {
@@ -270,58 +154,5 @@ impl Fight {
             Some(id) => self.shove(id, dir, n, ev),
             None => self.shove_hero(dir, n, ev),
         }
-    }
-    /// The ground under these hexes is gone, and whoever stood there with it.
-    fn crumble(&mut self, gone: Vec<Hex>, ev: &mut Vec<Event>) {
-        for h in &gone {
-            self.board.tiles[h.idx()] = Tile::Pit;
-        }
-        self.flames.retain(|f| !gone.contains(&f.0));
-        self.chests.retain(|h| !gone.contains(h));
-        ev.push(Event::Turf(gone.clone(), Tile::Pit));
-        for h in gone {
-            // Whatever is left of the ground, as near as can be.
-            let back = Hex::all().filter(|&n| self.board.tile(n).stands() && !self.taken(n)).min_by_key(|&n| (n.dist(h), n)).unwrap_or(h);
-            if h == self.at && self.over.is_none() {
-                self.at = back;
-                ev.push(Event::Shove(Who::Hero, h, back, Crash::Pit));
-                self.wound(None, FALL, ev);
-                if self.over.is_none() { self.touch(ev) }
-            } else if let Some(id) = self.unit_at(h).filter(|u| !u.hunter.flies()).map(|u| u.id()) {
-                ev.push(Event::Shove(Who::Unit(id), h, h, Crash::Pit));
-                self.sink(id, back, ev);
-            }
-        }
-    }
-    /// One line about how it went, for afterwards.
-    pub fn told(&self) -> Option<String> {
-        let count = |n: i32| ["Nobody", "One", "Two", "Three", "Four", "Five", "Six"].get(n as usize).copied().unwrap_or("A lot");
-        let [by_scene, _, by_kin] = self.tally;
-        let line = match self.play.as_ref().map(|p| p.scene) {
-            Some(Scene::Duel) if self.over == Some(Outcome::Failed) => "It turned its back on you and left.".into(),
-            Some(Scene::Duel) => format!("You settled it in {}.", ["one turn", "two turns", "three turns"][(self.turn as usize).clamp(1, 3) - 1]),
-            Some(Scene::Burrow) if !self.coming().is_empty() => format!("{} never got out of the burrow.", count(self.coming().len() as i32)),
-            Some(Scene::Packs) if by_kin > 0 => format!("{} of them fell to the other pack.", count(by_kin)),
-            Some(Scene::Wind) if by_scene > 0 => format!("The wind finished {} for you.", count(by_scene).to_lowercase()),
-            Some(Scene::Herd) if by_scene > 0 => format!("The herd ran {} of them down.", count(by_scene).to_lowercase()),
-            Some(Scene::Edge) if by_scene > 0 => format!("{} of them went down with the ground.", count(by_scene)),
-            Some(Scene::Sleeper) if by_scene > 0 => format!("The old one settled it with {} of them.", count(by_scene).to_lowercase()),
-            _ if self.hero.hp <= 5 => format!("You walked out with {} HP left.", self.hero.hp),
-            _ if by_kin > 1 => format!("{} of them were beaten by their own.", count(by_kin)),
-            _ if self.turn < 3 => "It was over before it began.".into(),
-            _ => return None,
-        };
-        Some(line)
-    }
-}
-impl Run {
-    /// Puts this scene on every valley ahead. For looking at it.
-    pub fn force(&mut self, s: Scene) {
-        let Some(t) = self.trip.as_mut().filter(|t| t.land < 4 && t.stops.iter().all(|s| !matches!(s.goal, Goal::Elder | Goal::Hart))) else { return };
-        for stop in t.stops.iter_mut().filter(|s| s.kind.fight()) {
-            (stop.scene, stop.echo) = (Some(s), None);
-            if !s.fits(stop.goal) { stop.goal = GOALS.into_iter().find(|&g| s.fits(g)).unwrap() }
-        }
-        self.scout();
     }
 }

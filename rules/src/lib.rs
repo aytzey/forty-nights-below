@@ -1,31 +1,23 @@
 //! The whole rule set of Forty Nights Below, without any drawing. See docs/DESIGN.md.
 mod board;
+mod camp;
 mod elder;
 mod fight;
 mod folk;
 mod hero;
-mod home;
 mod item;
-mod life;
 mod pack;
 mod run;
-mod say;
 mod scene;
-mod tale;
-mod trip;
 pub use board::*;
+pub use camp::*;
 pub use fight::*;
 pub use folk::*;
 pub use hero::*;
-pub use home::*;
 pub use item::*;
-pub use life::*;
 pub use pack::*;
 pub use run::*;
-pub use say::*;
 pub use scene::*;
-pub use tale::*;
-pub use trip::*;
 
 use serde::{Deserialize, Serialize};
 
@@ -48,4 +40,3 @@ impl Dice {
         }
     }
 }
-
