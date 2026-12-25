@@ -1,6 +1,6 @@
 //! Immediate-mode painter: a page lists what it wants on screen every frame, pooled entities follow.
 //! Everything uses a 1600 x 900 page with y pointing down.
-use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb};
+use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, show::{HEX, far, near}};
 use std::{collections::HashMap, sync::{Arc, Mutex, mpsc}};
 
 pub const GOLD: u32 = 0xf4c35a;
@@ -385,6 +385,17 @@ fn hue(c: u32) -> Vec3 {
     vec3(r, g, b)
 }
 
+/// How what is painted next lies in the valley. Places are those of the flat board.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Lie {
+    /// Flat on the page, no valley.
+    Page,
+    /// On the ground: every corner recedes by itself.
+    Ground,
+    /// Upright. Its foot is here, and all of it is as large as things are here.
+    Foot(Vec2),
+}
+
 pub struct Canvas<'a> {
     pub art: &'a mut Art,
     pub sheet: Sheet,
@@ -397,6 +408,7 @@ pub struct Canvas<'a> {
     pub off: Vec2,
     /// A point that stays where it is while everything around it grows.
     pub lens: (Vec2, f32),
+    pub lie: Lie,
     /// How much of the plane the window shows, 1600 x 900 or more, and window pixels to one of ours.
     view: Vec2,
     dots: f32,
@@ -410,7 +422,7 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lean: Vec2::ZERO, now: 0., hour: None, under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -429,9 +441,18 @@ impl<'a> Canvas<'a> {
         self.alt = None;
         self.rect(800., 450., 5000., 3000., INK, a);
     }
-    fn place(&self, x: f32, y: f32) -> Vec2 {
+    pub fn place(&self, x: f32, y: f32) -> Vec2 {
+        let v = match self.lie {
+            Lie::Page => vec2(x, y),
+            Lie::Ground => far(vec2(x, y)).0,
+            Lie::Foot(f) => { let (at, k) = far(f); at + (vec2(x, y) - f) * k }
+        };
         let (eye, k) = self.lens;
-        eye + (vec2(x, y) - eye) * k + self.off
+        eye + (v - eye) * k + self.off
+    }
+    /// How large things are at `y`.
+    fn size(&self, y: f32) -> f32 {
+        self.lens.1 * match self.lie { Lie::Page => 1., Lie::Ground => far(vec2(0., y)).1, Lie::Foot(f) => far(f).1 }
     }
     #[expect(clippy::too_many_arguments)]
     fn paint(&mut self, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {
@@ -439,8 +460,8 @@ impl<'a> Canvas<'a> {
     }
     #[expect(clippy::too_many_arguments)]
     fn paint_as(&mut self, kind: Layer, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {
-        let (c, half, turn) = (self.place(x, y), vec2(w, h) * 0.5 * self.lens.1, Vec2::from_angle(angle));
-        let at = [vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.)].map(|q| c + turn.rotate(q * half));
+        let (half, turn) = (vec2(w, h) * 0.5, Vec2::from_angle(angle));
+        let at = [vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.)].map(|q| { let v = vec2(x, y) + turn.rotate(q * half); self.place(v.x, v.y) });
         self.sheet.square(kind, image, at, uv, col);
     }
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
@@ -587,7 +608,7 @@ impl<'a> Canvas<'a> {
     /// The plate of a valley, as large as the page.
     pub fn ground(&mut self, name: &str) {
         // The ground itself keeps still, or the hexes would leave it.
-        self.deep(name, 450., vec2(1616., 909.6), WHITE, 1.6, 0.16, 185.);
+        self.deep(name, 450., vec2(1616., 909.6), WHITE, 1.6, 0.16, 350.);
     }
     fn wide(&self) -> f32 {
         (self.view.x / 1600.).max(self.view.y / 900.).max(1.)
@@ -636,10 +657,12 @@ impl<'a> Canvas<'a> {
         let (plate, frame) = self.under;
         let relief = self.art.all[plate as usize].relief;
         self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [l.sky, if plain() { 0. } else { l.grade }, if plain() { 0. } else { l.shine }, 0.], ..default() }).count += nx * ny * 6;
+        let lie = std::mem::replace(&mut self.lie, Lie::Page);
         let (n, hues) = (self.sheet.corners.len() as u32, l.lamps.iter().map(|l| hue(l.3) * l.2).collect::<Vec<_>>());
         for j in 0..=ny {
             for i in 0..=nx {
-                let at = vec2(800., 450.) + (vec2(i as f32, j as f32) - half) * STEP;
+                let page = vec2(800., 450.) + (vec2(i as f32, j as f32) - half) * STEP;
+                let at = if lie == Lie::Page { page } else { near(page) };
                 let sun = ((at.x - 300.) / 1500. + (500. - at.y) / 1400.).clamp(0., 1.) * l.sun;
                 let mut c = l.room * (0.7 + 0.9 * sun);
                 for (lamp, hue) in l.lamps.iter().zip(&hues) {
@@ -647,8 +670,8 @@ impl<'a> Canvas<'a> {
                     if d < 1. { c += *hue * (1. - d).powf(1.7) }
                 }
                 // The scenery above the ground only takes the hour, not the lamps.
-                let c = (l.room * 0.5 + 0.35).lerp(c, ((at.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
-                let p = self.place(at.x, at.y);
+                let c = (l.room * 0.5 + 0.35).lerp(c, ((page.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
+                let p = self.place(page.x, page.y);
                 self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array() });
             }
         }
@@ -659,6 +682,7 @@ impl<'a> Canvas<'a> {
                 self.sheet.faces.extend([a, a + 1, c, a + 1, c + 1, c]);
             }
         }
+        self.lie = lie;
     }
     /// The shadow of a cut-out on the ground, away from its lamp. Without one the light is at the upper right.
     #[expect(clippy::too_many_arguments)]
@@ -676,7 +700,7 @@ impl<'a> Canvas<'a> {
         };
         Body {
             coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None,
-            at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
+            at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
         }
     }
     /// A figure upside down in the water that begins below it. `y` is the ground under its feet.
@@ -698,8 +722,14 @@ impl<'a> Canvas<'a> {
     fn sink(&mut self, sheet: &str, mut body: Body, l: Vec3, pools: &[Vec2]) {
         if plain() { return }
         let (reach, k) = (body.scale.max_element(), self.lens.1);
-        let hex = vec2(154., 118.) * 0.5 * k;
-        let near: Vec<Vec2> = pools.iter().map(|q| self.place(q.x, q.y)).filter(|q| (q.x - body.at.x).abs() < reach * 0.5 + hex.x && (-hex.y..reach + hex.y).contains(&(q.y - body.at.y))).collect();
+        let lie = self.lie;
+        if lie != Lie::Page { self.lie = Lie::Ground }
+        // The middle of each pool, and how far its sides are from there.
+        let near: Vec<(Vec2, Vec2)> = pools.iter().map(|q| {
+            let at = self.place(q.x, q.y);
+            (at, vec2(HEX.x * 0.5 * self.size(q.y), (self.place(q.x, q.y + HEX.y * 0.5).y - self.place(q.x, q.y - HEX.y * 0.5).y) * 0.5))
+        }).filter(|(q, hex)| (q.x - body.at.x).abs() < reach * 0.5 + hex.x && (-hex.y..reach + hex.y).contains(&(q.y - body.at.y))).collect();
+        self.lie = lie;
         if near.is_empty() { return }
         body.fall = vec2(0., 0.7);
         body.tint = (l * vec3(0.62, 0.8, 0.84)).extend(0.62).to_array();
@@ -711,7 +741,7 @@ impl<'a> Canvas<'a> {
             c.col[3] *= 1. - 0.8 * ((c.at[1] - at.y) / deep).clamp(0., 1.);
             c.at[0] += ((c.at[1] / k) * 0.16 + self.now * 2.6).sin() * 1.8 * k;
         }
-        for q in near {
+        for (q, hex) in near {
             for f in faces.chunks_exact(3) {
                 let mut cut: Vec<Corner> = f.iter().map(|&i| old[(i - piece.corner) as usize]).collect();
                 // Six sides, one after the other. What is outside of one of them goes.
@@ -752,7 +782,7 @@ impl<'a> Canvas<'a> {
             let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), warp: [sway, 0., 0., 0.], ..default() };
             let body = Body {
                 coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
-                at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.lens.1,
+                at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
             };
             return self.lay(Layer::Figure, name, body);
         }
@@ -772,7 +802,7 @@ impl<'a> Canvas<'a> {
         let told = self.falls(vec2(p.x, p.y)).filter(|_| p.lamp == Lamp::default()).map(|(light, lamp)| Puppet { light: p.light * light, lamp, ..p.clone() });
         let p = told.as_ref().unwrap_or(p);
         let (count, aspect, feet) = self.art.cut(&p.sheet);
-        let k = self.lens.1;
+        let k = self.size(p.y);
         let wide = p.face.abs().max(0.12) / p.squash.max(0.3).sqrt();
         // Fire is brighter than the page, so that it glows.
         let [r, g, b, a] = ink(p.tint, p.fade.min(1.));

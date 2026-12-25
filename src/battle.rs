@@ -107,13 +107,15 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let play = idle && !ask;
     let shake = if g.save.still { 0. } else { s.shake * s.shake * 9. };
     p.off = s.cam + vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * shake;
-    p.lens = (s.eye, s.zoom);
+    p.lens = (far(s.eye).0, s.zoom);
 
     // The night comes on turn by turn.
     let dark = (s.turn as f32 - 1. + s.since.min(1.)).max(0.) / f.night as f32;
     // Windows that are wider or taller see the same painting go on in the dark.
     p.backdrop(&format!("kit/{ground}-plate"), 0., 0x3a4048);
     p.ground(&format!("kit/{ground}-plate"));
+    p.lie = Lie::Ground;
+    let mouse = near(p.mouse);
     for i in 0..3 {
         let x = ((g.now * 0.011 + i as f32 * 0.37).fract() * 2600.) - 500.;
         p.glyph(Icon::Dot, x, 330. + 150. * i as f32, 900., 330., 0x050b10, 0.1);
@@ -126,11 +128,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let mut bodies: Vec<&Actor> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).collect();
     bodies.sort_by(|a, b| b.at.y.total_cmp(&a.at.y));
     let on = |a: &&Actor| {
-        let (h, d) = (tall(a, p.art) * crown(a.hunter.as_ref()), p.mouse - a.at);
+        let (at, k) = far(a.at);
+        let (h, d) = (tall(a, p.art) * crown(a.hunter.as_ref()), (p.mouse - at) / k);
         d.x.abs() < 34. && (24. - h * 0.88..24.).contains(&d.y)
     };
     let body = bodies.into_iter().find(on).map(|a| a.hex);
-    let over = body.or_else(|| hex_at(p.mouse)).filter(|_| play && (120. ..762.).contains(&p.mouse.y));
+    let over = body.or_else(|| hex_at(mouse)).filter(|_| play && (120. ..FLOOR).contains(&p.mouse.y));
     let reach = if play && aim.is_none() { f.reach() } else { vec![] };
     let targets = aim.map(|i| spots(f, i)).unwrap_or_default();
     let reached = aim.map_or(0, |i| if i >= TOOL { THROW } else { f.skills().get(i).map_or(0, |k| k.range()) });
@@ -185,8 +188,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         if s.flames.contains(&h) {
             let flick = 1. + 0.05 * (g.now * 9. + salt(h, 1) as f32).sin();
             p.glow(c.x, c.y, 190., 0xff8a3c, 0.3);
+            p.lie = Lie::Foot(c);
             p.puppet(&Puppet { sheet: "props/flame".into(), x: c.x, y: c.y + 17., h: 50. * flick, sway: (g.now * 7. + salt(h, 4) as f32).sin() * 0.16, ..default() });
             p.embers(c, 4, g.now);
+            p.lie = Lie::Ground;
         }
         // The running dark: gone, and gone after this turn.
         let next = f.swallowed().1;
@@ -262,6 +267,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         ((t * 1.3 + at.y * 0.01).sin() * 0.012 + (t * 2.9).sin() * 0.006) * (0.6 + 0.4 * (t * 0.37).sin())
     };
     for (_, x) in stands {
+        p.lie = Lie::Foot(match x {
+            Stand::Hare(h) | Stand::Chest(h, _) | Stand::Block(h) | Stand::Bush(h, _) | Stand::Old(h) | Stand::Hole(h) => spot(h),
+            Stand::Gate => spot(f.board.gate),
+            Stand::Site(i) => spot(f.board.sites[i]),
+            Stand::Actor(a) => a.at,
+            Stand::Stag(at, ..) => at,
+        });
         match x {
             Stand::Block(h) => {
                 let (c, k) = (spot(h), salt(h, 3));
@@ -328,7 +340,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 // Yours stand on teal.
                 if a.hero() || a.friend && a.gone.is_none() {
                     let k = if a.hero() { 0.9 } else { 0.76 };
+                    p.lie = Lie::Ground;
                     p.pic("gen/ring", a.at.x, a.at.y, HEX.x * k, HEX.y * k, TEAL, if a.hero() { 0.85 } else { 0.7 });
+                    p.lie = Lie::Foot(a.at);
                 }
                 let pack = scene::pack(s, a);
                 if let Some(c) = pack {
@@ -384,15 +398,19 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // You shine through whoever stands before you.
     if covered {
         let you = puppet(&s.hero, g, p.art);
+        p.lie = Lie::Foot(s.hero.at);
         p.puppet(&Puppet { fade: 0.42, glow: (TEAL, 1.), ..you });
     }
+    p.lie = Lie::Ground;
     // Bodies hide red hexes. The line shows through them.
     let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
     outline(p, &red, 0xff4a2c, 0.38);
     if let Some((id, Some(old), t)) = &s.meal
         && let Some(a) = s.units.iter().find(|a| a.id() == *id)
     {
+        p.lie = Lie::Foot(a.at);
         meal(p, g, a, old, *t);
+        p.lie = Lie::Ground;
     }
     if next.is_none() {
         scene::ghosts(p, g, then, s, ground, &light);
@@ -403,21 +421,26 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         for u in &n.units {
             let Some(a) = s.units.iter().find(|a| a.id() == u.id() && !a.down()).filter(|a| a.hex != u.at) else { continue };
             let to = spot(u.at);
-            dots(p, a.at, to, if u.friend { TEAL } else { BONE }, 0.5 * peek, g.now);
+            dots(p, (a.at, 0.), (to, 0.), if u.friend { TEAL } else { BONE }, 0.5 * peek, g.now);
             let mut ghost = Puppet { x: to.x, y: to.y + 24., fade: 0.4 * peek, light: Vec3::ONE, glow: (if u.friend { TEAL } else { BONE }, 0.8), ..puppet(a, g, p.art) };
             ghost.face = if u.blow.is_some_and(|b| spot(u.at.step(b.dir)).x > to.x) { 1. } else { -1. };
+            p.lie = Lie::Foot(to);
             p.puppet(&ghost);
         }
         if n.at != f.at {
             let to = spot(n.at);
+            p.lie = Lie::Foot(to);
             p.puppet(&Puppet { x: to.x, y: to.y + 24., fade: 0.4 * peek, glow: (TEAL, 0.8), ..puppet(&s.hero, g, p.art) });
         }
         for &h in n.hares.iter().filter(|h| !f.hares.contains(h)) {
             let c = spot(h);
+            p.lie = Lie::Foot(c);
             p.puppet(&Puppet { sheet: "props/hare".into(), x: c.x, y: c.y + 24., h: 156., fade: 0.5 * peek, glow: (BONE, 0.6), ..default() });
         }
+        p.lie = Lie::Page;
         p.rect(800., 128., 250., 40., INK, 0.75 * peek);
         p.loud(800., 128., 25., BONE, peek, "Your next turn");
+        p.lie = Lie::Ground;
     }
     // A moth aims at somebody, and its shot follows.
     let shown = next.unwrap_or(then);
@@ -426,7 +449,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             && let Some(&h) = shown.marks(u).last()
         {
             let a = if looked.is_some_and(|l| l != u.id()) { 0.35 } else { 0.95 };
-            dots(p, spot(u.at) - vec2(0., 74.), spot(h) - vec2(0., 34.), side(shown, u.id()), a, g.now);
+            dots(p, (spot(u.at), 74.), (spot(h), 34.), side(shown, u.id()), a, g.now);
         }
     }
     // Whose blow it is.
@@ -443,9 +466,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let to = (0..b.far).fold(u.at, |h, _| h.step(b.dir));
                 for i in 2..9 {
                     let k = i as f32 / 10.;
-                    let d = from.lerp(spot(to), k) - vec2(0., (k * 3.14).sin() * 46.);
-                    p.glyph(Icon::Dot, d.x, d.y, 9., 8., col, a);
+                    let d = from.lerp(spot(to), k);
+                    p.lie = Lie::Foot(d);
+                    p.glyph(Icon::Dot, d.x, d.y - (k * 3.14).sin() * 46., 9., 8., col, a);
                 }
+                p.lie = Lie::Ground;
             }
             _ => {
                 let d = from.lerp(next, 0.5);
@@ -484,6 +509,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         && let Some(h) = f.next_site()
     {
         let c = spot(h);
+        p.lie = Lie::Foot(c);
         p.arrow(c.x, c.y - if h == f.board.gate { 160. } else { 142. } + pulse * 9., 44., std::f32::consts::FRAC_PI_2, GOLD, 1.);
     }
     // Back to front, each clear of the ones before it.
@@ -497,15 +523,15 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let numbers = now as i32 as f32 * (omen.hurt.contains_key(&a.id()) as i32 as f32 * 31. + (then.unit(a.id()).map_or(0, |u| u.hp) < a.hp) as i32 as f32 * 32.);
         let r = Rect::new(at.x - 48., at.y - 9. - numbers, at.x + 52. + (gifts * 27. - 13.).max(0.), at.y + 9.);
         placed.push(r);
+        p.lie = Lie::Foot(a.at);
         plate(p, g, s, a, at, plan, now, over == Some(a.hex));
     }
     // Who is about to eat, and what comes of it.
     for (id, grows) in omen.meals.iter().filter(|_| now) {
         let Some(a) = s.units.iter().find(|a| a.id() == *id) else { continue };
         let mut top = head(p, a) - vec2(0., if omen.hurt.contains_key(id) { 62. } else { 30. });
-        if top.y < 160. {
-            top = vec2(top.x + 124., 172.);
-        }
+        p.lie = Lie::Foot(a.at);
+        if p.place(top.x, top.y).y < 160. { top.x += 124.; top.y += 60. }
         p.rect(top.x, top.y, if *grows { 132. } else { 104. }, 32., INK, 0.75);
         placed.push(Rect::from_center_size(top, vec2(132., 32.)));
         let w = if *grows { 44. } else { 32. };
@@ -513,6 +539,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.loud(top.x + 14., top.y, 20., BONE, 1., if *grows { "evolves" } else { "heals" });
     }
     if now && let Some(h) = f.fire_at().filter(|_| omen.fire > 0) {
+        p.lie = Lie::Foot(spot(h));
         let c = spot(h) - vec2(0., 162.);
         tonight(p, c.x, c.y, omen.fire, CORAL);
         placed.push(Rect::from_center_size(c, vec2(74., 30.)));
@@ -520,10 +547,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if now {
         // What the night will take, over whoever it takes it from.
         let mut c = spot(then.at) - vec2(0., 192.);
-        if c.y < 160. {
-            c = vec2(c.x + 74., 172.);
-        }
-        while c.y > 160. && clash(&placed, Rect::from_center_size(c, vec2(74., 28.))) {
+        p.lie = Lie::Foot(spot(then.at));
+        while p.place(c.x, c.y).y > 160. && clash(&placed, Rect::from_center_size(c, vec2(74., 28.))) {
             c.y -= 4.;
         }
         match omen.loss {
@@ -536,14 +561,16 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
         // The one that will not let you fall.
         if let Some(a) = omen.brave.and_then(|id| s.units.iter().find(|a| a.id() == id)) {
-            let (from, to) = (a.at - vec2(0., 40.), spot(then.at) - vec2(0., 40.));
+            let (from, to) = ((a.at, 40.), (spot(then.at), 40.));
             dots(p, from, to, GOLD, 0.95, g.now);
+            p.lie = Lie::Foot(a.at);
             let top = head(p, a) - vec2(0., 8.);
             p.pic("ui/heart", top.x, top.y - 26. + pulse * 5., 36., 32., WHITE, 1.);
         }
     }
-    p.front(&format!("kit/{ground}-front"));
+    p.lie = Lie::Page;
     weather(p, g, ground, air, dark);
+    p.lie = Lie::Ground;
     scene::air(p, g, s);
     air_layer(p, s);
     // Somebody has something to say. Whoever wants to hear it again looks at the speaker.
@@ -560,8 +587,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down() && (omen.hurt.contains_key(&a.id()) || then.unit(a.id()).is_some_and(|u| u.hp < a.hp))) {
             placed.push(Rect::from_center_size(head(p, a) - vec2(0., 12.), vec2(110., 56.)));
         }
-        if k > 0. && g.noted.0.is_none() { let at = head(p, a); life::bubble(p, at, &w.text, k, &red, &placed) }
+        if k > 0. && g.noted.0.is_none() {
+            p.lie = Lie::Foot(a.at);
+            let at = head(p, a);
+            life::bubble(p, at, &w.text, k, &red, &placed)
+        }
     }
+    p.lie = Lie::Page;
     p.off = Vec2::ZERO;
     p.lens.1 = 1.;
     p.vignette(0.62);
@@ -680,7 +712,7 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         _ => vec3(2.1, 1.25, 0.42),
     };
     let mut l = Light {
-        room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![], sky: 150., grade: 1.,
+        room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![], sky: 330., grade: 1.,
         beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: (1. - 1.7 * dark).max(0.75 * dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
@@ -755,15 +787,19 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Rock) {
             let (c, k) = (spot(h), salt(h, 3));
             let (kind, w, tall) = block(place, k);
+            p.lie = Lie::Foot(c);
             p.mirror_of(&format!("kit/{place}-{kind}"), k / 7 % 2 == 0 && kind != "stone", c.x, c.y + 39., w, w * tall, l.at(c, 0.62), &pools);
         }
         for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
             let fig = puppet(a, g, p.art);
+            p.lie = Lie::Foot(a.at);
             p.mirror(&fig, a.at.y + 24., l.at(a.at, 0.8), &pools);
         }
+        p.lie = Lie::Ground;
     } }
     for h in Hex::all() {
         let (c, k) = (spot(h), salt(h, 3));
+        p.lie = Lie::Foot(c);
         match f.board.tile(h) {
             Tile::Rock => {
                 let (kind, w, tall) = block(place, k);
@@ -775,10 +811,14 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
     }
     for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
         let fig = puppet(a, g, p.art);
+        p.lie = Lie::Foot(a.at);
         p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 20., 0.8);
     }
+    p.lie = Lie::Ground;
     p.light(&l);
+    p.lie = Lie::Page;
     p.mist(&l, 0.05 + 0.2 * dark);
+    p.lie = Lie::Ground;
     for r in s.rings.iter().filter(|r| r.age >= 0.) {
         let k = (r.age / 0.5).min(1.);
         let w = r.size * (0.3 + 0.95 * (1. - (1. - k).powi(3)));
@@ -819,16 +859,20 @@ fn tonight(p: &mut Canvas, x: f32, y: f32, n: i32, c: u32) {
     p.pic("ui/moon", x - 21., y, 23., 23., WHITE, 1.);
     p.loud(x + 11., y, 25., c, 1., format!("-{n}"));
 }
-/// A thread of dots that runs from one place to another.
-fn dots(p: &mut Canvas, from: Vec2, to: Vec2, c: u32, a: f32, t: f32) {
+/// A thread of dots that runs from one place to another, each so high over the ground.
+fn dots(p: &mut Canvas, (from, low): (Vec2, f32), (to, high): (Vec2, f32), c: u32, a: f32, t: f32) {
     let len = from.distance(to);
+    let lie = p.lie;
     let n = (len / 21.) as i32;
     for i in 0..n {
         let k = (i as f32 + (t * 1.6).fract()) / n as f32;
-        let d = from.lerp(to, k) - vec2(0., (k * std::f32::consts::PI).sin() * len * 0.07);
+        let foot = from.lerp(to, k);
+        p.lie = Lie::Foot(foot);
+        let d = foot - vec2(0., low + (high - low) * k + (k * std::f32::consts::PI).sin() * len * 0.07);
         p.glyph(Icon::Dot, d.x, d.y + 1.5, 11., 10., 0x12060a, 0.6 * a);
         p.glyph(Icon::Dot, d.x, d.y, 8., 7.5, c, a * (k * 8.).min(1.));
     }
+    p.lie = lie;
 }
 /// A hunter eats and is something else afterwards. Everybody holds their breath.
 fn meal(p: &mut Canvas, g: &Game, a: &Actor, old: &Hunter, t: f32) {
@@ -936,7 +980,7 @@ fn site(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, i: usize, pulse: f32) {
 fn head(p: &Canvas, a: &Actor) -> Vec2 {
     let h = a.hunter.as_ref().unwrap();
     let y = a.at.y + 24. - tall(a, p.art) * crown(Some(h)) - 13. - a.lift - if h.body == Body::Moth { 14. } else { 0. };
-    vec2(a.at.x + a.lunge.x * 0.5, y.max(148.))
+    vec2(a.at.x + a.lunge.x * 0.5, y)
 }
 /// HP, level and gift over a hunter's head, then what your action and the night would take.
 #[expect(clippy::too_many_arguments)]
@@ -1012,6 +1056,7 @@ fn puff(p: &mut Canvas, x: &Puff) {
     }
     let k = x.age / x.life;
     let w = x.size.0 + (x.size.1 - x.size.0) * (1. - (1. - k) * (1. - k));
+    if !x.under { p.lie = Lie::Foot(x.at + AIR) }
     if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 0.6 * (1. - k)) }
     p.piece(x.cell, x.at.x, x.at.y, w, w * x.flat, x.angle, WHITE, 1. - span(k, 0.45, 0.55));
 }
@@ -1055,15 +1100,21 @@ fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32, dark: f32) {
     }
 }
 
+/// Whatever flies does so about this high over the ground.
+const AIR: Vec2 = vec2(0., 55.);
+/// Below this the page belongs to your skills.
+const FLOOR: f32 = 806.;
 /// Shots, sparks, rings and numbers.
 fn air_layer(p: &mut Canvas, s: &Show) {
     for x in s.puffs.iter().filter(|x| !x.under) {
         puff(p, x);
     }
+    let lie = |p: &mut Canvas, at: Vec2| p.lie = Lie::Foot(at + AIR);
     for b in s.bolts.iter().filter(|b| b.age >= 0.) {
         let k = b.age / b.life;
         let at = b.from.lerp(b.to, k) - vec2(0., (k * std::f32::consts::PI).sin() * if b.kind == Shot::Arrow { 16. } else { 34. });
         let dir = (b.to - b.from).normalize_or_zero();
+        lie(p, at);
         match b.kind {
             Shot::Arrow => {
                 p.line(at - dir * 74., at - dir * 20., 3., 0xfff0c8, 0.35);
@@ -1088,6 +1139,7 @@ fn air_layer(p: &mut Canvas, s: &Show) {
     }
     for b in &s.bits {
         let k = b.age / b.life;
+        lie(p, b.at);
         match b.cell {
             Some(c) => p.piece(c, b.at.x, b.at.y, b.size * 1.5, b.size * 1.5, b.angle, WHITE, 1. - span(k, 0.7, 0.3)),
             // A spark is as long as it is fast.
@@ -1100,6 +1152,7 @@ fn air_layer(p: &mut Canvas, s: &Show) {
     for x in &s.floats {
         let pop = 1. + 0.7 * (1. - (x.age / 0.12).min(1.)).powi(2);
         let y = x.at.y - 46. * ease(x.age / 0.9);
+        lie(p, x.at);
         p.loud(x.at.x, y, x.px * pop, x.col, 1. - span(x.age, 0.75, 0.4), &x.text);
     }
 }
