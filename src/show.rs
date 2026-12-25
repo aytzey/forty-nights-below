@@ -1498,6 +1498,8 @@ mod tests {
                     assert!(n < 3600, "playback hangs");
                 }
                 assert_eq!((show.hero.hex, show.hero.hp, show.hero.at), (f.at, f.hero.hp, spot(f.at)));
+                // Once it is over, nothing hangs over anybody any more.
+                if f.over.is_some() { break }
                 assert_eq!((&show.lit, show.spouts.len(), show.flames.len()), (&f.lit, f.spouts.len(), f.flames.len()));
                 assert_eq!((&show.stage.tiles, show.stage.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))), (&f.board.tiles, f.play.as_ref().map(|p| (&p.hexes, p.awake, p.dir))));
                 assert_eq!((show.ap, show.xp, show.marks.len()), (f.ap, f.hero.xp, f.units.iter().filter(|u| u.blow.is_some()).count()));

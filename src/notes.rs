@@ -39,7 +39,7 @@ fn note(key: Key, read: bool, at: Option<Vec2>, text: impl Into<String>) -> Opti
 /// The same with a golden hex to go to.
 fn go(key: Key, read: bool, h: Hex, text: impl Into<String>) -> Option<Note> {
     let (at, k) = far(spot(h));
-    note(key, read, Some(at - vec2(0., 40. * k)), text).map(|n| Note { hex: Some(h), ..n })
+    note(key, read, Some(at + vec2(0., 30. * k)), text).map(|n| Note { hex: Some(h), ..n })
 }
 /// Over the head of whoever stands there.
 fn over(u: &Unit) -> Option<Vec2> {
@@ -48,7 +48,7 @@ fn over(u: &Unit) -> Option<Vec2> {
     Some(at - vec2(0., (tall + 10.) * k))
 }
 /// Over the skills, where the eye is anyway. And under the leaves, when somebody stands down there.
-const LOW: Vec2 = vec2(800., 712.);
+const LOW: Vec2 = vec2(800., 744.);
 const HIGH: Vec2 = vec2(800., 158.);
 /// The button that ends the turn, and the one that takes you home, as battle/hud.rs draws them.
 const END: Option<Vec2> = Some(vec2(1475., 786.));
@@ -185,8 +185,10 @@ fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
 /// Where the strip hides nobody and no hex that counts.
 fn free(f: &Fight, n: &Note) -> Vec2 {
     let half = size(&n.text) * 0.5;
-    let hexes: Vec<Hex> = f.units.iter().map(|u| u.at).chain(red(f)).chain([f.at]).chain(n.hex).chain(f.track).chain(f.board.sites.iter().copied()).collect();
-    let on = |c: Vec2| hexes.iter().any(|&h| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && (at.y - c.y).abs() < half.y + 26. * k });
+    // Under everybody hangs a number.
+    let folk = f.units.iter().map(|u| u.at).chain([f.at]).map(|h| (h, 68.));
+    let hexes: Vec<(Hex, f32)> = folk.chain(red(f).into_iter().chain(n.hex).chain(f.track).chain(f.board.sites.iter().copied()).map(|h| (h, 30.))).collect();
+    let on = |c: Vec2| hexes.iter().any(|&(h, low)| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && at.y + low * k > c.y - half.y });
     (0..10).flat_map(|i| [-40., 40.].map(|x| LOW + vec2(x * i as f32, 0.))).filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
 }
 /// What you know once you have done `a`.
