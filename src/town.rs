@@ -114,6 +114,8 @@ impl Walker {
         !self.way.is_empty()
     }
 }
+/// What you hear after a piece is ordered: two more blows, and it is on you.
+const STROKES: [(f32, &str); 3] = [(0.42, "anvil"), (0.84, "anvil"), (2.5, "wear")];
 /// Words over somebody's head.
 struct Bubble {
     who: Talker,
@@ -227,6 +229,8 @@ impl Town {
         // Three parts fewer, and something new on you: that was the anvil.
         let new = run.hero.worn.into_iter().flatten().find(|i| !self.stock.1.contains(&Some(*i)) && self.stock.0[i.gift as usize] - run.camp.parts[i.gift as usize] == PIECE);
         if let Some(i) = new { self.made = Some((i, self.t)) }
+        // The first blow sounds with the click, the others follow it.
+        if let Some((_, from)) = self.made { self.sounds.extend(STROKES.into_iter().filter(|s| (was..self.t).contains(&(from + s.0))).map(|s| s.1)) }
         self.stock = (run.camp.parts, run.hero.worn);
         if was < 0.4 && self.t >= 0.4 && self.you.moves() { self.sounds.push("step") }
         // Everybody goes about their evening.
@@ -410,7 +414,9 @@ pub fn smoke(p: &mut Canvas, now: f32, x: f32, y: f32, k: f32) {
 }
 /// What somebody says, or the thing it holds up, on paper. The tail points at the head, and the rest leans towards the middle.
 fn bubble(p: &mut Canvas, head: Vec2, text: &str, got: Option<&Good>, a: f32, taken: &mut Vec<Rect>) {
-    let lines = if got.is_some() { vec![] } else { wrap(text, 25) };
+    // As narrow as it can be without one more line: no word stands alone on the last one.
+    let most = wrap(text, 25).len();
+    let lines = if got.is_some() { vec![] } else { (12..=25).map(|w| wrap(text, w)).find(|l| l.len() == most).unwrap_or_default() };
     let long = lines.iter().map(|l| p.art.letters.line(0, 18., l).wide).fold(0., f32::max);
     let size = if got.is_some() { vec2(108., 104.) } else { vec2(long * 1.3 + 40., (lines.len() as f32 * 23. + 36.) * 1.42) };
     let flip = head.x > 800.;
@@ -453,5 +459,51 @@ mod tests {
             assert!(t.folk.iter().chain(t.beasts.iter().map(|b| &b.1)).chain([&t.you]).all(|w| w.at.is_finite() && w.at.x > 100. && w.at.x < 1500. && w.at.y > 200. && w.at.y < 820.));
         }
         assert!(!t.you.moves() && t.beasts.len() == all(&run).len());
+    }
+    /// The village, its houses and the roads, in a poor winter and in a rich one, with the cursor everywhere.
+    #[test]
+    fn every_place_opens_and_leads_back() {
+        use crate::game::{Cmd, Game, Page};
+        let mut art = Art::new();
+        let mut g = Game::open(std::env::temp_dir().join(format!("nights-home-{}/nights-14.json", std::process::id())));
+        g.page = Page::Run;
+        for (hunt, rich) in [(2, false), (8, true), (10, true), (HUNTS, false), (HUNTS, true)] {
+            let mut run = Run::new(CLASSES[hunt as usize % 3], hunt as u64);
+            let h = |id: usize| Hunter { id: 100 + id as u32, age: id as i32 % 5, second: Some(GIFTS[(id + 2) % 6]), ..Hunter::new(0, BODIES[id % 6], Some(GIFTS[id / 2 % 6])) };
+            run.hunt = hunt;
+            run.beasts.clear();
+            if rich {
+                (run.lessons, run.camp.parts, run.camp.amber) = ([9; 6], [7; 6], 400);
+                run.wood = (0..12).map(h).collect();
+                run.camp.den = (20..20 + BEDS).map(h).collect();
+                run.beasts = vec![(h(30), true), (h(31), false)];
+                run.camp.bag = Item::all().skip(3).take(14).collect();
+                run.hero.worn = SLOTS.map(|slot| Some(Item { slot, gift: Gift::Swift }));
+                run.hero.tools = vec![Tool::Snare; POCKETS];
+            }
+            // The morning after a night in which nothing happened.
+            run.stage = Stage::Dusk(default());
+            run.proceed();
+            assert!(run.at_home());
+            g.town.enter(&run);
+            g.save.run = Some(run);
+            for at in [Place::Village, Place::Den, Place::Market, Place::Forge, Place::Roads] {
+                g.place = at;
+                for i in 0..60 {
+                    let corner = vec2(130., 838.);
+                    let mouse = if i == 0 { corner } else { vec2(80. + 160. * (i % 10) as f32, 75. + 150. * (i / 10) as f32) };
+                    (g.t, g.now) = (0.1 * i as f32, 3. + 0.1 * i as f32);
+                    let run = g.save.run.as_mut().unwrap();
+                    if i == 20 && at == Place::Forge && rich { assert!(run.forge(Item { slot: Slot::Charm, gift: Gift::Ember })) }
+                    g.town.update(0.1, run);
+                    let mut p = Canvas::new(&mut art, mouse, vec2(1600., 900.), 1.);
+                    match at { Place::Village => village(&mut p, &g), Place::Den => den(&mut p, &g), Place::Market => market(&mut p, &g), Place::Forge => forge(&mut p, &g), Place::Roads => roads(&mut p, &g) }
+                    assert!(p.sheet.corners.iter().all(|c| c.at[0].is_finite() && c.at[1].is_finite()));
+                    if mouse == corner && at != Place::Village { assert_eq!(p.hot, Some(Cmd::Place(Place::Village))) }
+                }
+                while art.ready.try_recv().is_ok() {}
+            }
+            assert_eq!(g.town.made().is_some(), rich);
+        }
     }
 }

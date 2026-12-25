@@ -713,8 +713,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         }
         // The rooms of the village stand ready before you walk in.
         if matches!(run.stage, Stage::Home) || run.hunt == 1 {
-            for n in village::FACES { art.get(&format!("folk/{n}-figure")); art.get(&format!("folk/{n}-large")); art.get(&format!("folk/{n}")); }
-            for n in ["anvil", "straw", "cart", "soup", "scaffold", "boards", "den-0", "den-1", "market-0", "market-1", "forge-0", "forge-1", "tower-0", "tower-1"] { art.get(&format!("village/{n}")); }
+            for n in village::FACES { art.get(&format!("folk/{n}-figure")); art.get(&format!("folk/{n}-large")); }
+            for n in ["straw", "cart", "soup", "den-1", "market-1", "forge-1", "tower-1"] { art.get(&format!("village/{n}")); }
             art.get("fields/village");
         }
         if matches!(run.stage, Stage::Home) {

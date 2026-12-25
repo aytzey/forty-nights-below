@@ -1,5 +1,5 @@
 //! The village, and everything between two hunts.
-use crate::{battle::*, game::*, pages::{figure, ground_shadow, told, trail}, paint::*, show::*};
+use crate::{battle::*, game::*, pages::{figure, ground_shadow, trail}, paint::*, show::*};
 use crate::kit::*;
 use nights_rules::*;
 use std::cmp::Reverse;
@@ -59,7 +59,7 @@ fn amber(p: &mut Canvas, x: f32, y: f32, s: f32, c: u32, n: impl ToString) {
 }
 /// How much amber you have.
 fn purse(p: &mut Canvas, run: &Run) {
-    p.rect(100., 44., 130., 46., INK, 0.7);
+    p.pic("gen/glow", 104., 44., 300., 130., 0x04090d, 0.85);
     amber(p, 66., 44., 28., BONE, run.camp.amber);
 }
 /// Plain words that stay sharp on a painting.
@@ -71,9 +71,12 @@ fn say(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, align: i8, v: impl ToStr
 /// Several lines of them, and where the last one stands.
 #[expect(clippy::too_many_arguments)]
 fn tell(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, align: i8, wide: usize, v: &str) -> f32 {
-    let lines = wrap(v, wide);
-    for (i, l) in lines.iter().enumerate() { say(p, x, y + i as f32 * px * 1.25, px, c, align, l) }
-    y + (lines.len() - 1) as f32 * px * 1.25
+    let mut at = y;
+    for (i, l) in wrap(v, wide).iter().enumerate() {
+        at = y + i as f32 * px * 1.25;
+        say(p, x, at, px, c, align, l);
+    }
+    at
 }
 /// Pictures and words in one centred row.
 enum Bit<'a> {
@@ -103,9 +106,6 @@ pub fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
     let w = p.art.letters.line(1, px, text).wide + 24.;
     p.rect(x, y, w, px * 1.55, INK, 0.72);
     say(p, x, y - 1., px, c, 0, text);
-}
-fn lower(v: &str) -> String {
-    v[..1].to_lowercase() + &v[1..]
 }
 /// How high the head is, as a part of the cell.
 fn head(h: &Hunter) -> f32 {
@@ -176,7 +176,7 @@ pub fn village(p: &mut Canvas, g: &Game) {
     p.hour = Some(light);
     // The Hart sinks: every night the dark below stands a little higher.
     let night = run.night() as f32;
-    p.glyph(Icon::ShadeBottom, 800., 740., 5000., 200. + 9. * night, 0x040a10, 0.35 + 0.012 * night);
+    p.glyph(Icon::ShadeBottom, 800., 790. - 4.5 * night, 5000., 240. + 9. * night, 0x040a10, 0.35 + 0.012 * night);
     for i in 0..26 {
         let k = (g.now * (0.05 + 0.02 * (i % 3) as f32) + i as f32 * 0.618).fract();
         p.glow((i as f32 * 127.) % 1600. + (g.now * 0.5 + i as f32).sin() * 30., k * 900., 8. + (i % 3) as f32 * 4., 0xe8f0ff, 0.5);
@@ -248,12 +248,18 @@ fn worth(run: &Run, prize: &Prize) -> (String, String) {
         Prize::Good(q @ Good::Amber(_)) => (q.name(), format!("You have {}.", run.camp.amber)),
         Prize::Good(q) => (q.name(), q.text()),
         Prize::Heart(k) => (format!("{k} more max HP"), "For good.".into()),
-        Prize::Cub(h) => (format!("{}, {}", h.name, title(h).to_lowercase()), format!("At your side it lends your attack: {}.", lower(lends(h).graft()))),
+        Prize::Cub(h) => (format!("{}, {}", h.name, title(h).to_lowercase()), String::new()),
     }
 }
 /// The trait a beast at your side gives your attack.
 fn lends(h: &Hunter) -> Gift {
     h.gift.unwrap_or(h.body.gift())
+}
+/// Your attack with a trait on it, in two pictures.
+fn gives(p: &mut Canvas, run: &Run, gift: Gift, x: f32, y: f32, s: f32) {
+    p.badge(skill_icon(run.hero.class.kit()[0]), x, y, s, WHITE);
+    p.badge(gift_icon(gift), x + s * 1.42, y, s, WHITE);
+    p.cap(x + s * 0.71, y - 1., s * 0.5, GOLD, "+");
 }
 /// Tonight's hunts, each a window onto its stage, and below them everybody who waits out there.
 pub fn roads(p: &mut Canvas, g: &Game) {
@@ -271,8 +277,10 @@ pub fn roads(p: &mut Canvas, g: &Game) {
     }
     let pack: Vec<&Hunter> = run.wood.iter().filter(|h| !run.elder() || Some(h.id) != run.heir().map(|e| e.id)).collect();
     p.pic("gen/glow", 800., 548., 2100., 190., 0x05090d, 0.9);
-    becoming(p, &pack, 800., 548.);
-    herd(p, g, &pack, marked);
+    match herd(p, g, &pack, marked) {
+        Some(h) => about(p, h, 800., 548.),
+        None => becoming(p, &pack, 800., 548.),
+    }
     back(p);
 }
 /// One hunt: what you do there, what you get for it, and what else happens. True under the cursor.
@@ -285,7 +293,11 @@ fn card(p: &mut Canvas, g: &Game, run: &Run, r: &Road, i: usize, x: f32) -> bool
     p.rect(x, top + 195., W + 6., 396., if over { GOLD } else { BRASS }, 1.);
     window(p, run, r, x, top + 135., W, 270., 1000., if over { WHITE } else { 0xe4e6ec });
     aim(p, g, run, r, x, top + 246.);
-    if over { p.tip = Some((r.goal.name().into(), r.goal.text().into())) }
+    // What to do there, on the sky above the thing itself.
+    if over {
+        p.glyph(Icon::ShadeTop, x, top + 50., W, 100., 0x05090d, 0.75);
+        tell(p, x - W * 0.5 + 18., top + 26., 18., BONE, -1, 36, r.goal.text());
+    }
     // What else happens there.
     if let Some(s) = r.scene {
         let (sx, sy) = (x + W * 0.5 - 64., top + 46.);
@@ -316,6 +328,7 @@ fn card(p: &mut Canvas, g: &Game, run: &Run, r: &Road, i: usize, x: f32) -> bool
     let (name, text) = worth(run, prize);
     say(p, words, foot + 55., 19., GOLD, -1, name);
     tell(p, words, foot + 80., 16., MILK, -1, 40, &text);
+    if let Prize::Cub(h) = prize { gives(p, run, lends(h), words + 18., foot + 90., 34.); say(p, words + 92., foot + 90., 16., MILK, -1, lends(h).graft()) }
     p.key(x + W * 0.5 - 20., foot + 100., &(i + 1).to_string());
     over
 }
@@ -343,12 +356,12 @@ fn single(p: &mut Canvas, g: &Game, run: &Run, r: &Road) {
     p.rect(x, y, w + 12., tall + 12., 0x05090d, 1.);
     p.rect(x, y, w + 6., tall + 6., if over { GOLD } else { BRASS }, 1.);
     window(p, run, r, x, y, w, tall, 1672., WHITE);
-    p.stamp("gen/fade", None, 660., y, tall, 260., std::f32::consts::FRAC_PI_2, 0x06121a, 0.86);
-    p.rect(1170., y, 760., tall, 0x06121a, 0.86);
     let (sheet, size) = wear(&h, p.art);
     let size = size * if last { 1.42 } else { 1.95 };
     let (fx, fy) = (380., y + tall * 0.5 - 30.);
     p.glow(fx, fy - size * 0.4, 700., if last { BONE } else { CORAL }, 0.35);
+    p.stamp("gen/fade", None, 600., y, tall, 380., std::f32::consts::FRAC_PI_2, 0x06121a, 0.86);
+    p.rect(1170., y, 760., tall, 0x06121a, 0.86);
     ground_shadow(p, fx, fy, size * 0.62, 1.);
     p.puppet(&Puppet { glow: (if last { BONE } else { CORAL }, 0.6), ..figure(sheet, fx, fy + 8., size, 1., g.now) });
     if !last { p.pic("props/crown", fx + size * 0.08, fy - size * head(&h) - 10., 92., 62., WHITE, 1.) }
@@ -411,6 +424,17 @@ fn drift(pack: &[&Hunter]) -> Option<(Gift, String, Option<(Way, String)>)> {
         (w, if m == n { format!("{what} them all double.") } else { format!("{what} {} of them double.", COUNT[m.min(12)].to_lowercase()) })
     })))
 }
+/// One of them: its traits, and how to hurt it.
+fn about(p: &mut Canvas, h: &Hunter, x: f32, y: f32) {
+    let mut bits = vec![Bit::Say(&h.name, BONE)];
+    bits.extend(h.gifts().map(Bit::Gift));
+    for (much, word, c) in [(2, " Hurts it double", GOLD), (0, " Can't hurt it", MILK)] {
+        let ways: Vec<Bit> = WAYS.into_iter().filter(|&w| h.takes(w) == much).map(Bit::Way).collect();
+        if !ways.is_empty() { bits.push(Bit::Say(word, c)) }
+        bits.extend(ways);
+    }
+    row(p, x, y, 23., &bits);
+}
 fn becoming(p: &mut Canvas, pack: &[&Hunter], x: f32, y: f32) {
     let Some((gift, now, soft)) = drift(pack) else { return };
     let mut bits = vec![Bit::Gift(gift), Bit::Say(&now, BONE)];
@@ -418,19 +442,19 @@ fn becoming(p: &mut Canvas, pack: &[&Hunter], x: f32, y: f32) {
     row(p, x, y, 23., &bits);
 }
 /// Everybody who waits out there, the oldest in front and in the middle.
-fn herd(p: &mut Canvas, g: &Game, pack: &[&Hunter], marked: Option<u32>) {
+fn herd<'a>(p: &mut Canvas, g: &Game, pack: &[&'a Hunter], marked: Option<u32>) -> Option<&'a Hunter> {
     let mut all = pack.to_vec();
     all.sort_by_key(|h| (Reverse(h.age), Reverse(h.max_hp()), h.id));
-    let front = if all.len() > 6 { all.len().div_ceil(2) } else { all.len() };
-    let mut seen = None;
+    let front = if all.len() > 5 { all.len().div_ceil(2) } else { all.len() };
+    let (mut seen, mut learned) = (None, vec![]);
     for (i, h) in all.iter().enumerate().rev() {
         let behind = i >= front;
         let (k, m) = if behind { (i - front, all.len() - front) } else { (i, front) };
         // From the middle outwards, one to the right, one to the left.
         let k = if k % 2 == 1 { (m - 1) / 2 + k.div_ceil(2) } else { (m - 1) / 2 - k / 2 };
-        let gap = 218.;
+        let gap = if all.len() > 5 { 218. } else { 262. };
         let x = 840. + (k as f32 - (m - 1) as f32 * 0.5 + if behind && m == front { 0.5 } else { 0. }) * gap;
-        let (y, size) = if behind { (690., 0.8) } else if all.len() > 6 { (808., 1.) } else { (802., 1.18) };
+        let (y, size) = if behind { (698., 0.76) } else if all.len() > 5 { (808., 1.) } else { (802., 1.18) };
         let (sheet, tall) = wear(h, p.art);
         let tall = tall * size;
         let a = span(g.t, 0.04 * i as f32, 0.35);
@@ -442,13 +466,14 @@ fn herd(p: &mut Canvas, g: &Game, pack: &[&Hunter], marked: Option<u32>) {
         if p.inside(x, y - tall * head(h) * 0.5, gap * 0.8, tall * head(h)) { seen = Some((*h, f.clone())) }
         p.puppet(&f);
         let gifts: Vec<Gift> = h.gifts().skip(1).collect();
-        for (j, &q) in gifts.iter().enumerate() { p.badge(gift_icon(q), x + (j as f32 - (gifts.len() - 1) as f32 * 0.5) * 34., y + 21., 30. * a, if behind { 0xd0d6e0 } else { WHITE }) }
+        for (j, &q) in gifts.iter().enumerate() { learned.push((q, x + (j as f32 - (gifts.len() - 1) as f32 * 0.5) * 34., y + 21., 30. * a)) }
     }
+    for (q, x, y, s) in learned { p.badge(gift_icon(q), x, y, s, WHITE) }
     // The one under the cursor steps in front of the others.
-    if let Some((h, f)) = seen {
+    seen.map(|(h, f)| {
         p.puppet(&Puppet { glow: (GOLD, 0.9), tint: WHITE, ..f });
-        p.tip = Some((h.name.clone(), told(h)));
-    }
+        h
+    })
 }
 
 // ---- the den
@@ -474,13 +499,15 @@ pub fn den(p: &mut Canvas, g: &Game) {
         say(p, 1110., 690., 24., BONE, 0, "Nobody sleeps here yet.");
         say(p, 1110., 722., 19., MILK, 0, "Open a cage or set a snare, and somebody will.");
     }
-    // Bly has been sitting with them.
+    // Bly has been sitting with them, as long as there was room.
     let bly = figure("folk/bly-figure".into(), 742., 606., 330., if run.camp.den.is_empty() { -1. } else { 1. }, g.now);
-    ground_shadow(p, 742., 600., 120., 1.);
-    p.puppet(&Puppet { now: if g.t < 1.3 { 3 } else { 2 }, ..bly });
+    if mine + run.camp.den.len() as f32 <= 4. {
+        ground_shadow(p, 742., 600., 120., 1.);
+        p.puppet(&Puppet { now: if g.t < 1.3 { 3 } else { 2 }, ..bly });
+    }
     let n = run.camp.den.len() as f32;
     for (i, h) in run.camp.den.iter().enumerate() {
-        let x = 1130. + (i as f32 - (n - 1.) * 0.5) * 226.;
+        let x = 1130. + (i as f32 - (n - 1.) * 0.5) * (904. / n).min(290.);
         beast(p, g, run, h, x, 690. - (i % 2) as f32 * 46., 1.4 - (i % 2) as f32 * 0.12, false);
     }
     back(p);
@@ -506,13 +533,11 @@ fn beast(p: &mut Canvas, g: &Game, run: &Run, h: &Hunter, x: f32, y: f32, k: f32
         let t = (since - 0.09 * i as f32) / 1.1;
         if (0. ..1.).contains(&t) { p.pic("ui/heart", x + (i as f32 - 2.) * 34. + (t * 6. + i as f32).sin() * 8., y - size * head(h) + 20. - t * 90., 30., 30., WHITE, (1. - t).min(t * 6.)) }
     }
-    if over { p.tip = Some((h.name.clone(), told(h) + if h.minas() { "\nIt was Mina's." } else { "" })) }
+    if over { say(p, 800., 116., 21., GOLD, 0, format!("{}, {}.{}", h.name, title(h).to_lowercase(), if h.minas() { " It was Mina's." } else { "" })) }
     let (attack, gift) = (run.hero.class.kit()[0], lends(h));
     say(p, x, 732., 23., if mine { TEAL } else { BONE }, 0, &h.name);
     // Your attack with its trait on it.
-    p.badge(skill_icon(attack), x - 32., 772., 44., WHITE);
-    p.badge(gift_icon(gift), x + 32., 772., 44., WHITE);
-    p.cap(x, 771., 22., GOLD, "+");
+    gives(p, run, gift, x - 32., 772., 45.);
     let (text, c) = match gift {
         g if run.hero.worn[Slot::Hand as usize].is_some_and(|i| i.gift == g) => ("Your gloves do that already".to_string(), GRAY),
         Gift::Shell if attack.push() == 0 => (format!("Nothing. {} pushes nobody", attack.name()), GRAY),
@@ -532,7 +557,7 @@ pub fn market(p: &mut Canvas, g: &Game) {
     p.puppet(&Puppet { now: if g.t < 1.4 { 3 } else if (g.now * 0.12).fract() < 0.5 { 1 } else { 2 }, ..figure("folk/tamsin-figure".into(), 372., 800., 560., 1., g.now) });
     p.stamp("fields/in-market", Some(Rect::new(256., 706., 1672., 941.)), 1000., 794., 1368.5, 227.2, 0., WHITE, 1.);
     for (i, w) in run.camp.shelf.iter().enumerate() {
-        let (x, y) = (578. + (i % 3) as f32 * 318., 262. + (i / 3) as f32 * 212.);
+        let (x, y) = (572. + (i % 3) as f32 * 326., 262. + (i / 3) as f32 * 212.);
         if i % 3 == 0 { shelf(p, 976., y + 86.) }
         let Some(w) = w else { say(p, x + 60., y + 10., 22., GRAY, 0, "Sold"); continue };
         let can = run.buys(i);
@@ -541,7 +566,7 @@ pub fn market(p: &mut Canvas, g: &Game) {
         good(p, w, x, y - if over { 4. } else { 0. }, 132., if can { WHITE } else { 0x9a9fa4 });
         let left = x + 82.;
         let low = tell(p, left, y - 52., 20., if over { GOLD } else { BONE }, -1, 16, &w.name());
-        tell(p, left, low + 23., 16., MILK, -1, 22, &worth(run, &Prize::Good(*w)).1);
+        tell(p, left, low + 23., 16., MILK, -1, 21, &worth(run, &Prize::Good(*w)).1);
         amber(p, left + 14., y + 54., 24., if can { BONE } else { CORAL }, w.worth());
         if !can && w.worth() <= run.camp.amber { say(p, left + 72., y + 54., 15., CORAL, -1, "Pockets full") }
     }
@@ -580,7 +605,7 @@ pub fn forge(p: &mut Canvas, g: &Game) {
     let made = g.town.made();
     // Orrin at his anvil. He swings harder when there is something to make.
     let beat = |t: f32, long: f32| { let k = (t / long).fract(); if k < 0.55 { (1, 2, (k * 7.).min(1.)) } else { (2, 1, ((k - 0.55) * long * 14.).min(1.)) } };
-    let mut o = figure("folk/orrin-figure".into(), 440., 742., 470., -1., g.now);
+    let mut o = figure("folk/orrin-figure".into(), 446., 716., 500., -1., g.now);
     (o.now, o.was, o.mix) = match made { Some((_, t)) if t < STROKES * 0.42 => beat(t, 0.42), _ if g.t < 1.2 => (3, 0, (g.t * 6.).min(1.)), _ => (0, 3, 1.) };
     p.puppet(&o);
     p.glyph(Icon::ShadeBottom, 800., 760., 5000., 330., 0x07090b, 0.95);
@@ -667,7 +692,7 @@ fn birth(p: &mut Canvas, i: Item, t: f32, to: Vec2) {
             let a = -0.2 - (j as f32 * 0.618 + k as f32 * 0.3).fract() * 2.74;
             let v = 260. + 240. * (j as f32 * 0.414).fract();
             let at = anvil + vec2(a.cos(), a.sin()) * v * hit + vec2(0., 620. * hit * hit);
-            p.spark(at.x, at.y, 20. * (1. - hit), 1. - hit / 0.6);
+            p.spark(at.x, at.y, 34. * (1. - hit), 1. - hit / 0.6);
         }
     }
     let up = span(t, whole, 0.35);
@@ -679,6 +704,8 @@ fn birth(p: &mut Canvas, i: Item, t: f32, to: Vec2) {
         // Glowing iron first, then what it is.
         let hot = 1. - span(t, whole - 0.1, 0.5);
         p.glow(at.x, at.y, tall * 3., 0xffb45a, 0.4 + 0.6 * hot);
+        let ring = (t - whole - 0.25) / 0.5;
+        if (0. ..1.).contains(&ring) { p.pic("gen/wave", mid.x, mid.y, 300. + 700. * ease(ring), 300. + 700. * ease(ring), 0xffd890, 1. - ring) }
         piece(p, &i, at.x, at.y, tall, WHITE, GOLD);
         p.pic("gen/white", at.x, at.y, tall * 0.75, tall, 0xffc878, 0.85 * hot);
         p.whisper(800., 556., 44., GOLD, up * (1. - go), i.name());
