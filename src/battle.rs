@@ -55,10 +55,10 @@ pub fn title(h: &Hunter) -> String {
 /// Below this the page belongs to your skills.
 const FLOOR: f32 = 796.;
 /// Where you could go. Deep, because the ground is light.
-const DEEP: u32 = 0x0a7f88;
+const DEEP: u32 = 0x0e979d;
 /// How big a hunter is painted. The leader towers over the rest.
 fn tall(a: &Actor, art: &Art) -> f32 {
-    a.hunter.as_ref().map_or(0., |h| wear(h, art).1) * if a.crowned && a.hunter.as_ref().is_some_and(|h| h.body != Body::Hart) { 1.24 } else { 1. }
+    a.hunter.as_ref().map_or(0., |h| wear(h, art).1) * if a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) { 1. } else if a.crowned { 1.12 } else { 0.94 }
 }
 fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let (sheet, h) = match &a.hunter {
@@ -161,9 +161,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let shaken = plan.is_some_and(|p| matches!(p.act, Act::Use(i, _) if f.skills()[i].skill == Skill::Quake));
     // Until the title has gone the board keeps quiet.
     let intro = s.over.is_none() && s.turn == 1 && s.since < 3. && g.t < TITLE;
+    // Nor does it speak when all is over.
+    let quiet = intro || s.over.is_some();
     let light = ground_layer(p, g, f, s, ground, dark.min(1.));
     let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
-    if !intro { borders(p, &reach.iter().map(|r| r.0).collect::<Vec<_>>(), &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..])) }
+    if !quiet { borders(p, &reach.iter().map(|r| r.0).collect::<Vec<_>>(), &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..])) }
     scene::ground(p, g, f, s);
     if let Some(h) = f.track.filter(|_| s.dusk < 0.5 && next.is_none()) { tracks(p, h, g.now) }
     for h in Hex::all() {
@@ -307,7 +309,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     p.lie = Lie::Ground;
     // Bodies hide red hexes. The line shows through them.
-    if !intro { outline(p, &red, 0xff4a2c, 0.16) }
+    if !quiet { outline(p, &red, 0xff4a2c, 0.16) }
     if next.is_none() {
         scene::ghosts(p, g, then, s, ground, &light);
         if play { scene::pull(p, g, s) }
@@ -344,7 +346,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
     }
     // Whose blow it is.
-    let now = play && next.is_none() && !intro;
+    let now = play && next.is_none() && !quiet;
     for (id, hexes, age) in marks.iter().filter(|_| now) {
         let Some((u, b)) = then.unit(*id).and_then(|u| Some((u, u.blow?))) else { continue };
         let col = side(then, *id);
@@ -365,7 +367,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             }
             _ => {
                 let d = from.lerp(next, 0.5);
-                p.stamp("ui/blow", None, d.x, d.y, 50., 50., (next - from).to_angle(), if u.friend { GOLD } else { col }, a.max(0.4));
+                wedge(p, d, 50., next - from, if u.friend { GOLD } else { col }, a.max(0.4));
             }
         }
     }
@@ -376,7 +378,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             let (a, b) = (spot(a), spot(b));
             p.pic("gen/ring", b.x, b.y, HEX.x, HEX.y, GOLD, 0.95);
             p.line(a, b, 5., GOLD, 0.7);
-            p.arrow(b.x, b.y, 36., (b - a).to_angle(), GOLD, 1.);
+            wedge(p, b, 44., b - a, GOLD, 1.);
         }
     }
     if let (Some(plan), true) = (plan, now) { after(p, g, f, s, plan) }
@@ -385,7 +387,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let (a, b) = (spot(then.at), spot(h));
         p.pic("gen/ring", b.x, b.y, HEX.x * 0.9, HEX.y * 0.9, CORAL, 0.7 + 0.3 * pulse);
         p.line(a, b, 5., CORAL, 0.6);
-        p.arrow(b.x, b.y, 36., (b - a).to_angle(), CORAL, 1.);
+        wedge(p, b, 44., b - a, CORAL, 1.);
     }
     for &h in omen.breaks.iter().filter(|_| now) {
         let c = spot(h);
@@ -402,9 +404,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     {
         let c = spot(h);
         p.lie = Lie::Foot(c);
-        p.arrow(c.x, c.y - 142. + pulse * 9., 44., std::f32::consts::FRAC_PI_2, GOLD, 1.);
+        wedge(p, c - vec2(0., 146. - pulse * 9.), 46., Vec2::Y, GOLD, 1.);
     }
-    if !intro { numbers(p, g, f, s, plan, omen, now, over) }
+    if !quiet { numbers(p, g, f, s, plan, omen, now, over) }
     p.lie = Lie::Page;
     weather(p, g, ground, air, dark);
     p.lie = Lie::Ground;
@@ -452,8 +454,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Tile::Ground => None,
         };
     }
-    if !intro { hud(p, g, f, s, play) }
-    if s.over.is_none() && !intro { scene::chip(p, f, s) }
+    if !quiet {
+        hud(p, g, f, s, play);
+        scene::chip(p, f, s);
+    }
     scene::rear(p, f, s);
     if let Some(u) = over.and_then(|h| f.unit_at(h)) { card(p, f, then, omen, u) }
     match s.over {
@@ -464,6 +468,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
 }
 /// The White Hart itself.
 fn shines(a: &Actor) -> bool { a.crowned && a.gone.is_none() && a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) }
+/// A solid arrow with a dark edge, for the ground.
+fn wedge(p: &mut Canvas, at: Vec2, s: f32, d: Vec2, c: u32, a: f32) {
+    p.stamp("ui/blow", None, at.x, at.y, s, s, d.to_angle(), c, a);
+}
 /// The light round the Hart: a pale sun behind it, and slow rays.
 fn halo(p: &mut Canvas, a: &Actor, t: f32) {
     p.lie = Lie::Foot(a.at);
@@ -497,9 +505,9 @@ fn borders(p: &mut Canvas, reach: &[Hex], red: &[Hex], looked: Option<&[Hex]>) {
     for &h in reach { full(p, "gen/hex", h, 1., DEEP, 0.11) }
     outline(p, reach, DEEP, 1.);
     // When nearly everything is red, the pattern would be all you see.
-    let quiet = if red.len() > 16 { 0.42 } else { 1. };
+    let thin = if red.len() > 16 { 0.42 } else { 1. };
     for h in Hex::all().filter(|h| red.contains(h)) {
-        full(p, "ui/danger", h, 1., 0xff3d22, quiet * if looked.is_some_and(|l| !l.contains(&h)) { 0.4 } else { 1. });
+        full(p, "ui/danger", h, 1., 0xff3d22, thin * if looked.is_some_and(|l| !l.contains(&h)) { 0.4 } else { 1. });
         for d in (0..6).filter(|&d| !red.contains(&h.step(d))) { full(p, &format!("gen/bank{d}"), h, 1., 0xff2a10, 0.4) }
     }
     outline(p, red, 0xf02a12, 1.);
@@ -552,7 +560,7 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
     };
     let mut l = Light {
         room: day.lerp(night, dark), sun: 0.36 * (1. - dark), lamps: vec![], sky: 330., grade: 0.4,
-        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: (1. - 1.7 * dark).max(0.75 * dark),
+        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.7 * (1. - 1.7 * dark).max(dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
     l.lamps.push((s.hero.at, 330., 0.1 + 0.55 * dark, 0xffd9a8));

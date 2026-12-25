@@ -45,7 +45,8 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
     };
     let won = f.quest == Quest::Won;
     let now = g.run().map_or(1, |r| r.night());
-    p.pic("gen/glow", 200., 40., 1500., 420., INK, 1.);
+    p.stamp("gen/fade", None, 800., 60., 5000., 120., 0., INK, 0.6);
+    p.pic("gen/glow", 200., 50., 1700., 420., INK, 1.);
     p.pic("ui/moon", 42., 42., 34., 34., WHITE, 1.);
     p.left(68., 42., 22., MILK, format!("Night {now}"));
     let x = if now > 9 { 168. } else { 156. };
@@ -62,11 +63,12 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             p.tip = Some((format!("{} turns before the dark", (f.night - s.turn + 1).max(0)), "After that it takes more HP from you every turn.".into()));
         }
     } else {
-        p.pic("ui/moon-off", 42., 82., 28., 28., WHITE, 1.);
-        p.left(66., 82., 21., CORAL, format!("The dark takes {} HP this turn", 2 * (s.turn - f.night)));
+        pill(p, vec2(196., 86.), 344., 38., CORAL);
+        p.pic("ui/moon-off", 44., 86., 26., 26., WHITE, 1.);
+        p.left(66., 85., 20., 0xffa48e, format!("The dark takes {} HP this turn", 2 * (s.turn - f.night)));
     }
     if !f.coming.is_empty() && s.over.is_none() {
-        let x = if s.turn <= f.night { 60. + f.night as f32 * 30. } else { 360. };
+        let x = if s.turn <= f.night { 60. + f.night as f32 * 30. } else { 404. };
         p.glyph(Icon::Claw, x, 82., 28., 24., MILK, 0.9);
         p.left(x + 22., 82., 19., MILK, format!("{} more in the wood", f.coming.len()));
         if p.inside(x + 100., 82., 230., 32.) { p.tip = Some(("Still in the wood".into(), "One comes out every turn, where the tracks are.".into())) }
@@ -294,10 +296,10 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
     let (does, c) = intent(f, then, omen, u);
     let (does, texts) = (wrap(&does, 36), gifts.iter().map(|g| wrap(g.text(), 34)).collect::<Vec<_>>());
     let tall = 96. + gifts.iter().zip(&texts).map(|(&g, t)| 49. + 21. * t.len() as f32 + 30. * flawed(h, g) as i32 as f32).sum::<f32>() + 30. + 24. * does.len() as f32;
-    let x = if far(spot(u.at)).0.x > 800. { W * 0.5 + 18. } else { 1582. - W * 0.5 };
+    let x = if far(spot(u.at)).0.x > 1110. { W * 0.5 + 18. } else { 1582. - W * 0.5 };
     let (top, left) = (if x < 800. { 146. } else { 82. }, x - W * 0.5 + 20.);
     p.slab(x, top + tall * 0.5, W, tall);
-    p.title_left(left, top + 32., 32., if u.crowned { GOLD } else { BONE }, &h.name);
+    p.title_left(left, top + 32., if h.name.len() > 12 { 27. } else { 32. }, if u.crowned { GOLD } else { BONE }, &h.name);
     let rank = if h.body == Body::Hart { "The last hunt".into() } else { title(h) };
     p.left(left, top + 66., 18., if u.friend { TEAL } else { GRAY }, match () { _ if u.friend => format!("{rank}, yours"), _ if u.crowned && f.board.goal == Goal::Elder => format!("{rank}, the Elder"), _ => rank });
     p.pic("ui/heart", x + W * 0.5 - 98., top + 34., 28., 28., WHITE, 1.);
@@ -320,7 +322,8 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
 }
 /// A dark ribbon across the page with soft edges, for words that count.
 pub(super) fn band(p: &mut Canvas, y: f32, h: f32, a: f32) {
-    p.pic("gen/glow", 800., y, 4200., h * 2.6, INK, (a * 1.25).min(1.));
+    // Twice, because one soft shade leaves too much of the picture.
+    for _ in 0..2 { p.pic("gen/glow", 800., y, 6000., h * 3.6, INK, a) }
 }
 /// Who waits here, as the hunt begins.
 pub(super) fn opening(p: &mut Canvas, f: &Fight, t: f32) {
@@ -335,9 +338,9 @@ pub(super) fn opening(p: &mut Canvas, f: &Fight, t: f32) {
         Some(h) if h.age > 0 => format!("{} is back, and has grown", h.name),
         _ => f.board.goal.text().into(),
     };
-    band(p, 222., 150., 0.74 * a);
-    p.whisper(800., 200., 64., BONE, a, big);
-    p.whisper(800., 262., 26., GOLD, a, line);
+    band(p, 176., 150., 0.95 * a);
+    p.whisper(800., 150., 68., BONE, a, big);
+    p.whisper(800., 218., 28., 0xffdf9a, a, line);
 }
 /// How the hunt ended, and what the wood takes from it.
 pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
@@ -350,16 +353,16 @@ pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
     };
     let ways: Vec<(Way, usize)> = WAYS.into_iter().map(|w| (w, f.dead.iter().filter(|d| d.1 == w).count())).filter(|w| w.1 > 0).collect();
     let row = !ways.is_empty() && o != Outcome::Dead;
-    band(p, if row { 268. } else { 222. }, if row { 246. } else { 150. }, 0.78 * a);
-    p.whisper(800., 200., 64., c, a, word);
-    p.whisper(800., 262., 26., BONE, a, line);
+    band(p, if row { 216. } else { 176. }, if row { 210. } else { 150. }, 0.95 * a);
+    p.whisper(800., 150., 68., c, a, word);
+    p.whisper(800., 218., 27., BONE, a, line);
     if !row { return }
     for (i, (w, n)) in ways.iter().enumerate() {
         let k = span(t, 0.5 + 0.18 * i as f32, 0.25);
         let x = 800. + (i as f32 - (ways.len() - 1) as f32 * 0.5) * 230.;
-        if k > 0. { p.loud(x - 84., 340., 34., BONE, k, format!("{n}")) }
-        emblem(p, *w, x - 36., 340., 64. * (1.4 - 0.4 * k), k);
-        p.arrow(x + 14., 340., 26., 0., GOLD, k);
-        if k > 0. { p.badge(gift_icon(w.gift()), x + 60., 340., 52. * k, WHITE) }
+        if k > 0. { p.loud(x - 84., 296., 34., BONE, k, format!("{n}")) }
+        emblem(p, *w, x - 36., 296., 64. * (1.4 - 0.4 * k), k);
+        p.arrow(x + 14., 296., 26., 0., GOLD, k);
+        if k > 0. { p.badge(gift_icon(w.gift()), x + 60., 296., 52. * k, WHITE) }
     }
 }
