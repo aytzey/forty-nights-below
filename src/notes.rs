@@ -24,8 +24,9 @@ pub struct Note {
 }
 /// Seconds a line has to be up before it counts as read.
 pub const READ: f32 = 1.5;
-/// A few words, or two lines of about the same length: a small slip finds a free place more easily than a long one.
+/// One short sentence, or two lines of about the same length: a small slip finds a free place more easily than a long one.
 fn rows(text: &str) -> Vec<String> {
+    if text.len() < 60 && !text.contains(". ") { return vec![text.into()] }
     // Best of all, each line is a sentence.
     let halves = text.match_indices(". ").map(|(i, _)| [&text[..=i], &text[i + 2..]]).min_by_key(|h| h[0].len().max(h[1].len()));
     if let Some(h) = halves.filter(|h| h.iter().all(|s| s.len() < 42)) { return h.map(String::from).to_vec() }
@@ -102,7 +103,7 @@ pub fn now(g: &Game) -> Option<Note> {
         Stage::Dusk(d) if d.born.iter().any(|b| b.why.is_some()) => page(Key::Night, 2.4, vec2(800., 84.), "The wood learns from you. However you kill them, their children are born with an answer."),
         Stage::Home if g.town.climbs() => None,
         Stage::Home => match g.place {
-            Place::Roads if run.roads.len() > 1 => page(Key::Roads, 0.8, vec2(800., 850.), "The same beasts come to every hunt. So pick the prize you want."),
+            Place::Roads if run.roads.len() > 1 => page(Key::Roads, 0.8, vec2(800., 868.), "Every hunt has the same beasts, so pick the prize you want."),
             _ => None,
         },
         _ => None,
@@ -135,8 +136,8 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
             _ => {}
         }
     }
-    // One thing at a time: what is only told waits for its own turn.
-    let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)));
+    // One thing at a time: what is only told waits for its own turn, and whoever is about to fall has other worries.
+    let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)) && !g.omen.dead);
     if Key::Weak.new(g) && run.hunt > 1 && let Some(n) = told(weak(f)) { return Some(n) }
     if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
         return note(Key::Leave, true, HOME, "Go home, or hunt on for more. Whoever you leave alive grows up, and comes back.");
@@ -154,8 +155,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         let k = f.skills()[1].skill;
         return note(Key::Skill, false, None, format!("Press 2 for {}. {}", k.name(), k.text()));
     }
-    // Whoever is about to fall has other worries.
-    told(tell(g, run, f)).filter(|_| !g.omen.dead)
+    told(tell(g, run, f))
 }
 /// Somebody who was born with an answer, and what to do about it: best one whose weak spot you can hit, then one your own attack can't hurt.
 fn weak(f: &Fight) -> Option<Note> {
