@@ -40,11 +40,11 @@ def body(name):
 def kind(name):
     return 'hero' if body(name) in ('lal', 'boran', 'saye') else 'moth' if body(name) == 'moth' else 'beast'
 def sheet(name):
-    return np.array(Image.open(ROOT / 'assets' / ('props' if name == 'hare' else 'units') / f'{name}.png').convert('RGBA'))
+    return np.array(Image.open(ROOT / 'assets/units' / f'{name}.png').convert('RGBA'))
 def cells(name):
     im = sheet(name)
     if name == 'hart' and im.shape[0] != 1000: im = np.array(Image.fromarray(im).resize((im.shape[1] * 1000 // im.shape[0], 1000), Image.LANCZOS))
-    h = im.shape[0]; w = h if name in ('hart', 'hare') else h * 560 // 512 if kind(name) == 'hero' else h * 5 // 4
+    h = im.shape[0]; w = h if name == 'hart' else h * 560 // 512 if kind(name) == 'hero' else h * 5 // 4
     return [im[:, i * w:(i + 1) * w] for i in range(im.shape[1] // w)]
 
 def known():
@@ -156,7 +156,7 @@ def fit_one(name):
     print(name, len(c), flush=True)
     return name, J
 def fit(names):
-    all_ = sorted(f.stem for f in (ROOT / 'assets/units').glob('*.png')) + ['hare']; notes = json.loads(NOTE.read_text()) if NOTE.exists() else {}
+    all_ = sorted(f.stem for f in (ROOT / 'assets/units').glob('*.png')); notes = json.loads(NOTE.read_text()) if NOTE.exists() else {}
     with multiprocessing.Pool(3) as crew: notes.update((n, J) for n, J in crew.imap(fit_one, names or all_) if J)
     NOTE.write_text('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in sorted(notes.items())) + '\n}\n')
 

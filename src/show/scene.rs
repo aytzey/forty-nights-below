@@ -174,7 +174,7 @@ impl Show {
                     let (big, angle) = (0.75 + 0.5 * self.roll(), if cell == fx::LEAF { 6.3 * self.roll() } else { 0. });
                     self.puffs.push(Puff { cell, at: spot(*h) - vec2(0., 20.), size: (60. * big, 170. * big), flat: k, angle, age: -0.24 - far, life: 0.45, under: false });
                 }
-                self.rings.push(Ring { at: self.from, col: GOLD, size: 900., age: -0.2 });
+                self.rings.push(Ring { at: self.from, col: GOLD, size: 620., age: -0.2 });
                 self.shake = 1.7;
                 self.cue("sars", 0.9, 0.8);
                 self.cue("slam", 0.8, 0.55);

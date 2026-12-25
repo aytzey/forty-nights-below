@@ -982,13 +982,19 @@ impl Show {
         }
     }
     fn say(&mut self, at: Vec2, text: impl Into<String>, col: u32, px: f32) {
+        let text = text.into();
+        // Said twice is said once.
+        if let Some(f) = self.floats.iter_mut().find(|f| f.who.is_none() && f.text == text && f.at.distance(at) < 160.) {
+            f.age = 0.;
+            return;
+        }
         // Numbers that land on the same body push the older ones up, line by line.
         let mut y = at.y - px * 0.5;
         for f in self.floats.iter_mut().rev().filter(|f| (f.at.x - at.x).abs() < 70. && (f.at.y - at.y).abs() < 160.) {
             f.at.y = f.at.y.min(y - f.px * 0.6);
             y = f.at.y - f.px * 0.6;
         }
-        self.floats.push(Float { who: None, at, text: text.into(), col, px, age: 0. });
+        self.floats.push(Float { who: None, at, text, col, px, age: 0. });
     }
     /// Harm to one body within a moment is one number that grows.
     fn count(&mut self, who: Who, n: i32, at: Vec2, col: u32) {
@@ -1025,6 +1031,8 @@ impl Show {
         let Who::Unit(id) = who else { return };
         let col = if self.actor(who).is_some_and(|a| a.friend) { TEAL } else { CORAL };
         for m in self.marks.extract_if(.., |m| m.0 == id) {
+            // Every ring is a lamp: many of them share the light.
+            let col = blend(INK, col, (1.4 / (m.1.len() as f32).sqrt()).min(1.));
             self.rings.extend(m.1.iter().map(|&h| Ring { at: spot(h), col, size: HEX.x * 1.25, age: 0. }));
         }
         if let Some(a) = self.actor(who) {
@@ -1223,7 +1231,7 @@ impl Show {
                 self.puff(fx::VENOM, at - vec2(0., 30.), (160., 520.), 0.75, 0., 0.55);
                 self.shed(at, vec2(0., -1.), fx::DROP, 12, 420., 22.);
                 self.burst(at - vec2(0., 30.), 34, 380., &[0xb9e45a, 0x7fae3a, 0xe6ff9a], 260.);
-                self.rings.push(Ring { at, col: 0xb9e45a, size: 480., age: 0. });
+                self.rings.push(Ring { at, col: 0xb9e45a, size: 300., age: 0. });
                 self.cue("slime", 0.8, 0.8);
                 self.cue("plunge", 0.4, 0.7);
                 self.shake = self.shake.max(0.8);
@@ -1276,7 +1284,7 @@ impl Show {
                     // This is what its weak spot was for.
                     if let Some(f) = self.floats.iter_mut().find(|f| f.who == Some((who, n))) { f.px *= 1.3 }
                     self.say(p + vec2(dir.x * 26. + 98., 6.), "x2", GOLD, 40.);
-                    self.rings.push(Ring { at, col: GOLD, size: 340., age: 0. });
+                    self.rings.push(Ring { at, col: GOLD, size: 240., age: 0. });
                     self.burst(at + vec2(0., -30.), 18, 300., &[GOLD, 0xfff0c0], 300.);
                     self.cue("slam", 0.6, 1.35);
                 }
@@ -1384,9 +1392,10 @@ impl Show {
                 self.sounds.push(("short-bell", 0.3 + 0.06 * n as f32, LADDER[n - 1]));
                 if self.kills > 1 {
                     self.streak = Some((n, at, 0.));
-                    self.rings.push(Ring { at, col: GOLD, size: 260. + 110. * n as f32, age: 0. });
+                    self.rings.push(Ring { at, col: GOLD, size: 200. + 50. * n as f32, age: 0. });
                 }
-                if self.night { 0.3 } else { 0.16 }
+                // The first one at night gets its moment, the rest tumble after it.
+                if self.night { (0.36 - 0.07 * self.kills as f32).max(0.15) } else { 0.16 }
             }
             Event::Tame(id) => {
                 let hero = self.hero.at;
@@ -1555,7 +1564,7 @@ impl Show {
     /// Somebody is yours now: a warm light, a heart, and its own voice.
     fn welcome(&mut self, at: Vec2, id: u32) {
         self.hearts.push((at, 0.));
-        self.rings.push(Ring { at, col: 0xffc27a, size: 380., age: 0. });
+        self.rings.push(Ring { at, col: 0xffc27a, size: 240., age: 0. });
         self.puff(fx::WHIRL, at, (140., 380.), 0.75, 0., 0.7);
         self.burst(at - vec2(0., 46.), 16, 170., &[BONE, GOLD], -50.);
         self.close_in(at, 1.25, 0.2, 0.5);
@@ -1662,7 +1671,7 @@ mod tests {
                 for i in 0..f.hero.tools.len() { acts.extend(f.throws(i).into_iter().map(|h| Act::Tool(i, h))) }
                 for u in f.units.iter().filter(|u| u.friend) { acts.extend(f.sends(u.id()).into_iter().map(|h| Act::Send(u.id(), h))) }
                 acts.extend([Act::End; 3]);
-                let act = if n == [40, 150][seed as usize % 2] && f.leaves() { Act::Leave } else { acts[dice.pick(acts.len())] };
+                let act = if n >= [15, 150][seed as usize % 2] && f.leaves() { Act::Leave } else { acts[dice.pick(acts.len())] };
                 let events = run.act(act).unwrap();
                 let f = run.fight().unwrap();
                 let told = format!("seed {seed} step {n} {act:?} {events:?}");
