@@ -130,6 +130,11 @@ fn the_notebook_teaches_every_hero_to_hunt() {
             while !run.at_home() { if let Stage::Cards(_) = run.stage { run.choose_card(0, 0) } else { run.proceed() } }
             g.command(Cmd::Road(0));
             rest(&mut g);
+            // Whoever would fall where they stand is told once they have stepped away.
+            if g.omen.dead && let Some(h) = g.fight().and_then(notes::way_out) {
+                g.command(Cmd::Walk(h));
+                rest(&mut g);
+            }
             bare += notes::now(&g).is_some_and(|n| n.key == Key::Weak as u8) as i32;
             std::fs::remove_dir_all(dir).unwrap();
         }
