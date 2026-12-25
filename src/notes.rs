@@ -109,7 +109,8 @@ pub fn now(g: &Game) -> Option<Note> {
     }
 }
 fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
-    if !g.idle() || g.t < TITLE || g.peek > REST_ON { return None }
+    // Never two lines at once: a word about what can't be done goes first.
+    if !g.idle() || g.t < TITLE || g.peek > REST_ON || g.refusal.is_some() { return None }
     if g.aim.is_some() { return note(Key::Aim, false, None, "Now click a golden hex. A right click puts it away.").filter(|_| Key::Aim.new(g)) }
     if Key::Step.new(g) && let Some(h) = g.clear {
         return go(Key::Step, false, h, "Every red hex gets hit when your turn ends. You stand on one. Step out, here.");
@@ -156,19 +157,32 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     // Whoever is about to fall has other worries.
     told(tell(g, run, f)).filter(|_| !g.omen.dead)
 }
-/// Somebody who was born with an answer, and the way that hurts it twice as much. The first who has one you can use.
+/// Somebody who was born with an answer, and what to do about it: best one whose weak spot you can hit, then one your own attack can't hurt.
 fn weak(f: &Fight) -> Option<Note> {
     let bar = f.skills();
     let has = |w: Way| match w { Way::Kin => true, Way::Slam => bar.iter().any(|k| k.push() > 0 || k.skill == Skill::Heave), w => bar.iter().any(|k| k.damage() > 0 && k.way() == w) };
-    let u = f.units.iter().filter(|u| u.foe() && u.hunter.gift.is_some()).max_by_key(|u| (u.hunter.gift.unwrap().weak().is_some_and(&has), u.at.0))?;
-    let how = [
-        "was born ready for shots. But slam it into something, and it hurts double.",
-        "was born ready for slams. But a blow of its own kind hurts it double.",
-        "was born ready for its own kind. But a shot hurts it double.",
-        "was born ready for strikes up close. But fire hurts it double.",
-        "spits from afar, and it bursts when it dies. Don't stand beside it then.",
-        "was born ready for fire. But a strike up close hurts it double.",
-    ][u.hunter.gift.unwrap() as usize];
+    let open = |g: Gift| g.weak().is_none_or(has);
+    let proof = |g: Gift| bar[0].way().gift() == g;
+    let (u, gift) = f.units.iter().filter(|u| u.foe()).filter_map(|u| Some((u, u.hunter.gift?))).max_by_key(|&(u, g)| (open(g), proof(g), u.at.0))?;
+    let how = if open(gift) {
+        [
+            "was born ready for shots. But slam it into something, and it hurts double.",
+            "was born ready for slams. But a blow of its own kind hurts it double.",
+            "was born ready for its own kind. But a shot hurts it double.",
+            "was born ready for strikes up close. But fire hurts it double.",
+            "spits from afar, and it bursts when it dies. Don't stand beside it then.",
+            "was born ready for fire. But a strike up close hurts it double.",
+        ][gift as usize]
+    } else {
+        [
+            "was born ready for shots. Let another beast hit it.",
+            "",
+            "was born ready for its own kind. The others can't hurt it, but you can.",
+            "was born ready for strikes up close. Slam it, or let another beast hit it.",
+            "",
+            "was born ready for fire. Slam it, or let another beast hit it.",
+        ][gift as usize]
+    };
     who(Key::Weak, true, u, format!("{} {how}", u.hunter.name))
 }
 /// The small things, each when it is about to count.
