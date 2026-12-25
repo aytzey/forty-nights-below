@@ -953,15 +953,26 @@ impl<'a> Canvas<'a> {
         }
     }
     pub fn bar(&mut self, x: f32, y: f32, w: f32, h: f32, now: f32, lag: f32, c: u32) {
-        self.rect(x, y, w + 4., h + 4., 0x04090d, 0.95);
-        self.rect(x, y, w, h, 0x26343a, 1.);
+        // Large ones lie in a gold setting.
+        let rim = if h >= 13. { 3. } else { 0. };
+        self.rect(x, y, w + 4. + rim * 2., h + 4. + rim * 2., 0x04090d, 0.95);
+        if rim > 0. {
+            self.rect(x, y, w + 2. + rim * 1.5, h + 2. + rim * 1.5, 0x9a7a42, 1.);
+            self.rect(x, y, w + 2., h + 2., 0x04090d, 1.);
+        }
+        self.rect(x, y, w, h, 0x1b272d, 1.);
+        // Light from above, shade below, and a bright edge where it ends.
         let mut fill = |k: f32, c: u32| {
             let f = w * k.clamp(0., 1.);
-            self.rect(x - (w - f) * 0.5, y, f, h, c, 1.);
-            self.rect(x - (w - f) * 0.5, y - h * 0.3, f, h * 0.25, WHITE, 0.22);
+            let mid = x - (w - f) * 0.5;
+            self.rect(mid, y, f, h, c, 1.);
+            self.stamp("gen/fade", None, mid, y - h * 0.26, f, h * 0.48, 0., WHITE, 0.4);
+            self.stamp("gen/fade", None, mid, y + h * 0.2, f, h * 0.6, std::f32::consts::PI, 0x12060a, 0.55);
+            if f > 6. && h >= 13. { self.rect(x - w * 0.5 + f - 1., y, 2., h, WHITE, 0.4) }
         };
         fill(lag.max(now), 0xfff0c8);
         fill(now, c);
+        self.stamp("gen/fade", None, x, y - h * 0.25, w, h * 0.5, 0., 0x000000, 0.35 * (1. - now.max(lag)).clamp(0., 1.));
     }
     /// A square painted icon in a thin gold setting.
     pub fn badge(&mut self, icon: &str, x: f32, y: f32, s: f32, c: u32) {
@@ -1051,6 +1062,7 @@ impl Art {
             card: limb::quad(),
         };
         art.draw("gen/white", 4, 4, |_| 1.);
+        art.draw("gen/fade", 4, 64, |p| 0.5 - p.y);
         // Hexes by the band they fill, in texels from the edge.
         for (name, from, to) in [("gen/hex", 3., 999.), ("gen/ring", 1., 8.), ("gen/grid", -2., 2.2)] {
             art.draw(name, 256, 197, |p| {

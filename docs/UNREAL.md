@@ -38,12 +38,13 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 - `tools/relief.py` reads the shape out of every painting once (MoGe v1, MIT; v2 and v3 may not be sold) and writes `assets/relief/<name>.png`: slope in red and green, nearness in blue. New or changed paintings need it again, on ev3070.
 - `Canvas::light` lays the hour and the lamps over the painting below it; the relief gives stones, fur and wood their lit and their dark side. Each land has its own beam colour, the moon takes over at night (`lamps` in `src/battle.rs`).
 - `Layer::Deep`: near paint slides over far paint when the cursor moves. The ground of a valley stays still, or the hexes would leave it.
+- `Canvas::mirror` lays whoever stands on a shore upside down into water and ice, between the bottom of the pool and its rim, cut to the hexes.
 - `Canvas::backdrop` holds the list of painted flames; every one of them burns.
-- `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page.
+- `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page; set `r.Tonemapper.Sharpen=0` in `Engine.ini` before every run, the game deletes that file.
 
 ## Where it stands (25 December 2026)
 
-The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, a long random game (14,465 frames, at most 1.3 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8.2 ms. Frames over 20 ms come only while a page is read in; a tape lists them in `ue/times.txt`.
+The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, two long random games (14,465 frames each, the last one under 0.5 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8 ms, at 1920x1080 under 10. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
 
 Never done: sound judged by ear, other computers than these two, Windows.
 

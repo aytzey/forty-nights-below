@@ -349,7 +349,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 shadow(p, a, wide);
                 if a.hero() {
                     if s.block > 0 {
-                        p.glyph(Icon::Halo, a.at.x, a.at.y - 34. - a.lift, 132., 150., TEAL, 0.55 + 0.2 * pulse);
+                        p.shine("gen/wave", vec2(a.at.x, a.at.y - 54. - a.lift), 158., 212., 0., TEAL, 0.6 * (0.55 + 0.2 * pulse));
                         p.glow(a.at.x, a.at.y - 34. - a.lift, 190., TEAL, 0.22);
                     }
                     if seed {
