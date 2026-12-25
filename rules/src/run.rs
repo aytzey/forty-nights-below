@@ -185,7 +185,7 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(lab("might", 6) + lab("mightup", 4) * self.hunt / LAND);
+                might = Some(lab("might", 3) + lab("mightup", 5) * self.hunt / LAND);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
@@ -194,7 +194,7 @@ impl Run {
             _ => {}
         }
         let cub = if let Some(Prize::Cub(h)) = &road.prize { Some(h.clone()) } else { None };
-        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: 3 + self.land().min(3), ready: self.hunt > 1, scene: road.scene };
+        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: if self.hunt == 1 { 3 } else { lab("first", 4) as usize + self.land().min(3) }, ready: self.hunt > 1, scene: road.scene };
         self.shape = road.board.shape;
         let fight = Fight::new(self.hero.clone(), road.board.clone(), cast, &mut self.rng);
         self.road = Some(road);
@@ -327,7 +327,7 @@ impl Run {
     }
     /// What a night at home gives back.
     pub fn rest(&self) -> i32 {
-        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 4).min(self.hero.max_hp - self.hero.hp) }
+        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / lab("heal", 4)).min(self.hero.max_hp - self.hero.hp) }
     }
     fn arrive(&mut self) {
         self.hero.hp += self.rest();

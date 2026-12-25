@@ -77,16 +77,16 @@ impl Boon {
     }
     pub fn text(self) -> &'static str {
         [
-            "After your attack your next step is free.",
+            "After your attack your next 2 steps are free.",
             "A kill makes all your skills ready again.",
-            "End a turn without walking: block 3.",
+            "End a turn without walking: block 5.",
             "Your attack adds all your block and spends it.",
             "A slam stuns everyone in it.",
             "1 AP for every beast you stun.",
             "A push runs on through everyone in the row.",
-            "Once a turn, a beast you move strikes at once.",
+            "A beast you move strikes at once.",
             "Your attack poisons.",
-            "When a poisoned beast dies, everyone near it is poisoned.",
+            "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
             "A beast that dies lights the ground around it.",
         ][self as usize]
@@ -105,12 +105,12 @@ impl Relic {
     /// What it gives and what it takes.
     pub fn text(self) -> (&'static str, &'static str) {
         [
-            ("Room for a third learned skill.", "Skills rest a turn longer."),
+            ("Room for a third learned skill.", "Learned skills rest a turn longer."),
             ("Every blow on you hurts 1 less.", "A night at home heals nothing."),
             ("Once a hunt you rise with 5 HP.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
-            ("Two beasts walk with you.", "Your own attack hurts 1 less."),
-            ("1 more AP every turn.", "The dark comes 2 turns sooner."),
+            ("Two beasts walk with you.", "The others bring you nothing."),
+            ("1 more AP every turn.", "The dark comes a turn sooner."),
         ][self as usize]
     }
 }
@@ -126,6 +126,8 @@ impl Skill {
         match self {
             Skill::Shoot | Skill::Hammer | Skill::Moonfire => 0,
             Skill::Quake | Skill::Dust => 3,
+            Skill::Switch => crate::lab("srest", 1),
+            Skill::Heave => crate::lab("vrest", 1),
             _ => 2,
         }
     }
@@ -134,7 +136,7 @@ impl Skill {
             Skill::Hammer | Skill::Heave => 1,
             Skill::Tumble | Skill::Quake => 2,
             Skill::Blaze => 3,
-            Skill::Shoot | Skill::Tongue | Skill::Charge => 5,
+            Skill::Shoot => crate::lab("far", 4), Skill::Tongue | Skill::Charge => 5,
             _ => 4,
         }
     }
@@ -142,8 +144,7 @@ impl Skill {
     pub fn damage(self) -> i32 {
         match self {
             Skill::Pounce | Skill::Charge => 3,
-            Skill::Shoot | Skill::Hammer | Skill::Moonfire | Skill::Quake | Skill::Blaze => 2,
-            Skill::Tongue => 1,
+            Skill::Shoot | Skill::Hammer | Skill::Moonfire | Skill::Quake | Skill::Blaze | Skill::Tongue => 2,
             _ => 0,
         }
     }
@@ -188,7 +189,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [12, 16, 14][self as usize]
+        [lab("lal", 10), lab("boran", 18), lab("saye", 16)][self as usize]
     }
 }
 /// What a new level offers.
@@ -234,11 +235,11 @@ impl Hero {
     }
     /// Turns a skill rests after use.
     pub fn rest(&self, s: Skill) -> i32 {
-        s.rest() + (s.rest() > 0 && self.has(Relic::Tooth)) as i32
+        s.rest() + (self.learned.contains(&s) && self.has(Relic::Tooth)) as i32
     }
     /// XP that the next level costs.
     pub fn need(&self) -> i32 {
-        6 + 3 * self.level
+        lab("xp", 6) + 3 * self.level
     }
     /// The bar: your attack, your own skill, the learned ones. The beast at your side lends your attack its trait.
     pub fn skills(&self, beast: Option<Gift>) -> Vec<Known> {

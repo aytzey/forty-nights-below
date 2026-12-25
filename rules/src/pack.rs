@@ -86,7 +86,7 @@ impl Gift {
     }
     /// What it does for one of your skills.
     pub fn graft(self) -> &'static str {
-        ["Costs 1 AP less, once a turn", "Blocks 1", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
+        ["Costs 1 AP less, once a turn", "Blocks 2", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
     }
     /// What it does for you.
     pub fn worn(self) -> &'static str {
@@ -94,7 +94,7 @@ impl Gift {
             "Your first 2 steps each turn are free",
             "Nothing moves you, and the first blow each turn hurts 2 less",
             "You cross water, thorns and beasts",
-            "Whoever hits you takes 2",
+            "Whoever hits you takes 3",
             "Whoever ends the turn beside you is poisoned",
             "Fire can't hurt you, and your steps leave it behind",
         ][self as usize]
@@ -181,10 +181,10 @@ impl Hunter {
         if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + [0, 1, 3][self.stage()] + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + lab("hp", 0) + [0, 1, 3][self.stage()] + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
-        self.body.base().1 + (self.stage() == 2) as i32
+        self.body.base().1 + (self.stage() == 2) as i32 + lab("bite", 0)
     }
     pub fn speed(&self) -> i32 {
         self.body.base().2 + (self.stage() > 0) as i32 + 2 * self.has(Gift::Swift) as i32

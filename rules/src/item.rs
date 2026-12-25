@@ -71,7 +71,7 @@ impl Tool {
         [
             "Heals 5.",
             "2 more AP this turn.",
-            "Stuns a beast: it loses its blow.",
+            "Stuns a beast and everyone beside it.",
             "Sets a hex and all around it on fire.",
             "Catches a beast with 2 HP or less. It is yours.",
         ][self as usize]

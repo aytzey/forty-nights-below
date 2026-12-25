@@ -151,6 +151,7 @@ impl Run {
     }
     /// Whoever stayed home was not idle.
     pub(crate) fn chores(&mut self) {
+        if self.hero.has(Relic::Horn) { return self.camp.chores.clear() }
         let done: Vec<Chore> = self.camp.den.iter().map(|h| (h.clone(), if self.rng.pick(3) == 0 { Good::Part(h.part(), 1) } else { Good::Amber(2 + h.stage() as i32) })).collect();
         for (_, g) in &done { self.gain(*g) }
         self.camp.chores = done;

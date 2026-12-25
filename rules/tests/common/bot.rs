@@ -21,6 +21,8 @@ pub enum Bot {
 pub struct Rules {
     /// Children are born without any answer, survivors stay as they are.
     pub still: bool,
+    /// Whoever would think at home takes what comes instead.
+    pub rash: bool,
     /// Something you have from the first hunt on.
     pub extra: Option<Extra>,
 }
@@ -265,25 +267,57 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
     n.kills = f.dead.iter().map(|(h, w)| (*w, h.body, h.gift)).collect();
     n
 }
-fn home(run: &mut Run, dice: &mut Dice) {
-    for i in Item::all() {
-        if run.hero.worn[i.slot as usize].is_none() { run.forge(i); }
+/// How well this way would work on whoever is out there now: 0 when they all have the answer, 2 when it hurts them all double. The Elder to come counts for more.
+fn works(run: &Run, w: Way) -> f32 {
+    let heir = run.heir().into_iter().chain((run.hunt >= HUNTS).then(|| run.hart()));
+    let all: Vec<(f32, f32)> = run.wood.iter().map(|h| (1., h.takes(w) as f32)).chain(heir.map(|h| (if run.until() == 0 { 8. } else { 1. }, h.takes(w) as f32))).collect();
+    all.iter().map(|k| k.0 * k.1).sum::<f32>() / all.iter().map(|k| k.0).sum::<f32>()
+}
+/// What a trait is worth on your attack.
+fn lends(run: &Run, g: Gift) -> f32 {
+    match g {
+        Gift::Ember => 4. * works(run, Way::Fire),
+        Gift::Venom => 3. * works(run, Way::Venom),
+        Gift::Tusks => 3. * works(run, Known::plain(run.hero.class.kit()[0]).way()),
+        Gift::Swift => 5.,
+        Gift::Shell => 2.,
+        Gift::Wings => 2.,
     }
-    for i in run.camp.bag.clone() {
-        if run.hero.worn[i.slot as usize].is_none() { run.dress(i); }
+}
+fn wants(run: &Run, i: Item) -> f32 {
+    match i.slot {
+        Slot::Hand => lends(run, i.gift),
+        Slot::Coat => [6., 4., 2., 2., 2., 5.][i.gift as usize],
+        Slot::Charm => lends(run, i.gift) * 0.6,
+    }
+}
+fn picks(run: &Run, c: Card) -> f32 {
+    match c {
+        Card::Skill(s) if run.hero.learned.len() < run.hero.slots() => 3. + 2. * works(run, Known::plain(s).way()) + s.damage() as f32,
+        Card::Skill(_) => 0.,
+        Card::Boon(b) => 4. + [0.5, 1., 1., 0.5, 1., 0.5, 1., 0.5, 2., 1.5, 1.5, 0.][b as usize],
+    }
+}
+/// Everything before the next hunt. A `wise` one looks at who is out there and dresses for them; the other takes what comes.
+fn home(run: &mut Run, dice: &mut Dice, wise: bool) {
+    let mut order: Vec<usize> = (0..run.camp.shelf.len()).collect();
+    if !wise { dice.shuffle(&mut order) }
+    order.sort_by_key(|&k| match run.camp.shelf[k] { Some(Good::Tool(Tool::Cake)) => 0, Some(Good::Item(i)) if run.hero.worn[i.slot as usize].is_none() => 1, Some(Good::Tool(_)) => 2, _ => 3 });
+    for k in order {
+        if matches!(run.camp.shelf[k], Some(Good::Item(_) | Good::Tool(_))) { run.buy(k); }
+    }
+    for s in SLOTS {
+        let mut all: Vec<Item> = Item::all().filter(|&i| i.slot == s && (run.owns(i) || run.forges(i))).collect();
+        dice.shuffle(&mut all);
+        if wise { all.sort_by(|&a, &b| wants(run, b).total_cmp(&wants(run, a))) } else if run.hero.worn[s as usize].is_some() { continue }
+        if let Some(&i) = all.first() { if !run.dress(i) { run.forge(i); } }
     }
     for g in GIFTS { while run.camp.parts[g as usize] > PIECE { run.sell_part(g); } }
-    let mut order: Vec<usize> = (0..run.camp.shelf.len()).collect();
-    order.sort_by_key(|&k| match run.camp.shelf[k] { Some(Good::Item(_)) => 0, Some(Good::Tool(Tool::Cake)) => 1, _ => 2 });
-    for k in order {
-        if let Some(Good::Item(i)) = run.camp.shelf[k] && run.hero.worn[i.slot as usize].is_some() { continue }
-        if run.buys(k) { run.buy(k); }
+    if let Some((h, limps)) = run.beasts.first().cloned() {
+        let best = run.camp.den.iter().filter(|o| limps || wise && lends(run, o.part()) > lends(run, h.part()) + 1.).max_by(|a, b| lends(run, a.part()).total_cmp(&lends(run, b.part()))).map(|o| o.id);
+        if let Some(id) = best { run.take_along(id); }
     }
-    for i in run.camp.bag.clone() {
-        if run.hero.worn[i.slot as usize].is_none() { run.dress(i); }
-    }
-    if let Some((h, true)) = run.beasts.first().cloned() && let Some(o) = run.camp.den.iter().find(|o| o.id != h.id) { let id = o.id; run.take_along(id); }
-    let i = dice.pick(run.roads.len());
+    let i = if wise { (0..run.roads.len()).max_by_key(|&i| match (run.roads[i].goal, &run.roads[i].prize) { (_, Some(Prize::Heart(_))) => 3, (Goal::Cage, _) => 2, (_, Some(Prize::Good(Good::Item(_)))) => 2, (Goal::Lanterns, _) => 0, _ => 1 }).unwrap() } else { dice.pick(run.roads.len()) };
     run.go(i);
 }
 pub fn winter(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32) -> Trip {
@@ -294,6 +328,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
     let mut run = Run::new(class, seed);
     let mut dice = Dice(seed ^ 0xb07);
     let mut notes = vec![];
+    let wise = bot == Bot::Think && !rules.rash;
     match rules.extra {
         Some(Extra::Boon(b)) => run.hero.take(Card::Boon(b), 0),
         Some(Extra::Skill(s)) => run.hero.take(Card::Skill(s), 0),
@@ -320,7 +355,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
             }
             Stage::Dusk(_) | Stage::Page(_) => run.proceed(),
             Stage::Cards(c) => {
-                let i = dice.pick(c.len());
+                let i = if wise { (0..c.len()).max_by(|&a, &b| picks(&run, c[a]).total_cmp(&picks(&run, c[b]))).unwrap() } else { dice.pick(c.len()) };
                 run.choose_card(i, 0);
             }
             Stage::Relic(r) => {
@@ -330,7 +365,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
             Stage::Home if run.hunt > until => return Trip { won: false, run, notes },
             Stage::Home => {
                 if let Some(Extra::Tool(t)) = rules.extra { run.hero.tools.insert(0, t); }
-                home(&mut run, &mut dice)
+                home(&mut run, &mut dice, wise)
             }
             Stage::Mercy => run.judge(true),
             Stage::End(won) => return Trip { won: *won, run, notes },
