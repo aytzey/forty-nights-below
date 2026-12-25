@@ -71,11 +71,15 @@ pub fn way_out(f: &Fight) -> Option<Hex> {
     let free = f.reach().into_iter().filter(|r| !red.contains(&r.0));
     free.filter_map(|(h, cost)| { let o = ends(f, h)?.1; Some((h, (-o.loss, o.hurt.values().sum::<i32>(), -cost))) }).max_by_key(|k| k.1).map(|k| k.0)
 }
-/// Whoever your attack hurts most: first the one it kills.
+/// Whoever falls to the fewest of your attacks, and whether the next one is enough.
 pub fn prey(f: &Fight) -> Option<(&Unit, bool)> {
     let foes = f.targets(0);
-    let kills = |u: &Unit| f.after(Act::Use(0, u.at)).is_some_and(|o| o.dead.iter().any(|d| d.0.id == u.id()));
-    f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).map(|u| (u, kills(u))).max_by_key(|(u, dies)| (*dies, u.hunter.takes(f.skills()[0].way()), u.crowned, -u.hp))
+    let hits = |u: &Unit| {
+        let left = f.after(Act::Use(0, u.at)).map_or(u.hp, |o| o.unit(u.id()).map_or(0, |v| v.hp));
+        // Whoever can't be hurt this way comes last.
+        if left < u.hp { (u.hp + u.hp - left - 1) / (u.hp - left) } else { 99 }
+    };
+    f.units.iter().filter(|u| u.foe() && foes.contains(&u.at)).map(|u| (u, hits(u))).min_by_key(|(u, n)| (*n, !u.crowned, u.hp)).map(|(u, n)| (u, n == 1))
 }
 /// A step after which you can still strike, off the red.
 pub fn closer(f: &Fight) -> Option<Hex> {
