@@ -129,7 +129,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         let out = g.clear.filter(|_| f.ap <= f.cost(0));
         match prey(f) {
             Some((u, true)) => return who(Key::Kill, false, u, format!("{}Click {} to {does} it. A kill gives you a flame back.", if first { "Now you. " } else { "" }, u.hunter.name)),
-            Some((u, _)) if first => return who(Key::Hit, false, u, format!("Now you. Click {} to {does} it. That costs two flames.", u.hunter.name)),
+            Some((u, _)) if first => return who(Key::Hit, false, u, format!("Now you. Click {} to {does} it. That costs {}.", u.hunter.name, ["nothing", "one flame", "two flames"][f.cost(0).clamp(0, 2) as usize])),
             None if first && out.is_none() && let Some(h) = closer(f) => return go(Key::Hit, false, h, "Nobody is in reach. Go closer, but keep off the red."),
             _ => {}
         }
