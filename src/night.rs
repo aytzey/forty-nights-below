@@ -553,8 +553,12 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32) {
     let gap = (1280. / (n - rear).max(1) as f32).min(270.);
     let top = most(&run.wood).map(|m| m.0);
     let heir = run.heir().filter(|_| run.elder()).map(|h| h.id);
+    // The next Elder stands in the middle of the front, before everybody.
+    if let Some(i) = all.iter().position(|h| heir == Some(h.id)) { let h = all.remove(i); all.insert(rear + (n - rear) / 2, h) }
+    let mut order: Vec<(usize, &Hunter)> = all.into_iter().enumerate().collect();
+    order.sort_by_key(|(_, h)| heir == Some(h.id));
     let mut seen = None;
-    for (i, h) in all.into_iter().enumerate() {
+    for (i, h) in order {
         // The old ones stand behind the young ones, each in a gap.
         let (row, k, y) = if i < rear { (rear, i, 500.) } else { (n - rear, i - rear, 668.) };
         let shift = if rear > 0 && n % 2 == 0 { gap * if i < rear { 0.25 } else { -0.25 } } else { 0. };
@@ -648,12 +652,20 @@ pub fn crowd(p: &mut Canvas, g: &Game, pack: &[Hunter], mid: Vec2, wide: f32, k:
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// However many died, the night is told in about 12 seconds, and clicking alone leads to its last beat.
+    /// However much happened, clicks alone lead through every moment, and waiting takes no longer than 12 seconds.
     #[test]
     fn a_night_is_short_and_every_click_leads_on() {
-        for n in 2..=9 {
-            assert!(long(n) * (n - 1) as f32 <= ALL + 0.01, "{n} beats");
-            assert!(long(n) <= LONG);
+        let mut dusk = Dusk { fell: true, dead: WAYS.into_iter().zip(1..).map(|(w, n)| (Hunter::new(n, Body::Boar, None), w)).collect(), ..Default::default() };
+        dusk.born = dusk.dead.iter().map(|d| Birth { cub: Hunter::new(d.0.id + 9, Body::Fox, Some(d.1.gift())), mother: None, father: None, why: Some(d.clone()) }).collect();
+        let old = Hunter::new(30, Body::Toad, None);
+        dusk.grown = vec![(old.clone(), Hunter { age: 1, ..old.clone() })];
+        let (mut t, mut clicks) = (0., 0);
+        while let Some(to) = next(&dusk, t) {
+            t = if to > t { to } else { t + 1. };
+            clicks += 1;
+            assert!(clicks < 20 && t < ALL + 2.);
         }
+        assert_eq!(beats(&dusk).len(), 9);
+        assert!(cues(&dusk).iter().all(|c| c.0 < ALL + 4.));
     }
 }

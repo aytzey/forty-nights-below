@@ -103,11 +103,11 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
         }
         p.puppet(&f);
         let wide = p.art.letters.line(2, 44., c.name()).wide;
-        p.whisper(x - 40., 616., 44., if on { GOLD } else { MILK }, 1., c.name());
-        p.pic("ui/heart", x - 40. + wide * 0.5 + 32., 620., 27., 24., WHITE, 1.);
-        p.left(x - 40. + wide * 0.5 + 50., 620., 23., BONE, c.hp());
-        p.center(x, 660., 23., if on { BONE } else { MILK }, best[i]);
-        p.center(x, 690., 18., if on { 0xd9c48a } else { GRAY }, ties[i]);
+        p.whisper(x - 40., 628., 44., if on { GOLD } else { MILK }, 1., c.name());
+        p.pic("ui/heart", x - 40. + wide * 0.5 + 32., 632., 27., 24., WHITE, 1.);
+        p.left(x - 40. + wide * 0.5 + 50., 632., 23., BONE, c.hp());
+        p.center(x, 670., 23., if on { BONE } else { MILK }, best[i]);
+        p.center(x, 695., 18., if on { 0xd9c48a } else { GRAY }, ties[i]);
         for (j, s) in c.kit().into_iter().enumerate() {
             let sx = x - 64. + j as f32 * 128.;
             p.badge(skill_icon(s), sx, 746., 68., if on { WHITE } else { 0x98a0a8 });
@@ -167,7 +167,7 @@ fn leaf(p: &mut Canvas, g: &Game, picture: &str, head: &str, text: &str) {
     p.glyph(Icon::ShadeBottom, 800., 730., 5000., 460., INK, 0.75);
     p.hot = Some(Cmd::Next);
     if !head.is_empty() { p.whisper(800., 668., 30., GOLD, span(g.t, 0.3, 0.8), head) }
-    let lines = wrap(text, 62);
+    let lines = wrap(text, even(text, 62));
     for (i, l) in lines.iter().enumerate() {
         p.whisper(800., 722. + i as f32 * 42., 30., BONE, span(g.t, 0.6 + 0.45 * i as f32, 0.7), l);
     }
@@ -211,9 +211,9 @@ pub fn farewell(p: &mut Canvas, g: &Game, i: usize) {
     }
     p.hot = Some(Cmd::Next);
     let (who, does, text) = FAREWELL[i];
-    p.slab(800., 752., 1180., 204.);
-    p.rect(318., 752., 172., 172., 0x8f7446, 1.);
-    p.pic(&format!("folk/{}-large", crate::village::FACES[i]), 318., 752., 166., 166., WHITE, 1.);
+    p.slab(800., 746., 1180., 184.);
+    p.rect(304., 746., 160., 160., 0x8f7446, 1.);
+    p.pic(&format!("folk/{}-large", crate::village::FACES[i]), 304., 746., 154., 154., WHITE, 1.);
     p.title_left(432., 688., 30., GOLD, who.name());
     p.left(432. + who.name().len() as f32 * 17. + 22., 692., 19., GRAY, does);
     let a = span(g.t, 0.1, 0.3);
@@ -234,12 +234,12 @@ pub fn diary(p: &mut Canvas, g: &Game, i: usize) {
 /// The narrowest column that needs no more lines than `wide` does, so that no word stands alone.
 fn even(text: &str, wide: usize) -> usize {
     let n = wrap(text, wide).len();
-    (8..=wide).find(|&w| wrap(text, w).len() == n && wrap(text, w).iter().all(|l| l.chars().count() < wide)).unwrap_or(wide)
+    (8..=wide).find(|&w| wrap(text, w).len() == n).unwrap_or(wide)
 }
 #[test]
 fn an_even_column_has_no_word_alone() {
     let text = "Stuns a beast: it loses its blow.";
-    assert_eq!(wrap(text, even(text, 30)), ["Stuns a beast:", "it loses its blow."]);
+    assert_eq!(wrap(text, even(text, 30)), ["Stuns a beast: it", "loses its blow."]);
 }
 /// Cards come up from below, one after the other. `fill` paints what stands on one, around its middle.
 #[expect(clippy::too_many_arguments)]
@@ -364,6 +364,8 @@ pub fn mercy(p: &mut Canvas, g: &Game) {
     p.whisper(800., 70., 54., BONE, span(g.t, 0.9, 0.5), "The White Hart kneels");
     p.whisper(800., 124., 24., MILK, span(g.t, 1.3, 0.5), "Its children learned all this from you.");
     ways(p, run, 800., 176., 46., span(g.t, 1.5, 0.4));
+    // First you see it kneel.
+    if g.t < 1.5 { return }
     for (x, label, line, mercy) in [(560., "Let it live", "It is a mother too. Let it go home.", true), (1040., "End it", "No more dark. No more Hart.", false)] {
         p.button(x, 782., 340., 82., label, Cmd::Judge(mercy), mercy);
         p.key(x - 184., 782., if mercy { "1" } else { "2" });
