@@ -780,7 +780,8 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
         if f.unit(a.id()).is_some_and(|u| u.poison > 0) { p.badge("venom", at.x - if left == a.hp { 34. } else { 66. }, at.y, 22., WHITE) }
         if a.dazed {
             let c = head(p, a);
-            p.glyph(Icon::Sleep, c.x, c.y - 14. + (g.now * 3.).sin() * 3., 34., 34., 0xe0ccff, 1.);
+            pill(p, c - vec2(0., 14.), 38., 38., 0xa58ad0);
+            p.glyph(Icon::Sleep, c.x, c.y - 14. + (g.now * 3.).sin() * 2., 32., 32., 0xe8d8ff, 1.);
         }
     }
     let hero = plan.filter(|p| p.after.at != f.at).map_or(s.hero.at, |p| spot(p.after.at));
