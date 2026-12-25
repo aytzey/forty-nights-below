@@ -125,12 +125,12 @@ impl Body {
     /// HP, bite, steps, range, all without its trait.
     pub fn base(self) -> (i32, i32, i32, i32) {
         match self {
-            Body::Fox => (3, 1, 1, 1),
-            Body::Shell => (4, 4, 1, 1),
-            Body::Moth => (2, 1, 1, 4),
-            Body::Boar => (5, 2, 1, 1),
-            Body::Toad => (4, 2, 1, 1),
-            Body::Newt => (4, 2, 1, 1),
+            Body::Fox => (4, 1, 1, 1),
+            Body::Shell => (5, 4, 1, 1),
+            Body::Moth => (3, 1, 1, 4),
+            Body::Boar => (6, 2, 1, 1),
+            Body::Toad => (5, 2, 1, 1),
+            Body::Newt => (5, 2, 1, 1),
             Body::Hart => (24, 3, 3, 1),
         }
     }
@@ -181,10 +181,10 @@ impl Hunter {
         if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + lab("hp", 0) + [0, lab("h1", 2), lab("h2", 5)][self.stage()] + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + [0, 2, 5][self.stage()] + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
-        self.body.base().1 + [0, lab("b1", 1), lab("b2", 2)][self.stage()]
+        self.body.base().1 + self.stage() as i32
     }
     pub fn speed(&self) -> i32 {
         self.body.base().2 + (self.stage() > 0) as i32 + 2 * self.has(Gift::Swift) as i32

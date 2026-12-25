@@ -147,17 +147,17 @@ impl Run {
         all.sort();
         all.into_iter().map(|k| WAYS[k.1].gift()).collect()
     }
-    /// The next Elder: whoever has lived longest, with the two best answers of the wood.
+    /// The next Elder: whoever has lived longest, with the best answer of the wood.
     pub fn heir(&self) -> Option<Hunter> {
         let h = self.wood.iter().max_by_key(|h| (h.age, h.max_hp(), std::cmp::Reverse(h.id)))?;
         Some(self.crown(h.clone()))
     }
+    /// The first Elder can't be hurt the way you like most. Later ones, and the Hart, know the two ways you like most.
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
-        for g in self.learned().into_iter().chain(GIFTS) {
-            if h.has(g) { continue }
-            if h.gift.is_none() { h.gift = Some(g) } else if h.second.is_none() { h.second = Some(g) }
-        }
+        let mut all = self.learned().into_iter().chain(GIFTS);
+        h.gift = all.next();
+        h.second = all.find(|&g| self.hunt > LAND && Some(g) != h.gift);
         h
     }
     pub fn hart(&self) -> Hunter {
@@ -186,16 +186,16 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(lab("might", 4) + lab("mightup", 4) * self.hunt / LAND + lab("mightage", 2) * age);
+                might = Some(8 + 2 * self.hunt / LAND + 2 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(lab("hart", 28));
+                might = Some(34);
             }
             _ => {}
         }
         let cub = if let Some(Prize::Cub(h)) = &road.prize { Some(h.clone()) } else { None };
-        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: if self.hunt == 1 { 3 } else { lab("first", 4) as usize + self.land().min(3) }, ready: self.hunt > 1, scene: road.scene };
+        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: if self.hunt == 1 { 3 } else { 4 + self.land().min(3) }, ready: self.hunt > 1, scene: road.scene };
         self.shape = road.board.shape;
         let fight = Fight::new(self.hero.clone(), road.board.clone(), cast, &mut self.rng);
         self.road = Some(road);
@@ -328,7 +328,7 @@ impl Run {
     }
     /// What a night at home gives back.
     pub fn rest(&self) -> i32 {
-        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / lab("heal", 4)).min(self.hero.max_hp - self.hero.hp) }
+        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 4).min(self.hero.max_hp - self.hero.hp) }
     }
     fn arrive(&mut self) {
         self.hero.hp += self.rest();

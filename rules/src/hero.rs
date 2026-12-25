@@ -125,9 +125,8 @@ impl Skill {
     pub fn rest(self) -> i32 {
         match self {
             Skill::Shoot | Skill::Hammer | Skill::Moonfire => 0,
+            Skill::Heave | Skill::Switch => 1,
             Skill::Quake | Skill::Dust => 3,
-            Skill::Switch => crate::lab("srest", 1),
-            Skill::Heave => crate::lab("vrest", 1),
             _ => 2,
         }
     }
@@ -136,7 +135,7 @@ impl Skill {
             Skill::Hammer | Skill::Heave => 1,
             Skill::Tumble | Skill::Quake => 2,
             Skill::Blaze => 3,
-            Skill::Shoot => crate::lab("far", 4), Skill::Tongue | Skill::Charge => 5,
+            Skill::Tongue | Skill::Charge => 5,
             _ => 4,
         }
     }
@@ -144,15 +143,15 @@ impl Skill {
     pub fn damage(self) -> i32 {
         match self {
             Skill::Pounce | Skill::Charge => 3,
-            Skill::Shoot | Skill::Hammer | Skill::Moonfire | Skill::Quake | Skill::Blaze | Skill::Tongue => 2,
-            _ => 0,
+            Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust => 0,
+            _ => 2,
         }
     }
-    /// Hexes it pushes whoever it hits. Moonfire: whoever stands beside.
+    /// Hexes it throws whoever it hits.
     pub fn push(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Quake => 1,
-            Skill::Charge | Skill::Moonfire => 2,
+            Skill::Shoot | Skill::Moonfire | Skill::Quake => 1,
+            Skill::Charge => 2,
             Skill::Hammer => COLS,
             _ => 0,
         }
@@ -162,11 +161,11 @@ impl Skill {
     }
     pub fn text(self) -> &'static str {
         [
-            "Pushes 1 hex.",
+            "Pushes 1 hex. Not at whoever is beside you.",
             "Leap 2 hexes, over anyone.",
             "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
-            "Burns whoever is beside the target for 1, and throws them 2 hexes.",
+            "Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too.",
             "Trade places with a beast. It lands with a slam.",
             "Leap over a beast and strike it.",
             "Hits and pushes everyone within 2 hexes.",
@@ -189,7 +188,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [lab("lal", 10), lab("boran", 18), lab("saye", 16)][self as usize]
+        [8, 18, 16][self as usize]
     }
 }
 /// What a new level offers.
@@ -239,7 +238,7 @@ impl Hero {
     }
     /// XP that the next level costs.
     pub fn need(&self) -> i32 {
-        lab("xp", 6) + 3 * self.level
+        6 + 3 * self.level
     }
     /// The bar: your attack, your own skill, the learned ones. The beast at your side lends your attack its trait.
     pub fn skills(&self, beast: Option<Gift>) -> Vec<Known> {

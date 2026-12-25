@@ -502,7 +502,7 @@ impl Fight {
             Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= k.range() && !self.taken(h) && self.board.tile(h).stands()).collect(),
             Skill::Hammer => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).collect(),
             // A bow is no use against whoever is right beside you.
-            Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h) && (k.skill == Skill::Moonfire || h.dist(self.at) > crate::lab("near", 1))).collect(),
+            Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h) && (k.skill == Skill::Moonfire || h.dist(self.at) > 1)).collect(),
             Skill::Dust => foes.filter(|u| self.board.sees(self.at, u.at)).map(|u| u.at).collect(),
             Skill::Tongue => foes
                                 .filter(|u| !u.hunter.has(Gift::Shell) && u.at.dist(self.at) > 1 && self.board.sees(self.at, u.at) && self.landing(self.at, u.at).is_some())
@@ -710,9 +710,9 @@ impl Fight {
                 let beside: Vec<_> = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
                 let id = foe.unwrap();
                 self.harm(id, n, way, ev);
+                self.shove(id, from.toward(at), push, ev);
                 for id in beside {
                     self.harm(id, n / 2, way, ev);
-                    // They are blown away from it.
                     if let Some(h) = self.unit(id).map(|u| u.at) { self.shove(id, at.toward(h), push, ev) }
                 }
                 struck.push(id);
