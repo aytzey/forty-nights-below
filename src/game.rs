@@ -711,6 +711,8 @@ fn ground(b: &Board) -> Vec<String> {
     let kit = std::fs::read_dir(crate::assets().join("kit")).into_iter().flatten().flatten().filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".png")?.to_string()));
     let mut all: Vec<String> = kit.filter(|n| n.starts_with(land) && !n.contains("plate")).map(|n| format!("kit/{n}")).collect();
     all.push(format!("kit/{land}-plate{}", ["", "2", "3"][if land == "heart" { 0 } else { b.view % 3 }]));
+    // The sign of every trait hangs over whoever is about to die.
+    all.push("art/lineages".into());
     all
 }
 /// What the page after this one will show.
