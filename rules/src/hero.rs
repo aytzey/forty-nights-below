@@ -80,11 +80,11 @@ impl Boon {
             "After your attack your next 2 steps are free.",
             "A kill makes all your skills ready again.",
             "End a turn without walking: block 5.",
-            "Your attack adds all your block and spends it.",
-            "A slam stuns everyone in it.",
+            "Slams hurt 1 more.",
+            "Whoever is slammed is stunned.",
             "1 AP for every beast you stun.",
             "A push runs on through everyone in the row.",
-            "A beast you move strikes at once.",
+            "Beasts hurt each other 1 more.",
             "Your attack poisons.",
             "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
@@ -106,8 +106,8 @@ impl Relic {
     pub fn text(self) -> (&'static str, &'static str) {
         [
             ("Room for a third learned skill.", "Learned skills rest a turn longer."),
-            ("Every blow on you hurts 1 less.", "A night at home heals nothing."),
-            ("Once a hunt you rise with 5 HP.", "2 less max HP."),
+            ("Every blow on you hurts 2 less.", "A night at home heals nothing."),
+            ("Once a hunt you rise with half your HP.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
             ("Two beasts walk with you.", "The others bring you nothing."),
             ("1 more AP every turn.", "The dark comes a turn sooner."),
@@ -171,7 +171,7 @@ impl Skill {
             "Hits and pushes everyone within 2 hexes.",
             "Stuns a beast: it loses its blow.",
             "Rush a straight line and push 2 hexes.",
-            "Drag a beast to your side.",
+            "Drag a beast to your side. It loses its blow.",
             "Set a line of 3 hexes on fire for 2 turns.",
         ][self as usize]
     }

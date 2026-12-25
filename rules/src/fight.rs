@@ -670,9 +670,7 @@ impl Fight {
         if slot == 0 && self.hero.boon(Boon::Stride) && !self.strode {
             (self.stride, self.strode) = (self.stride + 2, true);
         }
-        // Landslide: the block goes into the hero's own attack.
-        let slam = if slot == 0 && self.hero.boon(Boon::Landslide) { std::mem::take(&mut self.block) } else { 0 };
-        let (n, way, push) = (self.dealt(slot) + slam, k.way(), k.push());
+        let (n, way, push) = (self.dealt(slot), k.way(), k.push());
         let from = self.at;
         let foe = self.unit_at(at).map(|u| u.id());
         if !matches!(s, Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Pounce | Skill::Charge) {
@@ -783,6 +781,7 @@ impl Fight {
                 ev.push(Event::Shove(Who::Unit(id), at, to, Crash::None));
                 self.sink(id, at, ev);
                 self.harm(id, n, way, ev);
+                self.daze(id, ev);
                 struck.push(id);
             }
             Skill::Blaze => {
@@ -807,13 +806,6 @@ impl Fight {
         if k.has(Gift::Ember) {
             let spots = struck.iter().filter_map(|&id| self.unit(id)).map(|u| u.at).collect();
             self.burn(spots, ev);
-        }
-        // Goad: whoever you moved strikes at once.
-        let moves = push > 0 || matches!(s, Skill::Heave | Skill::Switch | Skill::Tongue);
-        if self.hero.boon(Boon::Goad) && moves {
-            for id in struck {
-                if self.over.is_none() && self.unit(id).is_some_and(|u| u.foe() && u.blow.is_some()) { self.unleash(id, ev) }
-            }
         }
         Ok(())
     }
@@ -871,11 +863,16 @@ impl Fight {
             2 => ev.push(Event::Weak(id)),
             _ => {}
         }
-        let n = (n * u.hunter.takes(way)).min(u.hp);
+        let more = way == Way::Kin && self.hero.boon(Boon::Goad) || way == Way::Slam && self.hero.boon(Boon::Landslide);
+        let n = ((n + more as i32) * u.hunter.takes(way)).min(u.hp);
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
-        if u.hp > 0 { return }
-        if !u.friend { return self.die(id, way, ev) }
+        let (lives, foe) = (u.hp > 0, !u.friend);
+        if lives {
+            if foe && way == Way::Slam && self.hero.boon(Boon::Daze) { self.daze(id, ev) }
+            return;
+        }
+        if foe { return self.die(id, way, ev) }
         ev.push(Event::Fell(id));
         self.limping.push(id);
         self.units.retain(|u| u.hunter.id != id);
@@ -952,9 +949,6 @@ impl Fight {
         if matches!(crash, Crash::Solid | Crash::Body) {
             for id in [Some(id), bump].into_iter().flatten() {
                 self.harm(id, SLAM, Way::Slam, ev);
-                if self.hero.boon(Boon::Daze) && self.unit(id).is_some_and(|u| u.foe()) {
-                    self.daze(id, ev);
-                }
             }
             if self.sleeper() == Some(at.step(dir)) { self.rouse(ev) }
             if let Some(b) = bump && self.hero.boon(Boon::Domino) && left > 0 && self.unit(b).is_some_and(|u| u.foe()) {
@@ -992,7 +986,7 @@ impl Fight {
         }
         let mut n = n;
         if by.is_some() {
-            n -= self.hero.has(Relic::Acorn) as i32;
+            n -= 2 * self.hero.has(Relic::Acorn) as i32;
             if self.hero.wears(Gift::Shell) && !self.eased {
                 self.eased = true;
                 n -= 2;
@@ -1005,7 +999,7 @@ impl Fight {
         if n >= self.hero.hp && self.hero.has(Relic::Thread) && !self.used.contains(&Relic::Thread) {
             self.used.push(Relic::Thread);
             ev.push(Event::Relic(Relic::Thread));
-            self.hero.hp = 5;
+            self.hero.hp = (self.hero.max_hp / 2).max(1);
             return;
         }
         n = n.min(self.hero.hp);
