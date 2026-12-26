@@ -11,14 +11,40 @@ pub mod scene;
 mod worn;
 pub use worn::dressed;
 
-/// The place, and the colour of what drifts through its air.
-fn place(f: &Fight) -> (&'static str, u32) {
-    match if f.board.goal == Goal::Hart { 4 } else { f.board.place } {
-        0 => ("hollow", 0xe0a03c),
-        1 => ("grotto", 0x8fe8d4),
-        2 => ("frost", 0xe8efff),
-        3 => ("brink", 0xb9a4ff),
-        _ => ("heart", 0xffc46a),
+/// Where a hunt takes place. Every land has three places, and no two look alike.
+pub struct Place {
+    pub plate: &'static str,
+    /// The land whose stones, pools and thorns lie here. The valley of fire is in the grotto, but nothing green grows there.
+    pub land: &'static str,
+    /// What drifts through its air.
+    air: u32,
+    /// What its light does to paint, and the sun or moon in it.
+    room: Vec3,
+    beam: Vec3,
+    /// The lines of the board: dark on light ground, pale on dark ground.
+    line: (u32, f32),
+    /// Where the scenery ends and the ground begins, on the page.
+    edge: f32,
+}
+pub fn place(b: &Board) -> Place {
+    let of = |plate, land, air, room, beam, line, edge| Place { plate, land, air, room, beam, line, edge };
+    const GOLDEN: Vec3 = vec3(2.1, 1.25, 0.42);
+    const MOON: Vec3 = vec3(0.8, 1.2, 1.7);
+    let (dark, pale) = ((0x0b1a20, 0.5), (0xe6dcc4, 0.2));
+    match (if b.goal == Goal::Hart { 4 } else { b.place }, b.view % 3) {
+        (0, 0) => of("kit/hollow-plate", "hollow", 0xe0a03c, vec3(1.16, 1.16, 1.1), GOLDEN, dark, 396.),
+        (0, 1) => of("kit/hollow-plate2", "hollow", 0xe0a03c, vec3(1.2, 1.26, 1.28), MOON, pale, 304.),
+        (0, _) => of("kit/hollow-plate3", "hollow", 0xe0a03c, vec3(1.1, 1.08, 1.1), GOLDEN, dark, 304.),
+        (1, 0) => of("kit/grotto-plate", "grotto", 0x8fe8d4, vec3(1.2, 1.26, 1.26), vec3(0.5, 1.5, 1.6), pale, 304.),
+        (1, 1) => of("kit/grotto-plate2", "grotto", 0xffe0a0, vec3(1.12, 1.12, 1.1), GOLDEN, dark, 372.),
+        (1, _) => of("kit/grotto-plate3", "brink", 0xff9040, vec3(1.36, 1.2, 1.16), vec3(2.2, 0.8, 0.3), pale, 298.),
+        (2, 0) => of("kit/frost-plate", "frost", 0xe8efff, vec3(1.12, 1.14, 1.16), MOON, dark, 340.),
+        (2, 1) => of("kit/frost-plate2", "frost", 0xffeef0, vec3(1.08, 1.06, 1.1), vec3(2., 1.2, 1.1), dark, 300.),
+        (2, _) => of("kit/frost-plate3", "frost", 0xe8efff, vec3(1.08, 1.1, 1.12), vec3(0.9, 1.4, 1.7), dark, 296.),
+        (3, 0) => of("kit/brink-plate", "brink", 0xffb08a, vec3(1.16, 1.12, 1.14), vec3(2.1, 1., 0.8), dark, 312.),
+        (3, 1) => of("kit/brink-plate2", "brink", 0xb9a4ff, vec3(1.24, 1.22, 1.24), vec3(1.2, 0.9, 2.), pale, 372.),
+        (3, _) => of("kit/brink-plate3", "brink", 0xb9a4ff, vec3(1.22, 1.22, 1.24), MOON, pale, 314.),
+        _ => of("kit/heart-plate", "heart", 0xffc46a, vec3(1.2, 1.18, 1.16), GOLDEN, pale, 306.),
     }
 }
 /// How far things bend at `x`: a breeze, and every dozen seconds a gust that runs across the board.
@@ -94,10 +120,16 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         ..default()
     }
 }
-fn shadow(p: &mut Canvas, a: &Actor, wide: f32) {
+fn shadow(p: &mut Canvas, a: &Actor, fig: &Puppet, wide: f32) {
     let k = 1. - (a.lift / 200.).min(0.5);
     let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).min(1.));
-    p.pic("gen/glow", a.at.x + a.lunge.x * 0.6, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.8 * fade);
+    p.pic("gen/glow", a.at.x + a.lunge.x * 0.6, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.62 * fade);
+    // Every foot presses its own dark spot into the ground, so that nobody hovers.
+    let feet = match &a.hunter { None => 2, Some(h) if h.body != Body::Moth => 4, _ => return };
+    for q in p.joints(fig, [9, 11, 13, 15]).into_iter().flat_map(|all| all.into_iter().take(feet)) {
+        let up = ((fig.y - a.lunge.y - q.y) / (fig.h * 0.2)).clamp(0., 1.);
+        p.pic("gen/glow", q.x, q.y + fig.h * 0.035, fig.h * 0.3, fig.h * 0.085, 0x030608, (1. - up * up) * fade);
+    }
 }
 
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
@@ -105,7 +137,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // While the night plays, the ground is still the one before it.
     let late = (s.stage.tiles != f.board.tiles).then(|| { let mut o = f.clone(); o.board.tiles.clone_from(&s.stage.tiles); o });
     let f = late.as_ref().unwrap_or(f);
-    let (ground, air) = place(f);
+    let here = place(&f.board);
+    let ground = here.land;
     let idle = g.idle() && g.menu.is_none();
     let play = idle;
     let shake = if g.save.still { 0. } else { s.shake * s.shake * 9. };
@@ -115,9 +148,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // The night comes on turn by turn.
     let dark = (s.turn as f32 - 1. + s.since.min(1.)).max(0.) / f.night as f32;
     // Windows that are wider or taller see the same painting go on in the dark.
-    let plate = format!("kit/{ground}-plate{}", ["", "2", "3"][if ground == "heart" { 0 } else { f.board.view % 3 }]);
-    p.backdrop(&plate, 0., 0x3a4048);
-    p.ground(&plate);
+    p.backdrop(here.plate, 0., 0x3a4048);
+    p.ground(here.plate);
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);
     // The White Hart brings its own light.
@@ -163,7 +195,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let intro = s.over.is_none() && s.turn == 1 && s.since < 3. && g.t < TITLE;
     // Nor does it speak when all is over.
     let quiet = intro || s.over.is_some();
-    let light = ground_layer(p, g, f, s, ground, dark.min(1.));
+    let light = ground_layer(p, g, f, s, &here, dark.min(1.));
     let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
     if !quiet { borders(p, &reach.iter().map(|r| r.0).collect::<Vec<_>>(), &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..])) }
     scene::ground(p, g, f, s);
@@ -282,7 +314,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 }
                 let mut fig = puppet(a, g, p.art);
                 (fig.light, fig.lamp) = (light.at(a.at, 0.95), light.lamp(a.at));
-                shadow(p, a, fig.h * if a.hero() { 0.5 } else { 0.68 });
+                shadow(p, a, &fig, fig.h * if a.hero() { 0.5 } else { 0.68 });
                 if a.hero() && s.block > 0 {
                     p.shine("gen/wave", vec2(a.at.x, a.at.y - 54. - a.lift), 158., 212., 0., TEAL, 0.6 * (0.55 + 0.2 * pulse));
                     p.glow(a.at.x, a.at.y - 34. - a.lift, 190., TEAL, 0.22);
@@ -408,7 +440,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     if !quiet { numbers(p, g, f, s, plan, omen, now, over) }
     p.lie = Lie::Page;
-    weather(p, g, ground, air, dark);
+    weather(p, g, ground, here.air, dark);
     p.lie = Lie::Ground;
     scene::air(p, g, s);
     air_layer(p, s);
@@ -540,27 +572,14 @@ fn block(place: &str, k: usize) -> (&'static str, f32, f32) {
 /// Pixels, before the valley makes it smaller or larger.
 const HIGH: f32 = 116.;
 /// The hour and every lamp of this valley.
-fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
-    // The floors are painted light. Day leaves them as they are, night only cools them.
-    let (day, night) = match place {
-        "frost" => (vec3(1.17, 1.19, 1.24), vec3(0.8, 0.92, 1.26)),
-        "grotto" => (vec3(1.2, 1.26, 1.24), vec3(0.88, 1.04, 1.26)),
-        "brink" => (vec3(1.2, 1.17, 1.2), vec3(0.88, 0.92, 1.24)),
-        "heart" => (vec3(1.08, 1.08, 1.14), vec3(0.74, 0.86, 1.22)),
-        _ => (vec3(1.23, 1.21, 1.17), vec3(0.94, 1., 1.24)),
-    };
+fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
+    // The day of a place is in its paint already. Night only cools it.
+    let (day, night) = (here.room, here.room * vec3(0.72, 0.86, 1.06));
     // While the pack acts the ground goes dark and the figures stay lit.
     let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.2 * s.dusk));
-    // Sun by day, moon by night, each land through its own leaves.
-    let day_beam = match place {
-        "grotto" => vec3(0.5, 1.5, 1.6),
-        "frost" => vec3(0.95, 1.25, 1.75),
-        "brink" => vec3(1.4, 0.85, 2.),
-        _ => vec3(2.1, 1.25, 0.42),
-    };
     let mut l = Light {
-        room: day.lerp(night, dark), sun: 0.36 * (1. - dark), lamps: vec![], sky: 330., grade: 0.4,
-        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.7 * (1. - 1.7 * dark).max(dark),
+        room: day.lerp(night, dark), sun: 0.36 * (1. - dark), lamps: vec![], sky: 330., grade: 0.14,
+        beam: here.beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.2 * (1. - 1.7 * dark).max(dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
     l.lamps.push((s.hero.at, 330., 0.1 + 0.55 * dark, 0xffd9a8));
@@ -584,11 +603,43 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
     l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
     l
 }
+/// What grows between the scenery and the board, another row of it on every hunt. Nothing of it stands on a hex.
+fn rim(p: &mut Canvas, g: &Game, here: &Place) {
+    p.lie = Lie::Page;
+    let mut dice = Dice(g.run().map_or(0, |r| r.hunt as u64 * 31 + here.edge as u64));
+    let mut any = |n: f32| (dice.draw() % 1000) as f32 * 0.001 * n;
+    let mut all: Vec<(Vec2, f32, bool)> = vec![];
+    // Along the edge of the ground, in uneven groups, and down both sides.
+    let mut x = 30. + any(60.);
+    while x < 1580. {
+        let at = vec2(x, here.edge + 8. + any(30.));
+        if at.y < 352. || (at.x - 800.).abs() > 640. { all.push((at, 0.72, any(1.) < 0.68)) }
+        let near = any(1.) < 0.45;
+        x += 26. + any(if near { 40. } else { 210. });
+    }
+    for i in 0..6 {
+        let y = 420. + 62. * i as f32 + any(40.);
+        let out = 30. + any(44.);
+        all.push((vec2(if i % 2 == 0 { out } else { 1600. - out }, y), 0.72 + 0.3 * (y - 350.) / 380., any(1.) < 0.6));
+    }
+    all.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    for (at, k, up) in all {
+        let name = format!("kit/{}-{}{}", here.land, if up { "up" } else { "lie" }, 1 + any(4.) as usize);
+        let image = p.art.size(&name);
+        let w = if up { 62. } else { 104. } * k * (0.8 + any(0.4));
+        let h = w * image.y / image.x;
+        p.pic("gen/glow", at.x, at.y - 1., w * 1.25, w * 0.34, 0x030608, 0.6);
+        p.pic(&name, at.x, at.y + 3. - h * 0.5, w, h, WHITE, 1.);
+    }
+    p.lie = Lie::Ground;
+}
 /// Everything the light falls on: the lines of the board, holes and shadows. Then the light.
-fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
-    let l = lamps(g, f, s, place, dark);
+fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
+    let l = lamps(g, f, s, here, dark);
+    let place = here.land;
+    rim(p, g, here);
     let full = |p: &mut Canvas, name: &str, h: Hex, k: f32, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, c, a);
-    for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground) { full(p, "gen/groove", h, 1.012, 0x16303a, 0.34) }
+    for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground) { full(p, "gen/groove", h, 1.012, here.line.0, here.line.1) }
     let kind = |h: Hex| if f.spouts.contains(&h) && f.board.tile(h) == Tile::Ground { None } else { Some(f.board.tile(h)) };
     let pools: Vec<Vec2> = Hex::all().filter(|&h| matches!(f.board.tile(h), Tile::Water | Tile::Ice)).map(spot).collect();
     // First what fills the holes, then what stands on the shore, upside down, then the shore over both.
@@ -646,12 +697,12 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
     for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
         let fig = puppet(a, g, p.art);
         p.lie = Lie::Foot(a.at);
-        p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 20., 0.8);
+        p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 16., 0.8);
     }
     p.lie = Lie::Ground;
     p.light(&l);
     p.lie = Lie::Page;
-    p.mist(&l, 0.05 + 0.2 * dark);
+    p.mist(&l, 0.03 + 0.18 * dark);
     p.lie = Lie::Ground;
     for r in s.rings.iter().filter(|r| r.age >= 0.) {
         let k = (r.age / 0.5).min(1.);

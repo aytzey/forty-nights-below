@@ -81,7 +81,6 @@ pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
 /// The way somebody died, as a round picture.
 pub fn emblem(p: &mut Canvas, w: Way, x: f32, y: f32, s: f32, a: f32) {
     let k = w as usize;
-    if w == Way::Venom { return p.pic("icons/venom", x, y, s * 0.8, s * 0.8, WHITE, a) }
     let c = vec2(128. + 256. * (k % 3) as f32, 128. + 256. * (k / 3) as f32);
     p.stamp("ui/ways", Some(Rect::from_center_size(c, Vec2::splat(255.))), x, y, s, s, 0., WHITE, a);
 }

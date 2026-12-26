@@ -716,10 +716,10 @@ fn cast(run: &Run, art: &Art) -> Vec<String> {
 }
 /// The ground of a hunt and everything that can stand on it.
 fn ground(b: &Board) -> Vec<String> {
-    let land = ["hollow", "grotto", "frost", "brink", "heart"][b.place.min(4)];
+    let here = battle::place(b);
     let kit = std::fs::read_dir(crate::assets().join("kit")).into_iter().flatten().flatten().filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".png")?.to_string()));
-    let mut all: Vec<String> = kit.filter(|n| n.starts_with(land) && !n.contains("plate")).map(|n| format!("kit/{n}")).collect();
-    all.push(format!("kit/{land}-plate{}", ["", "2", "3"][if land == "heart" { 0 } else { b.view % 3 }]));
+    let mut all: Vec<String> = kit.filter(|n| n.starts_with(here.land) && !n.contains("plate")).map(|n| format!("kit/{n}")).collect();
+    all.push(here.plate.into());
     // The portrait beside your hit points.
     all.push("art/lineages".into());
     all

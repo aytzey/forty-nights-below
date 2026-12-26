@@ -49,6 +49,8 @@ fn what_you_see_is_what_you_get() {
                 Stage::Cards(c) => run.choose_card(dice.pick(c.len()), dice.pick(3)),
                 Stage::Relic(r) => run.choose_relic(dice.pick(r.len())),
                 Stage::Home => {
+                    // Two hunts in a row never look alike.
+                    assert!(run.road.as_ref().is_none_or(|last| run.roads.iter().all(|r| r.board.view != last.board.view)));
                     let i = dice.pick(run.roads.len());
                     if run.roads[i].goal != Goal::Elder && run.roads[i].goal != Goal::Hart { run.roads[i].scene = [None, Some(Scene::Wind), Some(Scene::Herd), Some(Scene::Sleeper)][dice.pick(4)] }
                     for t in TOOLS { if run.hero.tools.len() < POCKETS && dice.pick(3) == 0 { run.hero.tools.push(t) } }
