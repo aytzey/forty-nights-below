@@ -107,7 +107,7 @@ pub fn wear(k: &Kind, art: &Art) -> (String, f32) {
     match k {
         Kind::Person(p) => (person_sheet(p.class, p.look, art), 208.),
         Kind::Beast(b) => {
-            let body = ["fox", "shell", "moth", "boar", "toad", "newt"][b.body as usize];
+            let body = file(b.body);
             let size = [172., 202., 232.][b.stage()] * if b.wild == Some(Wild::Giant) { 1.15 } else { 1. };
             let own = b.gift.map(|g| format!("units/{body}-{}", gift_icon(g)));
             let sheet = own.filter(|s| art.sheet(s)).unwrap_or_else(|| format!("units/{body}-{}", b.stage() + 1));
@@ -173,4 +173,19 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
     if let Some(x) = part.as_ref().filter(|x| x.1) { p.puppet(&x.0) }
     p.puppet(f);
     if let Some(x) = part.as_ref().filter(|x| !x.1) { p.puppet(&x.0) }
+}
+/// The name of a body among the paintings.
+pub fn file(b: Body) -> &'static str {
+    ["fox", "shell", "moth", "boar", "toad", "newt"][b as usize]
+}
+/// The picture of one part, as it lies on the ground.
+pub fn part_pic(p: &mut Canvas, w: Part, x: f32, y: f32, s: f32) {
+    let left = w.1 as usize as f32 * 256.;
+    p.stamp(&format!("parts/{}", file(w.0)), Some(Rect::new(left + 1., 1., left + 255., 255.)), x, y, s, s, 0., WHITE, 1.);
+}
+/// Head and shoulders in a square of size `s`, for the row of turns and small lists. `face` is 1 for somebody who looks right.
+pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
+    let (sheet, h) = wear(k, p.art);
+    p.slab(x, y, s, s);
+    dressed(p, &Puppet { sheet, x, y: y + s * 0.45, h: h * s / 158., face, ..default() }, k);
 }

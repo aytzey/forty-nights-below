@@ -2,10 +2,12 @@
 //! `bridge` is the door to it. Unreal's side of the door is engine/Source/FortyNights.
 mod battle;
 pub mod bridge;
+mod card;
 mod dress;
 mod field;
 mod film;
 mod game;
+mod icon;
 pub mod kit;
 mod letters;
 mod limb;

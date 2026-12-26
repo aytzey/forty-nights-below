@@ -1,5 +1,5 @@
 //! The expedition outside of its fights: who goes, the doors, what lies on the ground, strange things, the fire, and how it ends.
-use crate::{battle::skill_icon, dress::*, game::*, kit::*, pages::*, paint::*};
+use crate::{dress::*, game::*, icon, kit::*, pages::*, paint::*};
 use nights_rules::*;
 
 /// One of yours, standing, with everything that has grown.
@@ -31,7 +31,7 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
         about(p, q, x, 520.);
         for (k, s) in q.skills.iter().enumerate() {
             let at = vec2(x - 105. + 70. * k as f32, 720.);
-            p.pic(&skill_icon(*s), at.x, at.y, 58., 58., WHITE, 1.);
+            p.pic(&icon::skill(*s), at.x, at.y, 58., 58., WHITE, 1.);
             if p.inside(at.x, at.y, 58., 58.) { p.tip = Some((s.name().into(), s.text().into())) }
         }
     }
@@ -78,7 +78,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         let x = 800. + (i as f32 - (parts.len() - 1) as f32 * 0.5) * 290.;
         let over = p.hit(x, 300., 270., 260., Cmd::Take(i));
         p.card(x, 300., 270., 260., over || g.held == Some(i));
-        p.stamp(&format!("parts/{}", w.0.name().to_lowercase()), Some(cut(w.1)), x, 240., 110., 110., 0., WHITE, 1.);
+        part_pic(p, *w, x, 240., 110.);
         p.title(x, 312., 24., GOLD, w.name());
         lines(p, x, 344., 17., MILK, &wrap(w.text(), 28));
     }
@@ -89,11 +89,6 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         if g.held.is_some() { p.hit(x, 640., 260., 360., Cmd::Sew(q.id)); }
     }
     p.button(1470., 850., 200., 56., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
-}
-/// The cell of a part on the sheet of its body.
-pub fn cut(p: Place) -> Rect {
-    let x = p as usize as f32 * 256.;
-    Rect::new(x, 0., x + 256., 256.)
 }
 pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
     desk(p, "fields/wood", t.name(), t.text());

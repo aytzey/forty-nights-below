@@ -1,11 +1,10 @@
 //! The board, the figures on it and what your next click would do.
-use crate::{dress::*, field::*, game::*, kit::*, paint::*, show::*};
+use crate::{card, dress::*, field::*, game::*, icon, kit::*, paint::*, show::*};
 use nights_rules::*;
 mod air;
 use air::*;
 mod hud;
 use hud::*;
-pub use hud::skill_icon;
 
 /// Below this the page belongs to your skills.
 const FLOOR: f32 = 770.;
