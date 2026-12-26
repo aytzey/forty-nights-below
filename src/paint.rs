@@ -960,6 +960,8 @@ impl<'a> Canvas<'a> {
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
         self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat);
+        // Whatever is sewn on is one square: it has no corner in its middle to look through, so it gets clear as a whole.
+        let whole = if b.pose.is_none() { seen(&self.holes, b.at) } else { 1. };
         self.sheet.corners.extend(skin.corners.iter().map(|c| {
             let uv = vec2(c[0] as f32, c[1] as f32) * b.grid.xy() + b.grid.zw();
             let at = (uv * b.size.truncate()).extend(1.).extend(0.);
@@ -977,7 +979,7 @@ impl<'a> Canvas<'a> {
             }
             let at = b.at + turn.rotate(q * b.scale);
             let [r, g, blue, a] = b.tint;
-            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at) * cut.map_or(1., |r| r.shows(b.show, c))] }
+            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * whole.min(seen(&self.holes, at)) * cut.map_or(1., |r| r.shows(b.show, c))] }
         }));
         let Sheet { corners, faces, pieces } = &mut self.sheet;
         let first = faces.len();

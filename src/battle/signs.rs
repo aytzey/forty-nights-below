@@ -70,7 +70,8 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
         (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 13. * icons.len() as f32, icons)
     }).collect();
     let faces: Vec<Vec2> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); at + vec2(0., 20. * k) }).collect();
-    // Those that touch each other move apart sideways, and none lies on a face, but they stay by their owner.
+    let chests: Vec<(f32, Vec2)> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = far(a.at + vec2(apart(s, a), 0.)); (a.at.y, at - vec2(0., tall(a, p.art) * 0.45 * k)) }).collect();
+    // Those that touch each other move apart sideways, and none lies on a face or on the chest of somebody nearer, but they stay by their owner.
     let home: Vec<f32> = all.iter().map(|t| t.1.x).collect();
     for _ in 0..8 {
         for i in 0..all.len() {
@@ -81,9 +82,10 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
                 all[i].1.x += by;
                 all[j].1.x -= by;
             }
-            for face in &faces {
-                let (d, need) = (all[i].1 - *face, all[i].2 + 20.);
-                if d.y.abs() < 30. && d.x.abs() < need { all[i].1.x += (need - d.x.abs()) * 0.5 * if d.x < 0. { -1. } else { 1. } }
+            let near = all[i].0.at.y + 10.;
+            for (what, wide, high) in faces.iter().map(|f| (*f, 20., 30.)).chain(chests.iter().filter(|c| c.0 > near).map(|c| (c.1, 40., 45.))) {
+                let (d, need) = (all[i].1 - what, all[i].2 + wide);
+                if d.y.abs() < high && d.x.abs() < need { all[i].1.x += (need - d.x.abs()) * 0.5 * if d.x < 0. { -1. } else { 1. } }
             }
         }
         for (t, h) in all.iter_mut().zip(&home) { let far = if t.0.heavy() { 74. } else { 46. }; t.1.x = t.1.x.clamp(h - far, h + far) }

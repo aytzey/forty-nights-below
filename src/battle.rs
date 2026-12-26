@@ -23,15 +23,20 @@ pub fn tall(a: &Actor, art: &Art) -> f32 {
 fn size(a: &Actor, k: &Kind, art: &Art) -> f32 {
     wear(k, art).1 * if a.man() { 1. } else if a.heavy() { 1.12 } else { 0.87 }
 }
-/// One of yours right behind a great one steps to its side of the hex, and the great one to the other, so that they stay two bodies.
+/// Whoever stands right behind somebody steps to the free side of the hex, so that they stay two bodies. A great one in front makes room as well.
 fn apart(s: &Show, a: &Actor) -> f32 {
-    let (great, mine) = (a.heavy(), a.man());
-    if !a.stands() || !great && !mine { return 0. }
-    s.units.iter().filter(|o| o.stands() && if great { o.man() } else { o.heavy() }).map(|o| {
-        let d = if great { o.at - a.at } else { a.at - o.at };
-        // Only in the row behind, and never with a jump when somebody walks by.
-        let k = ((-d.y - 20.) / 50.).clamp(0., 1.) * ((170. + d.y) / 40.).clamp(0., 1.) * ((130. - d.x.abs()) / 40.).clamp(0., 1.);
-        (d.x / 30.).clamp(-1., 1.) * k * if great { -34. } else { 50. }
+    if !a.stands() { return 0. }
+    let x = |a: &Actor| far(a.at).0.x;
+    s.units.iter().filter(|o| o.stands() && o.id != a.id).map(|o| {
+        let d = o.at - a.at;
+        let (behind, room) = if d.y > 0. {
+            (d.y, (if o.heavy() { 120. } else { 84. } - (x(a) - x(o)).abs()).max(0.))
+        } else {
+            (-d.y, if a.heavy() && o.man() { 34. } else { 0. })
+        };
+        // Only from the row behind, and never with a jump when somebody walks by.
+        let k = ((behind - 20.) / 50.).clamp(0., 1.) * ((170. - behind) / 40.).clamp(0., 1.) * ((130. - d.x.abs()) / 40.).clamp(0., 1.);
+        (-d.x / 30.).clamp(-1., 1.) * k * room
     }).sum::<f32>().clamp(-50., 50.)
 }
 /// The place on the page over somebody's head, and how large things are there.
@@ -111,16 +116,16 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);
 
-    // ---- whom the cursor is on: a painted body counts as its hex, the front one first, and a portrait as its body
-    let mut bodies: Vec<&Actor> = s.units.iter().filter(|a| a.stands()).collect();
-    bodies.sort_by(|a, b| b.at.y.total_cmp(&a.at.y));
-    let on = |a: &&&Actor| {
+    // ---- whom the cursor is on: a painted body counts as its hex, head and tail too, and a portrait as its body
+    // The very middle of a free hex stays ground, whatever hangs over it.
+    let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && s.units.iter().all(|a| !a.stands() || a.hex != h));
+    let body = s.units.iter().filter(|a| a.stands() && !open).filter_map(|a| {
         let (at, k) = far(a.at + vec2(apart(s, a), 0.));
-        let (h, d) = (tall(a, p.art) * crown(&a.kind), (p.mouse - at) / k);
-        d.x.abs() < if a.heavy() { 54. } else { 36. } && (24. - h * 0.88..24.).contains(&d.y)
-    };
-    let body = bodies.iter().find(on).copied();
-    // While others act you can look at everybody, but not click.
+        let (h, d) = (tall(a, p.art), (p.mouse - at) / k);
+        // Where bodies overlap it is the one whose middle is nearest.
+        (d.x.abs() < if a.man() { 36. } else { h * 0.56 } && (24. - h * crown(&a.kind) * 0.88..24.).contains(&d.y)).then_some((d.x.abs(), a))
+    }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|b| b.1);
+    // While others act Tab or Shift tells about whoever the cursor is on. Nothing opens by itself then: it would hide the blow, and it knows how that ends.
     let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
     p.over = over;
     let row = if s.over.is_none() { row(f, s) } else { vec![] };
@@ -194,9 +199,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     stands.extend(s.units.iter().map(|a| (s.depth(a), Ok(a))));
     stands.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Nobody hides anybody: whoever stands before somebody else lets you look through, most of all to whom it is about.
-    let seen: Vec<(Vec2, f32, f32)> = s.units.iter().filter(|a| a.stands()).map(|a| {
+    let seen: Vec<(Vec2, f32, f32, f32)> = s.units.iter().filter(|a| a.stands()).map(|a| {
         let first = look == Some(a.id) || acting.is_some_and(|o| o.id == a.id) || aim == Some(a.hex);
-        (a.at + vec2(apart(s, a), 0.), tall(a, p.art), if first { 0.2 } else { 0.42 })
+        // Where the middle of the body is, over the feet.
+        (a.at + vec2(apart(s, a), 0.), tall(a, p.art), if a.man() { 0.6 } else { 0.36 }, if first { 0.2 } else { 0.42 })
     }).collect();
     let deep = |at: Vec2| if f.dark { gloom(s, at) } else { 0. };
     for (_, x) in stands {
@@ -220,10 +226,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     if a.man() { fig.glow = if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { fig.glow = (0xffd873, 1. - gone) }
                     if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
                     if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
-                    p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, stays)| {
+                    p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, mid, stays)| {
                         let k = far(at).1 * p.lens.1;
                         p.lie = Lie::Foot(at);
-                        (p.place(at.x, at.y + 24. - h * 0.6), vec2(h * 0.3, h * 0.34) * k, stays)
+                        (p.place(at.x, at.y + 24. - h * mid), vec2(h * 0.3, h * 0.34) * k, stays)
                     }).collect();
                     p.lie = Lie::Foot(a.at);
                 }
@@ -258,9 +264,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
-    if since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    if (play || g.look) && since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, &row, look) }
-    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || since > if aim.is_some() || !play { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
+    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || play && since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u, from.filter(|_| aim.is_some())) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),
@@ -283,12 +289,12 @@ fn eyes(p: &mut Canvas, fig: &Puppet, a: &Actor, k: f32, t: f32) {
         p.glyph(Icon::Dot, q.x, q.y, 5.5, 5., 0xfff6c0, open);
     }
 }
-/// The card of somebody, where it hides the fewest, and never the one it is about.
-fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure) {
+/// The card of somebody, where it hides the fewest, and never the one it is about or the place you would go to.
+fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure, to: Option<Hex>) {
     let on = f.intent(u.id).map(|n| n.on);
     let hides = |x: f32| s.units.iter().filter(|a| a.stands()).map(|a| {
         if (far(a.at).0.x - x).abs() > 240. { 0. } else if a.id == u.id { 99. } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3. } else { 1. }
-    }).sum::<f32>();
+    }).sum::<f32>() + if to.is_some_and(|h| (far(spot(h)).0.x - x).abs() < 240.) { 50. } else { 0. };
     // Rather at the side of the page than in the middle of it.
     let x = [(204., 0.), (1396., 0.), (480., 0.6), (1120., 0.6), (800., 0.7)].into_iter().min_by(|a, b| (hides(a.0) + a.1).total_cmp(&(hides(b.0) + b.1))).unwrap().0;
     card::card(p, &u.kind, Some((f, u)), x);
