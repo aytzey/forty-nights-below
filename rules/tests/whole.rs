@@ -19,7 +19,7 @@ fn moments(seed: u64, n: u32, mut look: impl FnMut(&Run, &Fight, Act)) -> Run {
                 look(&r, r.fight().unwrap(), a)
             }
         });
-        while !matches!(run.stage, Stage::Party) { run.wake() }
+        while !matches!(run.stage, Stage::Home | Stage::Spring(_)) { run.wake() }
     }
     run
 }
@@ -33,11 +33,11 @@ fn foresight_is_true() {
             let Next::You(me) = f.next() else { return };
             let mut g = f.clone();
             let ev = g.act(a).unwrap();
-            // Up to the next turn. A critical hit nobody promised spoils the guess, and so does a coin that makes somebody rise.
+            // Up to the next turn. A critical hit nobody promised spoils the guess, and so does somebody who falls on the Edge or rises.
             let mine: Vec<Event> = ev.into_iter().take_while(|e| !matches!(e, Event::Turn(_) | Event::Round(_))).collect();
             let Act::Do(_, aim) = a;
             let first = aim.filter(|_| s.critical == 100).and_then(|(_, h)| f.on(h)).map(|u| u.id);
-            if mine.iter().any(|e| matches!(e, Event::Hurt { crit: true, id, .. } if Some(*id) != first)) || mine.iter().any(|e| *e == Event::Down(me) || matches!(e, Event::Rises(_))) { return }
+            if mine.iter().any(|e| matches!(e, Event::Hurt { crit: true, id, .. } if Some(*id) != first)) || mine.iter().any(|e| matches!(e, Event::Coin(_, false) | Event::Rises(_))) { return }
             all += 1;
             for u in &f.units {
                 let mut hp = u.hp;
@@ -122,7 +122,7 @@ fn saving_changes_nothing() {
 fn slow_many_winters_end() {
     for seed in 100..116 {
         let run = moments(seed, 4, |_, _, _| {});
-        assert_eq!(run.people.len(), 3);
+        assert!((4..=6).contains(&run.people.len()) && run.houses.len() <= 4 && run.graves.iter().all(|g| g.trip < run.trip), "seed {seed}");
         assert!(run.herd.len() >= 11 && run.herd.iter().any(|b| b.id == run.elder));
     }
 }

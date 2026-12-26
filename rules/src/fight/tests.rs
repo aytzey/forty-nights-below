@@ -19,7 +19,7 @@ fn field(rows: &str, order: &str) -> Field {
             let u = if k < 3 {
                 let class = CLASSES[k];
                 let s = class.skills();
-                let p = Person { id: FOLK + k as u32, name: k as u8, class, look: 0, nature: Nature::Brave, mark: Some(Quirk::LuckyCoin), flaw: Quirk::SweetTooth, skills: [Some(s[0]), Some(s[1]), Some(s[2]), None], parts: [None; 6], hp: 30, fear: 0, broken: false, wound: false, dead: false, trips: 0, kills: 0 };
+                let p = Person { id: FOLK + k as u32, name: k as u8, class, look: 0, nature: Nature::Brave, mark: Some(Quirk::LuckyCoin), flaw: Quirk::SweetTooth, skills: [Some(s[0]), Some(s[1]), Some(s[2]), None], parts: [None; 6], hp: 30, fear: 0, broken: false, wound: None, dead: false, trips: 0, kills: 0, ruses: [0; 12], nick: None };
                 Figure { max: 30, lo: 4, hi: 4, ..Figure::of_person(&p, at) }
             } else {
                 Figure { max: 30, hp: 30, lo: 3, hi: 3, ..Figure::of_beast(&Beast::new(k as u32, BODIES[k - 3]), Role::Plain, at) }
@@ -500,6 +500,58 @@ fn ground() {
     assert_eq!(half(OLD), (0, 600));
 }
 
+/// A won fight is over when every beast that is left goes with its next turn and nobody can get to one before.
+#[test]
+fn nobody_waits_for_runners() {
+    let ends = |rows: &str, set: &dyn Fn(&mut Field)| {
+        let mut x = field(rows, "AWb");
+        x.u('b').runs = Some(0);
+        x.0.luck = Luck::Real;
+        set(&mut x);
+        let ev = x.walks('A', 0, 2);
+        assert_eq!(ev.contains(&Event::Gone(id('b'))), x.0.over == Some(true));
+        x.u('b').away && !x.u('b').up
+    };
+    assert!(ends("W......b ........ A", &|_| {}));
+    assert!(!ends("....W..b ........ A", &|_| {}), "he can hit it");
+    assert!(!ends("W......b ........ A", &|x| x.u('b').pinned = true), "it has to stay");
+    assert!(!ends("W......b ........ A", &|x| x.u('b').runs = Some(1)), "it only began to run");
+    assert!(!ends("W.....b. ........ A", &|_| {}), "it has a way to go");
+    assert!(!ends("W......b ........ A", &|x| { x.0.units.push(Figure { hp: 30, ..Figure::of_beast(&Beast::new(4, Body::Shell), Role::Plain, Hex(7, 4)) }) }), "somebody else is still here");
+}
+/// And nobody loses a kill by it: whenever it would end, no order and no two orders of whoever can still act do anything to a beast.
+#[test]
+fn slow_no_kill_is_lost() {
+    fn touch(f: &Fight, deep: bool) -> bool {
+        let left = |f: &Fight| f.units.iter().filter(|u| !u.man()).map(|u| (u.hp, u.at, u.up, u.held())).collect::<Vec<_>>();
+        f.hands().into_iter().any(|id| {
+            let mut g = f.clone();
+            g.pick(id);
+            let (map, i) = (g.reach(id), g.no(id).unwrap());
+            Hex::all().filter(|h| map[h.idx()].is_some()).any(|h| {
+                let does = (0..4).flat_map(|k| Hex::all().map(move |at| (k, at))).filter(|&(k, at)| g.can(i, k, h, at)).map(Some);
+                std::iter::once(None).chain(does).filter_map(|s| g.after(Act::Do(h, s), 3)).any(|x| left(&x) != left(f) || deep && touch(&x, false))
+            })
+        })
+    }
+    let (mut all, mut ended) = (0, 0);
+    for seed in 0..60 {
+        crate::bot::CAREFUL.expedition(&mut Run::new(seed), &mut Dice(seed), |r, ev| {
+            let Some(f) = r.fight().filter(|f| ev.is_empty() && matches!(f.next(), Next::You(_))) else { return };
+            if f.side(false).iter().any(|&i| !f.goes(f.units[i].id)) { return }
+            // As it is when one of them has acted already, or two.
+            let hands = f.hands();
+            for few in 1..1 << hands.len() {
+                let mut g = f.clone();
+                g.queue.retain(|s| hands.iter().position(|&h| h == s.id).is_none_or(|k| few >> k & 1 == 1));
+                all += 1;
+                if g.idle() { ended += 1; assert!(!touch(&g, true), "seed {seed}") }
+            }
+        });
+    }
+    assert!(all > 100 && ended > 10, "{ended} of {all}");
+}
+
 mod parts {
     use super::*;
     use {Body::*, Place::*};
@@ -920,8 +972,10 @@ mod ruses {
 /// The very first room teaches the game's best idea without a word: one of yours moves, and the Boar runs into a friend.
 #[test]
 fn in_the_first_room_of_all_a_beast_can_be_turned_on_a_friend() {
-    for seed in 0..30 {
+    for seed in 0..40 {
         let mut run = Run::new(seed);
+        // Whichever three go.
+        for id in run.people.iter().filter(|p| p.name as u64 != seed % 4).map(|p| p.id).collect::<Vec<_>>() { assert!(run.choose(id)) }
         run.go();
         assert!(run.fight().unwrap().turns(), "{seed}");
     }

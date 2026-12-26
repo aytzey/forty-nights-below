@@ -1,5 +1,5 @@
 //! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] and any of
-//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`, `trips`.
+//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`; `winter` with careful, clumsy, planner.
 use nights_rules::{bot::*, *};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -20,7 +20,7 @@ struct Log {
 struct Pick { room: usize, offered: Vec<Part>, got: Option<(Part, Person)>, fed: bool }
 
 fn play(bot: Bot, run: &mut Run, dice: &mut Dice) -> Log {
-    let mut t = Log { start: run.people.clone(), ..Default::default() };
+    let mut t = Log::default();
     let mut people = run.people.clone();
     let mut orders = 0;
     t.won = bot.expedition(run, dice, |r, ev| {
@@ -38,8 +38,8 @@ fn play(bot: Bot, run: &mut Run, dice: &mut Dice) -> Log {
         people = r.people.clone();
         if let Stage::Spoils { parts, .. } = &r.stage && ev.is_empty() && t.picks.last().is_none_or(|p| p.got.is_some() || p.offered != *parts || p.room != r.layer) { t.picks.push(Pick { room: r.layer, offered: parts.clone(), got: None, fed: false }) }
     });
-    (t.room, t.end) = (run.layer, run.people.clone());
-    if t.won { t.left = run.people.iter().map(|p| if p.dead { 0. } else { p.hp as f32 / p.max_hp() as f32 }).sum::<f32>() / 3. }
+    (t.room, t.start, t.end) = (run.layer, run.began.clone(), run.trio().copied().collect());
+    if t.won { t.left = t.end.iter().map(|p| if p.dead { 0. } else { p.hp as f32 / p.max_hp() as f32 }).sum::<f32>() / 3. }
     t
 }
 /// The same for many numbers at once, in their order.
@@ -67,8 +67,9 @@ fn won<'a>(all: impl IntoIterator<Item = &'a Log>) -> (f32, usize) {
     for l in all { w += l.won as usize; n += 1 }
     (100. * w as f32 / n.max(1) as f32, n)
 }
-/// People dealt like those who come later, and not the first three.
+/// Three people, one of each class, dealt like those who come later.
 fn dealt(r: &mut Run) {
+    r.people.retain(|p| p.name < 3);
     let mut dice = Dice(r.dice.0 ^ 77);
     for p in &mut r.people { let (nature, flaw) = (p.nature, p.flaw); *p = Person { nature, flaw, ..Person::new(p.id, p.name, p.class, p.look, &mut dice) }; p.hp = p.max_hp() }
 }
@@ -80,7 +81,7 @@ fn main() {
     let on = |w: &str| args.iter().any(|a| a == w);
     let clock = std::time::Instant::now();
     if on("band") {
-        let set: fn(&mut Run) = if on("dealt") { dealt } else if on("stake") { |r| r.stakes = 1 } else { |_| {} };
+        let set: fn(&mut Run) = if on("dealt") { dealt } else if on("stake") { |r| r.houses = vec![House::Forge] } else { |_| {} };
         for (name, bot, part) in [("careful", CAREFUL, 1), ("clumsy", CLUMSY, 1), ("planner", PLANNER, 1), ("plain", PLAIN, 1), ("first", Bot { style: Style::First, ..CAREFUL }, 1), ("random", Bot { picks: Picks::Random, ..CAREFUL }, 1), ("none", Bot { picks: Picks::None, ..CAREFUL }, 1)] { if on(name) { band(name, bot, n / part, seed, set, on("rooms")) } }
     }
     if on("signs") { signs(n, seed) }
@@ -91,7 +92,7 @@ fn main() {
     if on("trios") { trios(n, seed) }
     if on("worth") { worth(n, seed) }
     if on("four") { four(n, seed) }
-    if on("trips") { trips(n, seed) }
+    if on("winter") { for (name, bot) in [("careful", CAREFUL), ("clumsy", CLUMSY), ("planner", PLANNER)] { if on(name) { winter(name, bot, n, seed) } } }
     println!("({:.0} s)", clock.elapsed().as_secs_f32());
 }
 fn band(name: &str, bot: Bot, n: u64, seed: u64, set: fn(&mut Run), rooms: bool) {
@@ -271,6 +272,7 @@ fn folk(n: u64, seed: u64) {
 fn trios(n: u64, seed: u64) {
     for a in 0..3 { for b in a..3 { for c in b..3 {
         let all = firsts(CAREFUL, n, seed, |r| {
+            r.people.truncate(3);
             let mut dice = Dice(r.dice.0 ^ 77);
             for (p, k) in r.people.iter_mut().zip([a, b, c]) { let (nature, flaw) = (p.nature, p.flaw); *p = Person { nature, flaw, ..Person::new(p.id, p.name, CLASSES[k], p.look, &mut dice) }; p.hp = p.max_hp() }
         });
@@ -279,34 +281,43 @@ fn trios(n: u64, seed: u64) {
 }
 /// The four of the first evening, one of them left at home.
 fn four(n: u64, seed: u64) {
-    use Skill::*;
-    let four = [("Wren", [Shoot, Pin, RopeArrow]), ("Ansel", [Shoot, Watch, RopeArrow]), ("Bram", [Hammer, Heave, Stomp]), ("Hazel", [Moonfire, Blaze, Dust])];
     for out in 0..4 {
-        let who: Vec<_> = (0..4).filter(|&k| k != out).map(|k| four[k]).collect();
-        let all = firsts(CAREFUL, n, seed, |r| for (p, w) in r.people.iter_mut().zip(&who) {
-            let mut dice = Dice(r.dice.0 ^ p.id as u64);
-            let (nature, flaw) = (p.nature, p.flaw);
-            *p = Person { nature, flaw, ..Person::new(p.id, p.name, w.1[0].class(), p.look, &mut dice) };
-            for (s, k) in p.skills.iter_mut().zip(w.1) { *s = Some(k) }
-            p.hp = p.max_hp();
-        });
-        println!("  {:24} won {:4.1}%", who.iter().map(|w| w.0).collect::<Vec<_>>().join(" "), won(&all).0);
+        let all = firsts(CAREFUL, n, seed, |r| r.people.retain(|p| p.name != out));
+        println!("  {:24} won {:4.1}%", PEOPLE[..4].iter().enumerate().filter(|w| w.0 != out as usize).map(|w| *w.1).collect::<Vec<_>>().join(" "), won(&all).0);
     }
 }
-/// Expeditions one after the other in the same wood.
-fn trips(n: u64, seed: u64) {
-    let all = par(n, |i| {
+/// Whole winters: every expedition, and the last page. `home` changes every evening before the hand looks at it.
+fn winters(bot: Bot, n: u64, seed: u64, home: impl Fn(&mut Run, &mut Dice) + Sync) -> Vec<(Vec<(Log, Run)>, Run)> {
+    par(n, |i| {
         let seed = seed * 1_000_003 + i;
         let (mut run, mut dice) = (Run::new(seed), Dice(seed ^ 0x5eed));
-        (0..8).map(|_| {
-            let log = play(CAREFUL, &mut run, &mut dice);
-            while !matches!(run.stage, Stage::Party) { run.wake() }
-            log
-        }).collect::<Vec<_>>()
-    });
-    for k in 0..8 {
-        let after = |w: bool| won(all.iter().filter(|v| k > 0 && v[k - 1].won == w).map(|v| &v[k])).0;
-        println!("expedition {}: won {:4.1}%   after a won one {:4.1}%, after a lost one {:4.1}%   parts at the start {:.1}", k + 1, won(all.iter().map(|v| &v[k])).0, after(true), after(false), all.iter().map(|v| v[k].start.iter().map(|p| p.worn().count()).sum::<usize>()).sum::<usize>() as f32 / n as f32);
+        let mut all = vec![];
+        while !matches!(run.stage, Stage::Spring(_)) {
+            home(&mut run, &mut dice);
+            let was = run.clone();
+            all.push((play(bot, &mut run, &mut dice), was));
+            while !matches!(run.stage, Stage::Home | Stage::Spring(_)) { run.wake() }
+        }
+        (all, run)
+    })
+}
+fn mean(all: impl Iterator<Item = f32>) -> f32 {
+    let (s, n) = all.fold((0., 0.), |a, x| (a.0 + x, a.1 + 1.));
+    s / f32::max(n, 1.)
+}
+fn winter(name: &str, bot: Bot, n: u64, seed: u64) {
+    let all = winters(bot, n, seed, |_, _| {});
+    let end = |f: &dyn Fn(&Run) -> f32| mean(all.iter().map(|w| f(&w.1)));
+    let spring = 100. * end(&|r| matches!(r.stage, Stage::Spring(true)) as i32 as f32);
+    println!("{name}: {n} winters, {spring:.1} ±{:.1}% won. Elders fallen {:.1}, graves {:.1}, houses standing at the end {:.1}, tricks found {:.1}, beasts left {:.1}", (spring * (100. - spring) / n as f32).sqrt(), end(&|r| r.fallen.len() as f32), end(&|r| r.graves.len() as f32), end(&|r| r.houses.len() as f32), end(&|r| r.ruses.len() as f32), end(&|r| r.herd.len() as f32));
+    println!("  houses standing: {}", (0..=4).map(|k| format!("{k}: {:.0}%", 100. * end(&|r| (r.houses.len() == k) as i32 as f32))).collect::<Vec<_>>().join(", "));
+    for k in 0..TRIPS as usize {
+        let of = |f: &dyn Fn(&Log, &Run) -> f32| mean(all.iter().map(|w| f(&w.0[k].0, &w.0[k].1)));
+        let ways = |r: &Run| GIFTS.iter().map(|&g| r.herd.iter().filter(|b| b.gift == Some(g)).count()).max().unwrap() as f32 / r.herd.len() as f32;
+        let fights: Vec<_> = all.iter().flat_map(|w| &w.0[k].0.fights).collect();
+        println!("  {}: won {:4.1}%, before the den {:4.1}%, rounds {:.1}, orders {:.0}, gone {:.2}   home: {:.1} people, {:.1} parts on each, wounded {:.2}, marked {:.1}, second names {:.1}, houses {:.1}, most common answer {:.0}% of the wood", k + 1,
+            100. * of(&|l, _| l.won as i32 as f32), 100. * of(&|l, _| (l.room < LAYERS - 1) as i32 as f32), mean(fights.iter().map(|f| f.1 as f32)), of(&|l, _| l.fights.iter().map(|f| f.2 as f32).sum()), of(&|l, _| l.fights.iter().map(|f| f.4 as f32).sum()), of(&|_, r| r.people.len() as f32),
+            of(&|_, r| mean(r.people.iter().map(|p| p.worn().count() as f32))), of(&|_, r| r.people.iter().filter(|p| p.wound.is_some()).count() as f32), of(&|_, r| r.people.iter().filter(|p| p.mark.is_some()).count() as f32), of(&|_, r| r.people.iter().filter(|p| p.second().is_some()).count() as f32), of(&|_, r| r.houses.len() as f32), 100. * of(&|_, r| ways(r)));
     }
 }
 /// What a part is worth on each class. Hands that take any part and sew it onto anybody are an honest trial: every part they took is weighed against all others they took in the same room.
