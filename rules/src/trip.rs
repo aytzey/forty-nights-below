@@ -74,7 +74,7 @@ pub enum Room {
     /// These beasts, by id.
     Beasts(Vec<u32>),
     Strange(Thing),
-    /// Somebody else's bag: three parts to choose from.
+    /// Somebody else's bag: four parts to choose from.
     Chest,
 }
 /// What this part would work together with if this one wore it: skills and parts of theirs, and what friends do to beasts.
@@ -321,7 +321,7 @@ impl Run {
             Room::Chest => {
                 let mut all: Vec<Part> = Part::all().collect();
                 self.dice.shuffle(&mut all);
-                all.truncate(3 + self.dark() as usize);
+                all.truncate(4 + self.dark() as usize);
                 self.stage = Stage::Spoils { parts: all, take: 1 + self.dark() as usize, away: vec![] };
             }
         }

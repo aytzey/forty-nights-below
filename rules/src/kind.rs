@@ -55,12 +55,12 @@ impl Body {
     /// HP, damage from and to, speed, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
         match self {
-            Body::Fox => (13, 2, 3, 8, 4, 1),
-            Body::Shell => (19, 3, 5, 1, 2, 1),
-            Body::Moth => (11, 1, 2, 6, 3, 3),
-            Body::Boar => (17, 2, 4, 4, 3, 1),
-            Body::Toad => (17, 1, 3, 2, 2, 3),
-            Body::Newt => (16, 2, 3, 5, 3, 1),
+            Body::Fox => (15, 2, 3, 8, 4, 1),
+            Body::Shell => (21, 3, 5, 1, 2, 1),
+            Body::Moth => (13, 1, 2, 6, 3, 3),
+            Body::Boar => (19, 2, 4, 4, 3, 1),
+            Body::Toad => (19, 1, 3, 2, 2, 3),
+            Body::Newt => (18, 2, 3, 5, 3, 1),
         }
     }
     pub fn way(self) -> Way {
@@ -130,7 +130,7 @@ impl Class {
     }
     /// HP, damage from and to, speed, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
-        [(21, 3, 5, 7, 3, 4), (36, 3, 6, 3, 3, 1), (28, 3, 5, 5, 3, 4)][self as usize]
+        [(20, 3, 5, 7, 3, 4), (37, 3, 6, 3, 3, 1), (29, 3, 5, 5, 3, 4)][self as usize]
     }
     pub fn skills(self) -> &'static [Skill] {
         &SKILLS[self as usize * 8..][..8]
@@ -210,10 +210,10 @@ impl Part {
         [
             ["Your first hit each fight is critical", "Below half HP: 3 more damage", "After a kill, all heal 1 and lose 1 fear", "After a kill, act again", "After a kill, walk again. Your skills are ready", "Walk 2 hexes: your hit burns"],
             ["The first hit each fight does only 1", "Walk 1 hex at most: 2 more damage, 1 farther", "Walk 2 at most: you and neighbours take half", "First bite each round: hit back for 2", "Nothing moves you", "First hit each round: 2 to all beside you"],
-            ["A friend is hit: the next hit on you does half", "Critical hits put it and all beside it to sleep", "Fly over everything, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Pinned or asleep: double from all of you"],
-            ["Your hits push 1", "4 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push or pull loses 3", "Walk 2 in a line: hit 2 harder and push 2 more", "After a push or pull, act first next round, 2 harder"],
-            ["Your hits pull 1", "Your hits on poisoned ones are critical", "Whoever bites you is poisoned", "Whoever you push or pull is poisoned", "When poison hurts, your skills are ready", "When poison hurts, everybody heals 1"],
-            ["Your hits do 1 more and set on fire", "Burning ones take double from all of you", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 within 2", "Beasts you walk past lose 2 and burn", "1 hex slower. Once: lose this, not your life"],
+            ["A friend is hit: the next hit on you does half", "Critical hits put it and all within 2 to sleep", "Fly over everything, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Pinned or asleep: triple from all of you"],
+            ["Your hits push 1", "4 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push or pull loses 5", "Walk 2 in a line: hit 2 harder and push 2 more", "After a push or pull, act first next round, 4 harder"],
+            ["Your hits pull 1", "Your hits on poisoned ones are critical", "Whoever bites you is poisoned", "Whoever you push or pull is poisoned", "When poison hurts, everybody's skills are ready", "When poison hurts, everybody heals 2"],
+            ["Your hits do 1 more and set on fire", "Burning ones take double from all, and burn longer", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 to all others", "Beasts you walk past lose 3 and burn", "1 hex slower. Once: lose this, not your life"],
         ][self.0 as usize][self.1 as usize]
     }
 }

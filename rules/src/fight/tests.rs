@@ -639,7 +639,7 @@ mod parts {
         let mut x = field("W.b", "Wb");
         x.wear('W', Moth, Tail).u('b').pinned = true;
         x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.hp('b'), 30 - 6);
+        assert_eq!(x.hp('b'), 30 - 9);
     }
     #[test]
     fn boar() {
@@ -663,16 +663,16 @@ mod parts {
         // Fist, for a push and for a pull.
         let mut x = field(".Wb", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Hammer, 'b');
-        assert_eq!(x.hp('b'), 30 - 4 - 3);
+        assert_eq!(x.hp('b'), 30 - 4 - 5);
         let mut x = field("W..b", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Drag, 'b');
-        assert_eq!(x.hp('b'), 30 - 3 - 3);
+        assert_eq!(x.hp('b'), 30 - 3 - 5);
         // Hooves: after two hexes in a line.
         let mut x = field("W..b....", "Wb");
         x.wear('W', Boar, Leg).u('W').steps = 3;
         x.0.act(Act::Do(Hex(2, 0), Some((0, Hex(3, 0))))).unwrap();
         assert_eq!((x.at('b'), x.hp('b')), ((6, 0), 24));
-        // Tail: first next round, and 2 harder.
+        // Tail: first next round, and 4 harder.
         let mut x = field("Wb.....s", "Wbs");
         x.wear('W', Boar, Tail).does('W', Skill::Hammer, 'b');
         while x.0.round == 1 { x.0.step(); }
@@ -681,7 +681,7 @@ mod parts {
         x.u('b').at = Hex(x.0.units[x.no('W')].at.0 + 1, x.0.units[x.no('W')].at.1);
         let hp = x.0.units[b].hp;
         x.does('W', Skill::Hammer, 'b');
-        assert_eq!(hp - x.hp('b'), 6);
+        assert_eq!(hp - x.hp('b'), 8);
     }
     #[test]
     fn toad() {
@@ -708,7 +708,7 @@ mod parts {
         x.wear('W', Toad, Leg).wear('W', Toad, Tail);
         (x.u('W').hp, x.u('W').rest, x.u('b').poison) = (20, [0, 3, 3, 3], 2);
         x.walks('W', 0, 0);
-        assert_eq!((x.hp('W'), x.u('W').rest), (21, [0, 0, 0, 0]));
+        assert_eq!((x.hp('W'), x.u('W').rest), (22, [0, 0, 0, 0]));
     }
     #[test]
     fn newt() {
@@ -721,6 +721,9 @@ mod parts {
         x.wear('A', Newt, Eyes).u('b').burning = true;
         x.does('A', Skill::RopeArrow, 'b');
         assert_eq!(x.hp('b'), 30 - 6);
+        let b = x.no('b');
+        x.0.kindle(b);
+        assert_eq!(x.u('b').embers, 3);
         // Scales.
         let mut x = field("A..b", "A");
         x.wear('A', Newt, Back).u('A').hp = 20;
@@ -737,7 +740,7 @@ mod parts {
         let mut x = field("A...... .s.....b", "AAsb");
         x.wear('A', Newt, Leg).u('A').steps = 3;
         x.walks('A', 3, 0);
-        assert!(x.u('s').burning && x.hp('s') == 28 && !x.u('b').burning);
+        assert!(x.u('s').burning && x.hp('s') == 27 && !x.u('b').burning);
         // Tail: once.
         let mut x = field(".As....W", "sAsA");
         x.wear('A', Newt, Tail).u('A').hp = 0;

@@ -137,7 +137,7 @@ impl Figure {
             Some(Gift::Tusks) => (f.lo, f.hi) = (f.lo + 1, f.hi + 1),
             _ => {}
         }
-        if role == Role::Boss { f.max += 10 }
+        if role == Role::Boss { f.max += 12 }
         f.grow(b.wild);
         f.hp = f.max;
         f
@@ -585,7 +585,7 @@ impl Fight {
         if self.units[i].has(Body::Newt, Place::Leg) {
             let near: Vec<usize> = self.side(false).into_iter().filter(|&o| !self.units[o].burning && !self.units[o].gift(Gift::Ember) && path[1..].iter().any(|h| h.dist(self.units[o].at) == 1)).collect();
             if !near.is_empty() { self.fires(i, Perk::Part(Part(Body::Newt, Place::Leg))) }
-            for o in near { self.hurt(o, 2, Some(Way::Fire), Some(i), false, false); self.kindle(o) }
+            for o in near { self.hurt(o, 3, Some(Way::Fire), Some(i), false, false); self.kindle(o) }
         }
         for &h in &path[1..] { self.tread(i, h) }
         self.shot(i, near.map(|n| n.1))
@@ -604,10 +604,11 @@ impl Fight {
         if !burn.is_empty() { self.ev.push(Event::Burn(burn)) }
     }
     pub(crate) fn kindle(&mut self, i: usize) {
+        let longer = self.side(true).iter().any(|&m| self.units[m].has(Body::Newt, Place::Eyes));
         let u = &mut self.units[i];
         if !u.up || u.gift(Gift::Ember) { return }
         // People know that one can roll on the ground.
-        u.embers = EMBERS + !u.man() as i32;
+        u.embers = EMBERS + !u.man() as i32 * (1 + longer as i32);
         if std::mem::replace(&mut u.burning, true) { return }
         self.ev.push(Event::Alight(u.id));
     }
@@ -672,6 +673,7 @@ impl Fight {
         let p = self.odds(self.units[s].id, self.units[t].id);
         let crit = self.chance(p);
         if foes && self.units[s].has(Fox, Head) && !self.units[s].struck { self.fires(s, Perk::Part(Part(Fox, Head))) }
+        if foes && self.units[t].poison > 0 { self.part(s, Toad, Eyes); }
         self.units[s].struck = true;
         if self.units[t].marked > 0 { self.units[t].marked -= 1 }
         let mut n = self.roll(lo, hi);
@@ -691,7 +693,7 @@ impl Fight {
             (a.has(Newt, Head) && foes, 1, None),
             (a.has(Shell, Eyes) && a.walked.0 <= 1, 2, Some(Perk::Part(Part(Shell, Eyes)))),
             (a.has(Boar, Leg) && a.walked.0 >= 2 && a.walked.1, 2, None),
-            (a.rush, 2, Some(Perk::Part(Part(Boar, Tail)))),
+            (a.rush, 4, Some(Perk::Part(Part(Boar, Tail)))),
         ];
         for (it, k, perk) in more {
             if it {
@@ -713,8 +715,8 @@ impl Fight {
         }
         if foes && b.man() && let Some(m) = self.behind_plate(b.at) { half |= self.part(m, Shell, Back) }
         // What one of you wears and everybody has something of.
-        for (it, q) in [(b.burning, Part(Newt, Eyes)), (b.asleep || b.pinned, Part(Moth, Tail))] {
-            if it && a.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(q.0, q.1)) { n *= 2; self.fires(m, Perk::Part(q)) }
+        for (it, k, q) in [(b.burning, 2, Part(Newt, Eyes)), (b.asleep || b.pinned, 3, Part(Moth, Tail))] {
+            if it && a.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(q.0, q.1)) { n *= k; self.fires(m, Perk::Part(q)) }
         }
         half |= a.weak || b.brace || match way {
             Way::Arrow => b.gift(Gift::Swift),
@@ -742,7 +744,8 @@ impl Fight {
             if a.man() && self.part(s, Moth, Arm) { self.units[t].weak = true }
         }
         if crit && self.units[s].has(Moth, Eyes) {
-            let all: Vec<usize> = std::iter::once(t).chain(self.beside(self.units[t].at)).filter(|&o| self.units[o].up && !self.units[o].man()).collect();
+            let at = self.units[t].at;
+            let all: Vec<usize> = self.side(false).into_iter().filter(|&o| self.units[o].at.dist(at) <= 2).collect();
             if !all.is_empty() && self.part(s, Moth, Eyes) { for o in all { self.sleep(o) } }
         }
         // What whoever was hit does about it.
@@ -879,7 +882,7 @@ impl Fight {
         self.ev.push(Event::Die(f.id));
         self.slain.push((f.id, by.map(|b| self.units[b].id)));
         if f.burning && !f.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(Body::Newt, Place::Arm)) {
-            let next: Vec<usize> = self.side(false).into_iter().filter(|&o| self.units[o].at.dist(f.at) <= 2).collect();
+            let next = self.side(false);
             if !next.is_empty() { self.fires(m, Perk::Part(Part(Body::Newt, Place::Arm))) }
             for o in next { self.kindle(o); self.hurt(o, 2 * BURST, Some(Way::Fire), Some(m), false, false) }
         }
@@ -985,7 +988,7 @@ impl Fight {
         }
         // What hangs on every push and pull of somebody.
         if let Some(b) = by.filter(|&b| self.units[b].man() && !self.units[t].man()) {
-            if self.units[t].up && self.part(b, Body::Boar, Place::Arm) { self.hurt(t, 3, Some(Way::Push), by, false, false) }
+            if self.units[t].up && self.part(b, Body::Boar, Place::Arm) { self.hurt(t, 5, Some(Way::Push), by, false, false) }
             if self.units[t].up && !self.units[t].gift(Gift::Venom) && self.part(b, Body::Toad, Place::Arm) { self.venom(t, VENOM + 1) }
             if self.units[b].has(Body::Boar, Place::Tail) && !self.units[b].pushed { self.units[b].pushed = true; self.fires(b, Perk::Part(Part(Body::Boar, Place::Tail))) }
         }
@@ -1143,8 +1146,8 @@ impl Fight {
             self.hurt(i, u.poison, Some(Way::Poison), None, false, false);
             if !u.man() {
                 for m in self.side(true) {
-                    if self.part(m, Body::Toad, Place::Tail) { for o in self.side(true) { self.heal(o, 1) } }
-                    if self.units[m].rest != [0; 4] && self.part(m, Body::Toad, Place::Leg) { self.units[m].rest = [0; 4] }
+                    if self.part(m, Body::Toad, Place::Tail) { for o in self.side(true) { self.heal(o, 2) } }
+                    if self.side(true).iter().any(|&o| self.units[o].rest != [0; 4]) && self.part(m, Body::Toad, Place::Leg) { for o in self.side(true) { self.units[o].rest = [0; 4] } }
                 }
             }
         }
