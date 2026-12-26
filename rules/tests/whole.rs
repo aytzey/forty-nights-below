@@ -152,7 +152,7 @@ fn the_first_expedition_shows_it() {
 /// Two lines of 34 letters are all that a card has.
 #[test]
 fn every_text_fits_its_card() {
-    let all = SKILLS.iter().map(|s| s.text()).chain(TRICKS.iter().map(|t| t.text())).chain(Part::all().map(|p| p.text())).chain(QUIRKS.iter().map(|q| q.text())).chain(NATURES.iter().map(|n| n.text())).chain(WILDS.iter().map(|w| w.text())).chain(GIFTS.iter().map(|g| g.text())).chain(THINGS.iter().map(|t| t.text()));
+    let all = SKILLS.iter().map(|s| s.text()).chain(TRICKS.iter().map(|t| t.text())).chain(Part::all().map(|p| p.text())).chain(QUIRKS.iter().map(|q| q.text())).chain(NATURES.iter().map(|n| n.text())).chain(WILDS.iter().map(|w| w.text())).chain(GIFTS.iter().map(|g| g.text())).chain(THINGS.iter().map(|t| t.text())).chain(HOUSES.iter().map(|h| h.text()));
     for t in all {
         let (mut lines, mut long) = (1, 0);
         for w in t.split(' ') {
