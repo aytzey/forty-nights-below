@@ -14,7 +14,7 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
             if let Some(w) = b.wild { all.push((w.name().into(), w.text().into())) }
             for g in [Some(b.body.gift()), b.gift].into_iter().flatten() { all.push((g.name().into(), g.text().into())) }
             let t = b.body.trick();
-            if b.stage() == 2 { all.push((t.name().into(), t.text().into())) }
+            if b.stage() > 0 { all.push((t.name().into(), t.text().into())) }
             if let Some((f, n)) = here.and_then(|h| Some((h.0, h.0.intent(u.id).filter(|_| !h.0.dark)?))) { all.push(("Next".into(), format!("Goes for {}", f.find(n.on).and_then(|v| v.person()).map_or("nobody", |p| p.name())))) }
         }
         Kind::Person(q) => {

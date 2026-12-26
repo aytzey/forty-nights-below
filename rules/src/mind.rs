@@ -39,7 +39,9 @@ impl Fight {
     }
     fn tricks(&self, i: usize) -> Option<Trick> {
         let u = &self.units[i];
-        u.beast().filter(|b| b.stage() > 0 && u.rest[1] == 0).map(|b| b.body.trick())
+        // Its skill rests one turn less by the time its turn has begun.
+        let acts = self.queue.first().is_some_and(|s| s.id == u.id) || self.queue.iter().find(|s| s.id == u.id).is_some_and(|s| s.second);
+        u.beast().filter(|b| b.stage() > 0 && u.rest[1] <= !acts as i32).map(|b| b.body.trick())
     }
     /// Whether a beast could do this from that hex.
     fn fits(&self, i: usize, trick: Option<Trick>, from: Hex, t: usize) -> bool {
@@ -80,7 +82,7 @@ impl Fight {
             let mut base = if u.want == Some(v.id) { 100. } else { 0. };
             if v.edge() { base += if u.beast().is_some_and(|b| b.body == Body::Fox) { 3. } else { -2. } } else if v.hp as f32 <= avg { base += 2. }
             for h in Hex::all() {
-                let Some((harm, steps, _)) = map[h.idx()] else { continue };
+                let Some((harm, steps, _)) = map[h.idx()].filter(|x| x.0 < u.hp.max(1)) else { continue };
                 let cost = base - harm as f32 * 0.8 - 0.05 * steps as f32 + if u.reach > 1 { 0.35 * h.dist(v.at) as f32 } else { 0. };
                 let pals = self.units.iter().filter(|o| o.up && o.id != u.id && !o.man() && o.at.dist(v.at) == 1).count() as f32;
                 for t2 in [None].into_iter().chain(trick.map(Some)) {
@@ -105,7 +107,9 @@ impl Fight {
     pub fn intent(&self, id: u32) -> Option<Intent> {
         let i = self.units.iter().position(|u| u.id == id && u.up && !u.man())?;
         let u = self.units[i];
-        if u.runs.is_some() || u.asleep { return None }
+        // The Elder of the first room bites until it goes.
+        let goes = u.runs.is_some_and(|since| u.role == Role::Plain || self.round > since || !self.queue.iter().any(|s| s.id == id));
+        if goes || u.asleep { return None }
         let p = self.plan(i)?;
         let trick = if p.trick { self.tricks(i) } else { None };
         let twice = if u.wild(Wild::Glass) { 2 } else { 1 } * if u.wild(Wild::TwoHeaded) && !p.trick { 2 } else { 1 };
@@ -125,13 +129,12 @@ impl Fight {
         let u = self.units[i];
         let map = self.reach(u.id);
         if u.runs.is_some() && u.role == Role::Plain {
-            if let Some(h) = Hex::all().filter(|h| map[h.idx()].is_some()).max_by_key(|h| (h.0 * 10 - map[h.idx()].unwrap().0, *h)) { self.go(i, h) }
+            if let Some(h) = Hex::all().filter(|h| map[h.idx()].is_some_and(|x| x.0 < u.hp)).max_by_key(|h| (h.0 * 10 - map[h.idx()].unwrap().0, *h)) { self.go(i, h); }
             return;
         }
         let Some(p) = self.plan(i) else { return self.close_in(i) };
         let trick = if p.trick { self.tricks(i) } else { None };
-        if trick != Some(Trick::Pounce) { self.go(i, p.to) }
-        if !self.units[i].up || self.units[i].asleep || self.units[i].at != p.to { return }
+        if trick != Some(Trick::Pounce) && !self.go(i, p.to) { return }
         let at = self.units[p.on].at;
         let (lo, hi) = (u.lo, u.hi);
         if let Some(t) = trick {
@@ -140,10 +143,7 @@ impl Fight {
             match t {
                 Trick::Pounce => {
                     let Some(h) = self.lands(i, at) else { return };
-                    self.units[i].at = h;
-                    self.ev.push(Event::Leap(u.id, h));
-                    self.tread(i, h);
-                    self.strike(i, p.on, lo + 1, hi + 1, Way::Blow);
+                    if self.leap(i, h) { self.strike(i, p.on, lo + 1, hi + 1, Way::Blow) }
                 }
                 Trick::Quake => {
                     let all: Vec<usize> = self.side(!u.man()).into_iter().filter(|&o| self.units[o].at.dist(p.to) == 1).collect();
@@ -192,7 +192,7 @@ impl Fight {
         let Some(t) = u.want.and_then(|w| men.iter().copied().find(|&m| self.units[m].id == w)).or(men.first().copied()) else { return };
         let far = self.board.flood(self.units[t].at, u.flies(), |_| false);
         let map = self.reach(u.id);
-        let best = Hex::all().filter(|h| map[h.idx()].is_some()).min_by_key(|&h| (far.steps(h).unwrap_or(99) * 10 + map[h.idx()].unwrap().0 * 5, h));
-        if let Some(h) = best { self.go(i, h) }
+        let best = Hex::all().filter(|h| map[h.idx()].is_some_and(|x| x.0 < u.hp)).min_by_key(|&h| (far.steps(h).unwrap_or(99) * 10 + map[h.idx()].unwrap().0 * 5, h));
+        if let Some(h) = best { self.go(i, h); }
     }
 }
