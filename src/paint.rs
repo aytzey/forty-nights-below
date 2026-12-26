@@ -847,11 +847,15 @@ impl<'a> Canvas<'a> {
         let (mut cut, mut was): (Vec<Corner>, Vec<Corner>) = default();
         // Where a corner went that lies inside.
         let mut kept = vec![u32::MAX; old.len()];
+        // Which sides a corner lies beyond, a bit each. Most of a body is nowhere near its head.
+        let beyond: Vec<u8> = old.iter().map(|c| (0..4).map(|side| ((out(c, side) > 0.) as u8) << side).sum()).collect();
         for p in &mut pieces[from..] {
             let own = &all[(p.first - first) as usize..][..p.count as usize];
             (p.first, p.corner) = (faces.len() as u32, corners.len() as u32);
             for f in own.chunks_exact(3) {
-                if f.iter().all(|&i| (0..4).all(|side| out(&old[(i - base) as usize], side) <= 0.)) {
+                let [a, b, c] = [0, 1, 2].map(|k| beyond[(f[k] - base) as usize]);
+                if a & b & c != 0 { continue }
+                if a | b | c == 0 {
                     for &i in f {
                         let to = &mut kept[(i - base) as usize];
                         if *to == u32::MAX { *to = corners.len() as u32; corners.push(old[(i - base) as usize]) }
@@ -1363,6 +1367,20 @@ fn words_wrap_without_losing_any() {
     let lines = wrap(v, 16);
     assert!(lines.iter().all(|l| l.len() <= 16));
     assert_eq!(lines.join(" "), v);
+}
+
+#[test]
+fn what_is_cut_to_a_frame_is_exactly_what_lies_in_it() {
+    let mut art = Art::new();
+    // Inside, over one side, over a corner of the frame, all over it, beside it and slantwise beside it.
+    for (x, y, s, area) in [(500., 400., 40., 1600.), (550., 400., 40., 800.), (550., 450., 40., 400.), (500., 400., 900., 10000.), (700., 400., 40., 0.), (580., 480., 40., 0.)] {
+        let mut p = Canvas::new(&mut art, vec2(-9999., -9999.), vec2(1600., 900.), 1.);
+        p.rect(x, y, s, s, WHITE, 1.);
+        p.trim(0, Rect::from_center_size(vec2(500., 400.), Vec2::splat(100.)));
+        let Sheet { corners, faces, .. } = &p.sheet;
+        let left: f32 = faces.chunks_exact(3).map(|f| { let [a, b, c] = [0, 1, 2].map(|k| Vec2::from(corners[f[k] as usize].at)); (b - a).perp_dot(c - a).abs() / 2. }).sum();
+        assert!((left - area).abs() < 1., "{left} of {area} is left");
+    }
 }
 
 /// However a beast bends, its shadow lies on the ground once, not in a pile that turns black.
