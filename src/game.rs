@@ -152,6 +152,8 @@ pub struct Game {
     /// Sounds of the board, each with its own loudness and speed.
     pub cues: Vec<crate::show::Cue>,
     pub hot: Option<Cmd>,
+    /// Everything the page offers, and where.
+    pub spots: Vec<(Rect, Cmd)>,
     /// A new scene is up: paintings of the last one can go.
     fresh: bool,
     /// The last save did not reach the disk.
@@ -173,7 +175,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, fresh: true, unsaved: false,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, spots: vec![], fresh: true, unsaved: false,
             quit: false, lean: Vec2::ZERO, path,
         }
     }
@@ -441,8 +443,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         page.cap(800., 884., 18., CORAL, "Your progress can't be saved. Is the disk full?");
     }
     page.rect(800., 450., 5000., 3000., INK, ease(g.veil));
-    let sheet = page.sheet;
-    g.hot = hot;
+    let (sheet, spots) = (page.sheet, page.spots);
+    (g.hot, g.spots) = (hot, spots);
 
     let click = hands.left_hit.then_some(hot).flatten();
     if hands.left_hit && let Some(s) = &mut g.show { s.skip() }

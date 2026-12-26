@@ -1,0 +1,80 @@
+//! Careful hands at the mouse, for pictures and tests: they do what the bot of the rules would do, by clicking what is on the page.
+use crate::{field::{far, spot}, game::*, kit::*};
+use nights_rules::{bot::*, *};
+
+pub struct Hand {
+    dice: Dice,
+    /// What it has decided for this turn, as long as that takes several clicks.
+    order: Option<Act>,
+    /// What it looks for on the page, and in how many places it has looked.
+    want: Option<Cmd>,
+    look: usize,
+}
+impl Hand {
+    pub fn new(seed: u64) -> Self {
+        Self { dice: Dice(seed), order: None, want: None, look: 0 }
+    }
+    /// What it wants to click next.
+    fn wish(&mut self, g: &Game) -> Option<Cmd> {
+        if g.menu.is_some() { return Some(Cmd::Close) }
+        let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return Some(if g.run().is_some() { Cmd::Resume } else { Cmd::New }) };
+        Some(match &run.stage {
+            Stage::Party | Stage::Night(_) | Stage::End(_) => Cmd::Next,
+            Stage::Path => Cmd::Door(self.dice.pick(run.doors().len())),
+            Stage::Camp => Cmd::Rest(RESTS[self.dice.pick(RESTS.len())]),
+            Stage::Strange(_) => run.alive().find(|p| run.deal(p.id).is_some()).map_or(Cmd::Pass, |p| Cmd::Touch(p.id)),
+            Stage::Spoils { parts, .. } => {
+                let best = |i: usize| run.alive().map(|p| (Bot::likes(p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
+                match g.held.and_then(best) {
+                    Some((_, id)) => Cmd::Sew(id),
+                    None => (0..parts.len()).filter_map(|i| Some((best(i)?.0, i))).filter(|k| k.0 > 0.).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(Cmd::Pass, |k| Cmd::Take(k.1)),
+                }
+            }
+            Stage::Fight(f) => {
+                if !g.idle() { return None }
+                let a = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
+                match a {
+                    Act::Do(_, Some((slot, _))) if g.slot != slot => Cmd::Aim(slot),
+                    Act::Do(_, Some((_, at))) if g.click(at) == Cmd::Order(a) => Cmd::Order(a),
+                    Act::Do(to, None) if f.again || g.stand.or(g.me().map(|u| u.at)) == Some(to) => Cmd::Order(a),
+                    Act::Do(to, _) => Cmd::Stand(to),
+                    Act::Wait => Cmd::Order(a),
+                }
+            }
+        })
+    }
+    /// Where on the page that could be: buttons first, then the hex and the body on it.
+    fn places(g: &Game, c: Cmd) -> Vec<Vec2> {
+        // Something else may lie on the middle of it.
+        let mut all: Vec<Vec2> = g.spots.iter().filter(|s| s.1 == c).flat_map(|s| [(0., 0.), (-0.4, -0.3), (0.4, 0.3), (-0.4, 0.3), (0.4, -0.3)].map(|(x, y)| s.0.center() + s.0.size() * vec2(x, y))).collect();
+        let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) => Some(h), _ => None };
+        if let Some(h) = hex {
+            let (at, k) = far(spot(h));
+            all.extend([(0., 0.), (0., -70.), (0., 22.), (-48., 0.), (48., 0.), (-30., 24.), (30., 24.), (0., -30.), (-30., -24.), (30., -24.)].map(|(x, y)| at + vec2(x, y) * k));
+        }
+        all
+    }
+    /// Moves the mouse of this frame, and clicks when it is where it should be. True when that decides something.
+    pub fn play(&mut self, g: &Game, h: &mut Input) -> bool {
+        h.left_hit = false;
+        if g.veil > 0. || !g.settled() { return false }
+        let want = self.want.or_else(|| self.wish(g));
+        let Some(c) = want else { return false };
+        self.want = want;
+        if g.hot == Some(c) && self.look > 0 {
+            h.left_hit = true;
+            (self.want, self.look) = (None, 0);
+            let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_));
+            if counts { self.order = None }
+            return counts;
+        }
+        let all = Self::places(g, c);
+        self.look += 1;
+        // A button may still be on its way.
+        assert!(self.look < 900, "the page never offers {c:?}, it offers {:?}", g.spots);
+        let Some(p) = all.get(self.look % all.len().max(1)) else { return false };
+        let size = Vec2::from(h.size);
+        h.mouse = ((*p - vec2(800., 450.)) * (size.x / 1600.).min(size.y / 900.) + size * 0.5).into();
+        false
+    }
+}

@@ -1,6 +1,6 @@
 //! The door between the game and its engine, in plain C. engine/Source/FortyNights/Nights.h says the same in the engine's words.
 //! Everything a call hands out stays valid until the next `nights_frame`. One thread only.
-use crate::{film, game::{self, Game}, kit::Input, paint::{Art, Corner, Painting, Piece, Sheet}, sound::{self, Ear, Once}};
+use crate::{film, game::{self, Game}, hand::Hand, kit::Input, paint::{Art, Corner, Painting, Piece, Sheet}, sound::{self, Ear, Once}};
 use std::ffi::{CStr, CString, c_char};
 
 pub struct Nights {
@@ -14,6 +14,13 @@ pub struct Nights {
     once: Vec<Call>,
     /// The words the engine still reads.
     names: Vec<CString>,
+    hand: Hand,
+}
+impl Nights {
+    /// Careful hands take the mouse for the next frame. True when they click something that counts: a turn, a door, a part.
+    pub fn careful(&mut self, hands: &mut Input) -> bool {
+        self.hand.play(&self.game, hands)
+    }
 }
 
 #[repr(C)]
@@ -78,7 +85,7 @@ pub unsafe extern "C" fn nights_open(assets: *const c_char) -> *mut Nights {
         let _ = crate::ROOT.set(unsafe { CStr::from_ptr(assets) }.to_string_lossy().into_owned().into());
     }
     let game = Game::load();
-    Box::into_raw(Box::new(Nights { game, art: Art::new(), ear: Ear::new(), sheet: Sheet::default(), painting: None, patch: vec![], loops: vec![], once: vec![], names: vec![] }))
+    Box::into_raw(Box::new(Nights { game, art: Art::new(), ear: Ear::new(), sheet: Sheet::default(), painting: None, patch: vec![], loops: vec![], once: vec![], names: vec![], hand: Hand::new(5) }))
 }
 /// # Safety
 /// `n` comes from `nights_open` and is not used again.

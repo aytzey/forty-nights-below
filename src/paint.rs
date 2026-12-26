@@ -411,6 +411,8 @@ pub struct Canvas<'a> {
     pub sheet: Sheet,
     pub mouse: Vec2,
     pub hot: Option<Cmd>,
+    /// Everything on this page that can be clicked, what lies on top last.
+    pub spots: Vec<(Rect, Cmd)>,
     pub tip: Option<(String, String)>,
     /// What the right button does here.
     pub alt: Option<Cmd>,
@@ -434,13 +436,14 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, spots: vec![], tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
     }
     pub fn hit(&mut self, x: f32, y: f32, w: f32, h: f32, cmd: Cmd) -> bool {
         let over = self.inside(x, y, w, h);
+        self.spots.push((Rect::from_center_size(vec2(x, y), vec2(w, h)), cmd));
         if over {
             self.hot = Some(cmd)
         }
@@ -449,6 +452,7 @@ impl<'a> Canvas<'a> {
     /// Forgets everything under a dialog.
     pub fn cover(&mut self, a: f32) {
         self.hot = None;
+        self.spots.clear();
         self.tip = None;
         self.alt = None;
         self.rect(800., 450., 5000., 3000., INK, a);

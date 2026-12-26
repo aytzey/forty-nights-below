@@ -7,6 +7,7 @@ mod dress;
 mod field;
 mod film;
 mod game;
+mod hand;
 mod icon;
 pub mod kit;
 mod letters;

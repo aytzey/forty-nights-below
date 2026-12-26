@@ -1,6 +1,7 @@
 //! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
 //! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
 //!   live=1 (from here on a second takes a second, and every painting that came too late is named with the frames it was missing in)
+//!   bot=3 (a careful player at the mouse until it has decided so many things: turns, doors, parts. The last one has just begun: wait to see it)
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
 //! The save is $XDG_DATA_HOME/dipkok/nights-15.json, as in the game.
@@ -238,6 +239,13 @@ fn main() {
             "rclick" => s.hands.right_hit = true,
             "hold" => { s.hands.left = true; s.run(v.parse().unwrap()); s.hands.left = false }
             "live" => { s.live = v == "1"; continue }
+            "bot" => {
+                for _ in 0..v.parse::<usize>().unwrap() {
+                    while !unsafe { &mut *s.n }.careful(&mut s.hands) { s.tick() }
+                    s.tick();
+                }
+                continue
+            }
             "look" => s.hands.look = v == "1",
             "monkey" => {
                 let (seed, seconds) = v.split_once(',').unwrap();
