@@ -1,5 +1,5 @@
 use crate::{game::{Game, Page}, show::Cue};
-use nights_rules::{Beast, Body, Fate, Fight, Stage};
+use nights_rules::*;
 use std::collections::HashMap;
 
 const LANDS: [&str; 4] = ["hollow", "grotto", "frost", "brink"];
@@ -12,7 +12,7 @@ const MUSIC: f32 = 0.42;
 const AIR: f32 = 0.5;
 const HIT: f32 = 0.64;
 /// While one of these sounds, the music steps back for so many seconds.
-const SOLO: [(&str, f32); 5] = [("born", 8.), ("zafer", 3.), ("triumph", 10.), ("fall", 11.), ("evolve", 3.)];
+const SOLO: [(&str, f32); 6] = [("born", 8.), ("zafer", 3.), ("triumph", 10.), ("fall", 11.), ("evolve", 3.), ("snap", 1.6)];
 
 #[derive(Clone, Copy)]
 pub enum Mood {
@@ -30,7 +30,19 @@ pub fn voice(b: &Beast, m: Mood) -> (&'static str, f32) {
         Body::Toad => ["toad-hurt", "toad-call", "toad-happy"],
         Body::Newt => ["newt-hurt", "newt-call", "newt-happy"],
     }[m as usize];
-    (name, [1.22, 1., 0.86][b.stage()] * (0.94 + 0.12 * (b.id % 100 * 37 % 100) as f32 / 100.))
+    (name, [1.22, 1., 0.86][b.stage()] * if b.wild == Some(Wild::Giant) { 0.7 } else { 1. } * (0.94 + 0.12 * (b.id % 100 * 37 % 100) as f32 / 100.))
+}
+
+/// The same for everybody. People only groan, and a few laugh.
+pub fn says(k: &Kind, m: Mood) -> (&'static str, f32) {
+    match k {
+        Kind::Beast(b) => voice(b, m),
+        Kind::Person(p) => {
+            let low = p.class == Class::Warden;
+            let name = match (m, low) { (Mood::Hurt, true) => "oof-low", (Mood::Hurt, false) => "oof-high", (_, true) => "laugh-low", (_, false) => "laugh-high" };
+            (name, 0.95 + 0.1 * (p.id * 37 % 100) as f32 / 100.)
+        }
+    }
 }
 
 /// The pieces for where you are. Several take turns. In a fight there is a calm one and one for danger.
@@ -43,7 +55,9 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
         Stage::Party => &["music-home", "music-home-2", "music-home-3"],
         Stage::Night(_) => &["music-dusk"],
         Stage::Fight(f) => match f.board.place % 4 {
-            _ if f.units.iter().any(|u| u.up && u.role == nights_rules::Role::Boss) => &["music-elder"],
+            _ if f.units.iter().any(|u| u.role == Role::Boss) => &["music-elder"],
+            // The Elder only looks at you.
+            _ if f.units.iter().any(|u| u.role == Role::Leaves) => two(&["music-hart"], &["music-hart-hot"]),
             0 => two(&["music-hollow"], &["music-hollow-hot"]),
             1 => two(&["music-grotto"], &["music-grotto-hot"]),
             2 => two(&["music-frost"], &["music-frost-hot"]),
@@ -54,6 +68,7 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
 }
 /// The wind of the land, and what burns or howls on top of it.
 fn airs(g: &Game) -> Vec<(&'static str, f32)> {
+    if let Page::Story(i) = g.page { return vec![(["air-home", "air-dark", "air-hollow"][i.min(2)], 0.8)] }
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return vec![("air-dark", 0.6)] };
     let wind = |land: usize| ["air-hollow", "air-grotto", "air-frost", "air-brink"][land.min(3)];
     match &run.stage {
@@ -61,13 +76,13 @@ fn airs(g: &Game) -> Vec<(&'static str, f32)> {
         Stage::Camp => vec![("air-fire", 0.6), ("air-dark", 0.4)],
         Stage::End(f) => vec![(if *f == Fate::Lost { "air-dark" } else { "air-dawn" }, 0.8)],
         Stage::Fight(f) => vec![(wind(f.board.place % 4), 1.), ("air-fire", 0.7 * f.fire.iter().filter(|&&n| n > 0).count().min(3) as f32 / 3.), ("air-dark", if f.dark { 0.8 } else { 0. })],
-        _ => vec![(wind(run.layer / 2), 0.7)],
+        _ => vec![(wind(PLACE[run.layer.min(LAYERS - 1)]), 0.7)],
     }
 }
-/// Danger: somebody of yours is close to death. It has to get clearly better before the music believes it.
+/// Danger: it is dark, or somebody of yours is close to death. It has to get clearly better before the music believes it.
 pub fn danger(f: &Fight, was: bool) -> bool {
     let low = if was { 0.45 } else { 0.3 };
-    f.units.iter().any(|u| u.man() && u.up && (u.hp as f32) < u.max as f32 * low)
+    f.dark || f.units.iter().any(|u| u.man() && u.up && (u.hp as f32) < u.max as f32 * low)
 }
 /// `name` in the land you stand in, or `name` as it is everywhere.
 fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<String>)>, name: &str, land: Option<&str>) -> Option<&'a str> {
@@ -259,10 +274,14 @@ mod tests {
         // Every name that follows one of these is a sound.
         const ASKS: [&str; 6] = ["cue(\"", "sounds.push(\"", "tend(\"", "=> Some(\"", "cues.push((\"", ", (\""];
         let named = |text: &'static str| ASKS.into_iter().flat_map(move |a| text.split(a).skip(1)).filter_map(|t| t.split('"').next()).filter(|n| !n.contains([' ', '{', '+']));
-        let cues = [include_str!("show.rs"), include_str!("game.rs"), include_str!("night.rs")].into_iter().flat_map(named);
+        let cues = [include_str!("show.rs"), include_str!("show/deeds.rs"), include_str!("show/moments.rs"), include_str!("game.rs"), include_str!("night.rs"), include_str!("end.rs")].into_iter().flat_map(named);
         let mine = include_str!("sound.rs").split("mod tests").next().unwrap().lines().filter(|l| ["=> [\"", "music-", "air-", "SOLO: "].iter().any(|c| l.contains(c))).flat_map(quoted);
         let missing: Vec<&str> = cues.chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
+        // And nothing lies there that nobody plays.
+        let text = [include_str!("show.rs"), include_str!("show/deeds.rs"), include_str!("show/moments.rs"), include_str!("game.rs"), include_str!("night.rs"), include_str!("end.rs"), include_str!("sound.rs")].concat();
+        let idle: Vec<&&str> = all.iter().filter(|n| !text.contains(&format!("\"{n}\"")) && !LANDS.iter().any(|l| **n == format!("step-{l}") || **n == format!("far-{l}"))).collect();
+        assert!(idle.is_empty(), "nobody plays {idle:?}");
     }
     /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.
     #[test]

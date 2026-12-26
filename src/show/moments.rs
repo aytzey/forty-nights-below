@@ -29,6 +29,8 @@ impl Show {
             Event::Round(n) => {
                 self.round = n;
                 self.part();
+                // The last flame is out.
+                if n == 1 && f.dark { self.cue("snuff", 0.8, 0.9); self.cue_in(0.3, "gece", 0.4, 0.9) }
                 if n > 1 { self.cue("nightfall", 0.25, 1.); return 0.05 }
                 self.enter()
             }
@@ -125,8 +127,7 @@ impl Show {
                 self.shed(0., at, vec2(0., -1.), DROP, 14, 420., 24.);
                 self.burst(at - vec2(0., 30.), 34, 400., &[0xb9e45a, 0x7fae3a, 0xe6ff9a], 260.);
                 self.ring(0., at, 0xb9e45a, 330.);
-                self.cue("slime", 0.8, 0.8);
-                self.cue("slam", 0.6, 0.8);
+                self.cue("burst", 0.9, 1.);
                 self.shake = self.shake.max(0.9);
                 0.12
             }
@@ -171,7 +172,7 @@ impl Show {
                 let (at, name) = (a.at, a.beast().and_then(|b| b.wild).map_or("", Wild::name));
                 self.alone(id, 0.85);
                 self.close_in(at, 1.2, 0.2, 0.5);
-                self.later.push((0.12, Late::Cry(id, Mood::Call, 0.5)));
+                self.later.push((0.12, if name == Wild::Moonmad.name() { Late::Cue(("howl", 0.6, 1.)) } else { Late::Cry(id, Mood::Call, 0.5) }));
                 self.word(0.08, id, name, GOLD, 50., 1.2);
                 0.9
             }
@@ -186,7 +187,7 @@ impl Show {
                 let Some(a) = self.of(id) else { return 0. };
                 a.act(&[(0., Hurt), (0.3, Down), (0.8, Rest)]);
                 a.spring = -2.4;
-                let (at, line) = (a.at, a.person().map_or("", |p| p.nature.broken()));
+                let (at, line, laughs) = (a.at, a.person().map_or("", |p| p.nature.broken()), a.person().is_some_and(|p| p.nature == Nature::Joker));
                 self.alone(id, 1.4);
                 self.close_in(at, 1.34, 0.12, 0.9);
                 self.puff(CRACK, at + vec2(0., 8.), (150., 290.), 0.7, 0., 1.1);
@@ -194,8 +195,9 @@ impl Show {
                 self.burst(at + MIDDLE, 18, 240., &[FEAR, 0x8a5cf0], 240.);
                 self.word(0.05, id, "Breaks", CORAL, 64., 1.5);
                 self.words.last_mut().unwrap().line = line;
-                self.cue("bark", 0.8, 0.7);
-                self.cue("long-bell", 0.5, 0.75);
+                // A string snaps, then nothing. Only one of them finds it funny.
+                self.cue("snap", 0.9, 1.);
+                if laughs { self.later.push((0.5, Late::Cry(id, Mood::Call, 0.7))) }
                 (self.stop, self.shake) = (if self.calm { 0. } else { 0.12 }, 0.8);
                 1.3
             }
@@ -318,6 +320,7 @@ impl Show {
                 let wet = self.actor(id).is_some_and(|a| self.tiles[a.hex.idx()] == Tile::Water);
                 let still = f.find(id).is_some_and(|u| u.asleep);
                 if let Some(a) = self.of(id) { a.asleep = still; a.spring = 2. }
+                self.cue(if wet { "pour" } else { "fur" }, 0.5, 1.);
                 self.say(id, if wet { "Climbs out" } else if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY);
                 0.35
             }
@@ -358,7 +361,7 @@ impl Show {
         if crit {
             self.ring(0., at, GOLD, 240.);
             self.burst(at + MIDDLE, 18, 300., &[GOLD, 0xfff0c0], 300.);
-            self.cue("slam", 0.6, 1.35);
+            self.cue("crit", 0.7, 1.);
         }
         let (.., cell, size, _, lands) = self.look;
         match (mine, way) {
@@ -386,6 +389,7 @@ impl Show {
             if !falls { self.cry(id, Mood::Hurt, 0.32) }
         } else {
             self.burst(at + MIDDLE, 9 + hard as usize, 240., &[CORAL, 0xffd2b8], 420.);
+            self.cry(id, Mood::Hurt, 0.34);
         }
         self.kick(dir, if foe { 5. } else { 9. } + hard);
         // A blow, the shove it gives and everybody it hits are one moment. Before a great one there is a breath.
@@ -504,7 +508,7 @@ impl Show {
         a.gone = Some((true, if pit { 0.3 } else { -0.24 }));
         a.act(&[(0., Hurt), (0.2, Down)]);
         a.spring = -2.4;
-        let (at, face, old) = (a.at, a.look, a.heavy());
+        let (at, face, old, wild) = (a.at, a.look, a.heavy(), a.beast().and_then(|b| b.wild));
         if pit {
             // Straight down.
             a.travel([a.at + vec2(0., 60.)], 0.5, 0.);
@@ -529,6 +533,7 @@ impl Show {
             self.cue_in(0.2, "slam", 0.7, 0.5);
         }
         self.cue("dus", 0.5, 1.);
+        self.cue(match wild { Some(Wild::Glass) => "glass", Some(Wild::Golden) => "coin", _ => "" }, 0.8, 1.);
         if !pit { self.puff_in(0.3, DUST, at + vec2(0., 10.), (90., 220.), 0.5, 0., 0.45) }
         self.burst(at + MIDDLE, 14 + 6 * n, 280. + 40. * n as f32, &[BONE, GOLD, WHITE], -80.);
         self.startle(id);
@@ -612,6 +617,7 @@ impl Show {
         self.alone(id, if held { FLICKER + 0.5 } else { FLICKER + 0.3 });
         self.close_in(at, 1.42, 0.16, if held { 0.75 } else { 1. });
         self.cue("heart", 0.9, 1.15);
+        self.cue("coin", 0.5, 1.1);
         if !held {
             self.cue_in(FLICKER, "snuff", 0.8, 0.9);
             self.puff_in(FLICKER, SMOKE, at - vec2(0., 210.), (30., 110.), 1., 0., 0.6);

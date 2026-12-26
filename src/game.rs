@@ -376,6 +376,8 @@ impl Game {
             Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
             Cmd::Order(_) | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
+            Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Party)) => Some("stair"),
+            Cmd::Rest(k) => Some(match k { Rest::Sleep => "fur", Rest::Talk => "laugh-high", Rest::Light => "lamp" }),
             Cmd::Open(Menu::Help) => Some("paper"),
             _ => Some("sec"),
         });
@@ -441,7 +443,11 @@ impl Game {
                 Some(Stage::Night(d)) if let Some(t) = night::next(d, self.t) => self.t = t,
                 _ => self.advance(|r| { r.wake(); vec![] }),
             },
-            Cmd::Door(i) => self.advance(|r| r.enter(i)),
+            Cmd::Door(i) => {
+                let chest = self.run().and_then(|r| r.doors().get(i)) == Some(&Room::Chest);
+                self.sounds.push(if chest { "chest" } else { "door" });
+                self.advance(|r| r.enter(i))
+            }
             Cmd::Back if self.menu.is_none() => self.menu = Some(Menu::Turn),
             Cmd::Back => {
                 self.menu = None;
@@ -460,7 +466,9 @@ impl Game {
             Cmd::Pass => self.tend("leave", Run::pass),
             Cmd::Touch(id) => {
                 let all = self.run().and_then(|r| r.deal(id)).unwrap_or_default();
-                self.give("ruh", id, all, |r| r.touch(id))
+                let Some(Stage::Strange(thing)) = self.run().map(|r| &r.stage) else { return };
+                let sound = match thing { Thing::Fruit => "eat", Thing::Grave => "dig", Thing::Ring => "smoke", Thing::Water => "slurp", Thing::Rope => "long-bell" };
+                self.give(sound, id, all, |r| r.touch(id))
             }
             Cmd::Rest(k) => self.advance(|r| { r.rest(k); vec![] }),
         }

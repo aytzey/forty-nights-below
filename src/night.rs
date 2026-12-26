@@ -70,15 +70,16 @@ pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
     let all = beats(d);
     let (from, pace) = clock(&all);
     let cry = |b: &Beast, m: Mood, loud: f32| { let c = voice(b, m); (c.0, loud, c.1) };
+    let shown = |b: &Beast, loud: f32| if b.wild == Some(Wild::Moonmad) { ("howl", loud, 1.) } else { cry(b, Mood::Call, loud) };
     all.iter().zip(from).flat_map(|(b, from)| {
         let due: Vec<(f32, Cue)> = match b {
             Beat::Learns((was, now)) => {
-                let mut due = vec![(0.12, cry(was, Mood::Hurt, 0.5)), (BLOOM - 0.9, ("evolve", 0.9, 0.9)), (SHOW + 0.95, cry(now, Mood::Call, 0.6))];
+                let mut due = vec![(0.12, cry(was, Mood::Hurt, 0.5)), (BLOOM - 0.9, ("evolve", 0.9, 0.9)), (SHOW + 0.95, shown(now, 0.6))];
                 if let Some(w) = was.sore() { due.push((IN + 0.02, hurts(w))) }
                 if now.gift != was.gift && let Some(g) = now.gift { due.push((SHOW + 0.28, shows(g))) }
                 due
             }
-            Beat::Others(them) | Beat::Left(them) => vec![(0.05, ("leave", if matches!(b, Beat::Left(_)) { 0.6 } else { 0. }, 0.8)), (BLOOM - 0.9, ("evolve", 0.9, 0.8)), (BLOOM + 0.6, cry(&them[0].1, Mood::Call, 0.5))],
+            Beat::Others(them) | Beat::Left(them) => vec![(0.05, ("leave", if matches!(b, Beat::Left(_)) { 0.6 } else { 0. }, 0.8)), (BLOOM - 0.9, ("evolve", 0.9, 0.8)), (BLOOM + 0.6, shown(&them[0].1, 0.5))],
             Beat::Child(b) => vec![(0.4, cry(&b.mother, Mood::Call, 0.4)), (BORN - 0.1, ("born", 0.6, 1.)), (BORN + 0.8, cry(&b.cub, Mood::Happy, 0.6))],
             Beat::Litter(all) => all.iter().enumerate().map(|(i, b)| (0.2 + pop(i, all.len()), cry(&b.cub, Mood::Happy, 0.35))).collect(),
             Beat::Came(all) => vec![(0.1, ("step", 0.6, 0.8)), (0.5, ("step", 0.6, 0.8)), (0.8, cry(&all[0], Mood::Call, 0.4))],

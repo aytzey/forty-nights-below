@@ -1,6 +1,6 @@
 //! What the eye sees of a fight. The rules have already moved on; this plays their events back in order.
 //! Here are the clock, the camera and the small tools. What an event looks like is in show/moments.rs, what a skill or a bite looks like in show/deeds.rs.
-use crate::{dress::*, field::*, kit::*, paint::*, sound::{Mood, voice}};
+use crate::{dress::*, field::*, kit::*, paint::*, sound::{Mood, says}};
 use nights_rules::*;
 use std::collections::VecDeque;
 
@@ -406,9 +406,11 @@ impl Show {
             Late::Cue(c) => self.sounds.push(c),
             Late::Cry(id, m, loud) => {
                 let Some(a) = self.actor(id) else { return };
-                let Some((name, speed)) = a.beast().map(|b| voice(b, m)) else { return };
-                let deep = if a.heavy() { 0.62 } else { 1. };
-                self.sounds.push((name, loud, speed * deep));
+                let (name, speed) = says(&a.kind, m);
+                let speed = speed * if a.heavy() { 0.62 } else { 1. };
+                // The second head has its own opinion.
+                if matches!(m, Mood::Call) && a.beast().is_some_and(|b| b.wild == Some(Wild::TwoHeaded)) { self.later.push((0.12, Late::Cue((name, loud * 0.8, speed * 0.84)))) }
+                self.sounds.push((name, loud, speed));
             }
             Late::Shake(k) => { self.shake = self.shake.max(k); self.kick(vec2(0., 1.), 9. * k) }
             Late::Face(id, side) => if let Some(a) = self.of(id) { a.look = side },
