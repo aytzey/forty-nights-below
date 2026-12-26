@@ -1,23 +1,16 @@
 //! The whole rule set of Forty Nights Below, without any drawing. See docs/DESIGN.md.
 mod board;
-mod camp;
-mod elder;
+pub mod bot;
 mod fight;
-mod folk;
-mod hero;
-mod item;
-mod pack;
-mod run;
-mod scene;
+mod kind;
+mod mind;
+mod trip;
+mod wood;
 pub use board::*;
-pub use camp::*;
 pub use fight::*;
-pub use folk::*;
-pub use hero::*;
-pub use item::*;
-pub use pack::*;
-pub use run::*;
-pub use scene::*;
+pub use kind::*;
+pub use trip::*;
+pub use wood::*;
 
 use serde::{Deserialize, Serialize};
 

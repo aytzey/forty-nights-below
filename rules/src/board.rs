@@ -96,44 +96,13 @@ impl Tile {
         matches!(self, Tile::Ground | Tile::Thorn | Tile::Ice)
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Goal {
-    Alpha,
-    Lanterns,
-    Stones,
-    Cage,
-    Elder,
-    Hart,
-}
-/// Every goal a road can lead to. Elders and the Hart come when it is their night.
-pub const GOALS: [Goal; 4] = [Goal::Alpha, Goal::Lanterns, Goal::Stones, Goal::Cage];
-
-impl Goal {
-    pub fn name(self) -> &'static str {
-        ["Hunt the Alpha", "Light the lanterns", "Break the stones", "Free the young one", "Bring down the Elder", "Face the White Hart"][self as usize]
-    }
-    pub fn text(self) -> &'static str {
-        [
-            "Beat the crowned one.",
-            "Walk onto all three, or beat everybody.",
-            "Make their blows land there, or beat everybody.",
-            "Open the cage, or beat everybody. If it lives, it is yours.",
-            "The oldest of the wood. What you do most can't hurt it, and nothing stuns it.",
-            "It has seen all you do. Bring something new.",
-        ][self as usize]
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Board {
     pub tiles: Vec<Tile>,
-    pub goal: Goal,
     pub start: Hex,
-    /// Lanterns: all three. Stones: both. Cage: the cage.
-    pub sites: Vec<Hex>,
     /// Which generator shape made this board; the next valley avoids it.
     pub shape: u8,
-    /// Which land it lies in: hollow, grotto, frost, brink or the heart.
+    /// Which land it lies in: hollow, grotto, frost or brink.
     pub place: usize,
     /// Which of its pictures.
     pub view: usize,
@@ -193,32 +162,24 @@ impl Board {
         Flood { from, cost, prev }
     }
 
-    /// A board is a shape and a goal laid across it.
     /// You come from the left and they stand on the right. The land gives the ground its nature.
-    pub fn make(goal: Goal, avoid: u8, place: usize, rng: &mut Dice) -> Self {
+    pub fn make(avoid: u8, place: usize, rng: &mut Dice) -> Self {
         let mut shape = rng.pick(SHAPES as usize) as u8;
         if shape == avoid {
             shape = (shape + 1) % SHAPES;
         }
-        Self::shaped(goal, shape, place, rng)
+        Self::shaped(shape, place, rng)
     }
-    pub fn shaped(goal: Goal, shape: u8, place: usize, rng: &mut Dice) -> Self {
+    pub fn shaped(shape: u8, place: usize, rng: &mut Dice) -> Self {
         // An empty field is still a legal board, should no try ever pass.
-        (0..200).map(|_| Self::attempt(goal, shape, place, rng)).find(Self::fair).unwrap_or_else(|| Self { tiles: vec![Tile::Ground; CELLS], ..Self::attempt(goal, shape, place, rng) })
+        (0..200).map(|_| Self::attempt(shape, place, rng)).find(Self::fair).unwrap_or_else(|| Self { tiles: vec![Tile::Ground; CELLS], ..Self::attempt(shape, place, rng) })
     }
-    fn attempt(goal: Goal, shape: u8, place: usize, rng: &mut Dice) -> Self {
+    fn attempt(shape: u8, place: usize, rng: &mut Dice) -> Self {
         let mut tiles = vec![Tile::Ground; CELLS];
         let start = Hex(1, 1 + rng.pick(3) as i32);
-        let far = |top: bool| if top { 0 } else { ROWS - 1 };
         let top = rng.pick(2) == 0;
-        let sites = match goal {
-            Goal::Lanterns => vec![Hex(3, far(top)), Hex(4 + rng.pick(2) as i32, far(!top)), Hex(6, 1 + rng.pick(3) as i32)],
-            Goal::Stones => vec![Hex(3 + rng.pick(2) as i32, far(top)), Hex(5, 1 + rng.pick(3) as i32)],
-            Goal::Cage => vec![Hex(5 + rng.pick(2) as i32, far(top))],
-            _ => vec![],
-        };
         // Every land has one kind of ground of its own, so the same shape is another valley in each.
-        let own = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit, Tile::Water][place];
+        let own = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit][place % 4];
         let half = ['1', '2'][rng.pick(2)];
         for (y, row) in SHAPE[shape as usize].iter().enumerate() {
             for (x, c) in row.chars().enumerate() {
@@ -231,10 +192,8 @@ impl Board {
                 };
             }
         }
-        for &h in sites.iter().chain([&start]) {
-            tiles[h.idx()] = Tile::Ground;
-        }
-        Self { tiles, goal, start, sites, shape, place, view: rng.pick(3) }
+        tiles[start.idx()] = Tile::Ground;
+        Self { tiles, start, shape, place, view: rng.pick(3) }
     }
     fn fair(&self) -> bool {
         let map = self.flood(self.start, false, |h| self.tile(h) == Tile::Thorn);

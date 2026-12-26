@@ -1,0 +1,452 @@
+//! Who and what there is: people, beasts, what grows on them, and the words for all of it. No rules here.
+use crate::*;
+use serde::{Deserialize, Serialize};
+
+/// A closed list of things, each known by its place in it.
+macro_rules! kinds {
+    ($(#[$m:meta])* $name:ident, $all:ident: $($v:ident),+ $(,)?) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        pub enum $name { $($v),+ }
+        pub const $all: &[$name] = &[$($name::$v),+];
+    };
+}
+
+kinds!(/// The body decides how a beast fights and what it leaves behind.
+    Body, BODIES: Fox, Shell, Moth, Boar, Toad, Newt);
+kinds!(/// What a beast can have learnt from you, and the first thing every body is born with. In the order of `Body`'s own.
+    Gift, GIFTS: Swift, Shell, Wings, Tusks, Venom, Ember);
+kinds!(/// How somebody loses HP.
+    Way, WAYS: Arrow, Blow, Push, Fire, Poison);
+kinds!(/// What grows for no reason.
+    Wild, WILDS: TwoHeaded, Giant, Golden, Swollen, TwoHearted, Leeching, Glass, Moonmad);
+kinds!(Class, CLASSES: Archer, Warden, Witch);
+kinds!(Nature, NATURES: Coward, Hothead, Joker, Loyal, Greedy, Stubborn, Brave);
+kinds!(/// What somebody was born with: eight good ones, then eight flaws.
+    Quirk, QUIRKS: LeftHanded, NightEyes, BigHands, LuckyCoin, Grudge, Poacher, Hums, LastOfNine,
+    Sleepwalker, TooTall, OldWound, SweetTooth, BellDeaf, WeakLungs, Superstitious, LightSleeper);
+kinds!(/// Where on a person a part of a beast can grow.
+    Place, PLACES: Head, Eyes, Back, Arm, Leg, Tail);
+kinds!(/// Eight for each class, the first of each is the one everybody of it has.
+    Skill, SKILLS: Shoot, Pin, Tumble, Watch, Volley, Mark, FireArrow, RopeArrow,
+    Hammer, Shield, Heave, Roar, Stomp, Brace, HammerThrow, Drag,
+    Moonfire, Blaze, Dust, Switch, Frost, Unname, Hex, Mirror);
+kinds!(/// What a grown beast of each body can do besides biting.
+    Trick, TRICKS: Pounce, Quake, Dust, Charge, Tongue, Blaze);
+
+impl Body {
+    /// What every one of them is born with.
+    pub fn gift(self) -> Gift {
+        match self {
+            Body::Fox => Gift::Swift,
+            Body::Shell => Gift::Shell,
+            Body::Moth => Gift::Wings,
+            Body::Boar => Gift::Tusks,
+            Body::Toad => Gift::Venom,
+            Body::Newt => Gift::Ember,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        ["Fox", "Shellback", "Moth", "Boar", "Toad", "Newt"][self as usize]
+    }
+    pub fn trick(self) -> Trick {
+        TRICKS[self as usize]
+    }
+    /// HP, damage from and to, speed, steps, reach.
+    pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
+        match self {
+            Body::Fox => (7, 2, 3, 8, 4, 1),
+            Body::Shell => (11, 3, 5, 1, 2, 1),
+            Body::Moth => (6, 1, 2, 6, 3, 3),
+            Body::Boar => (10, 2, 4, 4, 3, 1),
+            Body::Toad => (10, 1, 3, 2, 2, 3),
+            Body::Newt => (9, 2, 3, 5, 3, 1),
+        }
+    }
+    pub fn way(self) -> Way {
+        if matches!(self, Body::Moth | Body::Toad) { Way::Arrow } else { Way::Blow }
+    }
+    /// Whom it goes for.
+    pub fn wants(self) -> &'static str {
+        ["Wants the weakest", "Wants the nearest", "Wants the most afraid", "Wants whoever stands in line", "Wants whoever stands alone", "Wants whoever stands with friends"][self as usize]
+    }
+}
+impl Trick {
+    pub fn name(self) -> &'static str {
+        ["Pounce", "Quake", "Dust", "Charge", "Tongue", "Blaze"][self as usize]
+    }
+    pub fn text(self) -> &'static str {
+        [
+            "Leaps 5 hexes over anything and bites harder",
+            "Hits everybody beside it and pushes them",
+            "Puts somebody to sleep for a turn",
+            "Runs in a straight line, hits harder and pushes",
+            "Pulls somebody to its side and bites",
+            "Three hexes in a line burn",
+        ][self as usize]
+    }
+}
+impl Gift {
+    /// The body that is born with it.
+    pub fn body(self) -> Body {
+        [Body::Fox, Body::Shell, Body::Moth, Body::Boar, Body::Toad, Body::Newt][self as usize]
+    }
+    pub fn name(self) -> &'static str {
+        ["Swift", "Shelled", "Winged", "Tusked", "Venomous", "Burning"][self as usize]
+    }
+    pub fn text(self) -> &'static str {
+        ["2 more steps, acts early. Arrows hurt half", "Blows hurt half", "Flies over everything. Nothing pushes it", "1 more damage, and its bite pushes 1", "Its bite poisons. Poison can't hurt it", "Its bite burns. Fire hurts half"][self as usize]
+    }
+}
+impl Way {
+    /// What the wood grows against it.
+    pub fn answer(self) -> Gift {
+        [Gift::Swift, Gift::Shell, Gift::Wings, Gift::Ember, Gift::Venom][self as usize]
+    }
+    pub fn name(self) -> &'static str {
+        ["Arrows", "Blows", "Pushes", "Fire", "Poison"][self as usize]
+    }
+}
+impl Wild {
+    pub fn name(self) -> &'static str {
+        ["Two-headed", "Giant", "Golden", "Swollen", "Two-hearted", "Leeching", "Glass", "Moonmad"][self as usize]
+    }
+    pub fn text(self) -> &'static str {
+        [
+            "Strikes twice, two different ones if it can",
+            "8 HP and 1 damage more, 1 step less",
+            "Runs when first hurt. Leaves all its parts",
+            "Bursts when it falls: 4 to all beside it",
+            "Falls once, and gets up with half its HP",
+            "Heals half of what it bites",
+            "Deals double. Takes double",
+            "2 more damage. Strikes whoever is nearest",
+        ][self as usize]
+    }
+}
+impl Class {
+    pub fn name(self) -> &'static str {
+        ["Archer", "Warden", "Witch"][self as usize]
+    }
+    /// HP, damage from and to, speed, steps, reach.
+    pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
+        [(18, 3, 5, 7, 3, 4), (28, 3, 6, 3, 3, 1), (20, 3, 4, 5, 3, 4)][self as usize]
+    }
+    pub fn skills(self) -> &'static [Skill] {
+        &SKILLS[self as usize * 8..][..8]
+    }
+}
+impl Nature {
+    pub fn name(self) -> &'static str {
+        ["Coward", "Hothead", "Joker", "Loyal", "Greedy", "Stubborn", "Brave"][self as usize]
+    }
+    /// Every day.
+    pub fn text(self) -> &'static str {
+        ["1 more step", "1 more damage to a neighbour", "After their kill all lose 1 fear", "Takes the blow for a neighbour on the Edge", "Takes one part more after a fight nobody fled", "The first 2 fear of a fight don't count", "Rises 2 times in 3"][self as usize]
+    }
+    /// And when they break.
+    pub fn broken(self) -> &'static str {
+        ["Runs from the beasts", "Strikes whoever is nearest, friend or not", "Laughs. Everybody gets 1 fear", "Walks to the weakest friend and stands there", "Counts coins and does nothing", "Does nothing at all", "Does nothing"][self as usize]
+    }
+}
+impl Quirk {
+    pub fn good(self) -> bool {
+        (self as usize) < 8
+    }
+    pub fn name(self) -> &'static str {
+        [
+            "Left-handed", "Night Eyes", "Big Hands", "Lucky Coin", "Holds a Grudge", "Poacher's Child", "Hums", "Last of Nine",
+            "Sleepwalker", "Too Tall", "Old Wound", "Sweet Tooth", "Bell-deaf", "Weak Lungs", "Superstitious", "Light Sleeper",
+        ][self as usize]
+    }
+    pub fn text(self) -> &'static str {
+        [
+            "1 in 10 more critical hits",
+            "In the dark: 2 more damage and no fear",
+            "Pushes go 1 hex farther",
+            "The first blow on the Edge never kills",
+            "Double damage to whatever got away once",
+            "Double damage to whatever runs",
+            "Friends beside them lose 1 fear a turn",
+            "3 more damage while a friend is down",
+            "Starts every fight in the middle",
+            "Arrows and spit hurt 1 more",
+            "4 HP less",
+            "At the camp the others heal 3 less",
+            "Acts later",
+            "1 step less",
+            "1 fear for every wild beast in a fight",
+            "Can't be put to sleep. Not at the camp either",
+        ][self as usize]
+    }
+}
+impl Place {
+    pub fn name(self) -> &'static str {
+        ["Head", "Eyes", "Back", "Arm", "Leg", "Tail"][self as usize]
+    }
+}
+/// A part of a beast that a person can wear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Part(pub Body, pub Place);
+impl Part {
+    pub fn all() -> impl Iterator<Item = Part> {
+        BODIES.iter().flat_map(|&b| PLACES.iter().map(move |&p| Part(b, p)))
+    }
+    /// 0 to 35.
+    pub fn number(self) -> usize {
+        self.0 as usize * 6 + self.1 as usize
+    }
+    pub fn name(self) -> &'static str {
+        [
+            ["Fox Ears", "Fox Eyes", "Fox Mane", "Fox Claw", "Fox Paws", "Fox Tail"],
+            ["Shell Cap", "Shell Eyes", "Shell Plate", "Shell Fist", "Shell Feet", "Shell Club"],
+            ["Moth Feelers", "Moth Eyes", "Moth Wings", "Moth Hand", "Moth Feet", "Moth Tail"],
+            ["Boar Tusks", "Boar Eyes", "Boar Bristles", "Boar Fist", "Boar Hooves", "Boar Tail"],
+            ["Toad Mouth", "Toad Eyes", "Toad Glands", "Toad Tongue", "Toad Legs", "Tadpole Tail"],
+            ["Newt Crest", "Newt Eyes", "Newt Scales", "Newt Hand", "Newt Feet", "Newt Tail"],
+        ][self.0 as usize][self.1 as usize]
+    }
+    pub fn text(self) -> &'static str {
+        [
+            ["Act first in every fight", "2 more damage below half HP", "After a kill, all lose 1 fear", "After a kill, strike again", "After a kill, walk again", "Walk 3 hexes: your next hit burns"],
+            ["The first hit each fight does nothing", "Didn't walk: reach 1 farther", "Didn't walk: take half", "When you are hit, hit back for 2", "Nothing moves you", "When you are hit, 1 to all beside you"],
+            ["A friend is hit: you dodge the next one", "Your critical hits put to sleep", "Fly over everything", "Whoever you hit wants you last", "When you are hit, flutter 1 hex away", "Sleeping beasts take double"],
+            ["Your hits push 1", "3 more on whoever hurt you last", "Whoever bites you is pushed 1", "Pushed into something: 2 more to both", "Walk 2 in a line: pushes go 2 farther", "After a push, act first next round"],
+            ["Your hits pull 1", "Poisoned ones: 2 in 10 more critical", "Whoever bites you is poisoned", "Whatever you pull is poisoned", "When poison kills, your skills are ready", "When poison hurts, heal 1"],
+            ["Your hits set on fire", "Burning ones take 2 more", "Fire heals you", "Hit a burning one: the fire jumps on", "You leave fire where you stood", "Once: lose this, not your life"],
+        ][self.0 as usize][self.1 as usize]
+    }
+}
+
+/// What a skill can be pointed at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aim {
+    Foe,
+    /// Anybody but oneself.
+    Anybody,
+    /// A friend or oneself.
+    Friend,
+    /// Nobody. It happens where one stands.
+    Me,
+    /// A hex beside one, and on from there.
+    Line,
+}
+impl Skill {
+    pub fn class(self) -> Class {
+        CLASSES[self as usize / 8]
+    }
+    pub fn name(self) -> &'static str {
+        [
+            "Shoot", "Pin", "Tumble", "Watch", "Volley", "Mark", "Fire Arrow", "Rope Arrow",
+            "Hammer", "Shield", "Heave", "Roar", "Stomp", "Brace", "Hammer Throw", "Drag",
+            "Moonfire", "Blaze", "Dust", "Switch", "Frost", "Unname", "Hex", "Mirror",
+        ][self as usize]
+    }
+    /// What it does besides its damage.
+    pub fn text(self) -> &'static str {
+        [
+            "Not at a neighbour",
+            "It can't walk next turn",
+            "Leap over a neighbour and cut it",
+            "The first beast to come near is shot and stops",
+            "Hits it and everybody beside it",
+            "The next 2 hits on it are critical",
+            "It burns, and the ground under it",
+            "Pulls it 3 hexes to you",
+            "Pushes 1",
+            "Blows at your neighbours hit you, for half",
+            "Throw a neighbour 2 hexes over your shoulder",
+            "Beasts within 3 want you",
+            "Hits every beast beside you and pushes 1",
+            "You take half, and nothing moves you",
+            "Two or three hexes far, and pushes 1",
+            "Pull somebody from 3 hexes to your side",
+            "And 2 to everybody beside it",
+            "Three hexes in a line burn",
+            "It sleeps through its next turn",
+            "Trade places with anybody",
+            "The ground there turns to ice. It slips",
+            "It forgets everything it has grown",
+            "It takes 2 more from every hit, 2 rounds",
+            "The next hit on a friend goes back",
+        ][self as usize]
+    }
+    /// Turns until it can be used again.
+    pub fn rest(self) -> i32 {
+        [0, 2, 2, 2, 3, 3, 2, 2, 0, 1, 2, 3, 3, 2, 2, 2, 0, 3, 3, 2, 2, 3, 3, 3][self as usize]
+    }
+    pub fn aim(self) -> Aim {
+        use Skill::*;
+        match self {
+            Watch | Shield | Roar | Stomp | Brace => Aim::Me,
+            Heave | Drag | Switch => Aim::Anybody,
+            Mirror => Aim::Friend,
+            Blaze => Aim::Line,
+            _ => Aim::Foe,
+        }
+    }
+    /// How near and how far.
+    pub fn reach(self) -> (i32, i32) {
+        [
+            (2, 4), (1, 4), (1, 1), (0, 0), (2, 4), (1, 5), (2, 4), (2, 4),
+            (1, 1), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0), (2, 3), (2, 3),
+            (1, 4), (1, 1), (1, 3), (1, 4), (1, 4), (1, 3), (1, 4), (0, 3),
+        ][self as usize]
+    }
+    pub fn way(self) -> Way {
+        use Skill::*;
+        match self {
+            Shoot | Pin | Watch | Volley | RopeArrow | Frost | Unname => Way::Arrow,
+            FireArrow | Moonfire | Blaze => Way::Fire,
+            Heave | Drag => Way::Push,
+            _ => Way::Blow,
+        }
+    }
+    /// Its damage, for somebody whose own is `lo` to `hi`. Nothing for a skill that doesn't hurt.
+    pub fn harm(self, lo: i32, hi: i32) -> Option<(i32, i32)> {
+        use Skill::*;
+        let (a, b) = match self {
+            Shoot | Hammer | Moonfire => (lo, hi),
+            Pin | HammerThrow => (lo, hi - 1),
+            Tumble | Watch => (lo + 2, hi + 2),
+            Heave | Blaze => (lo + 2, lo + 2),
+            FireArrow | Frost | Unname => (lo - 1, hi - 1),
+            Volley | RopeArrow | Stomp => (lo - 1, lo),
+            Drag => (lo - 1, lo - 1),
+            _ => return None,
+        };
+        Some((a.max(1), b.max(a).max(1)))
+    }
+}
+
+/// Somebody who goes down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: u32,
+    /// Its place in `PEOPLE`.
+    pub name: u8,
+    pub class: Class,
+    /// 0 to 2: which of the painted ones of this class.
+    pub look: u8,
+    pub nature: Nature,
+    pub good: Quirk,
+    pub flaw: Quirk,
+    /// The first is always the first of the class.
+    pub skills: [Skill; 4],
+    pub parts: [Option<Body>; 6],
+    pub hp: i32,
+    pub fear: i32,
+    pub broken: bool,
+    pub dead: bool,
+    /// Expeditions they have come back from, and beasts they have killed.
+    pub trips: u8,
+    pub kills: u16,
+}
+pub const PEOPLE: [&str; 27] = [
+    "Wren", "Bram", "Hazel", "Ansel", "Berta", "Corin", "Dorrit", "Emmet", "Freya", "Gil", "Hilde", "Isolde", "Jory", "Kit", "Lotte", "Milo", "Nora", "Osric",
+    "Petra", "Quint", "Runa", "Selma", "Tilda", "Ulric", "Viola", "Wyn", "Yorick",
+];
+impl Person {
+    pub fn new(id: u32, name: u8, class: Class, look: u8, rng: &mut Dice) -> Self {
+        let mut free: Vec<Skill> = class.skills()[1..].to_vec();
+        rng.shuffle(&mut free);
+        free.truncate(3);
+        free.sort();
+        let mut p = Self {
+            id, name, class, look, nature: NATURES[rng.pick(7)], good: QUIRKS[rng.pick(8)], flaw: QUIRKS[8 + rng.pick(8)], skills: [class.skills()[0], free[0], free[1], free[2]],
+            parts: [None; 6], hp: 0, fear: 0, broken: false, dead: false, trips: 0, kills: 0,
+        };
+        p.hp = p.max_hp();
+        p
+    }
+    pub fn name(&self) -> &'static str {
+        PEOPLE[self.name as usize % PEOPLE.len()]
+    }
+    pub fn max_hp(&self) -> i32 {
+        self.class.base().0 - 4 * self.is(Quirk::OldWound) as i32
+    }
+    pub fn is(&self, q: Quirk) -> bool {
+        self.good == q || self.flaw == q
+    }
+    pub fn has(&self, p: Part) -> bool {
+        self.parts[p.1 as usize] == Some(p.0)
+    }
+    pub fn worn(&self) -> impl Iterator<Item = Part> + use<> {
+        let all = self.parts;
+        PLACES.iter().filter_map(move |&p| all[p as usize].map(|b| Part(b, p)))
+    }
+}
+
+/// Where a beast was since the last night.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Today {
+    Unmet,
+    /// You fought it and it got away.
+    Away,
+    /// You saw it and took the other way.
+    Passed,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Beast {
+    pub id: u32,
+    pub body: Body,
+    /// What it has learnt, besides what its body is born with.
+    pub gift: Option<Gift>,
+    pub wild: Option<Wild>,
+    /// Nights it has lived.
+    pub age: i32,
+    /// How often it got away from you. Whoever did has a name.
+    pub away: u8,
+    pub today: Today,
+    /// HP it lost to you since the last night, by way.
+    pub hurt: [i32; 5],
+    pub mother: Option<u32>,
+    /// The last of your people it has killed, by the number of the name.
+    pub killed: Option<u8>,
+}
+/// Nights until a beast is grown, and until it is old.
+pub const GROWN: i32 = 1;
+pub const OLD: i32 = 3;
+impl Beast {
+    pub fn new(id: u32, body: Body) -> Self {
+        Self { id, body, gift: None, wild: None, age: 0, away: 0, today: Today::Unmet, hurt: [0; 5], mother: None, killed: None }
+    }
+    /// 0 young, 1 grown, 2 old.
+    pub fn stage(&self) -> usize {
+        (self.age >= GROWN) as usize + (self.age >= OLD) as usize
+    }
+    pub fn has(&self, g: Gift) -> bool {
+        self.body.gift() == g || self.gift == Some(g)
+    }
+    /// Only whoever got away or has killed has one.
+    pub fn named(&self) -> bool {
+        self.away > 0 || self.killed.is_some()
+    }
+    pub fn name(&self) -> String {
+        name(self.id)
+    }
+    /// "Two-headed Swift Boar".
+    pub fn kind(&self) -> String {
+        let words = [self.wild.map(Wild::name), self.gift.map(Gift::name), Some(self.body.name())];
+        words.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+    /// The way it was hurt most.
+    pub fn sore(&self) -> Option<Way> {
+        WAYS.iter().copied().filter(|&w| self.hurt[w as usize] > 0).max_by_key(|&w| (self.hurt[w as usize], std::cmp::Reverse(w)))
+    }
+}
+const NAMES: [&str; 60] = [
+    "Pip", "Bramble", "Soot", "Honey", "Wisp", "Brindle", "Oat", "Vesper", "Reed", "Tansy", "Flint", "Moss", "Juniper", "Ash", "Pebble",
+    "Dusk", "Fern", "Bean", "Thistle", "Fennel", "Clover", "Ember", "Hush", "Sorrel", "Beetle", "Dawn", "Nettle", "Briar", "Marrow", "Tuck",
+    "Sloe", "Grit", "Willow", "Smoke", "Plum", "Burr", "Lark", "Gale", "Rust", "Ivy", "Onyx", "Peat", "Sedge", "Quill", "Tarn", "Umber",
+    "Vetch", "Marl", "Yarrow", "Zinnia", "Cinder", "Drift", "Elm", "Frost", "Gorse", "Heath", "Inky", "Jute", "Kelp", "Loam",
+];
+pub fn name(id: u32) -> String {
+    let n = NAMES[id as usize % NAMES.len()];
+    match id as usize / NAMES.len() {
+        0 => n.into(),
+        k => format!("{n} {}", ["II", "III", "IV", "V"][(k - 1).min(3)]),
+    }
+}
+/// The ids of people begin here, those of beasts below.
+pub const FOLK: u32 = 1_000_000;
