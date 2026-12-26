@@ -1,6 +1,6 @@
-//! The night after a hunt, as a small play in front of the great tree: the dead fly into the hollow as lights, and out come
-//! children who know how they died. Then whoever got away grows up, and in the end you see who hunts you next.
-use crate::{battle::*, game::*, pages::{figure, ground_shadow, told}, paint::*, show::*, sound::{Mood, voice}};
+//! The night after a hunt, as a small play in front of the great tree. Whoever you left alive grows up. Then the dead turn to light and go into a mother,
+//! or into the tree when nobody is left, and at the same place a cub gets up that knows what you did last. In the end you see who hunts you next.
+use crate::{battle::*, game::*, pages::{figure, ground_shadow, told}, paint::*, show::*, sound::{Mood, voice}, village::{drift, head}};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -8,21 +8,21 @@ use nights_rules::*;
 pub enum Beat<'a> {
     /// You fell. Who did it, and what it became.
     Fell,
-    /// Everybody who died one way, and the children in their places.
-    Learn(Way, Vec<&'a Birth>, Vec<&'a Hunter>),
     /// Whoever lived, before and after.
     Grow(Vec<&'a (Hunter, Hunter)>),
+    /// Everybody whose death teaches the same, with the child that takes each place.
+    Learn(Way, Vec<&'a Birth>),
     /// Everybody who hunts you next, and what you bring home.
     Pack,
 }
 /// Seconds a moment takes, and all of them together. A long list is told faster.
 const LONG: f32 = 3.5;
-const ALL: f32 = 12.;
-/// When the dead fly, when the tree has them, when the children stand, when they show what they know.
-const FLY: f32 = 0.55;
-const IN: f32 = 1.05;
-const STAND: f32 = 1.75;
-const SHOW: f32 = 1.85;
+const ALL: f32 = 10.;
+/// When the dead turn to light, when it arrives, when the children stand, when they show what they know.
+const FLY: f32 = 0.75;
+const IN: f32 = 1.2;
+const STAND: f32 = 1.8;
+const SHOW: f32 = 1.9;
 /// When whoever lived turns into somebody bigger, and when all of them come a step closer.
 const BLOOM: f32 = 1.2;
 const CLOSER: f32 = 2.6;
@@ -30,19 +30,20 @@ const CLOSER: f32 = 2.6;
 pub fn beats(d: &Dusk) -> Vec<Beat<'_>> {
     let mut all: Vec<Beat> = WAYS.into_iter().filter_map(|w| {
         let born: Vec<&Birth> = d.born.iter().filter(|b| b.why.as_ref().is_some_and(|y| y.1 == w)).collect();
-        (!born.is_empty()).then(|| Beat::Learn(w, born, d.dead.iter().filter(|x| x.1 == w).map(|x| &x.0).collect()))
+        (!born.is_empty()).then_some(Beat::Learn(w, born))
     }).collect();
     // What happened most is told first.
-    all.sort_by_key(|b| if let Beat::Learn(_, _, dead) = b { std::cmp::Reverse(dead.len()) } else { std::cmp::Reverse(0) });
-    if d.fell { all.insert(0, Beat::Fell) }
+    all.sort_by_key(|b| std::cmp::Reverse(if let Beat::Learn(_, born) = b { born.len() } else { 0 }));
     let mut grown: Vec<_> = d.grown.iter().collect();
     // Whoever changes before your eyes stands in front.
     grown.sort_by_key(|g| (!changes(g), std::cmp::Reverse(g.1.age)));
-    if !grown.is_empty() { all.push(Beat::Grow(grown)) }
+    // First the mothers grow up, then they have their children. Whoever was old already has nothing to show.
+    if grown.first().is_some_and(|g| changes(g)) { all.insert(0, Beat::Grow(grown)) }
+    if d.fell { all.insert(0, Beat::Fell) }
     all.push(Beat::Pack);
     all
 }
-fn changes((was, now): &(Hunter, Hunter)) -> bool { was.stage() != now.stage() || was.gift != now.gift }
+fn changes((was, now): &(Hunter, Hunter)) -> bool { was.stage() != now.stage() }
 fn long(moments: usize) -> f32 { (ALL / (moments.max(2) - 1) as f32).min(LONG) }
 /// Where a click leads: to the next moment, or home.
 pub fn next(d: &Dusk, t: f32) -> Option<f32> {
@@ -59,7 +60,7 @@ pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
     all.iter().enumerate().flat_map(|(i, b)| {
         let due: Vec<(f32, Cue)> = match b {
             Beat::Fell => vec![(0.4, ("plunge", 0.6, 0.8)), (BLOOM - 0.9, ("evolve", 0.9, 0.7)), (BLOOM + 0.8, ("thud", 0.8, 0.7))],
-            Beat::Learn(w, born, _) => {
+            Beat::Learn(w, born) => {
                 let cry = voice(&born[0].cub, Mood::Happy);
                 vec![
                     (0.16, ([("swish", 0.7, 1.), ("sars", 0.6, 1.), ("slam", 0.7, 1.), ("burn", 0.6, 1.), ("bite", 0.7, 1.), ("slime", 0.6, 1.)][*w as usize])),
@@ -92,31 +93,38 @@ fn hue(w: Way) -> u32 {
 pub fn count(n: usize) -> &'static str {
     ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"].get(n).copied().unwrap_or("All")
 }
-/// What happened and what the wood makes of it. Always the same words, so that you learn them.
-fn cause(w: Way, dead: &[&Hunter]) -> String {
+/// Whether you have a skill that kills this way.
+fn yours(run: &Run, w: Way) -> bool {
+    run.hero.skills(None).iter().any(|k| k.way() == w && (k.damage() > 0 || w == Way::Slam))
+}
+/// What happened. Always the same words, so that you learn them.
+fn cause(run: &Run, w: Way, born: &[&Birth]) -> String {
+    let who = match born { [one] => one.why.as_ref().map_or(String::new(), |y| y.0.name.clone()), all => count(all.len()).into() };
+    if w == Way::Kin { return if born.len() == 1 { format!("Another beast killed {who}") } else { format!("Beasts killed {} of their own", who.to_lowercase()) } }
     let how = ["shot", "struck down", "slammed", "burnt", "", "poisoned"][w as usize];
-    match (w, dead) {
-        (Way::Kin, [one]) => format!("{} was killed by its own", one.name),
-        (Way::Kin, all) => format!("{} were killed by their own", count(all.len())),
-        (_, [one]) => format!("{} was {how}", one.name),
-        (_, all) => format!("{} were {how}", count(all.len())),
+    if yours(run, w) { format!("You {how} {}", if born.len() == 1 { who } else { who.to_lowercase() }) } else { format!("{who} {} {how}", if born.len() == 1 { "was" } else { "were" }) }
+}
+/// What comes of it, and whose child it is.
+fn answer(g: Gift, born: &[&Birth]) -> String {
+    let (one, all) = (["is swift", "has a shell", "has wings", "has tusks", "spits venom", "carries fire"][g as usize], HAVE[g as usize]);
+    let mothers: Vec<u32> = born.iter().filter_map(|b| b.mother.as_ref()).map(|m| m.id).collect();
+    match born {
+        [Birth { mother: Some(m), .. }] => format!("so {}'s cub {one}", m.name),
+        [b] if b.why.as_ref().is_some_and(|y| y.0.body == b.cub.body) => format!("so its cub {one}"),
+        [_] => format!("so the next one {one}"),
+        [Birth { mother: Some(m), .. }, ..] if mothers.len() == born.len() && mothers.iter().all(|&i| i == m.id) => format!("so {}'s cubs {all}", m.name),
+        _ => format!("so {} cubs {all}", count(born.len()).to_lowercase()),
     }
 }
-fn answer(g: Gift) -> &'static str {
-    ["so the wood grows swift legs", "so the wood grows shells", "so the wood grows wings", "so the wood grows tusks", "so the wood grows venom", "so the wood grows fire"][g as usize]
+/// What the answer means for you, and what a single child has from its mother.
+fn known(g: Gift, born: &[&Birth]) -> String {
+    let [b] = born else { return g.text().into() };
+    let hers = b.cub.gifts().skip(1).find(|&q| q != g).filter(|_| b.mother.is_some());
+    let hers = hers.map_or(String::new(), |q| format!("It has her {} too. ", ["swift legs", "shell", "wings", "tusks", "venom", "fire"][q as usize]));
+    hers + if g == b.cub.body.gift() && b.mother.is_some() { "It knew that before it was born, so it comes grown." } else { g.text() }
 }
-/// What a pack with this trait is like, how you kill it, and the picture of that.
-fn advice(g: Gift) -> (&'static str, &'static str, Way) {
-    match g {
-        Gift::Swift => ("are swift", "strikes up close hurt them double", Way::Strike),
-        Gift::Shell => ("have shells", "their own kind hurts them double", Way::Kin),
-        Gift::Wings => ("have wings", "shots hurt them double", Way::Shot),
-        Gift::Tusks => ("have tusks", "fire hurts them double", Way::Fire),
-        Gift::Venom => ("spit venom", "they burst, so kill them from afar", Way::Shot),
-        Gift::Ember => ("carry fire", "slams hurt them double", Way::Slam),
-    }
-}
-
+/// What a pack with this trait is like.
+pub const HAVE: [&str; 6] = ["are swift", "have shells", "have wings", "have tusks", "spit venom", "carry fire"];
 // ---- the clearing
 
 /// The hollow of the great tree on the page, and the ground before it.
@@ -137,6 +145,34 @@ fn place(i: usize, n: usize) -> Vec2 {
     let gap = (1240. / n as f32).min(330.);
     vec2(800. + (i as f32 - (n - 1) as f32 * 0.5) * gap, if n == 1 { 676. } else { 640. + (i % 2) as f32 * 52. })
 }
+/// Everybody of one moment: mothers behind, and before each of them the places of her children. Whoever has none stands alone.
+struct Family<'a> {
+    mothers: Vec<(&'a Hunter, Vec2)>,
+    /// The child, its place, and the number of its mother.
+    cubs: Vec<(&'a Birth, Vec2, Option<usize>)>,
+    /// How large they are painted: the more, the smaller.
+    size: f32,
+}
+fn family<'a>(born: &[&'a Birth]) -> Family<'a> {
+    let mut mothers: Vec<&Hunter> = vec![];
+    for m in born.iter().filter_map(|b| b.mother.as_ref()) { if !mothers.iter().any(|o| o.id == m.id) { mothers.push(m) } }
+    let of = |b: &Birth| b.mother.as_ref().and_then(|m| mothers.iter().position(|o| o.id == m.id));
+    let kids: Vec<Vec<&Birth>> = (0..mothers.len()).map(|k| born.iter().copied().filter(|b| of(b) == Some(k)).collect()).collect();
+    let alone: Vec<&Birth> = born.iter().copied().filter(|b| b.mother.is_none()).collect();
+    // A mother with one child stands beside it, with more of them behind them.
+    let wide = |n: usize| if n == 1 { 1.75 } else { n as f32 + 0.1 };
+    let gap = (1360. / (kids.iter().map(|k| wide(k.len()) + 0.12).sum::<f32>() + alone.len() as f32 - 0.12 * alone.is_empty() as i32 as f32)).min(330.);
+    let mut x = 800. - (kids.iter().map(|k| wide(k.len()) + 0.12).sum::<f32>() + alone.len() as f32 - 0.12 * alone.is_empty() as i32 as f32) * gap * 0.5;
+    let mut f = Family { mothers: vec![], cubs: vec![], size: (gap / 300.).clamp(0.5, 1.) };
+    for (k, all) in kids.iter().enumerate() {
+        let one = all.len() == 1;
+        f.mothers.push((mothers[k], vec2(x + gap * if one { 0.6 } else { wide(all.len()) * 0.5 }, if one { 600. } else { 562. })));
+        for (i, b) in all.iter().enumerate() { f.cubs.push((b, vec2(x + gap * if one { 1.3 } else { 0.55 + i as f32 }, 690.), Some(k))) }
+        x += (wide(all.len()) + 0.12) * gap;
+    }
+    for (i, b) in alone.iter().enumerate() { f.cubs.push((b, vec2(x + gap * (0.5 + i as f32), if born.len() == 1 { 684. } else { 646. + (i % 2) as f32 * 48. }), None)) }
+    f
+}
 /// The ground trembles for a moment after `at`.
 fn jolt(t: f32, at: f32) -> f32 { if t < at { 0. } else { (-(t - at) * 14.).exp() } }
 
@@ -151,9 +187,10 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     // How brightly the hollow burns, how dark the rest is, how hard the ground shakes.
     let (fire, room, shake) = match &all[i] {
         Beat::Fell => (0.3, vec3(0.3, 0.32, 0.56), jolt(t, 0.4) + 1.4 * jolt(t, BLOOM + 0.8)),
-        Beat::Learn(w, ..) => {
+        Beat::Learn(w, born) => {
+            let tree = if born.iter().all(|b| b.mother.is_some()) { 0.3 } else { 1.1 };
             let shown = match w { Way::Strike => jolt(t, SHOW + 0.32), Way::Slam => jolt(t, SHOW + 0.28), _ => 0. };
-            (0.7 + 1.1 * span(t, FLY, IN - FLY) * (1. - 0.75 * span(t, IN + 0.1, 0.8)), vec3(0.8, 0.88, 1.18), jolt(t, 0.18) + 0.7 * jolt(t, IN) + shown)
+            (0.7 + tree * span(t, FLY, IN - FLY) * (1. - 0.75 * span(t, IN + 0.1, 0.8)), vec3(0.8, 0.88, 1.18), jolt(t, 0.18) + 0.7 * jolt(t, IN) + shown)
         }
         Beat::Grow(_) => (0.5 - 0.3 * span(t, CLOSER - 0.1, 0.3), vec3(0.6, 0.68, 1.05) * (1. - 0.5 * span(t, CLOSER - 0.1, 0.3)), 1.3 * jolt(t, CLOSER + 0.12)),
         Beat::Pack => (0.8, vec3(0.86, 0.92, 1.18), 0.),
@@ -161,18 +198,19 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     // The fewer they are, the closer the eye goes.
     let near = |n: usize| [0.3, 0.3, 0.17, 0.08].get(n).copied().unwrap_or(0.);
     let push = match &all[i] {
-        Beat::Learn(_, born, dead) => near(born.len().max(dead.len())) + 0.05 * span(t, 0., IN) - 0.03 * span(t, IN, 0.7),
+        Beat::Learn(_, born) => near(born.len()) * if born.iter().any(|b| b.mother.is_some()) { 0.7 } else { 1. } + 0.05 * span(t, 0., IN) - 0.03 * span(t, IN, 0.7),
         Beat::Grow(them) => near(them.len()) * 0.7 + 0.04 * span(t, 0., CLOSER) + 0.12 * span(t, CLOSER, 0.18),
         Beat::Fell => 0.12 + 0.08 * span(t, 0., LONG),
         Beat::Pack => 0.,
     };
-    p.lens = (vec2(805., if matches!(all[i], Beat::Grow(_)) { 690. } else { 610. }), 1. + push);
+    p.lens = (vec2(805., if matches!(all[i], Beat::Grow(_)) { 690. } else { 650. }), 1. + push);
     if !g.save.still { p.off = vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * 7. * shake }
     clearing(p, g, fire, room, if matches!(all[i], Beat::Fell) { 0xff7a4c } else { 0xffc46a });
     let mut say = vec![];
+    let mut born_at = None;
     match &all[i] {
         Beat::Fell => fell(p, g, run, d, t, &mut say),
-        Beat::Learn(w, born, dead) => learn(p, g, *w, born, dead, t, &mut say),
+        Beat::Learn(w, born) => born_at = Some(learn(p, g, *w, born, t, &mut say)),
         Beat::Grow(them) => grow(p, g, them, t),
         Beat::Pack => pack(p, g, run, d, t),
     }
@@ -181,17 +219,18 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     // Between two moments the light goes down and up again, as on a stage.
     let dip = if i > 0 { 1. - span(t, 0., 0.16) } else { 0. } + if last { 0. } else { span(t, LONG - 0.12, 0.12) };
     p.rect(800., 450., 5000., 3000., INK, 0.9 * dip);
-    for (at, c, a, v) in say { p.whisper(at.x, at.y, 21., c, a, v) }
+    for s in say { plate(p, s) }
     p.glyph(Icon::ShadeBottom, 800., 800., 5000., 230., INK, 0.88);
     match &all[i] {
         Beat::Fell => fell_words(p, run, t),
-        Beat::Learn(w, _, dead) => {
+        Beat::Learn(w, born) => {
             let gift = w.gift();
-            // The answer flies out of the hollow to the place where you read it.
-            chain(p, 800., |p, x, y, s, a| emblem(p, *w, x, y, s, a), &cause(*w, dead), span(t, 0.1, 0.25),
-                |p, x, y, s, a| { let k = ease((t - IN - 0.12) / 0.5); let at = HOLLOW.lerp(vec2(x, y), k); let s = s * (1.9 - 0.9 * k) * span(t, IN - 0.1, 0.25); if a >= 0. && s > 1. { p.glow(at.x, at.y, s * 2.6, GOLD, 0.5 * (1. - k)); p.badge(gift_icon(gift), at.x, at.y, s, WHITE) } },
-                answer(gift), span(t, IN + 0.5, 0.25));
-            p.whisper(800., 856., 22., MILK, span(t, IN + 0.7, 0.3), gift.text());
+            // The answer flies from the child to the place where you read it.
+            let from = born_at.unwrap_or(HOLLOW);
+            chain(p, 796., |p, x, y, s, a| emblem(p, *w, x, y, s, a), &cause(run, *w, born), span(t, 0.1, 0.25),
+                |p, x, y, s, a| { let k = ease((t - STAND) / 0.4); let at = from.lerp(vec2(x, y), k); let s = s * (1.6 - 0.6 * k) * span(t, STAND - 0.15, 0.2); if a >= 0. && s > 1. { p.glow(at.x, at.y, s * 2.6, GOLD, 0.5 * (1. - k)); p.badge(gift_icon(gift), at.x, at.y, s, WHITE) } },
+                &answer(gift, born), span(t, STAND + 0.05, 0.25));
+            p.whisper(800., 853., 23., MILK, span(t, STAND + 0.3, 0.3), known(gift, born));
         }
         Beat::Grow(them) => {
             let big = match them[..] { [one] => format!("You left {} alive", one.0.name), _ => format!("You left {} alive", count(them.len()).to_lowercase()) };
@@ -238,86 +277,147 @@ fn chain(p: &mut Canvas, y: f32, first: impl Fn(&mut Canvas, f32, f32, f32, f32)
     second(p, x + PIC * 0.5, y, PIC, b);
     p.whisper(x + PIC + 18. + v * 0.5, y, PX, GOLD, b, then);
 }
-type Words = Vec<(Vec2, u32, f32, String)>;
+/// A name under somebody, or over her, and what it has learned. Every sign has its own size, so that it can pop up.
+struct Plate {
+    at: Vec2,
+    c: u32,
+    a: f32,
+    name: String,
+    gifts: Vec<(Gift, f32)>,
+}
+const SIGN: f32 = 32.;
+/// Where sign `i` of a plate is.
+fn sign(p: &mut Canvas, s: &Plate, i: usize) -> Vec2 {
+    let wide = p.art.letters.line(2, 23., &s.name).wide;
+    s.at + vec2((wide - s.gifts.len() as f32 * (SIGN + 8.)) * 0.5 + 6. + (i as f32 + 0.5) * (SIGN + 8.), 0.)
+}
+fn plate(p: &mut Canvas, s: Plate) {
+    if s.a < 0.02 { return }
+    let dark = 90. + s.name.len() as f32 * 13. + s.gifts.len() as f32 * 44.;
+    for _ in 0..2 { p.pic("gen/glow", s.at.x, s.at.y, dark * 1.7, 96., 0x030a12, 0.85 * s.a) }
+    p.whisper(s.at.x - s.gifts.len() as f32 * (SIGN + 8.) * 0.5, s.at.y, 23., s.c, s.a, &s.name);
+    for i in 0..s.gifts.len() {
+        let ((g, k), at) = (s.gifts[i], sign(p, &s, i));
+        if k > 0.05 && s.a > 0.5 { p.badge(gift_icon(g), at.x, at.y, SIGN * k, WHITE) }
+    }
+}
+type Words = Vec<Plate>;
+/// What somebody throws on the ground here.
+fn shadow(p: &mut Canvas, f: &Puppet, a: f32) {
+    ground_shadow(p, f.x, f.y, f.h * 0.6, a);
+    let lamp = p.falls(vec2(f.x, f.y)).map_or(f.lamp, |l| l.1);
+    p.shade(&Puppet { lamp, ..f.clone() }, f.y - 3., 0.42 * a);
+}
 
 // ---- its moments
 
-/// The dead lie where they fell, go into the tree as lights, and the children step out of it.
-#[expect(clippy::too_many_arguments)]
-fn learn(p: &mut Canvas, g: &Game, w: Way, born: &[&Birth], dead: &[&Hunter], t: f32, say: &mut Words) {
-    let (c, n) = (hue(w), born.len());
-    // Whose children they are: at most two of them stand by.
-    let mut near: Vec<&Hunter> = vec![];
-    for m in born.iter().filter_map(|b| b.mother.as_ref()) { if near.len() < 2 && !near.iter().any(|o| o.id == m.id) { near.push(m) } }
-    for (m, side) in near.into_iter().zip([-1., 1.]) {
-        let mut f = stand(p, g, m, vec2(DOOR.x + side * 330., 452.), -side);
-        f.fade = span(t, 0., 0.2);
-        scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (IN + 0.1, 0.16, Pose::Call), (IN + 0.7, 0.2, Pose::Rest)]);
-        ground_shadow(p, f.x, f.y - 4., f.h * 0.55, f.fade);
+/// The dead lie where they fell, with the sign of what you did to them. They turn to light and go into a mother, or into the tree when nobody is left,
+/// and at the same place their child gets up. Returns where the first one is on the page.
+fn learn(p: &mut Canvas, g: &Game, w: Way, born: &[&Birth], t: f32, say: &mut Words) -> Vec2 {
+    let (c, all) = (hue(w), family(born));
+    let heads: Vec<Vec2> = all.mothers.iter().map(|(m, at)| *at - vec2(0., 0.4 * wear(m, p.art).1 * BIG * all.size * deep(at.y))).collect();
+    for (k, (m, at)) in all.mothers.iter().enumerate() {
+        let kids: Vec<&Vec2> = all.cubs.iter().filter(|q| q.2 == Some(k)).map(|q| &q.1).collect();
+        let mut f = stand(p, g, m, *at, if kids[0].x >= at.x - 10. || kids.len() > 1 { 1. } else { -1. });
+        f.h *= all.size;
+        f.fade = span(t, 0., 0.15);
+        // She takes it in, and calls.
+        let lit = span(t, IN - 0.06, 0.1) * (1. - span(t, IN + 0.1, 0.5));
+        (f.flash, f.glow) = ((blend(c, WHITE, 0.6), 0.75 * lit), (blend(c, GOLD, 0.5), span(t, IN - 0.1, 0.1) * (1. - 0.7 * span(t, STAND, 0.6))));
+        scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (IN, 0.14, Pose::Call), (IN + 0.6, 0.2, Pose::Rest)]);
+        f.squash = thump(t - IN, 0.1);
+        shadow(p, &f, f.fade);
+        if lit > 0. { p.shine("gen/glow", heads[k], f.h * 1.9, f.h * 1.7, 0., blend(c, 0xfff0c0, 0.5), 0.55 * lit) }
         dressed(p, &f, m, false);
+        let over = p.place(at.x, at.y - f.h * head(m)) - vec2(0., 20.);
+        say.push(Plate { at: over, c: 0xd8e2ea, a: f.fade, name: m.name.clone(), gifts: m.gift.map(|q| (q, 1. + 0.5 * (span(t, STAND - 0.1, 0.15) - span(t, STAND + 0.1, 0.2)))).into_iter().collect() });
     }
-    for (i, h) in dead.iter().enumerate() {
-        let at = place(i, dead.len());
-        let go = FLY + 0.04 * i as f32;
-        let k = span(t, go - 0.28, 0.34);
+    let n = all.cubs.len();
+    for (i, (b, at, mum)) in all.cubs.iter().enumerate() {
+        let Some((dead, _)) = &b.why else { continue };
+        let go = FLY + 0.03 * i as f32;
+        let k = span(t, go - 0.2, 0.3);
+        let mut f = stand(p, g, dead, *at, if at.x < 800. { 1. } else { -1. });
+        f.h *= all.size;
+        let high = f.h * 0.42;
         if k < 1. {
             // It turns to light before it leaves the ground.
-            let mut f = stand(p, g, h, at, if i % 2 == 0 { 1. } else { -1. });
             (f.now, f.was) = (Pose::Down.frame(false), Pose::Down.frame(false));
-            (f.grey, f.tint, f.flash, f.glow) = (0.7, 0xb8c4d0, (blend(c, WHITE, 0.5), k), (c, k));
+            (f.grey, f.tint, f.flash, f.glow) = (0.6, 0xc4ced8, (blend(c, WHITE, 0.5), k), (c, k));
             (f.fade, f.squash) = (span(t, 0., 0.12) * (1. - span(k, 0.6, 0.4)), 1. + 0.3 * k * k);
-            ground_shadow(p, at.x, at.y - 4., f.h * 0.6, f.fade);
-            dressed(p, &f, h, false);
-            say.push((p.place(at.x, at.y + 28.), 0xc4d0d8, span(t, 0., 0.12) * (1. - k), h.name.clone()));
+            shadow(p, &f, f.fade);
+            dressed(p, &f, dead, false);
+            say.push(Plate { at: p.place(at.x, at.y + 28.), c: 0xb4c0c8, a: span(t, 0., 0.12) * (1. - k), name: dead.name.clone(), gifts: vec![] });
         }
-        let from = at - vec2(0., 60.);
-        let bend = vec2(at.x + (at.x - HOLLOW.x) * 0.3 + if i % 2 == 0 { 60. } else { -60. }, 330.);
+        let (from, to) = (*at - vec2(0., high), mum.map_or(HOLLOW, |m| heads[m]));
+        let bend = from.lerp(to, 0.5) - vec2(0., 190.);
+        let path = |s: f32| from.lerp(bend, s).lerp(bend.lerp(to, s), s);
+        let long = IN - FLY + 0.02;
         for j in 0..8 {
-            let s = ((t - go - 0.018 * j as f32) / (IN - FLY + 0.02)).clamp(0., 1.).powf(1.5);
+            let s = ((t - go - 0.018 * j as f32) / long).clamp(0., 1.).powf(1.4);
             if t < go || s >= 1. { continue }
-            let q = from.lerp(bend, s).lerp(bend.lerp(HOLLOW, s), s);
-            let size = (230. - 110. * s) * (1. - j as f32 * 0.1);
+            let (q, size) = (path(s), (210. - 80. * s) * (1. - j as f32 * 0.1) * all.size);
             p.shine("gen/glow", q, size, size, 0., c, 0.8 - 0.08 * j as f32);
             if j < 2 { p.shine("gen/glow", q, size * 0.5, size * 0.5, 0., 0xfff6e0, 1.) }
         }
-    }
-    // The way they died comes down on them like a seal, and goes into the tree with them.
-    let (down, away) = (span(t, 0.04, 0.14), ease((t - FLY) / (IN - FLY)));
-    if away < 1. {
-        let at = vec2(800., 470.).lerp(HOLLOW, away);
-        let hit = ((t - 0.17) / 0.3).clamp(0., 1.);
-        if t > 0.17 && hit < 1. { burst(p, 2, at, 420. + 160. * hit, 1. - hit) }
-        emblem(p, w, at.x, at.y, 200. * (2.2 - 1.2 * down) * (1. - 0.75 * away), down);
+        // What you did comes down on it like a seal, and goes with it.
+        let (down, away) = (span(t, 0.04 + 0.03 * i as f32, 0.14), ((t - go) / long).clamp(0., 1.).powf(1.4));
+        if away < 1. {
+            let (q, hit) = (path(away), ((t - 0.17 - 0.03 * i as f32) / 0.3).clamp(0., 1.));
+            let size = 150. * all.size;
+            if hit > 0. && hit < 1. { burst(p, 2, q, size * (2.1 + 0.8 * hit), 1. - hit) }
+            emblem(p, w, q.x, q.y, size * (2.2 - 1.2 * down) * (1. - 0.6 * away), down);
+        }
     }
     // The tree has understood.
     let ring = ((t - IN) / 0.55).clamp(0., 1.);
-    if t > IN && ring < 1. {
+    if t > IN && ring < 1. && all.mothers.is_empty() {
         p.pic("gen/wave", DOOR.x, DOOR.y + 40. * ring, 300. + 1700. * ring, 60. + 420. * ring, blend(c, GOLD, 0.5), 0.9 * (1. - ring));
         p.shine("gen/glow", HOLLOW, 500. + 700. * ring, 420. + 500. * ring, 0., blend(c, 0xfff0c0, 0.6), 0.75 * (1. - ring));
     }
-    if t < IN { return }
+    let first = all.cubs[0].1;
+    let first = p.place(first.x, first.y - 110. * all.size);
+    if t < IN { return first }
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| place(a, n).y.total_cmp(&place(b, n).y));
+    order.sort_by(|&a, &b| all.cubs[a].1.y.total_cmp(&all.cubs[b].1.y));
     for i in order {
-        let (cub, to) = (&born[i].cub, place(i, n));
-        let k = ((t - IN - 0.05 * i as f32) / (STAND - IN - 0.05 * i as f32)).clamp(0., 1.);
-        let face = if n == 1 || to.x < 800. { 1. } else { -1. };
+        let (b, to, mum) = &all.cubs[i];
+        let (cub, late) = (&b.cub, 0.04 * i as f32);
+        let from = mum.map_or(DOOR, |m| all.mothers[m].1 + vec2(0., 2.));
+        let k = ((t - IN - late) / (STAND - IN - late)).clamp(0., 1.);
+        let face = if mum.is_some() || to.x < 800. { 1. } else { -1. };
         // What comes towards you is far away for long and then suddenly here.
-        let near = k * k * (1.6 - 0.6 * k);
-        let mut f = stand(p, g, cub, DOOR.lerp(to, near), if k < 1. { if to.x < 760. { -1. } else { 1. } } else { face });
+        let near = if mum.is_some() { ease(k) } else { k * k * (1.6 - 0.6 * k) };
+        let mut f = stand(p, g, cub, from.lerp(*to, near), if k < 1. && to.x < from.x - 40. { -1. } else if k < 1. { 1. } else { face });
+        // A child is smaller than its mother.
+        f.h *= all.size * if mum.is_some() { 0.86 } else { 1. };
         if k < 1. {
             walk(&mut f, Some(cub.body), 4. * k);
             (f.flash, f.glow) = ((0xffe6b0, 0.95 * (1. - span(k, 0.35, 0.5))), (GOLD, 1.));
             f.fade = span(k, 0., 0.12);
-            ground_shadow(p, f.x, f.y - 4., f.h * 0.55, f.fade);
-            p.puppet(&f);
+            shadow(p, &f, f.fade);
+            dressed(p, &f, cub, false);
         } else {
             f.squash = thump(t - STAND, 0.12);
             f.glow = (GOLD, 0.6 * (1. - span(t, SHOW, 0.8)));
-            prove(p, w.gift(), f, t - SHOW - 0.06 * i as f32, face);
+            prove(p, cub, w.gift(), f, t - SHOW - 0.05 * i as f32, face);
         }
-        say.push((p.place(to.x, to.y + 28.), BONE, span(t, STAND, 0.2), cub.name.clone()));
+        // Its name, the new answer, and hers, which comes over from her plate.
+        let (new, a) = (w.gift(), span(t, STAND, 0.15));
+        let hers = cub.gifts().skip(1).find(|&q| q != new).filter(|_| mum.is_some());
+        let (pop, fly) = (span(t, STAND, 0.12) + 0.8 * (span(t, STAND, 0.1) - span(t, STAND + 0.1, 0.2)), ease((t - STAND - 0.1) / 0.4));
+        let mut s = Plate { at: p.place(to.x, to.y + 28.).min(vec2(9999., 728.)), c: BONE, a, name: cub.name.clone(), gifts: vec![(new, pop)] };
+        if let Some(q) = hers {
+            s.gifts.push((q, (fly >= 1.) as i32 as f32));
+            if fly < 1. && t > STAND + 0.1 && let Some(k) = say.iter().position(|o| o.gifts.iter().any(|x| x.0 == q) && mum.is_some_and(|m| o.name == all.mothers[m].0.name)) {
+                let (a, b) = (sign(p, &say[k], 0), sign(p, &s, 1));
+                let at = a.lerp(b, fly) - vec2(0., 60. * (fly * std::f32::consts::PI).sin());
+                say.push(Plate { at: at - vec2(6., 0.), c: BONE, a: 1., name: String::new(), gifts: vec![(q, 1.5 - 0.5 * fly)] });
+            }
+        }
+        say.push(s);
     }
+    first
 }
 /// One of the large painted blows.
 fn burst(p: &mut Canvas, i: usize, at: Vec2, w: f32, a: f32) {
@@ -325,11 +425,11 @@ fn burst(p: &mut Canvas, i: usize, at: Vec2, w: f32, a: f32) {
     p.stamp("ui/fx-big", Some(Rect::from_corners(corner + 2., corner + 510.)), at.x, at.y, w, w, 0., WHITE, a);
 }
 /// Somebody shows what it was born with, `t` seconds after it has found its place. `side` is where it looks.
-pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
+pub fn prove(p: &mut Canvas, h: &Hunter, gift: Gift, mut f: Puppet, t: f32, side: f32) {
     let (at, k) = (vec2(f.x, f.y), f.h / 320.);
     let calls = |f: &mut Puppet, from: f32| scene(f, false, t, &[(-9., 0.1, Pose::Rest), (from, 0.14, Pose::Call), (from + 0.45, 0.2, Pose::Rest)]);
     let over = |from: f32, len: f32| ((t - from) / len).clamp(0., 1.);
-    let shadow = |p: &mut Canvas, x: f32, a: f32| ground_shadow(p, x, at.y - 4., f.h * 0.55 * a, a);
+    let shadow = |p: &mut Canvas, f: &Puppet, a: f32| shadow(p, &Puppet { y: at.y, h: f.h * (0.7 + 0.3 * a), ..f.clone() }, a);
     match gift {
         Gift::Swift => {
             // There, back and here again before you have seen it go.
@@ -339,7 +439,6 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
                 let q = over(when, 0.4);
                 if t > when && q < 1. { p.piece(fx::DUST, at.x + from, at.y - 18. * k, (90. + 90. * q) * k, (56. + 40. * q) * k, 0., WHITE, 0.9 * (1. - q)) }
             }
-            shadow(p, at.x + now, 1.);
             calls(&mut f, 0.85);
             if fast.abs() > 200. {
                 f.face = fast.signum();
@@ -348,16 +447,17 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
                 for j in (1..5).rev() { p.puppet(&Puppet { x: at.x + dash(t - 0.022 * j as f32), fade: 0.42 - 0.08 * j as f32, flash: (0xbfeaff, 0.6), glow: (WHITE, 0.), ..f.clone() }) }
             }
             f.x += now;
-            p.puppet(&f);
+            shadow(p, &f, 1.);
+            dressed(p, &f, h, false);
         }
         Gift::Shell => {
             // A rock falls on it. The rock breaks off, and it does not even look up.
             const HIT: f32 = 0.28;
             let back = at - vec2(0., 175. * k);
             f.squash *= thump(t - HIT, 0.3);
-            shadow(p, at.x, 1.);
             calls(&mut f, 0.95);
-            p.puppet(&f);
+            shadow(p, &f, 1.);
+            dressed(p, &f, h, false);
             let (fall, off) = (over(0.02, HIT - 0.02), over(HIT, 0.55));
             let q = if t < HIT { back - vec2(-60. * (1. - fall), 620. * (1. - fall * fall)) } else { back + vec2(230. * off * -side, -170. * off + 420. * off * off) * k };
             if t > 0.02 && off < 1. { p.stamp("fields/hollow-rock", None, q.x, q.y - 26. * k, 170. * k, 87. * k, fall * 0.4 - off * 5. * side, WHITE, 1. - span(off, 0.75, 0.25)) }
@@ -368,7 +468,6 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
         }
         Gift::Wings => {
             let up = ease(t / 0.55) * (1. - 0.12 * (t * 5.).sin());
-            shadow(p, at.x, 1. - 0.45 * up);
             let dust = over(0.05, 0.5);
             if t > 0.05 && dust < 1. { for s in [-1., 1.] { p.piece(fx::DUST, at.x + s * (60. + 130. * dust) * k, at.y - 14. * k, (80. + 60. * dust) * k, 52. * k, 0., WHITE, 0.8 * (1. - dust)) } }
             // Every beat of the wings lifts it a little.
@@ -378,7 +477,8 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
             f.squash = 1. + 0.05 * beat * up;
             f.drag = vec2(0., 34. * beat) * up;
             scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0., 0.1, Pose::Tuck), (0.12, 0.12, Pose::Push), (0.6, 0.2, Pose::Call), (1.1, 0.2, Pose::Tuck)]);
-            p.puppet(&f);
+            shadow(p, &f, 1. - 0.45 * up);
+            dressed(p, &f, h, false);
         }
         Gift::Tusks => {
             // It stamps twice, and the ground remembers.
@@ -388,14 +488,13 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
             let push = ease((t - 0.2) / 0.12) * (1. - ease((t - 0.62) / 0.25));
             f.x += 44. * k * push * side - 16. * k * side * span(t, 0., 0.2) * (1. - push);
             f.squash = thump(t - 0.32, 0.2);
-            shadow(p, f.x, 1.);
             scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0., 0.16, Pose::Wind), (0.27, 0.05, Pose::Hit), (0.75, 0.2, Pose::Rest), (0.95, 0.14, Pose::Call)]);
-            p.puppet(&f);
+            shadow(p, &f, 1.);
+            dressed(p, &f, h, false);
             if t > 0.32 && first < 1. { burst(p, 5, foot - vec2(0., 34. * k), (230. + 90. * first) * k, 1. - first * first) }
         }
         Gift::Venom => {
             let mouth = at + vec2(110. * side, -150.) * k;
-            shadow(p, at.x, 1.);
             for (j, far) in [150., 215., 280.].into_iter().enumerate() {
                 let (go, to) = (0.28 + 0.05 * j as f32, at + vec2(far * side, 8. - 14. * (j % 2) as f32) * k);
                 let (fly, wet) = (over(go, 0.24), over(go + 0.24, 0.5));
@@ -410,17 +509,18 @@ pub fn prove(p: &mut Canvas, gift: Gift, mut f: Puppet, t: f32, side: f32) {
                 }
             }
             scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0., 0.16, Pose::Wind), (0.26, 0.05, Pose::Hit), (0.7, 0.2, Pose::Rest), (0.95, 0.14, Pose::Call)]);
-            p.puppet(&f);
+            shadow(p, &f, 1.);
+            dressed(p, &f, h, false);
         }
         Gift::Ember => {
             let up = ease((t - 0.05) / 0.25) * (1. - 0.25 * span(t, 0.9, 0.5));
-            shadow(p, at.x, 1.);
             p.shine("gen/glow", at - vec2(0., 70. * k), 460. * k * up, 400. * k * up, 0., 0xff8a3c, 0.5);
             let flame = |p: &mut Canvas, x: f32, y: f32, h: f32, n: f32| if h > 1. { p.puppet(&Puppet { sheet: "props/flame".into(), x, y, h, sway: (t * 9. + n).sin() * 0.16, squash: 1. + 0.12 * (t * 21. + n * 2.).sin(), ..default() }) };
             flame(p, at.x, at.y - 16. * k, 120. * k * up, side);
             scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0., 0.14, Pose::Tuck), (0.2, 0.12, Pose::Call), (0.95, 0.2, Pose::Rest)]);
             f.glow = (0xff9a3c, up);
-            p.puppet(&f);
+            shadow(p, &f, 1.);
+            dressed(p, &f, h, false);
             flame(p, at.x - 40. * k, at.y + 14. * k, 74. * k * up, 2.);
             flame(p, at.x + 60. * k, at.y + 16. * k, 66. * k * up, 4.);
             for j in 0..7 {
@@ -515,9 +615,9 @@ fn fell(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32, say: &mut Words) 
         f.fade = span(t, 0.1, 0.3);
         ground_shadow(p, at.x, at.y - 4., f.h * 0.55, f.fade);
         p.puppet(&f);
-        say.push((p.place(at.x, at.y + 30.), CORAL, f.fade, format!("{}, {}", now.name, title(if bloom > 0. { now } else { was }).to_lowercase())));
+        say.push(Plate { at: p.place(at.x, at.y + 30.), c: CORAL, a: f.fade, name: format!("{}, {}", now.name, title(if bloom > 0. { now } else { was }).to_lowercase()), gifts: vec![] });
     }
-    let you = vec2(560., 706.);
+    let you = vec2(if run.killer.is_some() { 560. } else { 780. }, 706.);
     let mut f = figure(hero_sheet(run.hero.class), you.x, you.y, 222. * BIG * deep(you.y), 1., 0.);
     scene(&mut f, true, t, &[(-9., 0.1, Pose::Hurt), (0.1, 0.3, Pose::Down)]);
     f.tint = 0xa8b4cc;
@@ -538,66 +638,72 @@ fn fell_words(p: &mut Canvas, run: &Run, t: f32) {
     p.whisper(800., 850., 24., MILK, span(t, BLOOM, 0.3), format!("{} and the winter is over.", if left > 1 { "Two more falls" } else { "One more fall" }));
 }
 /// The trait most of a pack has, and how many have it.
-pub fn most(pack: &[Hunter]) -> Option<(Gift, usize)> {
+pub fn most(pack: &[&Hunter]) -> Option<(Gift, usize)> {
     // Among equals the one they have learned counts more than the one they always had.
     let of = |g: Gift| (pack.iter().filter(|h| h.has(g)).count(), pack.iter().filter(|h| h.gift == Some(g) || h.second == Some(g)).count());
     GIFTS.into_iter().max_by_key(|&g| (of(g), std::cmp::Reverse(g))).map(|g| (g, of(g).0)).filter(|m| m.1 > 0)
 }
-/// What the night comes to: everybody who hunts you next, large enough to see.
+/// Where `n` stand for a picture, the most important one first: how far apart, and for everybody how far from the middle and whether behind.
+/// `lone` places in the middle of the front stay free.
+pub fn portrait(n: usize, lone: f32, wide: f32, apart: f32) -> (f32, Vec<(f32, bool)>) {
+    let front = if n > 5 { n.div_ceil(2) } else { n };
+    let front = if lone > 0. { front - front % 2 } else { front };
+    let back = n - front;
+    let gap = (wide / (front as f32 + lone).max(back as f32 + 0.5)).min(apart);
+    (gap, (0..n).map(|i| {
+        let (behind, m, k) = if i < front { (false, front, i) } else { (true, back, i - front) };
+        // From the middle outwards, one to the right, one to the left.
+        let k = if k % 2 == 1 { (m - 1) / 2 + k.div_ceil(2) } else { (m - 1) / 2 - k / 2 };
+        let x = k as f32 - (m - 1) as f32 * 0.5;
+        // Whoever stands behind looks through a gap.
+        ((x + if !behind { lone * if k * 2 < m { -0.5 } else { 0.5 } } else if m as f32 == front as f32 + lone { 0.5 } else { 0. }) * gap, behind)
+    }).collect())
+}
+/// What the night comes to: everybody who hunts you next stands for a picture, the old ones in front. Then all who share a trait step forward.
 fn pack(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32) {
     let mut all: Vec<&Hunter> = run.wood.iter().collect();
     all.sort_by_key(|h| (std::cmp::Reverse(h.age), h.id));
-    let n = all.len();
-    let rear = if n > 6 { n / 2 } else { 0 };
-    let gap = (1280. / (n - rear).max(1) as f32).min(270.);
-    let top = most(&run.wood).map(|m| m.0);
-    let heir = run.heir().filter(|_| run.elder()).map(|h| h.id);
-    // The next Elder stands in the middle of the front, before everybody.
-    if let Some(i) = all.iter().position(|h| heir == Some(h.id)) { let h = all.remove(i); all.insert(rear + (n - rear) / 2, h) }
-    let mut order: Vec<(usize, &Hunter)> = all.into_iter().enumerate().collect();
-    order.sort_by_key(|(_, h)| heir == Some(h.id));
+    let top = most(&all).map(|m| m.0);
+    let heir = run.heir().filter(|_| run.elder());
+    if let Some(e) = &heir { all.retain(|h| h.id != e.id) }
+    // The next Elder stands in the middle, and nobody comes near.
+    let (gap, at) = portrait(all.len(), if heir.is_some() { 2. } else { 0. }, 1400., 310.);
+    let mut spots: Vec<(&Hunter, Vec2, f32)> = all.into_iter().zip(at).enumerate().rev().map(|(i, (h, (x, behind)))| (h, vec2(800. + x, if behind { 520. } else { 668. + (i % 2) as f32 * 14. }), if behind { 0.74 } else { 1. })).collect();
+    if let Some(e) = &heir { spots.push((e, vec2(800., 696.), 1.5)) }
     let mut seen = None;
-    for (i, h) in order {
-        // The old ones stand behind the young ones, each in a gap.
-        let (row, k, y) = if i < rear { (rear, i, 500.) } else { (n - rear, i - rear, 668.) };
-        let shift = if rear > 0 && n % 2 == 0 { gap * if i < rear { 0.25 } else { -0.25 } } else { 0. };
-        let at = vec2(800. + (k as f32 - (row - 1) as f32 * 0.5) * gap + shift, y + (k % 2) as f32 * 16.);
+    for (i, (h, at, k)) in spots.into_iter().enumerate() {
+        let crowned = heir.as_ref().is_some_and(|e| e.id == h.id);
         // Whoever has come over the ridge comes last.
         let new = d.born.iter().any(|b| b.cub.id == h.id && b.why.is_none());
-        let come = if new { span(t, 0.7, 0.9) } else { span(t, 0.04 * i as f32, 0.3) };
-        let mut f = stand(p, g, h, at, if at.x < 800. { 1. } else { -1. });
+        let come = if new { span(t, 0.5, 0.9) } else { span(t, 0.03 * i as f32, 0.3) };
+        let (sheet, size) = wear(h, p.art);
+        let tall = (size * 1.45).min(gap * 1.12) * k;
+        let mut f = figure(sheet, at.x, at.y, tall, if at.x <= 800. { 1. } else { -1. }, g.now);
         if new && come < 1. { f.x += (1750. - at.x) * (1. - come); f.face = -1.; walk(&mut f, Some(h.body), 5. * come) } else { f.fade = come }
-        let knows = top.is_some_and(|g| h.has(g));
-        let shown = 1.1 + 0.05 * i as f32;
-        if knows && t > shown {
-            scene(&mut f, false, t - shown, &[(-9., 0.1, Pose::Rest), (0., 0.14, Pose::Call), (0.5, 0.2, Pose::Rest)]);
-            f.glow = (GOLD, 0.35 + 0.65 * (1. - span(t, shown + 0.3, 0.8)));
-        }
-        ground_shadow(p, f.x, f.y - 4., f.h * 0.5, f.fade);
-        let crowned = heir == Some(h.id);
-        if crowned { (f.h, f.glow) = (f.h * 1.18, (GOLD, 0.8)) }
-        if p.inside(at.x, at.y - f.h * 0.36, gap * 0.8, f.h * 0.72) { seen = Some((h.name.clone(), told(h))); f.glow = (BONE, 1.) }
-        dressed(p, &f, h, false);
-        if crowned {
-            // The next Elder. Everybody else makes room.
-            let y = f.y - f.h * 0.8 + 5. * (g.now * 2.).sin();
-            p.glow(f.x, y, 170., GOLD, 0.5 * come);
-            p.pic("props/crown", f.x, y, 96., 64., WHITE, come);
-        }
+        let step = span(t, 1.2, 0.35);
+        if top.is_some_and(|g| h.has(g)) {
+            f.y += 22. * step;
+            f.h *= 1. + 0.05 * step;
+            scene(&mut f, false, t - 1.2 - 0.03 * i as f32, &[(-9., 0.1, Pose::Rest), (0., 0.14, Pose::Call), (0.5, 0.2, Pose::Rest)]);
+            f.glow = (GOLD, 0.8 * step);
+        } else if !crowned { f.tint = blend(WHITE, 0x7f8ca4, step) }
+        if crowned { f.glow = (GOLD, 0.9) }
+        shadow(p, &f, f.fade);
+        if p.inside(at.x, at.y - f.h * head(h) * 0.5, gap * 0.8, f.h * head(h)) { seen = Some((h.name.clone(), told(h))); (f.glow, f.tint) = ((BONE, 1.), WHITE) }
+        dressed(p, &f, h, crowned);
     }
     p.tip = seen;
 }
 fn pack_words(p: &mut Canvas, run: &Run, t: f32) {
-    if let Some((g, n)) = most(&run.wood) {
-        let (are, cure, by) = advice(g);
-        let all = count(run.wood.len()).to_lowercase();
-        let who = match n { n if n == run.wood.len() => format!("All {all}"), n if n * 2 > run.wood.len() => format!("Most of the {all}"), n => format!("{} of the {all}", count(n)) };
-        let are = if n == 1 { ["is swift", "has a shell", "has wings", "has tusks", "spits venom", "carries fire"][g as usize] } else { are };
-        chain(p, 766., |p, x, y, s, a| if a > 0. { p.badge(gift_icon(g), x, y, s * 0.9 * a, WHITE) }, &format!("{who} {are}"), span(t, 0.3, 0.3), |p, x, y, s, a| emblem(p, by, x, y, s, a), cure, span(t, 1.1, 0.3));
+    if let Some(d) = drift(run, &run.wood.iter().collect::<Vec<_>>()) {
+        // What to bring if there is something, or what to leave at home.
+        let (c, (way, then)) = match (&d.soft, &d.hard) { (Some(s), _) => (GOLD, s), (_, Some(h)) => (CORAL, h), _ => (GOLD, &(Way::Kin, String::new())) };
+        chain(p, 754., |p, x, y, s, a| if a > 0. { p.badge(gift_icon(d.gift), x, y, s * 0.9 * a, WHITE) }, &d.now, span(t, 0.3, 0.3), |p, x, y, s, a| if !then.is_empty() { emblem(p, *way, x, y, s, a) }, then, span(t, 1.3, 0.3));
+        if c == GOLD && let Some((_, no)) = &d.hard { p.whisper(800., 806., 23., CORAL, span(t, 1.9, 0.3), no) }
     }
     spoils(p, run, t);
-    p.button(800., 850., 300., 66., "Go home", Cmd::Next, true);
-    if run.elder() && let Some(h) = run.heir() { p.whisper(1160., 850., 22., GOLD, span(t, 1.4, 0.3), format!("{} leads them next, an Elder", h.name)) }
+    p.button(800., 862., 300., 60., "Go home", Cmd::Next, true);
+    if run.elder() && let Some(h) = run.heir() { p.whisper(1190., 860., 22., GOLD, span(t, 1.4, 0.3), format!("{} leads them next, an Elder", h.name)) }
 }
 /// What is in your sack, in one row.
 fn spoils(p: &mut Canvas, run: &Run, t: f32) {
@@ -612,15 +718,20 @@ fn spoils(p: &mut Canvas, run: &Run, t: f32) {
         _ => {}
     }
     for h in &s.kin { row.push(("icons/beast".into(), format!("{} is yours", h.name))) }
+    // A full den sends its oldest sleeper home.
+    for h in &s.freed { row.push(("goods/snare".into(), format!("{} went back to the wood", h.name))) }
     if row.is_empty() { return }
     p.glyph(Icon::ShadeTop, 800., 60., 5000., 170., INK, 0.8);
-    const PIC: f32 = 46.;
-    let wide: Vec<f32> = row.iter().map(|r| PIC + 12. + p.art.letters.line(0, 23., &r.1).wide + 34.).collect();
-    let mut x = 800. - (wide.iter().sum::<f32>() - 34.) * 0.5;
-    for (i, ((pic, text), w)) in row.iter().zip(wide).enumerate() {
+    // A long list is written smaller.
+    let long: f32 = row.iter().map(|r| 92. + p.art.letters.line(0, 23., &r.1).wide).sum();
+    let (k, pic) = ((1480. / long).min(1.), 46.);
+    let (px, pic) = (23. * k, pic * k);
+    let wide: Vec<f32> = row.iter().map(|r| pic + 12. + p.art.letters.line(0, px, &r.1).wide + 34. * k).collect();
+    let mut x = 800. - (wide.iter().sum::<f32>() - 34. * k) * 0.5;
+    for (i, ((what, text), w)) in row.iter().zip(wide).enumerate() {
         let a = span(t, 0.3 + 0.08 * i as f32, 0.2);
-        if pic.is_empty() { p.glow(x + PIC * 0.5, 48., 80. * a, GOLD, 1.); p.glyph(Icon::Dot, x + PIC * 0.5, 48., 20. * a, 20. * a, GOLD, 1.) } else { p.pic(pic, x + PIC * 0.5, 48., PIC * a, PIC * a, WHITE, a) }
-        p.whisper_left(x + PIC + 12., 48., 23., BONE, a, text);
+        if what.is_empty() { p.glow(x + pic * 0.5, 48., 80. * a, GOLD, 1.); p.glyph(Icon::Dot, x + pic * 0.5, 48., 20. * a, 20. * a, GOLD, 1.) } else { p.pic(what, x + pic * 0.5, 48., pic * a, pic * a, WHITE, a) }
+        p.whisper_left(x + pic + 12., 48., px, BONE, a, text);
         x += w;
     }
 }
@@ -629,6 +740,19 @@ fn spoils(p: &mut Canvas, run: &Run, t: f32) {
 mod tests {
     use super::*;
     /// However much happened, clicks alone lead through every moment, and waiting takes no longer than 12 seconds.
+    #[test]
+    fn everybody_has_a_place_in_the_portrait() {
+        for n in 1..=14 { for lone in [0., 2.] {
+            let (gap, at) = portrait(n, lone, 1400., 310.);
+            assert_eq!(at.len(), n);
+            for (i, a) in at.iter().enumerate() {
+                assert!(a.0.abs() <= 760., "{n} {lone}: {at:?}");
+                assert!(at[..i].iter().all(|b| b.1 != a.1 || (a.0 - b.0).abs() > gap * 0.99), "{n} {lone}: {at:?}");
+                // Nobody stands in the Elder's place.
+                assert!(lone == 0. || a.1 || a.0.abs() > gap * 0.9, "{n}: {at:?}");
+            }
+        } }
+    }
     #[test]
     fn a_night_is_short_and_every_click_leads_on() {
         let mut dusk = Dusk { fell: true, dead: WAYS.into_iter().zip(1..).map(|(w, n)| (Hunter::new(n, Body::Boar, None), w)).collect(), ..Default::default() };

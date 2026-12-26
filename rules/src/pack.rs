@@ -274,8 +274,10 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, fell: bool, room: usize, next
             if cub.gift.is_none() { cub.gift = hers } else { cub.second = hers }
             Birth { cub, mother: Some(mother), father, why }
         } else {
-            // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Once the wood is thick, whoever comes to an empty one is grown.
-            let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect();
+            // Nobody is left to have it: the dead one's own cub takes its place. Else, or when its kind has its share, somebody comes over the ridge, new blood if there is any.
+            // Once the wood is thick, whoever comes to an empty one is grown.
+            let own = why.as_ref().map(|d| d.0.body).filter(|&b| Some(b.gift()) != lesson && !full(b));
+            let mut bodies: Vec<Body> = if let Some(b) = own { vec![b] } else { BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect() };
             if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && !full(b)).collect() }
             let mut cub = Hunter::new(*next, bodies[rng.pick(bodies.len())], lesson);
             cub.age = (dusk.grown.is_empty() && room > 5) as i32;

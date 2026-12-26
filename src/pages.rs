@@ -8,8 +8,9 @@ pub fn figure(sheet: String, x: f32, y: f32, h: f32, face: f32, t: f32) -> Puppe
     let k = x * 0.013;
     Puppet { sheet, x, y, h, face, sway: (t * 1.5 + k).sin() * 0.025, breath: (t * 2.1 + k).sin() * 0.02, t: if t > 0. { t + k } else { 0. }, ..default() }
 }
+/// The soft dark under somebody's feet, as on the board.
 pub fn ground_shadow(p: &mut Canvas, x: f32, y: f32, w: f32, a: f32) {
-    p.glyph(Icon::Dot, x, y - 2., w, w * 0.2, 0x020507, 0.5 * a);
+    p.pic("gen/glow", x, y - 1., w * 1.75, w * 0.48, 0x030608, 0.85 * a);
 }
 
 pub fn title(p: &mut Canvas, g: &Game) {
@@ -65,7 +66,7 @@ fn lesson(p: &mut Canvas, g: &Game) {
     if bloom > -0.9 { evolve(&mut f, (was.0, was.1 * k), (now.0, now.1 * k), bloom) } else { scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0.46, 0.06, Pose::Hurt)]) }
     f.flash = (0xffe4b8, f.flash.1 * 0.84);
     f.fade = a;
-    if bloom > 0.75 { prove(p, way.gift(), f, bloom - 0.75, 1.) } else { p.puppet(&f) }
+    if bloom > 0.75 { prove(p, &both(n)[1], way.gift(), f, bloom - 0.75, 1.) } else { p.puppet(&f) }
     // How it died falls on it, and what it learned hangs there afterwards.
     let (down, turn) = (span(t, 0.3, 0.16), span(bloom, -0.1, 0.25));
     let hit = ((t - 0.44) / 0.3).clamp(0., 1.);
@@ -93,8 +94,9 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
         if on {
             p.glow(x, 390., 940., GOLD, 0.35);
         }
-        ground_shadow(p, x, 560., 270., 1.);
-        let mut f = figure(hero_sheet(c), x, 568., if on { 480. } else { 420. }, 1., g.now);
+        const FEET: f32 = 604.;
+        ground_shadow(p, x, FEET - 4., 270., 1.);
+        let mut f = figure(hero_sheet(c), x, FEET, if on { 480. } else { 420. }, 1., g.now);
         f.tint = if on || over { WHITE } else { 0x929eb2 };
         if on {
             // A short show of what the hero does.
@@ -139,8 +141,9 @@ pub fn trail(p: &mut Canvas, run: &Run, y: f32) {
         if n == run.hunt { p.glow(at(n), y, 70., GOLD, 0.6) }
     }
     if p.inside(800., y, 850., 30.) {
-        let next = match run.until() { 0 => "Tonight".to_string(), 1 => "One hunt".into(), n => format!("{n} hunts") };
-        p.tip = Some((format!("Hunt {} of {HUNTS}, night {} of {NIGHTS}", run.hunt, run.night()), format!("{next} until {}.", if run.land() == 3 && run.hunt > 15 { "the White Hart" } else { "the next Elder" })));
+        let who = if run.hunt > HUNTS - LAND { "the White Hart" } else { "the Elder" };
+        let text = match run.until() { 0 => format!("Tonight: {who}."), 1 => format!("After this hunt: {who}."), n => format!("{n} hunts until {who}.") };
+        p.tip = Some((format!("Hunt {} of {HUNTS}, night {} of {NIGHTS}", run.hunt, run.night()), text));
     }
 }
 
@@ -276,7 +279,8 @@ pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
     p.lens.1 = 1.;
     p.glyph(Icon::ShadeTop, 800., 70., 5000., 190., INK, 0.85);
     // It stands once more in the light it came from.
-    if let Some(h) = run.trophy.clone().or_else(|| run.heir()) {
+    let caught = run.trophy.as_ref().is_some_and(|h| run.spoils.kin.iter().any(|k| k.id == h.id));
+    if let Some(h) = run.trophy.clone() {
         let (sheet, tall) = wear(&h, p.art);
         let mut f = figure(sheet, 800., 428., tall * 1.72, 1., g.now);
         p.shine("gen/glow", vec2(800., 290.), 900., 620., 0., 0xffc46a, 0.45 * up);
@@ -284,10 +288,10 @@ pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
         (f.tint, f.flash, f.glow, f.fade) = (0xe8d8b8, (0xffe6b0, 1. - up), (GOLD, 1.), span(g.t, 0., 0.3));
         ground_shadow(p, 800., 424., 260., up);
         dressed(p, &f, &h, false);
-        p.whisper(800., 48., 46., GOLD, span(g.t, 0.3, 0.4), format!("{} the Elder is gone", h.name));
+        p.whisper(800., 48., 46., GOLD, span(g.t, 0.3, 0.4), format!("{} the Elder {}", h.name, if caught { "is yours now" } else { "is gone" }));
     }
     p.glyph(Icon::ShadeBottom, 800., 690., 5000., 460., INK, 0.75);
-    p.whisper(800., 98., 24., MILK, span(g.t, 0.7, 0.4), "Take what it leaves. It gives, and it takes.");
+    p.whisper(800., 98., 24., MILK, span(g.t, 0.7, 0.4), if caught { "It brings you something. It gives, and it takes." } else { "Take what it leaves. It gives, and it takes." });
     for (i, r) in all.iter().enumerate() {
         choice(p, g, i, all.len(), Cmd::Relic(i), 654., vec2(380., 440.), 0.85, |p, x, y, over| {
             let (gives, takes) = r.text();
@@ -452,7 +456,7 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
     }
     // How you hunted, and what the wood became of it.
     let row = ways(p, run, if run.wood.is_empty() { 800. } else { 740. }, 758., 54., a);
-    if let Some((gift, _)) = most(&run.wood).filter(|_| a > 0.9) {
+    if let Some((gift, _)) = most(&run.wood.iter().collect::<Vec<_>>()).filter(|_| a > 0.9) {
         p.arrow(row + 14., 760., 32., 0., GOLD, a);
         p.badge(gift_icon(gift), row + 72., 758., 58., WHITE);
         if p.inside(row + 72., 758., 64., 64.) { p.tip = Some((format!("Most of them have {}", gift.name()), gift.text().into())) }
@@ -512,10 +516,10 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             let rows = [
                 ("ui/gem", "3 action points a turn. A step costs 1, a skill 1 or 2, a kill gives 1 back."),
                 ("", "Red hexes are hit when you end your turn. Push a beast into one."),
-                ("icons/swift", "Every kill teaches the wood. A child is born that knows the answer."),
-                ("icons/young", "Whoever you leave alive grows up and has the children."),
-                ("icons/shell", "Every trait has a weak spot. Hit it there, and it hurts double."),
-                ("icons/boots", "Go home when you like. Reach the goal first, and the prize is yours."),
+                ("icons/swift", "What you do to a beast last, its cub is ready for."),
+                ("icons/young", "Whoever you leave alive grows up, and its cubs know what it knows."),
+                ("icons/shell", "Almost every answer has a weak spot. Hit it there, and it hurts double."),
+                ("icons/boots", "The goal opens the way home. Then go, or hunt on for more."),
                 ("goods/part-0", "Three parts of a kind make something to wear."),
                 ("icons/elder", "Every fifth hunt is an Elder's. Your third fall is the last."),
             ];

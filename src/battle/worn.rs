@@ -65,7 +65,7 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, h: &Hunter, crowned: bool) {
     // The Hart has a crown of its own.
     if crowned && h.body != Body::Hart && let Some([neck, nose]) = p.joints(f, [NECK, NOSE]) {
         // How far from neck to nose the brow is, and how high over that line.
-        let (share, up) = [(0.38, 0.165), (0.6, 0.17), (0.05, 0.215), (0.12, 0.155), (0.3, 0.17), (0.4, 0.125), (0., 0.)][h.body as usize];
+        let (share, up) = [(0.38, 0.165), (0.25, 0.16), (0.05, 0.215), (0.12, 0.155), (0.3, 0.17), (0.4, 0.125), (0., 0.)][h.body as usize];
         let (w, at) = (f.h * 0.25, neck.lerp(nose, share) - vec2(0., f.h * up));
         let left = seen(&p.holes, p.place(at.x, at.y));
         p.stamp("props/crown", None, at.x, at.y, w, w * 0.67, 0., WHITE, f.fade * left);
