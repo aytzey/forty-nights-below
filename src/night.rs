@@ -109,12 +109,12 @@ fn answer(g: Gift) -> &'static str {
 /// What a pack with this trait is like, how you kill it, and the picture of that.
 fn advice(g: Gift) -> (&'static str, &'static str, Way) {
     match g {
-        Gift::Swift => ("are swift", "slams hurt them double", Way::Slam),
+        Gift::Swift => ("are swift", "strikes up close hurt them double", Way::Strike),
         Gift::Shell => ("have shells", "their own kind hurts them double", Way::Kin),
         Gift::Wings => ("have wings", "shots hurt them double", Way::Shot),
         Gift::Tusks => ("have tusks", "fire hurts them double", Way::Fire),
         Gift::Venom => ("spit venom", "they burst, so kill them from afar", Way::Shot),
-        Gift::Ember => ("carry fire", "strikes hurt them double", Way::Strike),
+        Gift::Ember => ("carry fire", "slams hurt them double", Way::Slam),
     }
 }
 

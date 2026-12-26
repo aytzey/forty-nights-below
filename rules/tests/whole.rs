@@ -146,7 +146,7 @@ fn a_habit_is_answered() {
 /// No short way through the winter.
 #[test]
 fn no_short_cuts() {
-    let careful = rate(&many(36, Bot::Think, Rules::default(), HUNTS, None));
+    let careful = rate(&many(72, Bot::Think, Rules::default(), HUNTS, None));
     let coward = rate(&many(48, Bot::Coward, Rules::default(), HUNTS, None));
     let rush = rate(&many(24, Bot::Rush, Rules::default(), HUNTS, None));
     println!("careful {careful}%  home at once every time {coward}%  never attacks {rush}%");

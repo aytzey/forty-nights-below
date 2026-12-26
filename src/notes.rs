@@ -166,21 +166,21 @@ fn weak(f: &Fight) -> Option<Note> {
     let (u, gift) = f.units.iter().filter(|u| u.foe()).filter_map(|u| Some((u, u.hunter.gift?))).max_by_key(|&(u, g)| (open(g), proof(g), u.at.0))?;
     let how = if open(gift) {
         [
-            "was born ready for shots. But slam it into something, and it hurts double.",
+            "was born ready for shots. But a strike up close hurts it double.",
             "was born ready for slams. But a blow of its own kind hurts it double.",
             "was born ready for its own kind. But a shot hurts it double.",
-            "was born ready for strikes up close. But fire hurts it double.",
+            "was born ready for strikes. But fire hurts it double.",
             "spits from afar, and it bursts when it dies. Don't stand beside it then.",
-            "was born ready for fire. But a strike up close hurts it double.",
+            "was born ready for fire. But slam it into something, and it hurts double.",
         ][gift as usize]
     } else {
         [
-            "was born ready for shots. Let another beast hit it.",
+            "was born ready for shots. Slam it into something, or let another beast hit it.",
             "",
             "was born ready for its own kind. The others can't hurt it, but you can.",
-            "was born ready for strikes up close. Slam it, or let another beast hit it.",
+            "was born ready for strikes. Slam it into something, or let another beast hit it.",
             "",
-            "was born ready for fire. Slam it, or let another beast hit it.",
+            "was born ready for fire. Let another beast hit it.",
         ][gift as usize]
     };
     who(Key::Weak, true, u, format!("{} {how}", u.hunter.name))

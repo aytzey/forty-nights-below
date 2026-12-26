@@ -730,11 +730,11 @@ mod tests {
     #[test]
     fn the_line_about_the_wood_tells_the_truth() {
         let h = |id, body, gift| Hunter::new(id, body, gift);
-        let (a, b, c) = (h(1, Body::Fox, None), h(2, Body::Toad, Some(Gift::Swift)), h(3, Body::Fox, Some(Gift::Shell)));
-        // A shell answers slams, so only two of the three swift ones mind them.
+        let (a, b, c) = (h(1, Body::Fox, None), h(2, Body::Toad, Some(Gift::Swift)), h(3, Body::Fox, Some(Gift::Tusks)));
+        // Tusks answer strikes, so only two of the three swift ones mind them.
         let (gift, now, soft) = drift(&[&a, &b, &c]).unwrap();
         assert_eq!((gift, now.as_str()), (Gift::Swift, "All three are swift."));
-        assert_eq!(soft.unwrap(), (Way::Slam, "Slams hurt two of them double.".to_string()));
+        assert_eq!(soft.unwrap(), (Way::Strike, "Strikes up close hurt two of them double.".to_string()));
         assert!(drift(&[]).is_none());
     }
 }

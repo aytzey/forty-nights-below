@@ -178,6 +178,8 @@ impl Run {
         // The first of every kind, then the second ones, so that you see who lives here.
         let mut seen = [0; 7];
         young.sort_by_cached_key(|h| { seen[h.body as usize] += 1; seen[h.body as usize] });
+        // But before them one who was born last night with an answer: every hunt opens on what the last one taught.
+        if let Some(i) = young.iter().position(|h| h.age == 0 && h.gift.is_some()) { young[..=i].rotate_right(1) }
         pack.extend(young);
         // Whoever you let live grows, and the Elder and the Hart with it.
         let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0).max(OLD);
