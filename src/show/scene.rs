@@ -294,7 +294,8 @@ impl Show {
                 self.marks.push((id, vec![], 1.));
                 self.stage.lights = hexes;
                 self.focus = (Some(who), None, REAR);
-                self.close_in(at, 1.24, 0.3, REAR - 0.62);
+                self.let_go();
+                self.close_in(at, 1.28, 0.25, REAR - 0.6);
                 self.cue("fur", 0.6, 0.7);
                 self.cue("nightfall", 0.6, 0.8);
                 self.call(id, Mood::Call, 0.9, 0.55, STANDS);
@@ -317,6 +318,7 @@ impl Show {
                 let (at, body) = (a.at, a.hunter.as_ref().map_or(Body::Boar, |h| h.body));
                 self.stage.great = Some(Great { at, hexes, body, age: 0. });
                 self.focus = (Some(who), None, RISES + 0.3);
+                self.let_go();
                 self.close_in(at, 1.2, RISES * 0.8, 0.12);
                 self.call(id, Mood::Call, 0.8, 0.6, 0.05);
                 self.late_cue(RISES, "sars", 0.9, 0.8, 0.);

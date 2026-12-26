@@ -167,7 +167,11 @@ fn eyes(p: &mut Canvas, t: &Tide) {
 fn float(p: &mut Canvas, x: &Float) {
     let pop = 1. + 0.9 * (1. - (x.age / 0.13).min(1.)).powi(2);
     let k = 1. - (1. - (x.age / 0.5).min(1.)).powi(3);
-    let at = x.at + x.go * k;
+    let mut at = x.at + x.go * k;
+    // Never out of the picture, wherever the camera is.
+    let ((v, near), (eye, zoom)) = (far(at), p.lens);
+    let seen = eye.x + (v.x - eye.x) * zoom;
+    at.x += (seen.clamp(64., 1536.) - seen) / (zoom * near);
     p.lie = Lie::Foot(x.at + vec2(0., 80.));
     let a = 1. - span(x.age, 0.68, 0.3);
     if let Some(sign) = x.sign {

@@ -1134,9 +1134,6 @@ impl Show {
         let dx = from.map_or(0., |f| a.at.x - f.x);
         let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
         let at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
-        // Never out of the picture.
-        let room = near(vec2(if side < 0. { 70. } else { 1530. }, far(at).0.y)).x;
-        let side = ((room - at.x) / 74.).clamp(-1., 1.);
         let old = self.floats.iter().position(|f| f.who == who && f.age < 0.7);
         if let Some(f) = old.map(|i| &self.floats[i]).filter(|f| f.sum != 0) {
             if sum == 0 { return None }
