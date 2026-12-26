@@ -75,13 +75,15 @@ pub struct Save {
     pub run: Option<Run>,
     /// Land and view of the last fight: what lies there lies on the same ground.
     pub ground: Option<(usize, usize)>,
+    /// One of the parts that lay there is taken.
+    pub took: bool,
     /// What was here before could not be read.
     #[serde(skip)]
     pub lost: bool,
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, lost: false }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, took: false, lost: false }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -344,7 +346,7 @@ impl Game {
     fn scene(&mut self) {
         (self.t, self.veil, self.fresh, self.held, self.told) = (0., 1., true, None, None);
         // What lies there after a fight lies on the ground of that fight.
-        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { self.save.ground = self.fight().map(|f| (f.board.place, f.board.view)) }
+        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { (self.save.ground, self.save.took) = (self.fight().map(|f| (f.board.place, f.board.view)), false) }
         self.show = self.fight().map(Show::new);
         self.turn();
     }
@@ -507,6 +509,7 @@ impl Game {
             Cmd::Sew(id) => {
                 let (Some(i), Some(Stage::Spoils { parts, .. })) = (self.held, self.run().map(|r| &r.stage)) else { return };
                 let all = parts.get(i).map(|&w| Deal::Grows(w)).into_iter().collect();
+                self.save.took = true;
                 self.give("wear", id, all, |r| r.sew(i, id));
                 // The page stays as it is, without the part and with it on them.
                 let (Some(run), Some(Told { was: Some(was), .. })) = (&self.save.run, &mut self.told) else { return };

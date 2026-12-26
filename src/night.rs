@@ -149,7 +149,7 @@ fn has_from(b: &Birth) -> String {
         [t] => t.what.to_lowercase() + like(t),
         [a, b, ..] if a.from == b.from => format!("{} and {}{}", a.what, b.what, like(a)).to_lowercase(),
         // What the wild gave it by itself comes last.
-        [a, b, ..] if a.from.is_none() => format!("{}{}, {} like nobody", b.what, like(b), a.what).to_lowercase(),
+        [a, b, ..] if a.from.is_none() => format!("{}{}, {} all its own", b.what, like(b), a.what).to_lowercase(),
         [a, b, ..] => format!("{}{}, {}{}", a.what, like(a), b.what, like(b)).to_lowercase(),
     }
 }

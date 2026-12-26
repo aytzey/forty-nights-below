@@ -12,8 +12,8 @@ pub const NOTES: [(Note, &str, &str); 8] = [
     (Stand, "stride", "Click the ground to choose where to stand, then click a beast."),
     (Sign, "watch", "The sign over a beast says whom it goes for, and how hard."),
     (Half, "runs", "Half dead, a beast runs, or something grows on it. If it gets away, it learns what hurt it."),
-    (Sew, "thread", "Click a part, then whoever shall wear it for good."),
-    (Lantern, "light", "Every room burns a light. Without one you fight in the dark."),
+    (Sew, "thread", "Click a part, then somebody to wear it. It stays on for good."),
+    (Lantern, "light", "Every room burns one flame. Without any you fight in the dark."),
     (Camp, "rest", "Choose one. While you sleep, the wood learns."),
     (Edge, "scene-edge", "0 HP is the Edge. From here on every hit can kill."),
 ];
@@ -69,7 +69,7 @@ pub fn learn(g: &mut Game, c: Cmd) {
 /// A slip over what it is about, or beside it where the top of the page is in the way. `t` seconds old.
 pub fn draw(p: &mut Canvas, n: Note, who: &str, at: Vec2, t: f32) {
     // A sentence a line, as far as they fit.
-    let lines: Vec<String> = NOTES[n as usize].2.replace("Whoever's turn it is", who).split_inclusive(". ").flat_map(|s| wrap(s, 36)).collect();
+    let lines: Vec<String> = NOTES[n as usize].2.replace("Whoever's turn it is", who).split_inclusive(". ").flat_map(|s| even(s, 36)).collect();
     let (w, h) = (lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 10.2 + 44., 26. * lines.len() as f32 + 22.);
     let a = ease(t / 0.3);
     let beat = 5. * (p.now * 3.4).sin();

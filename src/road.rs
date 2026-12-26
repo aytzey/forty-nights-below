@@ -74,7 +74,7 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
 /// Words in a bubble whose tail ends at `at`. It opens to the right, or to the left.
 fn says(p: &mut Canvas, line: &str, at: Vec2, side: f32, a: f32) {
     if a <= 0. { return }
-    let l = wrap(line, 28);
+    let l = even(line, 28);
     let (w, h) = (l.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 9.4 + 76., 72. + 25. * l.len() as f32);
     let c = vec2(at.x + side * w * 0.22, at.y - h * 0.5);
     p.paper(c.x, c.y, w, h, side < 0., a);
@@ -126,13 +126,13 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
                 thing(p, *t, vec2(x, y + 8.), 330., if here { 1. } else { 0.72 });
                 p.whisper(x, 566., 30., BONE, 1., t.name());
                 p.murmur(x, 600., 19., MILK, 1., t.text());
-                promise(p, x, "Safe. Something for one of you.", gone.then_some("It won't wait for you."));
+                promise(p, x, "No fight. Something for one of you.", gone.then_some("It won't wait for you."));
             }
             Room::Chest => {
                 prop(p, "chest-shut", vec2(x, y + 8.), 260., if here { 1. } else { 0.72 });
                 p.whisper(x, 566., 30., BONE, 1., "A chest");
                 p.murmur(x, 600., 19., MILK, 1., "Somebody was here before you.");
-                promise(p, x, if run.light > 1 { "Safe. One part of three." } else { "Safe. Two parts of four." }, gone.then_some("It won't wait for you."));
+                promise(p, x, if run.light > 1 { "No fight. One part of three." } else { "No fight. Two parts of four." }, gone.then_some("It won't wait for you."));
             }
         }
         p.button(x, 742., 230., 62., "This way", Cmd::Door(i), true);
@@ -222,7 +222,7 @@ fn turn_round(p: &mut Canvas) {
 }
 /// What the next room does to the lantern, or what the dark does to you.
 fn cost(p: &mut Canvas, run: &Run, at: Vec2) {
-    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear each, but one part more") }
+    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one flame") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear each, but one part more") }
 }
 /// The hour of the way: warm while the lantern burns.
 fn lit(run: &Run) -> Light {
@@ -297,7 +297,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         Some((q, Deal::Grows(w))) => format!("{} has the {} now.", q.name(), w.name()),
         _ if g.held.is_some() => "Now point at somebody.".into(),
         _ if parts.is_empty() => "They will be back, and older.".into(),
-        _ if g.told.is_some() => format!("Take {} more.", number(take)),
+        _ if g.save.took => format!("Take {} more.", number(take)),
         _ if chest => format!("You may take {}.", number(take)),
         _ => share(run, take, away),
     };
@@ -537,11 +537,12 @@ fn the_page_waits_until_it_was_seen() {
     g.command(Cmd::Take(0));
     g.command(Cmd::Sew(who));
     assert!(g.told.is_some() && g.waits().is_none(), "one more lies there");
+    assert!(Game::open(path.clone()).save.took, "that is known after a break too");
     g.command(Cmd::Take(0));
     g.command(Cmd::Sew(who));
     assert!(g.waits().is_some_and(|t| matches!(t.was.as_ref().unwrap().stage, Stage::Spoils { .. })));
     g.command(Cmd::Next);
-    assert!(g.told.is_none() && !matches!(g.run().unwrap().stage, Stage::Spoils { .. }));
+    assert!(g.told.is_none() && !g.save.took && !matches!(g.run().unwrap().stage, Stage::Spoils { .. }));
 
     let run = g.save.run.as_mut().unwrap();
     run.stage = Stage::Strange(Thing::Ring);
