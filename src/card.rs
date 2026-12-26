@@ -138,9 +138,9 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     }
     let mut y = top + 4.;
     p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
-    for r in rows {
+    for (n, r) in rows.into_iter().enumerate() {
         let mid = y + line * 0.5 * (1 + r.text.len()) as f32 - 4.;
-        let s = if r.text.is_empty() { 22. } else { 34. };
+        let s = if n < states && r.text.is_empty() { 22. } else { 34. };
         match r.mark {
             Mark::Pic(i) => p.pic(&i, left + 32., mid, s, s, WHITE, 1.),
             Mark::Part(w) => part_pic(p, w, left + 32., mid, 42.),
