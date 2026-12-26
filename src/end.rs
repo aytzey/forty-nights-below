@@ -186,14 +186,15 @@ fn one(p: &mut Canvas, g: &Game, run: &Run, q: &Person, x: f32, t: f32) {
     if q.dead {
         // It rises out of the ground.
         let k = ease((t - 0.2) / 0.25);
+        if k <= 0. { return }
         let (w, h) = (316., 247.);
         ground_shadow(p, x, FEET, 300. * k, k);
         let light = p.falls(vec2(x, FEET)).map_or((Vec3::ONE, Lamp::default()), |l| l);
-        p.lit("props/mound", x, FEET + 8. - h * 0.5 + 40. * (1. - k), w, h * k.max(0.05), false, light.0, light.1, 0.);
+        p.lit("props/mound", x, FEET + 8. - h * k * 0.5, w, h * k, false, light.0, light.1, 0.);
         let on = run.graves.iter().find(|b| b.0.id == q.id).map_or(run.trip, |b| b.1);
         let y = FEET + 8. - h * 0.635;
-        p.text(x + 4., y - 9., 27., 0x1e0f05, k, 2, 0, q.name());
-        p.text(x + 4., y + 16., 15., 0x3a2210, k, 1, 0, format!("Expedition {on}"));
+        p.text(x + 4., y - 9., 27., 0x1e0f05, span(k, 0.8, 0.2), 2, 0, q.name());
+        p.text(x + 4., y + 16., 15., 0x3a2210, span(k, 0.8, 0.2), 1, 0, format!("Expedition {on}"));
         return;
     }
     let kind = Kind::Person(*q);
