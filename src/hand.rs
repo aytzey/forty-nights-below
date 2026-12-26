@@ -35,14 +35,19 @@ impl Hand {
                 if !g.idle() { return None }
                 let a = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
                 match a {
+                    // The place comes first, with the everyday skill in hand: the others can have it for a target.
+                    Act::Do(to, Some((slot, at))) if g.stand != Some(to) && (g.stand.is_some() || f.stand(slot, at, None) != Some(to)) => if g.slot != 0 { Cmd::Aim(0) } else { Cmd::Stand(to) },
                     Act::Do(_, Some((slot, _))) if g.slot != slot => Cmd::Aim(slot),
-                    Act::Do(_, Some((_, at))) if g.click(at) == Cmd::Order(a) => Cmd::Order(a),
-                    Act::Do(to, None) if f.again || g.stand.or(g.me().map(|u| u.at)) == Some(to) => Cmd::Order(a),
-                    Act::Do(to, _) => Cmd::Stand(to),
+                    Act::Do(to, None) if !f.again && g.stand.or(g.me().map(|u| u.at)) != Some(to) => Cmd::Stand(to),
+                    Act::Do(..) => Cmd::Order(a),
                     Act::Wait => Cmd::Order(a),
                 }
             }
         })
+    }
+    /// Forgets what it was about to do: the game has been closed.
+    pub fn drop(&mut self) {
+        (self.order, self.want, self.look) = (None, None, 0);
     }
     /// Where on the page that could be: buttons first, then the hex and the body on it.
     fn places(g: &Game, c: Cmd) -> Vec<Vec2> {
@@ -72,7 +77,7 @@ impl Hand {
         let all = Self::places(g, c);
         self.look += 1;
         // A button may still be on its way.
-        assert!(self.look < 900, "the page never offers {c:?}, it offers {:?}", g.spots);
+        assert!(self.look < 900, "the page never offers {c:?} for {:?}. Skill {}, stand {:?}, {:?}, hot {:?}, buttons {:?}", self.order, g.slot, g.stand, g.me().map(|u| (u.at, u.person().map(|p| p.skills))), g.hot, g.spots.iter().map(|s| s.1).collect::<Vec<_>>());
         let Some(p) = all.get(self.look % all.len().max(1)) else { return false };
         let size = Vec2::from(h.size);
         h.mouse = ((*p - vec2(800., 450.)) * (size.x / 1600.).min(size.y / 900.) + size * 0.5).into();

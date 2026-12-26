@@ -21,6 +21,8 @@ pub enum Cmd {
     Aim(usize),
     /// Stand here, then choose a target. Again: only walk.
     Stand(Hex),
+    /// Puts down whatever you had in mind: the hex, the skill, the part in your hand.
+    Drop,
     /// A whole turn.
     Order(Act),
     No(&'static str),
@@ -127,6 +129,16 @@ impl Save {
     }
 }
 
+/// A click that came too early: where, on what, when, and whether it was the only one.
+struct Early {
+    at: Vec2,
+    on: Under,
+    when: f32,
+    lone: bool,
+}
+/// What the picture shows under the mouse: whom, as it is now. Beside the board, whose turn it is.
+type Under = (Option<Hex>, Option<(u32, Option<Wild>)>, Option<u32>);
+
 /// What the order under your cursor leads to.
 pub struct Plan {
     pub act: Act,
@@ -153,6 +165,10 @@ pub struct Game {
     pub slot: usize,
     pub stand: Option<Hex>,
     pub plan: Option<Plan>,
+    /// You have been told that this walk can be somebody's last.
+    warned: bool,
+    /// Tab or Shift is held: you want to see what all of them are up to.
+    pub look: bool,
     /// The part in your hand.
     pub held: Option<usize>,
     pub told: Option<Told>,
@@ -170,8 +186,20 @@ pub struct Game {
     pub hot: Option<Cmd>,
     /// What the cursor rests on, and since when.
     rest: std::cell::Cell<(u32, f32)>,
-    /// Everything the page offers, and where.
+    /// Everything the page offers, and where. And its golden buttons.
     pub spots: Vec<(Rect, Cmd)>,
+    gold: Vec<Cmd>,
+    /// For the tests: every word on the page, and every card.
+    pub words: Vec<(Rect, String)>,
+    pub cards: Vec<Rect>,
+    /// The hex under the mouse.
+    pub over: Option<Hex>,
+    /// A click on the board that came before your turn did.
+    early: Option<Early>,
+    /// Where and when you gave the last order.
+    pressed: (Vec2, f32),
+    /// What plays now is your own order, not somebody else's.
+    mine: bool,
     /// A new scene is up: paintings of the last one can go.
     fresh: bool,
     /// The last save did not reach the disk.
@@ -195,7 +223,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], fresh: true, unsaved: false,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false,
             quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
@@ -267,7 +295,36 @@ impl Game {
     }
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
-        (self.slot, self.stand, self.plan) = (0, None, None);
+        (self.slot, self.stand, self.plan, self.warned) = (0, None, None, false);
+    }
+    /// The walk of this order alone could kill whoever takes it. Asked once.
+    fn doom(&self, a: Act) -> Option<String> {
+        let u = self.me().filter(|_| !self.warned)?;
+        let (f, Act::Do(to, _)) = (self.fight()?, a) else { return None };
+        let (toll, who) = (f.reach(u.id)[to.idx()]?.0, u.person()?.name());
+        if toll < u.hp.max(1) || u.hp <= 0 && f.gentle { return None }
+        Some(if u.hp > 0 { format!("That walk takes all the HP {who} has left. Click again if you mean it.") } else { format!("Any scratch can kill {who} now, and that walk is one. Click again if you mean it.") })
+    }
+    fn under(&self) -> Under {
+        let who = self.over.and_then(|h| self.show.as_ref()?.units.iter().find(|a| a.stands() && a.hex == h));
+        (self.over, who.map(|a| (a.id, a.beast().and_then(|b| b.wild))), self.show.as_ref().filter(|_| self.over.is_none()).and_then(|s| s.turn))
+    }
+    /// On the board a click counts when it is your turn. One that came a moment before counts as soon as it is, if nothing under it has changed.
+    fn timely(&mut self, hit: bool, at: Vec2) -> Option<Cmd> {
+        const EARLY: f32 = 0.4;
+        const DOUBLE: f32 = 0.35;
+        let again = |when: f32| self.pressed.0.distance(at) < 12. && when - self.pressed.1 < DOUBLE;
+        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_));
+        if !self.idle() {
+            if hit && !again(self.now) { self.early = Some(Early { at, on: self.under(), when: self.now, lone: self.early.is_none() }) }
+            return self.hot.filter(|c| hit && !orders(c) && !matches!(c, Cmd::No(_)));
+        }
+        // The second half of a double click is no new order.
+        let twice = again(self.now);
+        let early = self.early.take();
+        if hit { return self.hot.filter(|c| !twice || !matches!(c, Cmd::Order(_) | Cmd::No(_))) }
+        // Whoever clicks again and again only wants them to hurry.
+        early.filter(|e| self.now - e.when < EARLY && (e.lone || self.mine) && e.at.distance(at) < 12. && e.on == self.under()).and(self.hot).filter(orders)
     }
     fn store(&mut self) {
         self.unsaved = !self.save.store(&self.path);
@@ -310,7 +367,7 @@ impl Game {
     }
     pub fn command(&mut self, c: Cmd) {
         self.sounds.extend(match c {
-            Cmd::Order(_) | Cmd::Stand(_) | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
+            Cmd::Order(_) | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
             Cmd::Open(Menu::Help) => Some("paper"),
             _ => Some("sec"),
@@ -334,19 +391,29 @@ impl Game {
                 self.quit = true;
             }
             Cmd::Open(m) => self.menu = Some(m),
-            Cmd::Close => self.menu = None,
+            // The rules of the game were opened from the pause.
+            Cmd::Close => self.menu = (self.menu == Some(Menu::Help) && self.page == Page::Run).then_some(Menu::Pause),
             Cmd::Sound => { self.save.sound ^= true; self.store() }
             Cmd::Music => { self.save.music ^= true; self.store() }
             Cmd::Shake => { self.save.still ^= true; self.store() }
             Cmd::Full => { self.save.full ^= true; self.store() }
             Cmd::Aim(i) => (self.slot, self.plan) = (i, None),
             Cmd::Stand(h) => { (self.stand, self.plan) = (Some(h), None); self.sounds.push("step") }
+            Cmd::Drop => {
+                (self.slot, self.stand, self.plan, self.held) = (0, None, None, None);
+                self.sounds.push("shut")
+            }
+            Cmd::Order(a) if let Some(why) = self.doom(a) => {
+                self.warned = true;
+                self.refuse(why)
+            }
             Cmd::Order(a) => {
                 let Some(run) = &mut self.save.run else { return };
                 match run.act(a) {
                     Ok(events) => {
                         if let Some(s) = &mut self.show { s.play(events) }
                         self.turn();
+                        self.mine = true;
                         self.store();
                     }
                     Err(why) => self.refuse(why),
@@ -390,7 +457,7 @@ impl Game {
         self.veil = (self.veil - dt * 2.4).max(0.);
         if let Some(r) = &mut self.refusal {
             r.1 += dt;
-            if r.1 > 1.6 { self.refusal = None }
+            if r.1 > 1.6 + r.0.len() as f32 * 0.02 { self.refusal = None }
         }
         if self.page != Page::Run || self.menu.is_some() { return }
         if let Some(t) = &mut self.told { t.t += dt }
@@ -411,6 +478,7 @@ impl Game {
                 let events = run.step();
                 show.play(events);
                 self.turn();
+                self.mine = false;
                 // Your own turn is a good place to come back to.
                 if self.me().is_some() { self.store() }
             }
@@ -425,9 +493,7 @@ impl Game {
     /// One step back: what a right click does, and Escape before it opens the menu.
     fn back(&self) -> Option<Cmd> {
         if self.menu.is_some() { return Some(Cmd::Close) }
-        if let Some(i) = self.held { return Some(Cmd::Take(i)) }
-        if let Some(u) = self.me().filter(|_| self.stand.is_some()) { return Some(Cmd::Stand(u.at)) }
-        (self.slot != 0).then_some(Cmd::Aim(0))
+        (self.held.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
     }
     /// What a key does here.
     fn key(&self, keys: &Input) -> Option<Cmd> {
@@ -437,22 +503,22 @@ impl Game {
         let go = hit(Enter) || hit(NumpadEnter) || hit(Space);
         if hit(F11) { return Some(Cmd::Full) }
         if hit(Escape) && let Some(c) = self.back() { return Some(c) }
-        if let Some(m) = self.menu { return (!matches!(m, Menu::Bury | Menu::Turn) && go).then_some(Cmd::Close) }
-        let run = self.run();
-        if self.page == Page::Title { return go.then_some(if run.is_some() { Cmd::Resume } else { Cmd::New }) }
+        if let ([c], true, true) = (&self.gold[..], go, self.menu.is_some() || self.show.is_none()) { return Some(*c) }
+        let run = self.run().filter(|_| self.menu.is_none() && self.page == Page::Run)?;
         if hit(Escape) { return Some(Cmd::Open(Menu::Pause)) }
+        // Growing is looked at first, also where the page has no button for it.
         if self.waits().is_some() { return go.then_some(Cmd::Next) }
-        match &run?.stage {
+        match &run.stage {
             Stage::Fight(_) => {
                 let u = self.me().filter(|_| self.idle())?;
                 let wait = hit(KeyE).then_some(Cmd::Order(Act::Wait));
-                digit.filter(|&d| d < 4 && u.rest[d] == 0).map(Cmd::Aim).or(wait).or(hit(Space).then_some(Cmd::Order(Act::Do(self.stand.unwrap_or(u.at), None))))
+                // Space hurries the others, so it never spends a turn that you haven't begun.
+                digit.filter(|&d| d < 4).map(|d| if u.rest[d] == 0 { Cmd::Aim(d) } else { Cmd::No("Not ready yet.") }).or(wait).or(self.stand.filter(|_| go).map(|h| Cmd::Order(Act::Do(h, None))))
             }
-            Stage::Path => digit.filter(|&d| d < run.map_or(0, |r| r.doors().len())).map(Cmd::Door),
+            Stage::Path => digit.filter(|&d| d < run.doors().len()).map(Cmd::Door),
             Stage::Camp => digit.and_then(|d| RESTS.get(d)).map(|&r| Cmd::Rest(r)),
-            Stage::Spoils { parts, .. } => digit.filter(|&d| d < parts.len()).map(Cmd::Take).or((go && parts.is_empty()).then_some(Cmd::Pass)),
-            Stage::Strange(_) => None,
-            _ => go.then_some(Cmd::Next),
+            Stage::Spoils { parts, .. } => digit.filter(|&d| d < parts.len()).map(Cmd::Take),
+            _ => None,
         }
     }
 }
@@ -465,9 +531,13 @@ fn cast(run: &Run, art: &Art) -> Vec<String> {
 /// One frame: what you did, what it leads to, and the page as it looks now.
 pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let dt = hands.dt.min(0.08);
+    g.look = hands.look;
     // Holding the button hurries whatever plays.
     let haste = hands.left && g.show.as_ref().is_some_and(|s| s.busy());
-    g.update(if haste { dt * 2.5 } else { dt });
+    let time = if haste { dt * 2.5 } else { dt };
+    // In small steps, or whatever hangs on a spring flies away when a frame was slow.
+    let steps = (time / 0.042).ceil().max(1.);
+    for _ in 0..steps as usize { g.update(time / steps) }
     let size = Vec2::from(hands.size).max(Vec2::ONE);
     let scale = (size.x / 1600.).min(size.y / 900.).max(0.01);
     let at = (Vec2::from(hands.mouse) - size * 0.5) / scale + vec2(800., 450.);
@@ -527,14 +597,19 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         page.cap(800., 884., 18., CORAL, "Your progress can't be saved. Is the disk full?");
     }
     page.rect(800., 450., 5000., 3000., INK, ease(g.veil));
-    let (sheet, spots) = (page.sheet, page.spots);
-    (g.hot, g.spots) = (hot, spots);
+    let Canvas { sheet, spots, gold, over, words, cards, .. } = page;
+    (g.hot, g.spots, g.gold, g.over, g.words, g.cards) = (hot, spots, gold, over, words, cards);
 
     // A part can be carried to somebody and let go there.
     let drop = hot.filter(|c| g.grip && !hands.left && matches!(c, Cmd::Sew(_)));
     g.grip = hands.left;
-    let click = hands.left_hit.then_some(hot).flatten().or(drop);
-    if hands.left_hit && let Some(s) = &mut g.show { s.skip() }
+    let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit).or(drop) };
+    if matches!(click, Some(Cmd::Order(_))) { g.pressed = (at, g.now) }
+    if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && g.menu.is_none() && let Some(s) = &mut g.show {
+        s.skip();
+        // You have seen how it ended.
+        if let Some(o) = s.over.as_mut().filter(|o| o.1 > 0.7) { o.1 = 99. }
+    }
     let back = hands.right_hit.then(|| g.back()).flatten();
     if let Some(c) = click.or(back).or_else(|| g.key(hands)).filter(|_| hands.focused && g.veil < 0.6 && g.settled()) { g.command(c) }
     sheet

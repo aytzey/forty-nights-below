@@ -128,6 +128,8 @@ pub struct Ear {
     solo: f32,
     back: f32,
     far: f32,
+    /// For the tests: what was asked for and is not there.
+    pub lost: Vec<&'static str>,
 }
 impl Ear {
     pub fn new() -> Self {
@@ -137,7 +139,7 @@ impl Ear {
         for n in files {
             kept.entry(stem(&n).into()).or_default().1.push(n.split('.').next().unwrap().into());
         }
-        Self { kept, playing: vec![], next: 0, turn: HashMap::new(), quiet: 0., set: "", hot: false, solo: 0., back: 1., far: FAR }
+        Self { kept, playing: vec![], next: 0, turn: HashMap::new(), quiet: 0., set: "", hot: false, solo: 0., back: 1., far: FAR, lost: vec![] }
     }
 }
 pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
@@ -221,6 +223,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
         if let Some(s) = SOLO.iter().find(|s| s.0 == name) {
             ear.solo = s.1;
         }
+        if cfg!(test) && pick(&mut ear.kept, name, land).is_none() { ear.lost.push(name) }
         heard.extend(pick(&mut ear.kept, name, land).map(|file| Once { file: file.into(), volume: loud * room, speed }));
     }
     heard

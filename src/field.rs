@@ -171,7 +171,7 @@ pub fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place,
         };
         let cell = |p: &mut Canvas, i: usize, k: f32| {
             let cut = Rect::new(i as f32 * 378. + 0.5, 0.5, i as f32 * 378. + 377.5, 290.5);
-            p.stamp(&format!("kit/{place}-{name}"), Some(cut), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., c, 1.);
+            p.stamp(&format!("kit/{}-{name}", if name == "ice" { "frost" } else { place }), Some(cut), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., c, 1.);
         };
         if !rim { cell(p, 0, 1.015); continue }
         // A rim only where the neighbour is something else, so that holes of one kind run together.

@@ -116,6 +116,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let body = bodies.iter().find(on).copied();
     // While others act you can look at everybody, but not click.
     let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
+    p.over = over;
     let row = row(f, s);
     let seat = row.iter().find(|r| p.inside(r.x, r.y, r.s + 6., r.s + 6.) && g.menu.is_none()).map(|r| r.id);
     let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat);

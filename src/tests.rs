@@ -1,1 +1,293 @@
 //! Whole expeditions through the pages, as somebody at the mouse would play them.
+use crate::{field::{far, spot}, game::*, hand::Hand, kit::*, paint::Art, sound};
+use nights_rules::*;
+use std::{collections::BTreeSet, path::PathBuf};
+
+/// A game of its own, with ears, and nobody to look at it.
+struct Table {
+    dir: PathBuf,
+    g: Game,
+    art: Art,
+    ear: sound::Ear,
+}
+impl Drop for Table {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+impl Table {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("nights-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut art = Art::new();
+        // Paintings by name and size only: nobody listens to the threads that read them, so they stop.
+        art.ready = std::sync::mpsc::channel().1;
+        Self { g: Game::open(dir.join("nights-15.json")), dir, art, ear: sound::Ear::new() }
+    }
+    /// The same, on the first page of an expedition.
+    fn sent(name: &str, seed: u64) -> Self {
+        let mut t = Self::new(name);
+        t.g.save.run = Some(Run::new(seed));
+        t.g.command(Cmd::Home);
+        t.g.command(Cmd::Resume);
+        t
+    }
+    fn look(&mut self, h: &Input) {
+        self.art.letters.tidy();
+        let s = frame(&mut self.g, &mut self.art, h);
+        assert!(s.corners.iter().all(|c| c.at.iter().all(|v| v.is_finite())), "something is drawn nowhere on {}", self.page());
+        sound::play(&mut self.g, &mut self.ear, h.dt);
+        (self.art.made, self.art.gone) = (vec![], vec![]);
+        self.art.letters.patches.clear();
+        assert!(self.art.lost.is_empty() && self.ear.lost.is_empty(), "no painting {:?}, no sound {:?} on {}", self.art.lost, self.ear.lost, self.page());
+    }
+    fn wait(&mut self, seconds: f32) {
+        for _ in 0..(seconds / 0.08).ceil() as usize { self.look(&hands()) }
+    }
+    /// Until the board asks for an order. Says how many looks that took.
+    fn rest(&mut self) -> usize {
+        for n in 0..4000 {
+            if self.g.idle() && self.g.veil == 0. { return n }
+            self.look(&hands());
+        }
+        panic!("the board never comes to rest");
+    }
+    fn board(&mut self) -> &mut Fight {
+        let Some(Stage::Fight(f)) = self.g.save.run.as_mut().map(|r| &mut r.stage) else { panic!("no fight") };
+        f
+    }
+    /// A free hex that whoever's turn it is can walk to, and where it is on the page.
+    fn way(&mut self) -> (Hex, [f32; 2]) {
+        for h in Hex::all() {
+            let at = far(spot(h)).0.into();
+            self.look(&point(at));
+            if self.g.hot == Some(Cmd::Stand(h)) && self.g.fight().unwrap().on(h).is_none() { return (h, at) }
+        }
+        panic!("nowhere to go");
+    }
+    fn page(&self) -> &'static str {
+        match self.g.run().filter(|_| self.g.page == Page::Run).map(|r| &r.stage) {
+            None => "title",
+            Some(Stage::Party) => "party",
+            Some(Stage::Path) => "path",
+            Some(Stage::Fight(_)) => "fight",
+            Some(Stage::Spoils { .. }) => "spoils",
+            Some(Stage::Strange(_)) => "strange",
+            Some(Stage::Camp) => "camp",
+            Some(Stage::Night(_)) => "night",
+            Some(Stage::End(_)) => "end",
+        }
+    }
+    fn state(&self) -> String {
+        serde_json::to_string(&self.g.run()).unwrap()
+    }
+    /// What is written where it can't be read: beside the page, over the edge of its card, or on other words.
+    fn smudges(&self) -> Vec<String> {
+        let (words, mut bad) = (&self.g.words, vec![]);
+        // Over a board numbers pass each other all the time.
+        let still = self.page() != "fight";
+        for (i, (r, w)) in words.iter().enumerate().filter(|w| !w.1.1.trim().is_empty()) {
+            if r.min.x < 4. || r.max.x > 1596. || r.min.y < 2. || r.max.y > 898. { bad.push(format!("{w:?} leaves the page")) }
+            // The smallest card it lies on.
+            let card = self.g.cards.iter().filter(|c| c.contains(r.center())).min_by(|a, b| a.size().element_product().total_cmp(&b.size().element_product()));
+            if card.is_some_and(|c| r.min.x < c.min.x + 6. || r.max.x > c.max.x - 6.) { bad.push(format!("{w:?} is wider than its card")) }
+            for (o, v) in &words[i + 1..] {
+                let both = r.intersect(*o);
+                if still && w != v && !both.is_empty() && both.width() > 6. && both.height() > 5. { bad.push(format!("{w:?} lies on {v:?}")) }
+            }
+        }
+        bad
+    }
+}
+fn hands() -> Input {
+    Input { dt: 0.08, size: [1600., 900.], mouse: [-9999.; 2], focused: true, ..Default::default() }
+}
+fn point(mouse: [f32; 2]) -> Input {
+    Input { mouse, ..hands() }
+}
+fn click(mouse: [f32; 2]) -> Input {
+    Input { left_hit: true, ..point(mouse) }
+}
+fn press(k: KeyCode) -> Input {
+    Input { hit: 1 << k as u32, ..hands() }
+}
+
+/// Careful hands play a few expeditions in one wood, one after the other. Every page is stored, read again and looked at.
+#[test]
+fn whole_expeditions_by_clicking_what_is_on_the_page() {
+    expeditions(0..2, 2);
+}
+#[test]
+fn slow_many_expeditions_by_clicking() {
+    expeditions(3..11, 4);
+}
+fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
+    let seen: BTreeSet<&str> = std::thread::scope(|s| {
+        let all: Vec<_> = seeds.map(|seed| s.spawn(move || {
+            let mut t = Table::sent(&format!("whole-{seed}"), seed);
+            let (mut hand, mut seen, mut last) = (Hand::new(seed), BTreeSet::new(), String::new());
+            let mut h = hands();
+            for n in 0.. {
+                assert!(n < 60_000, "stuck on {}", t.page());
+                if t.g.t > 0.5 { hand.play(&t.g, &mut h); }
+                // Every other table holds the button down while the others act.
+                h.left = seed % 2 == 1 && !t.g.idle();
+                t.look(&h);
+                if t.g.run().unwrap().trip > trips { break }
+                let here = format!("{}-{}-{}", t.page(), t.g.run().unwrap().trip, t.g.run().unwrap().layer);
+                let calm = t.page() != "fight" || t.g.idle();
+                if here == last || !calm || t.g.veil > 0. { continue }
+                last = here;
+                seen.insert(t.page());
+                // Out to the title and in again, from the disk.
+                let (page, state) = (t.page(), t.state());
+                // The night plays its five moments first.
+                t.wait(if page == "night" { 16. } else { 5. });
+                assert!(!t.g.words.is_empty(), "nothing to read on {page}");
+                assert!(t.smudges().is_empty(), "{page}, seed {seed}: {:#?}", t.smudges());
+                assert!(t.state() == state, "{page} goes on by itself");
+                t.g = Game::open(t.dir.join("nights-15.json"));
+                hand.drop();
+                assert!(t.state() == state, "{page} is not what was stored");
+                t.wait(1.);
+                t.look(&press(KeyCode::Enter));
+                t.wait(1.);
+                assert!(t.page() == page && t.state() == state, "{page} opens again as {}", t.page());
+                for i in 0..12 { t.look(&Input { mouse: [(i * 397 % 1600) as f32, (i * 211 % 900) as f32], ..hands() }) }
+            }
+            seen
+        })).collect();
+        all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    assert_eq!(seen.len(), 8, "some page was never seen: {seen:?}");
+}
+/// Hands without a head: they click anywhere and press anything.
+#[test]
+fn random_hands_never_break_it() {
+    monkeys(1..4, 3000);
+}
+#[test]
+fn slow_random_hands_for_long() {
+    monkeys(4..12, 30_000);
+}
+fn monkeys(seeds: std::ops::Range<u64>, frames: usize) {
+    std::thread::scope(|s| for seed in seeds {
+        s.spawn(move || {
+            let mut t = Table::new(&format!("monkey-{seed}"));
+            let (mut dice, mut at, mut trip) = (Dice(seed), [0.; 2], 0);
+            for _ in 0..frames {
+                if dice.pick(3) == 0 { at = [dice.pick(1600) as f32, dice.pick(900) as f32] }
+                let mut h = Input { mouse: at, ..hands() };
+                match dice.pick(30) {
+                    0..11 => h.left_hit = true,
+                    11 => h.right_hit = true,
+                    12 => h.look = true,
+                    13 | 14 => h.hit = 1 << dice.pick(18),
+                    15..19 => h.hit = 1 << KeyCode::Space as u32,
+                    19 => h.left = true,
+                    _ => {}
+                }
+                t.look(&h);
+                t.g.quit = false;
+                trip = trip.max(t.g.run().map_or(0, |r| r.trip));
+            }
+            assert!(!t.g.unsaved && trip as usize > frames / 15_000, "only {trip} expeditions");
+        });
+    });
+}
+
+/// The first fight, right after an order, when the next turn is yours again.
+fn between(name: &str) -> Table {
+    let (mut t, mut hand, mut h) = (Table::sent(name, 1), Hand::new(1), hands());
+    for _ in 0..9000 {
+        let did = hand.play(&t.g, &mut h);
+        t.look(&h);
+        if did && t.g.show.is_some() && t.g.me().is_some() && !t.g.idle() { return t }
+    }
+    panic!("never two of yours in a row");
+}
+/// A click that comes a moment before the board is ready counts as soon as it is, unless it is old or the mouse has left.
+#[test]
+fn an_early_click_counts() {
+    let mut t = between("ready");
+    let n = t.rest();
+    let (h, at) = t.way();
+    for (before, away, counts) in [(3, false, true), (n, false, false), (3, true, false)] {
+        let mut t = between("early");
+        for i in 0..n + 3 {
+            let at = if away && i + before > n { [at[0] + 40., at[1]] } else { at };
+            t.look(&if i + before == n { click(at) } else { point(at) });
+        }
+        assert!(t.g.idle());
+        assert_eq!(t.g.stand == Some(h), counts, "{before} frames before, mouse away: {away}");
+    }
+}
+/// Space hurries the others, so many a Space comes too late. It must not cost a turn.
+#[test]
+fn no_key_spends_a_turn_you_have_not_begun() {
+    let mut t = between("keys");
+    t.rest();
+    let me = |t: &Table| (t.g.me().map(|u| (u.id, u.at)), t.g.idle());
+    let was = me(&t);
+    for k in [KeyCode::Space, KeyCode::Enter] { t.look(&press(k)) }
+    assert_eq!(me(&t), was);
+    // Escape takes one step back at a time: the hex, the menu, and out of it.
+    let (h, at) = t.way();
+    t.look(&click(at));
+    assert_eq!(t.g.stand, Some(h));
+    for menu in [None, Some(Menu::Pause), None] {
+        t.look(&press(KeyCode::Escape));
+        assert_eq!((t.g.stand, t.g.menu), (None, menu));
+    }
+    t.look(&click(at));
+    t.look(&press(KeyCode::Space));
+    assert!(me(&t) != was, "with a hex chosen Space goes there");
+}
+/// A walk through fire that takes the last HP asks once.
+#[test]
+fn a_deadly_walk_asks_first() {
+    let mut t = between("doom");
+    t.rest();
+    let (id, f) = (t.g.me().unwrap().id, t.board());
+    f.gentle = false;
+    f.units.iter_mut().find(|u| u.id == id).unwrap().hp = 1;
+    f.fire.iter_mut().for_each(|n| *n = 2);
+    let (h, _) = t.way();
+    let walk = Cmd::Order(Act::Do(h, None));
+    t.g.command(walk);
+    assert!(t.g.idle() && t.g.refusal.is_some(), "nobody was asked");
+    t.g.command(walk);
+    assert!(!t.g.idle(), "whoever means it can");
+}
+#[test]
+fn an_expedition_survives_the_disk_and_nothing_is_written_over() {
+    let mut t = Table::sent("disk", 5);
+    let path = t.dir.join("nights-15.json");
+    let kept = |n: i32| path.with_extension(format!("unread-{n}.json"));
+    t.g.command(Cmd::Sound);
+    let good = std::fs::read(&path).unwrap();
+    // The power went out while it was written: half a file, or none.
+    for (n, half) in [&good[..good.len() / 2], b"", b"null", b"{\"version\":99}"].into_iter().enumerate() {
+        std::fs::write(&path, half).unwrap();
+        assert!(Game::open(path.clone()).run().is_none());
+        assert_eq!(std::fs::read(kept(n as i32 + 1)).unwrap(), half);
+    }
+    // Only the expedition makes no sense: it is kept aside, and your settings stay.
+    let mut v: serde_json::Value = serde_json::from_slice(&good).unwrap();
+    v["run"]["stage"] = "Nowhere".into();
+    let bad = serde_json::to_vec(&v).unwrap();
+    std::fs::write(&path, &bad).unwrap();
+    let g = Game::open(path.clone());
+    assert_eq!((g.run().is_none(), g.save.sound, std::fs::read(kept(5)).unwrap()), (true, false, bad));
+}
+#[test]
+fn older_versions_hand_on_their_settings_and_stay_as_they_are() {
+    let mut t = Table::new("older");
+    let old: [(&str, &[u8]); 2] = [("nights-9.json", br#"{"version":9,"sound":true}"#), ("nights-14.json", br#"{"version":14,"sound":false,"still":true,"wins":2,"run":{"night":4}}"#)];
+    for (n, text) in old { std::fs::write(t.dir.join(n), text).unwrap() }
+    t.g = Game::open(t.dir.join("nights-15.json"));
+    assert_eq!((t.g.save.sound, t.g.save.music, t.g.save.still, t.g.save.learnt, t.g.run().is_none()), (false, true, true, 0, true));
+    t.g.command(Cmd::Music);
+    for (n, text) in old { assert_eq!(std::fs::read(t.dir.join(n)).unwrap(), text) }
+}

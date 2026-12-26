@@ -89,6 +89,8 @@ pub struct Art {
     rigs: HashMap<String, limb::Rig>,
     /// The square of a figure without bones.
     card: limb::Skin,
+    /// For the tests: paintings that were asked for and are not there.
+    pub lost: Vec<String>,
 }
 impl Art {
     pub fn get(&mut self, name: &str) -> u32 {
@@ -96,6 +98,7 @@ impl Art {
             return id;
         }
         let path = crate::assets().join(format!("{name}.png"));
+        if cfg!(test) && !path.exists() { self.lost.push(name.into()) }
         let id = self.enter(name, sized(&path).unwrap_or(Vec2::ONE));
         let _ = self.ask.send((id, path));
         let shape = format!("relief/{name}");
@@ -440,6 +443,13 @@ pub struct Canvas<'a> {
     pub hot: Option<Cmd>,
     /// Everything on this page that can be clicked, what lies on top last.
     pub spots: Vec<(Rect, Cmd)>,
+    /// The golden buttons. If there is one, Enter and Space press it.
+    pub gold: Vec<Cmd>,
+    /// The hex of the board under the mouse, whoever's turn it is.
+    pub over: Option<nights_rules::Hex>,
+    /// For the tests: every word on the page, and every card and button.
+    pub words: Vec<(Rect, String)>,
+    pub cards: Vec<Rect>,
     pub tip: Option<(String, String)>,
     /// What the right button does here.
     pub alt: Option<Cmd>,
@@ -463,7 +473,7 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, spots: vec![], tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, spots: vec![], gold: vec![], over: None, words: vec![], cards: vec![], tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -480,6 +490,10 @@ impl<'a> Canvas<'a> {
     pub fn cover(&mut self, a: f32) {
         self.hot = None;
         self.spots.clear();
+        self.gold.clear();
+        self.words.clear();
+        self.cards.clear();
+        self.over = None;
         self.tip = None;
         self.alt = None;
         self.rect(800., 450., 5000., 3000., INK, a);
@@ -1003,6 +1017,7 @@ impl<'a> Canvas<'a> {
         for (i, row) in v.lines().enumerate() {
             let line = self.art.letters.line(font, sharp, row);
             let pen = vec2(line.wide * (align as f32 + 1.) * -0.5, line.foot + (i as f32 - (rows - 1.) * 0.5) * sharp * 1.2);
+            if cfg!(test) && col[3] > 0.5 { self.words.push((Rect::from_center_size(at + vec2(pen.x + line.wide * 0.5, (i as f32 - (rows - 1.) * 0.5) * sharp * 1.2) * k, vec2(line.wide, sharp * 0.7) * k), row.into())) }
             let screen = |p: Vec2| (p - vec2(800., 450.)) * self.dots + self.view * self.dots * 0.5;
             let start = if still { (screen(at) + pen).round() } else { pen };
             for &(id, gx, gy) in &line.glyphs {
@@ -1079,22 +1094,26 @@ impl<'a> Canvas<'a> {
 
     /// A dark painted card.
     pub fn card(&mut self, x: f32, y: f32, w: f32, h: f32, lit: bool) {
+        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
         self.rect(x + 3., y + 8., w - 8., h - 6., 0x020609, 0.45);
         self.slice("ui/card", CARD, Vec2::splat(190.), (w * 0.24).min(h * 0.3).min(92.), x, y, w, h, if lit { WHITE } else { 0xc9ced0 }, 1.);
     }
     /// A small plain panel for things that appear under the cursor.
     pub fn slab(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
         self.rect(x + 2., y + 5., w + 4., h + 4., 0x020609, 0.4);
         self.rect(x, y, w + 3., h + 3., 0x8f7446, 0.95);
         self.rect(x, y, w, h, 0x0d1c25, 0.985);
         self.glyph(Icon::ShadeTop, x, y - h * 0.25, w, h * 0.5, 0x2a4a52, 0.35);
     }
     pub fn plate(&mut self, x: f32, y: f32, w: f32, h: f32, gold: bool, c: u32) {
+        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
         let name = if gold { "ui/plate-gold" } else { "ui/plate-dark" };
         self.slice(name, PLATE, vec2(230., 0.), 230. * h / PLATE.y, x, y, w, h, c, 1.);
     }
     pub fn button(&mut self, x: f32, y: f32, w: f32, h: f32, label: &str, cmd: Cmd, gold: bool) -> bool {
         let over = self.hit(x, y, w, h, cmd);
+        if gold { self.gold.push(cmd) }
         let y = y - over as i32 as f32 * 2.;
         if over {
             self.glow(x, y, w * 1.25, GOLD, 0.16);
@@ -1229,6 +1248,7 @@ impl Art {
             letters: Letters::new(["Lato-Bold", "Lato-Heavy", "NotoSerifDisplay-Bold"].map(font)),
             rigs: std::fs::read(root.join("rig/figures.bin")).ok().and_then(|f| limb::load(&f)).unwrap_or_default(),
             card: limb::quad(),
+            lost: vec![],
         };
         art.draw("gen/white", 4, 4, |_| 1.);
         art.draw("gen/fade", 4, 64, |p| 0.5 - p.y);

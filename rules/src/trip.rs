@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 /// Layers of the way down. The fourth is the camp, the last is the Elder's.
 pub const LAYERS: usize = 7;
 pub const CAMP: usize = 3;
+/// The land of each layer. The deeper, the stranger the ground.
+pub const PLACE: [usize; LAYERS] = [0, 0, 1, 1, 2, 3, 3];
 /// Flames of the lantern when you start. Every room takes one. Without any it is dark.
 pub const LIGHT: i32 = 4;
 pub const OIL: i32 = 3;
@@ -307,8 +309,7 @@ impl Run {
         pack.extend(idle.into_iter().take(std::mem::take(&mut self.more)));
         let last = self.layer == LAYERS - 1;
         let elder = pack.iter().any(|b| b.id == self.elder).then_some((self.elder, if last { Role::Boss } else if self.layer == 0 { Role::Leaves } else { Role::Plain }));
-        // The deeper, the stranger the ground.
-        let board = Board::make(self.shape, [0, 0, 1, 1, 2, 3, 3][self.layer.min(6)], &mut self.dice);
+        let board = Board::make(self.shape, PLACE[self.layer], &mut self.dice);
         self.shape = board.shape;
         let cast = Cast { board, party: self.people.clone(), pack, elder, dark: self.dark(), seen: self.seen, gentle: self.trip == 1 && self.layer == 0, drowsy: std::mem::take(&mut self.drowsy) };
         let (f, ev) = Fight::new(cast, &mut self.dice);
