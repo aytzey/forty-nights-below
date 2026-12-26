@@ -39,7 +39,7 @@ impl Item {
     pub fn text(&self) -> String {
         match self.slot {
             Slot::Coat => format!("{}.", self.gift.worn()),
-            s => format!("{}: {}.", s.works_on(), self.gift.graft().to_lowercase()),
+            s => { let v = self.gift.graft(); format!("{}: {}{}.", s.works_on(), v[..1].to_lowercase(), &v[1..]) }
         }
     }
 }

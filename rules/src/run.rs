@@ -182,7 +182,7 @@ impl Run {
         match road.goal {
             // The strongest wears the crown.
             Goal::Alpha => {
-                let i = (0..pack.len()).max_by_key(|&i| (pack[i].age, pack[i].max_hp(), std::cmp::Reverse(i))).unwrap_or(0);
+                let i = (0..pack.len()).max_by_key(|&i| (pack[i].age, pack[i].max_hp(), std::cmp::Reverse(pack[i].id))).unwrap_or(0);
                 pack[..=i.min(self.wood.len().saturating_sub(1))].rotate_right(1);
             }
             Goal::Elder => {

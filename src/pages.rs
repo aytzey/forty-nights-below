@@ -273,9 +273,6 @@ pub fn mercy(p: &mut Canvas, g: &Game) {
     p.button(630., 800., 300., 80., "Let it live", Cmd::Judge(true), true);
     p.button(970., 800., 300., 80., "End it", Cmd::Judge(false), false);
 }
-pub fn goal_icon(g: Goal) -> &'static str {
-    ["icons/goal-alpha", "icons/goal-lanterns", "icons/goal-stones", "icons/goal-cage", "icons/goal-elder", "icons/goal-hart"][g as usize]
-}
 /// The first parents of a hunter, oldest first.
 pub fn lineage(tree: &[Hunter], last: &Hunter) -> Vec<Hunter> {
     let mut line = vec![last.clone()];
