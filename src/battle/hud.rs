@@ -50,7 +50,7 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row
     p.rect(800., 1066., 5000., 500., 0x070f14, 0.82);
     let Some(a) = s.turn.filter(|_| !play).or(f.who_acts()).and_then(|id| s.actor(id)) else { return };
     who(p, f, a);
-    let Some(u) = f.find(a.id).filter(|_| s.over.is_none()) else { return };
+    let Some(u) = f.find(a.id) else { return };
     match f.next() {
         Next::You(id) if id == u.id => things(p, g, f, u, play),
         Next::Other(id) if id == u.id && let Some(q) = u.person() => {
@@ -88,7 +88,6 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row: &[Seat]
             p.rect(at.x, at.y, r.s * 0.4 + 3., r.s * 0.4 + 3., 0x04090d, 0.95);
             p.pic(m, at.x, at.y, r.s * 0.4, r.s * 0.4, WHITE, 1.);
         }
-        if p.inside(r.x, r.y, r.s + 6., r.s + 6.) { p.tip = Some((card::called(&a.kind, a.role), if a.man() { format!("{} of {} HP, {} fear.", u.hp.max(0), u.max, u.fear) } else { wish(f, r.id) })) }
     }
     // The light that is left.
     let n = g.run().map_or(0, |r| r.light);

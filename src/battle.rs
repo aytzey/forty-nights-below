@@ -117,10 +117,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // While others act you can look at everybody, but not click.
     let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
     p.over = over;
-    let row = row(f, s);
+    let row = if s.over.is_none() { row(f, s) } else { vec![] };
     let seat = row.iter().find(|r| p.inside(r.x, r.y, r.s + 6., r.s + 6.) && g.menu.is_none()).map(|r| r.id);
     let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat);
-    let since = g.rests(look.or(over.map(|h| h.idx() as u32 + (1 << 30))).unwrap_or(u32::MAX));
+    let since = g.rests(look.or(over.map(|h| h.idx() as u32 + (1 << 30))).unwrap_or(1 << 29) + ((play as u32) << 31));
 
     // ---- your turn: where you can go, and what the skill you hold can do from there
     let me = g.me().filter(|_| play);
@@ -224,11 +224,17 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lie = Lie::Ground;
     if let Some(q) = plan { after(p, g, f, s, q) }
     p.lie = Lie::Page;
-    if s.over.is_none() && (s.round > 0 || play) {
-        plates(p, g, f, s, plan, look);
-        signs(p, g, f, s, plan, look, play);
-    }
+    let shown = s.over.is_none() && (s.round > 0 || play);
+    let places = if shown { plates(p, g, f, s, plan, look) } else { vec![] };
     air_layer(p, s);
+    p.lie = Lie::Page;
+    // While somebody acts the rules are ahead of the picture, so the signs wait.
+    if shown && !s.busy() { signs(p, g, f, s, plan, look, play, &places) }
+    // Whose turn it is.
+    if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none()) {
+        let (at, k) = head(s, a, p.art);
+        wedge(p, at - vec2(0., (24. + 5. * (g.now * 4.).sin()) * k), 34. * k, Vec2::Y, GOLD, 1.);
+    }
     p.lens = (Vec2::ZERO, 1.);
     p.off = Vec2::ZERO;
     p.lie = Lie::Page;
@@ -241,8 +247,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.hot = Some(g.click_from(h, beside(p, h, high)));
     }
     if since > 0.4 && g.refusal.is_none() && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
-    hud(p, g, f, s, play, &row, look);
-    if let Some(u) = look.filter(|_| since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
+    if s.over.is_none() { hud(p, g, f, s, play, &row, look) }
+    if let Some(u) = look.filter(|_| g.look || since > if aim.is_some() || !play { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),
@@ -265,14 +271,15 @@ fn eyes(p: &mut Canvas, fig: &Puppet, a: &Actor, k: f32, t: f32) {
         p.glyph(Icon::Dot, q.x, q.y, 5.5, 5., 0xfff6c0, open);
     }
 }
-/// The card of somebody, on the side of the page where it hides the fewest, and never the one it is about.
+/// The card of somebody, where it hides the fewest, and never the one it is about.
 fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure) {
     let on = f.intent(u.id).map(|n| n.on);
-    let hides = |left: bool| s.units.iter().filter(|a| a.stands()).map(|a| {
-        let x = far(a.at).0.x;
-        if if left { x > 440. } else { x < 1160. } { 0 } else if a.id == u.id { 99 } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3 } else { 1 }
-    }).sum::<i32>();
-    card::card(p, &u.kind, Some((f, u)), if hides(true) < hides(false) { 204. } else { 1396. });
+    let hides = |x: f32| s.units.iter().filter(|a| a.stands()).map(|a| {
+        if (far(a.at).0.x - x).abs() > 240. { 0. } else if a.id == u.id { 99. } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3. } else { 1. }
+    }).sum::<f32>();
+    // Rather at the side of the page than in the middle of it.
+    let x = [(204., 0.), (1396., 0.), (480., 0.6), (1120., 0.6), (800., 0.7)].into_iter().min_by(|a, b| (hides(a.0) + a.1).total_cmp(&(hides(b.0) + b.1))).unwrap().0;
+    card::card(p, &u.kind, Some((f, u)), x);
 }
 /// What the ground does, for whoever wonders.
 fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {

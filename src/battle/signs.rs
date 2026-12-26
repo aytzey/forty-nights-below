@@ -41,13 +41,15 @@ fn soon(f: &Fight) -> Vec<u32> {
     f.queue.iter().copied().skip(1).chain(f.order(f.round + 1)).map(|q| q.id).take_while(|&id| f.find(id).is_some_and(|u| !u.man())).collect()
 }
 /// Everybody's HP at their feet, with what your click takes of it. Below it the fear of your people, beside it what is wrong with them.
-pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>) {
+/// Says where they are and how wide to each side.
+pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>) -> Vec<(Vec2, f32)> {
     let mut all: Vec<(&Actor, Vec2, f32, Vec<String>)> = s.units.iter().filter(|a| a.stands()).map(|a| {
         let icons = f.find(a.id).filter(|u| u.up).map_or(vec![], |u| card::state(f, u).into_iter().map(|w| w.0).filter(|n| a.man() || !n.ends_with("asleep")).collect());
         let half = if a.heavy() { 58. } else { 40. };
         (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 13. * icons.len() as f32, icons)
     }).collect();
-    // Those that touch each other move apart sideways, but stay by their owner.
+    let faces: Vec<Vec2> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); at + vec2(0., 20. * k) }).collect();
+    // Those that touch each other move apart sideways, and none lies on a face, but they stay by their owner.
     let home: Vec<f32> = all.iter().map(|t| t.1.x).collect();
     for _ in 0..8 {
         for i in 0..all.len() {
@@ -58,10 +60,15 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
                 all[i].1.x += by;
                 all[j].1.x -= by;
             }
+            for face in &faces {
+                let (d, need) = (all[i].1 - *face, all[i].2 + 20.);
+                if d.y.abs() < 30. && d.x.abs() < need { all[i].1.x += (need - d.x.abs()) * 0.5 * if d.x < 0. { -1. } else { 1. } }
+            }
         }
         for (t, h) in all.iter_mut().zip(&home) { t.1.x = t.1.x.clamp(h - 46., h + 46.) }
     }
     all.sort_by_key(|t| look == Some(t.0.id));
+    let places = all.iter().map(|t| (t.1, t.2)).collect();
     for (a, at, half, icons) in all {
         let harm = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)).map_or((0, 0), |h| (h.1, h.2));
         let w = (half - 13. * icons.len() as f32) * 2. - 4.;
@@ -74,6 +81,7 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
             if n.ends_with("poisoned") && let Some(u) = f.find(a.id) { p.loud(q.x + 7., q.y + 6., 17., BONE, 1., u.poison) }
         }
     }
+    places
 }
 #[expect(clippy::too_many_arguments)]
 fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32, (low, high): (i32, i32), look: bool) {
@@ -96,7 +104,7 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     part(p, now - low as f32, now, 0xffe9b8, 0.75 + 0.25 * blink);
     part(p, now - high as f32, now - low as f32, 0xffe9b8, 0.25 + 0.15 * blink);
     p.stamp("gen/fade", None, at.x, at.y - h * 0.25, w, h * 0.5, 0., WHITE, 0.22);
-    if u.is_some_and(|u| card::half(u).is_some()) { p.rect(at.x, at.y, 2., h + 4., BONE, 0.9) }
+    if u.is_some_and(|u| card::half(u).is_some()) { for y in [-0.5, 0.5] { p.rect(at.x, at.y + y * h - y * 4., 2., 6., BONE, 1.) } }
     if edge { p.loud(at.x, at.y - 1., 18., blend(CORAL, BONE, 0.4 + 0.6 * beat), 1., "Edge") } else { p.loud(at.x, at.y - 1., if a.heavy() { 23. } else { 20. }, WHITE, 1., hp) }
     if !a.man() { return }
     let fear = u.map_or(0, |u| u.fear);
@@ -108,7 +116,7 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     }
 }
 /// What everybody is up to, over their heads, and the threads to whom it is for. On top of it what your click does to them.
-pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>, play: bool) {
+pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>, play: bool, plates: &[(Vec2, f32)]) {
     let soon = soon(f);
     // With the cursor on something you could do, the signs already show what comes of it.
     let then = plan.map_or(f, |q| &q.then);
@@ -125,8 +133,8 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         let Some(Does::Hits(n)) = does else { continue };
         if f.dark || !play { continue }
         let Some(to) = then.find(n.on) else { continue };
-        let mine = look == Some(a.id) || look == Some(n.on);
-        let k = if mine { 0.95 } else if look.is_some_and(|l| f.find(l).is_some()) { 0.12 } else if soon.contains(&a.id) { 0.65 } else { 0.32 };
+        let mine = g.look || look == Some(a.id) || look == Some(n.on);
+        let k = if mine { 0.95 } else if look.is_some_and(|l| f.find(l).is_some()) { 0.15 } else if soon.contains(&a.id) { 0.75 } else { 0.45 };
         let from = then.find(a.id).map_or(a.at, |u| spot(u.at));
         thread(p, from, spot(to.at), k, g.now);
     }
@@ -134,6 +142,9 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         let (at, k) = head(s, a, p.art);
         let loud = soon.contains(&a.id) || look == Some(a.id);
         let c = vec2(at.x, (at.y - 20. * k).max(128.));
+        // Beside a plate, not on it.
+        let free = |x: f32| !plates.iter().any(|(at, half)| (at.y - c.y).abs() < 27. && (at.x - c.x - x).abs() < half + 34.);
+        let c = c + vec2([0., 30., -30., 60., -60., 85., -85.].into_iter().find(|&x| free(x)).unwrap_or(0.), 0.);
         let c = if new { c - vec2(0., 3. * (g.now * 6.).sin().abs()) } else { c };
         if let Some(d) = does { sign(p, f, a, d, c, loud, new) }
     }
@@ -197,7 +208,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
             if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, "Perhaps to half".into())) }
         },
     }
-    if aim && !sure && q.sight.critical > 0 { lines.push((15., MILK, format!("{}% for double", q.sight.critical))) }
+    if aim && !sure && q.sight.critical > 0 { lines.push((15., MILK, format!("{}% critical", q.sight.critical))) }
     // The parts, quirks and natures that make it work say so.
     let me = f.who_acts();
     let mut fired: Vec<Perk> = vec![];
