@@ -316,7 +316,7 @@ impl Show {
                 if let Some(a) = self.of(id) { a.asleep = still; a.spring = 2. }
                 self.cue(if wet { "pour" } else { "fur" }, 0.5, 1.);
                 // It has only just been told that it sleeps.
-                if wet { self.say(id, "Climbs out", "icons/is-frozen", 0x9fdcff) }
+                if wet { self.say(id, if f.find(id).is_some_and(|u| u.wet) { "Treads water" } else { "Climbs out" }, "icons/is-frozen", 0x9fdcff) }
                 else if !still || !self.floats.iter().any(|x| x.id == id && x.text == "Asleep") { self.say(id, if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY) }
                 0.35
             }
@@ -574,7 +574,8 @@ impl Show {
         // Each kill of a turn rings one note higher.
         self.cue("short-bell", 0.3 + 0.06 * n as f32, LADDER[n - 1]);
         if n > 1 { self.ring(0., at, GOLD, 200. + 50. * n as f32) }
-        if self.next(|e| matches!(e, Event::Burst(_))) { 0.3 } else { 0.14 }
+        // The dark has it before anybody puts a name to it.
+        if pit { 0.4 } else if self.next(|e| matches!(e, Event::Burst(_))) { 0.3 } else { 0.14 }
     }
 
     // ---- the great moments
