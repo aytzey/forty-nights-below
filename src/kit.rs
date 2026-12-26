@@ -42,6 +42,7 @@ pub struct Input {
     pub hit: u32,
     /// Tab or Shift is held.
     pub look: bool,
+    /// The left button or Space is held: things go faster.
     pub left: bool,
     pub left_hit: bool,
     pub right_hit: bool,

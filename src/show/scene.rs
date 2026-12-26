@@ -152,7 +152,8 @@ impl Show {
                 self.marks.push((id, hexes, -0.5));
                 self.close_in(at, 1.3, 0.35, REAR - 0.7);
                 self.shake = 1.1;
-                self.cue("yelp", 0.8, 0.5);
+                // Its own voice, as deep as it goes.
+                if let Some(cry) = f.unit(id).map(|u| voice(&u.hunter, Mood::Call)) { self.cue(cry.0, 0.9, cry.1 * 0.62) }
                 self.cue("nightfall", 0.6, 0.8);
                 for o in self.units.iter_mut().filter(|o| o.id() != id) { o.glance(at, REAR) }
                 self.hero.glance(at, REAR);

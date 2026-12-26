@@ -159,7 +159,6 @@ pub(super) fn air_layer(p: &mut Canvas, s: &Show) {
         p.lie = Lie::Page;
         p.pic("gen/glow", 800., 226., 1500., 210., INK, 0.75 * a);
         p.whisper(800., 214. + 10. * (1. - span(t, 0.35, 0.4)), 52., GOLD, a, word);
-        p.whisper(800., 262., 22., BONE, a * span(t, 0.7, 0.3), "Hunt on, or go home whenever you like.");
         p.lens = lens;
     }
 }

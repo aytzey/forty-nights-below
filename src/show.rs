@@ -1202,6 +1202,8 @@ impl Show {
                 self.say(p - vec2(0., 40.), match way { Way::Slam => "Too heavy", Way::Fire => "Fireproof", Way::Kin => "Out of reach", _ => "Immune" }, TEAL, 26.);
                 self.cue("shell", 0.5, 0.8);
                 self.cue("anvil", 0.22, 0.7);
+                // Somebody taught it that, and it is pleased with itself.
+                if f.unit(id).is_some_and(|u| [u.hunter.gift, u.hunter.second].contains(&Some(way.gift()))) { self.cry(id, Mood::Happy, 0.18) }
                 if self.night { 0.25 } else { 0.12 }
             }
             Event::Come(id, h) => {
@@ -1221,6 +1223,8 @@ impl Show {
                 self.puff(fx::DUST, half, (90., 190.), 0.5, 0., 0.4);
                 self.cue("swish", 0.5, 0.55);
                 self.cue("leave", 0.4, 1.);
+                // The ground hums once all of them are there.
+                if !matches!(self.queue.front(), Some(Event::Come(..))) { self.cue("sars", 0.5, 0.6) }
                 self.cry(id, Mood::Call, 0.45);
                 0.3
             }
@@ -1337,7 +1341,7 @@ impl Show {
             }
             Event::Drain(n) => {
                 let p = self.head(Who::Hero);
-                self.say(p, format!("-{n} AP next turn"), 0xcdb0ff, 23.);
+                self.say(p, format!("{} less next turn", crate::battle::flames(n)), 0xcdb0ff, 23.);
                 self.burst(self.hero.at + middle, 12, 170., &[0xcf86f0, 0xe3b6ff], -40.);
                 0.18
             }

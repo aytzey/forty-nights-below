@@ -113,7 +113,7 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
             p.badge(skill_icon(s), sx, 746., 68., if on { WHITE } else { 0x98a0a8 });
             p.center(sx, 794., 17., if on { MILK } else { GRAY }, s.name());
             if p.inside(sx, 746., 74., 74.) {
-                p.tip = Some((s.name().into(), format!("{} AP. {}", s.cost(), s.text())));
+                p.tip = Some((s.name().into(), format!("{}. {}", crate::battle::flames(s.cost()), s.text())));
             }
         }
     }
@@ -510,12 +510,12 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.card(800., 450., 1080., 780., true);
             p.title(800., 128., 44., BONE, "How to play");
             let rows = [
-                ("ui/gem", "3 action points a turn. A step costs 1, a skill 1 or 2, a kill gives 1 back."),
+                ("ui/gem", "Three flames a turn. A step costs one, a skill one or two, and a kill gives one back."),
                 ("", "Red hexes are hit when you end your turn. Push a beast into one."),
-                ("icons/swift", "Every kill teaches the wood. A child is born that knows the answer."),
+                ("icons/swift", "What you did to it last is what its child knows. That can't hurt it any more."),
                 ("icons/young", "Whoever you leave alive grows up and has the children."),
-                ("icons/shell", "Every trait has a weak spot. Hit it there, and it hurts double."),
-                ("icons/boots", "Go home when you like. Reach the goal first, and the prize is yours."),
+                ("icons/shell", "Look at them: most have a weak spot too. Hit it there, and it hurts double."),
+                ("icons/boots", "The way home opens once you have done what you came for."),
                 ("goods/part-0", "Three parts of a kind make something to wear."),
                 ("icons/elder", "Every fifth hunt is an Elder's. Your third fall is the last."),
             ];

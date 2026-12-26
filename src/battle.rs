@@ -5,7 +5,7 @@ use nights_rules::*;
 mod air;
 use air::*;
 mod hud;
-pub use hud::{END, bar};
+pub use hud::{END, bar, flames};
 use hud::*;
 pub mod scene;
 mod worn;
@@ -427,8 +427,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             (None, Some(_)) if foes.contains(&h) => Some(Cmd::Use(0, h)),
             (None, None) if f.sleeper() == Some(h) => Some(if foes.contains(&h) { Cmd::Use(0, h) } else { Cmd::No("Let it sleep, or come closer.") }),
             (None, Some(u)) => Some(Cmd::No(match () {
-                _ if !f.ready(0) => "Not enough action points.",
+                _ if !f.ready(0) => "Not enough flames.",
                 _ if u.at.dist(f.at) > f.skills()[0].range() => "Out of reach.",
+                _ if u.at.dist(f.at) == 1 => "Too close. Step back first.",
                 _ => "Something is in the way.",
             })),
             _ if reach.iter().any(|r| r.0 == h) => Some(Cmd::Walk(h)),

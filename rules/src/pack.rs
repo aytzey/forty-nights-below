@@ -51,7 +51,7 @@ impl Way {
     }
     /// How somebody died of it.
     pub fn told(self) -> &'static str {
-        ["was shot from afar", "was struck down up close", "was slammed", "was burnt", "was killed by its own kind", "was poisoned"][self as usize]
+        ["was shot from afar", "was struck down up close", "was slammed", "was burnt", "was killed by another beast", "was poisoned"][self as usize]
     }
 }
 impl Gift {
@@ -86,7 +86,7 @@ impl Gift {
     }
     /// What it does for one of your skills.
     pub fn graft(self) -> &'static str {
-        ["Costs 1 AP less, once a turn", "Blocks 2", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
+        ["Costs a flame less, once a turn", "Blocks 2", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
     }
     /// What it does for you.
     pub fn worn(self) -> &'static str {

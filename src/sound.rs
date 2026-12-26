@@ -270,6 +270,15 @@ mod tests {
         let missing: Vec<&str> = cues.chain(night).chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
     }
+    /// Whatever the wood does to you or with you, you hear it.
+    #[test]
+    fn nothing_big_happens_in_silence() {
+        let source = [include_str!("show.rs"), include_str!("show/scene.rs")].concat();
+        for e in ["Rear", "Great", "Come", "Glance", "Rouse", "Dark"] {
+            let arms: Vec<&str> = source.split(&format!("\n            Event::{e}(")).skip(1).map(|a| a.split("\n            Event::").next().unwrap()).collect();
+            assert!(arms.iter().any(|a| a.contains("cue(") || a.contains("cry(")), "{e}");
+        }
+    }
     /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.
     #[test]
     fn every_file_can_be_played_and_no_loop_clicks() {
