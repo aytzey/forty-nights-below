@@ -19,6 +19,8 @@ const WALK: f32 = 9.;
 const HOP: f32 = 0.24;
 /// A sound, how loud and how fast.
 pub type Cue = (&'static str, f32, f32);
+/// Damage from which on a number is larger than all others.
+const GREAT: i32 = 15;
 /// The strings of the music: D, F, G, A, C, D. What belongs together climbs them.
 const LADDER: [f32; 6] = [1., 1.189, 1.335, 1.498, 1.782, 2.];
 
@@ -53,6 +55,8 @@ enum Late {
     Ice(Hex),
     /// HP and most HP of somebody who has become somebody else.
     Grow(u32, i32, i32),
+    /// It sees what it has done to one of its own, over there.
+    Gape(u32, Vec2),
 }
 /// Somebody pushed who is about to hit something.
 struct Slam {
@@ -60,6 +64,30 @@ struct Slam {
     crash: Crash,
     to: Vec2,
     dir: Vec2,
+}
+
+/// Seconds of nothing before the name of a trick, and until the fight goes on.
+const HUSH: f32 = 0.5;
+const STAMP: f32 = 1.2;
+/// A trick that has just been found: its name stands over the board.
+pub struct Stamp {
+    pub ruse: Ruse,
+    pub who: Kind,
+    pub age: f32,
+}
+
+/// The name of a trick comes when everything it did has been seen: behind the falls and pushes, before the next deed.
+fn told(events: Vec<Event>) -> Vec<Event> {
+    let (mut all, mut names) = (vec![], vec![]);
+    for e in events {
+        // Whoever is lured through thorns gets its name before it walks.
+        let walks = matches!(names.last(), Some(Event::Ruse(Ruse::Feint, _)));
+        let next = match e { Event::Walk(..) => !walks, _ => matches!(e, Event::Round(_) | Event::Turn(_) | Event::Cast(..) | Event::Swap(..) | Event::Set(..) | Event::Runs(_) | Event::Changes(..) | Event::Gone(_) | Event::Skips(_) | Event::Over(_)) };
+        if next { all.append(&mut names) }
+        if matches!(e, Event::Ruse(..)) { names.push(e) } else { all.push(e) }
+    }
+    all.append(&mut names);
+    all
 }
 
 pub struct Show {
@@ -78,6 +106,16 @@ pub struct Show {
     pub pops: Vec<Pop>,
     pub words: Vec<Word>,
     slam: Option<Slam>,
+    pub stamp: Option<Stamp>,
+    /// Tricks that have had their stamp in this fight.
+    found: Vec<Ruse>,
+    /// Seconds since you could last do something, great moments seen since then, and how this one hurries: at once, and with each second.
+    waited: f32,
+    seen: Vec<std::mem::Discriminant<Event>>,
+    haste: (f32, f32),
+    /// Everybody this blow has touched so far, and how many bodies and walls its push has run into.
+    cast: Vec<u32>,
+    row: usize,
     /// The rock that was hit last: where, which way, how long ago.
     pub jolt: (Vec2, Vec2, f32),
     /// Whose blow is landing, and how that looks.
@@ -115,6 +153,8 @@ pub struct Show {
     /// The ground as the eye knows it.
     pub tiles: Vec<Tile>,
     pub flames: Vec<Hex>,
+    /// Stakes that have come up, and how long ago.
+    pub stakes: Vec<(Hex, f32)>,
     /// Whose turn the picture is at, and the round.
     pub turn: Option<u32>,
     pub round: i32,
@@ -127,33 +167,42 @@ pub struct Show {
 impl Show {
     pub fn new(f: &Fight) -> Self {
         let mut s = Self {
-            units: vec![], queue: default(), wait: 0., stop: 0., rush: false, floats: vec![], bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], pops: vec![], words: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.),
+            units: vec![], queue: default(), wait: 0., stop: 0., rush: false, floats: vec![], bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], pops: vec![], words: vec![], slam: None, stamp: None, found: f.ruses.iter().map(|r| r.0).collect(), waited: 0., seen: vec![], haste: (1., 0.), cast: vec![], row: 0, jolt: (Vec2::ZERO, Vec2::ZERO, 9.),
             striker: None, look: deeds::PLAIN, chain: 0, met: vec![], kills: 0, focus: (None, None, 0.), lone: (0, 0.), coin: None, graves: vec![], later: vec![], veil: 0., night: 0., calm: false, cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1.,
-            eye: vec2(800., 300.), push: Dolly { from: (Vec2::ZERO, 1.), to: (Vec2::ZERO, 1.), rise: 1., hold: 0., age: 9. }, shake: 0., dusk: 0., tiles: vec![], flames: vec![], turn: None, round: 0, since: 0., over: None, sounds: vec![], dice: Dice(7),
+            eye: vec2(800., 300.), push: Dolly { from: (Vec2::ZERO, 1.), to: (Vec2::ZERO, 1.), rise: 1., hold: 0., age: 9. }, shake: 0., dusk: 0., tiles: f.board.tiles.clone(), flames: vec![], stakes: vec![], turn: None, round: 0, since: 0., over: None, sounds: vec![], dice: Dice(7),
         };
         s.sync(f);
         s
     }
     /// Makes the picture agree with the rules, whatever was or wasn't played.
     fn sync(&mut self, f: &Fight) {
-        self.units.retain(|a| a.gone.is_some_and(|g| g.1 < 1.6) || f.find(a.id).is_some_and(|u| u.up));
+        self.units.retain(|a| a.lies && f.find(a.id).is_some_and(|u| !u.up && !u.away) || a.gone.is_some_and(|g| g.1 < 1.6) || f.find(a.id).is_some_and(|u| u.up));
+        for u in f.units.iter().filter(|u| u.man() && !u.up && !u.away) {
+            if !self.units.iter().any(|a| a.id == u.id) { self.units.push(Actor { hp: 0, gone: Some((true, 9.)), lies: true, tilt: 1., ..Actor::new(u) }) }
+        }
         for u in f.units.iter().filter(|u| u.up) {
             if !self.units.iter().any(|a| a.id == u.id && a.stands()) { self.units.push(Actor::new(u)) }
             let a = self.units.iter_mut().find(|a| a.id == u.id && a.stands()).unwrap();
             (a.hex, a.hp, a.max_hp, a.kind, a.role, a.asleep) = (u.at, u.hp, u.max, u.kind, u.role, u.asleep);
             (a.ails, a.runs, a.winding, a.bloom) = (actor::ails(u), u.runs.is_some(), u.watch, None);
+            a.flies = u.flies();
             (a.marks, a.fear) = (crate::card::state(f, u).into_iter().map(|w| w.0).collect(), u.fear);
             if a.path.is_empty() { a.at = spot(u.at) }
         }
-        self.graves = f.units.iter().filter(|u| u.man() && !u.up && !u.away).map(|u| spot(u.at)).collect();
+        self.graves = f.units.iter().filter(|u| u.person().is_some_and(|p| p.dead)).map(|u| spot(u.at)).collect();
         self.tiles.clone_from(&f.board.tiles);
         self.flames = Hex::all().filter(|h| f.fire[h.idx()] > 0).collect();
         (self.round, self.rush) = (f.round, false);
         if f.over.is_none() { self.turn = f.who_acts() }
+        if !matches!(f.next(), Next::Other(_)) { self.waited = 0.; self.seen.clear() }
         if self.over.is_none() { self.over = f.over.map(|o| (o, 0.)) }
     }
     pub fn play(&mut self, events: Vec<Event>) {
-        self.queue.extend(events);
+        self.queue.extend(told(events));
+    }
+    /// Before the first round stakes come up where you want them.
+    fn arrange(&mut self, f: &Fight) {
+        for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Thorn) { self.stake(h); }
     }
     pub fn busy(&self) -> bool {
         // While the camera is close the cursor points at something else than it seems to. Once it is over, nobody has to wait for whoever still walks.
@@ -175,7 +224,7 @@ impl Show {
     /// Who is drawn over whom: from back to front, but whoever this moment is about stands before everybody.
     pub fn depth(&self, a: &Actor) -> f32 {
         let (hit, by, left) = self.focus;
-        a.at.y + if self.lone.1 > 0. && self.lone.0 == a.id { 3000. } else if left <= 0. { 0. } else if hit == Some(a.id) { 2000. } else if by == Some(a.id) { 1000. } else { 0. }
+        a.at.y + if self.lone.1 > 0. && self.lone.0 == a.id { 3000. } else if a.lies { -40. } else if left <= 0. { 0. } else if hit == Some(a.id) { 2000. } else if by == Some(a.id) { 1000. } else { 0. }
     }
     /// Where the light is while it is dark all round.
     pub fn light(&self) -> Vec2 {
@@ -183,7 +232,7 @@ impl Show {
     }
     /// How much light somebody gets while it is dark around the others.
     pub fn glare(&self, a: &Actor) -> f32 {
-        if self.focus.2 > 0. && [self.focus.0, self.focus.1].contains(&Some(a.id)) || self.lone.0 == a.id { 1. } else { 1. - 0.75 * self.veil.max(self.night) }
+        if self.stamp.is_some() && self.cast.contains(&a.id) || self.focus.2 > 0. && [self.focus.0, self.focus.1].contains(&Some(a.id)) || self.lone.0 == a.id { 1. } else { 1. - 0.75 * self.veil.max(self.night) }
     }
     /// A click hurries whatever plays.
     pub fn skip(&mut self) {
@@ -299,16 +348,20 @@ impl Show {
         self.floats.retain(|f| f.id != id || f.sum == 0);
         let sum = old + n;
         let px = (38. + 3.5 * sum.abs().min(10) as f32) * if big { 1.25 } else { 1. };
-        self.floats.push(Float { id, sum, at, line: 0, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life: 1.1 });
+        // What only a beast does to a beast, or a friend to one that is held, looks like it.
+        let (px, life) = if sum <= -GREAT { (px * 1.35, 1.4) } else { (px, 1.1) };
+        self.floats.push(Float { id, sum, at, line: 0, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
         let Some(a) = self.actor(id) else { return };
-        let at = a.at;
-        // One above the other, so that none hides another.
-        let first = if self.pops.iter().any(|x| x.id == id && x.age < Pop::LIFE) { 3 } else { 0 };
-        let line = (first..).find(|&n| !self.floats.iter().any(|x| x.id == id && x.sum == 0 && x.line == n)).unwrap();
+        let (at, line) = (a.at, self.line(id));
         self.floats.push(Float { id, sum: 0, at, line, go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
+    }
+    /// Where the next word over somebody has room: one above the other, so that none hides another.
+    fn line(&self, id: u32) -> usize {
+        let first = if self.pops.iter().any(|x| x.id == id && x.age < Pop::LIFE) { 3 } else { 0 };
+        (first..).find(|&n| !self.floats.iter().any(|x| x.id == id && x.sum == 0 && x.line == n)).unwrap()
     }
     /// The word of a great moment.
     fn word(&mut self, secs: f32, id: u32, text: impl Into<String>, col: u32, px: f32, life: f32) {
@@ -322,9 +375,21 @@ impl Show {
 
     // ---- the clock
     pub fn update(&mut self, dt: f32, f: &Fight) {
-        let dt = if self.rush { dt * 5. } else { dt };
+        if f.round == 0 { self.arrange(f) }
+        let dt = dt * if self.rush { 5. } else { self.tempo() };
         let n = (dt / 0.034).ceil().max(1.);
         for _ in 0..n as usize { if self.step(dt / n, f) { self.sync(f) } }
+    }
+    /// How fast it goes. Nobody waits long for his turn: after three seconds everything hurries, more each second, but great moments less.
+    fn tempo(&self) -> f32 {
+        self.haste.0 * (1. + self.haste.1 * (self.waited - 3.).clamp(0., 8.))
+    }
+    /// The second time before your turn a great moment is no news, and takes half as long.
+    fn hasten(&mut self, e: &Event) {
+        let kind = std::mem::discriminant(e);
+        let great = matches!(e, Event::Changes(..) | Event::Edge(_) | Event::Coin(..) | Event::Down(_) | Event::Breaks(_) | Event::Rises(_) | Event::Up(_) | Event::Gone(_) | Event::Runs(_) | Event::Skips(_));
+        self.haste = (if self.seen.contains(&kind) { 1.8 } else { 1. }, if great || matches!(e, Event::Ruse(..)) { 0.3 } else { 0.45 });
+        if great { self.seen.push(kind) }
     }
     /// True when everything has been told and the picture may be compared with the rules.
     fn step(&mut self, dt: f32, f: &Fight) -> bool {
@@ -333,7 +398,7 @@ impl Show {
         let slow = if self.stop > 0. { 0. } else { dt };
         self.stop -= dt;
         self.wait = (self.wait - slow).max(0.);
-        while self.wait <= 0. && !self.travelling() && let Some(e) = self.queue.pop_front() { self.wait = self.begin(e, f) }
+        while self.wait <= 0. && !self.travelling() && let Some(e) = self.queue.pop_front() { self.hasten(&e); self.wait = self.begin(e, f) }
         self.units.iter_mut().for_each(|u| u.update(slow, dt));
         self.live(dt, slow, was);
         was && !self.busy()
@@ -341,6 +406,15 @@ impl Show {
     /// Everything that isn't an event: camera, feet, whatever flies, and beasts that can't stand still.
     fn live(&mut self, dt: f32, slow: f32, busy: bool) {
         self.since += dt;
+        if busy { self.waited += dt / self.tempo() }
+        // Before the name of a trick everything stands still, sparks and numbers too. Only the camera goes home.
+        let hush = self.stamp.as_ref().is_some_and(|s| s.age < HUSH);
+        let real = if hush { 0. } else { dt };
+        if let Some(s) = &mut self.stamp { s.age += dt }
+        self.stamp = self.stamp.take().filter(|s| s.age < STAMP + 0.25);
+        for a in self.units.iter_mut().filter(|a| a.stands()) {
+            a.deep = if self.tiles[a.hex.idx()] == Tile::Water && !a.flies && !a.travelling() { 0.36 } else { 0. };
+        }
         for _ in 0..2 {
             let h = dt * 0.5;
             self.cam_v -= (self.cam * 900. + self.cam_v * 30.) * h;
@@ -356,13 +430,15 @@ impl Show {
         self.eye = p.from.0.lerp(p.to.0, k);
         let to = |now: &mut f32, goal: f32, up: f32, down: f32| *now += (goal - *now) * (1. - (-dt * if goal > *now { up } else { down }).exp());
         let foe = busy && self.turn.and_then(|id| self.actor(id)).is_some_and(|a| !a.man());
-        let gloom = if self.held() && self.lone.1 <= 0. { 0.42 } else { 0. };
+        let gloom = if self.lone.1 > 0. { 0. } else if self.stamp.as_ref().is_some_and(|s| s.age < STAMP) { 0.6 } else if self.held() { 0.42 } else { 0. };
         to(&mut self.veil, gloom, 13., 6.);
         to(&mut self.night, if self.lone.1 > 0. { 1. } else { 0. }, 9., 5.);
         to(&mut self.dusk, foe as i32 as f32, 24., 9.);
         self.focus.2 -= dt;
         self.lone.1 -= dt;
-        self.shake = (self.shake - dt * 2.6).max(0.);
+        self.shake = (self.shake - real * 2.6).max(0.);
+        // They stand until it begins. In the fight you look at bodies, and the ground says thorns.
+        for s in &mut self.stakes { s.1 += if self.round == 0 { dt.min((0.7 - s.1).max(0.)) } else { dt } }
         self.jolt.2 += dt;
         if let Some(c) = &mut self.coin { c.2 += slow }
         self.coin = self.coin.filter(|c| c.2 < 1.3);
@@ -373,7 +449,7 @@ impl Show {
         let mut due = vec![];
         self.later = std::mem::take(&mut self.later).into_iter().filter_map(|(t, l)| if t <= slow { due.push(l); None } else { Some((t - slow, l)) }).collect();
         for l in due { self.arrive(l) }
-        self.floats.retain_mut(|x| { x.age += dt; x.age < x.life });
+        self.floats.retain_mut(|x| { x.age += real; x.age < x.life });
         self.words.retain_mut(|x| { x.age += dt; x.age < x.life });
         self.pops.retain_mut(|x| { x.age += slow; x.age < Pop::LIFE });
         // The newest of a chain stands over the body, the others make room to the left.
@@ -383,8 +459,8 @@ impl Show {
             x.x += (-84. * newer as f32 - x.x) * (1. - (-slow * 22.).exp());
         }
         self.bolts.retain_mut(|x| { x.age += slow; x.age < x.life });
-        self.rings.retain_mut(|x| { x.age += dt; x.age < 0.5 });
-        self.puffs.retain_mut(|x| { x.age += dt; x.age < x.life });
+        self.rings.retain_mut(|x| { x.age += real; x.age < 0.5 });
+        self.puffs.retain_mut(|x| { x.age += real; x.age < x.life });
         self.bits.retain_mut(|x| {
             x.age += slow;
             if x.age < 0. { return true }
@@ -426,6 +502,17 @@ impl Show {
                 self.tiles[h.idx()] = Tile::Ice;
                 self.flames.retain(|&o| o != h);
                 self.puff(fx::ICE, spot(h) - vec2(0., 16.), (60., 130.), 0.7, 0., 0.35);
+            }
+            Late::Gape(id, at) => {
+                let Some(a) = self.of(id).filter(|a| a.stands()) else { return };
+                a.act(&[(0., Pose::Call), (0.4, Pose::Rest)]);
+                a.hop(20.);
+                a.glance(at, 1.);
+                a.lean(&[(0., (a.at - at).normalize_or_zero() * 22., 22.), (0.45, Vec2::ZERO, 8.)]);
+                let at = a.at;
+                self.floats.retain(|x| x.id != id || x.sum != 0);
+                self.floats.push(Float { id, sum: 0, at, line: 0, go: Vec2::ZERO, text: "!".into(), icon: None, half: false, col: BONE, px: 72., age: 0., life: 0.8 });
+                self.cry(id, Mood::Call, 0.22);
             }
             Late::Grow(id, hp, max) => if let Some(a) = self.of(id) { (a.hp, a.max_hp) = (hp, max) },
         }

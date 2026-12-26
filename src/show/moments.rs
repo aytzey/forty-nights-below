@@ -38,7 +38,8 @@ impl Show {
                 let fresh = self.floats.iter().filter(|x| self.actor(x.id).is_some_and(Actor::man)).map(|x| READ - x.age).fold(0., f32::max);
                 if fresh > 0. { self.queue.push_front(e); return fresh }
                 (self.turn, self.since, self.rush) = (Some(id), 0., false);
-                (self.chain, self.kills) = (0, 0);
+                (self.chain, self.kills, self.row) = (0, 0, 0);
+                self.cast.clear();
                 self.part();
                 let Some(a) = self.actor(id).filter(|a| !a.man()) else { return 0. };
                 // The rules have no event for whoever stays where it is.
@@ -109,8 +110,9 @@ impl Show {
             }
             Event::Edge(id) => self.edge(id),
             Event::Coin(id, held) => self.toss(id, held),
+            Event::Die(id) if self.actor(id).is_some_and(Actor::man) => self.lose(id),
             Event::Die(id) => self.die(id),
-            Event::Down(id) => self.lose(id),
+            Event::Down(id) => self.down(id),
             Event::Up(id) => {
                 let Some(a) = self.of(id) else { return 0. };
                 // It lies there. Then the other heart begins.
@@ -270,6 +272,7 @@ impl Show {
             }
             Event::Asleep(id) => {
                 if let Some(a) = self.of(id) { a.asleep = true; a.spring = -1.6 }
+                self.cast.push(id);
                 self.cue("ruh", 0.4, 0.7);
                 self.ail(id, "Asleep", "icons/is-asleep", FEAR, |e| matches!(e, Event::Asleep(_)))
             }
@@ -319,8 +322,8 @@ impl Show {
             }
             // Nobody cheers when one of them got away.
             Event::Over(won) => self.end(won, won && !f.units.iter().any(|u| u.away)),
-            Event::Ruse(r, id) => { self.word(0., id, r.name(), GOLD, 60., 1.2); self.cue("zafer", 0.5, 1.); 0.5 }
-            Event::Stake(h) => { self.tiles[h.idx()] = Tile::Thorn; self.cue("dig", 0.5, 1.); 0.2 }
+            Event::Ruse(r, id) => self.name(r, id, f),
+            Event::Stake(h) => self.stake(h),
         }
     }
 
@@ -336,6 +339,9 @@ impl Show {
         let falls = self.queue.iter().take(3).any(|e| matches!(e, Event::Die(d) | Event::Down(d) | Event::Up(d) if *d == id));
         // The one it hits, and the ones it hits too.
         let first = !self.floats.iter().any(|x| x.sum < 0 && x.age < 0.1);
+        // Nobody is as hard on a beast as another beast.
+        let kin = crit && by.and_then(|b| self.actor(b)).is_some_and(|b| !b.man()) && self.actor(id).is_some_and(|a| !a.man());
+        self.cast.push(id);
         let Some(a) = self.of(id) else { return 0. };
         let foe = !a.man();
         let dir = from.map_or(vec2(0., -0.3), |p| (a.at - p).normalize_or_zero());
@@ -381,12 +387,18 @@ impl Show {
         if foe {
             self.shed(0., at, dir, stuff, 4 + hard as usize, 250. + 20. * hard, 21.);
             self.cue(sound, 0.42, 1.);
-            if !falls { self.cry(id, Mood::Hurt, 0.32) }
+            if !falls || kin { self.cry(id, Mood::Hurt, if kin { 0.7 } else { 0.32 }) }
         } else {
             self.burst(at + MIDDLE, 9 + hard as usize, 240., &[CORAL, 0xffd2b8], 420.);
             self.cry(id, Mood::Hurt, 0.34);
         }
         self.kick(dir, if foe { 5. } else { 9. } + hard);
+        if kin {
+            if !self.calm { self.stop = self.stop.max(0.18) }
+            self.shake = self.shake.max(0.7);
+            // It meant somebody else.
+            if let Some(b) = by.filter(|_| !self.later.iter().any(|l| matches!(l.1, Late::Gape(..)))) { self.later.push((0.3, Late::Gape(b, at))) }
+        }
         // A blow, the shove it gives and everybody it hits are one moment. Before a great one there is a breath.
         match self.queue.front() {
             Some(Event::Shove(..) | Event::Die(_) | Event::Down(_) | Event::Wakes(_)) => 0.,
@@ -412,6 +424,7 @@ impl Show {
         let (end, far) = (*way.last().unwrap(), way.len() - 1);
         let by = self.striker.map(|s| self.at(s.0));
         let tossed = self.striker.is_some_and(|s| s.1 == Deed::Skill(Skill::Heave)) && far > 0;
+        self.cast.push(id);
         let Some(a) = self.of(id) else { return 0. };
         let (was, face, to) = (a.at, a.look, spot(end));
         // Whoever can't be moved is only pressed against what is behind it.
@@ -442,16 +455,21 @@ impl Show {
         a.lean(&[(0.02, Vec2::ZERO, 11.)]);
         (a.stretch, a.spring) = (-0.16, -1.5);
         let touch = s.to + s.dir * 60.;
+        // Each body of a row falls against the next a little higher, like stones on a board.
+        self.row += 1;
+        let up = 1. + 0.16 * (self.row - 1).min(4) as f32;
         match s.crash {
             Crash::Water => {
                 self.splash(s.to);
-                self.kick(vec2(0., 1.), 6.);
+                self.ring(0., s.to, 0x9fdcff, 260.);
+                self.ring(0.14, s.to, 0x9fdcff, 340.);
+                self.kick(vec2(0., 1.), 8.);
                 self.weigh(s.to, false);
             }
             // The dark closes over it.
             Crash::Pit => {
-                self.puff(SMOKE, s.to - vec2(0., 30.), (90., 240.), 1., 0., 0.6);
-                self.burst(s.to, 14, 170., &[0x2a3b4a, 0x6d8aa0], 500.);
+                self.puff_in(0.26, SMOKE, s.to - vec2(0., 10.), (70., 190.), 0.8, 0., 0.6);
+                self.burst_in(0.26, s.to, 14, 170., &[0x2a3b4a, 0x6d8aa0], 500.);
                 self.cue("pit", 0.7, 1.);
             }
             Crash::Free => {
@@ -472,9 +490,15 @@ impl Show {
                 } else {
                     self.shed(0., touch, -s.dir, BARK, 6, 280., 17.);
                 }
-                self.cue("slam", 0.8, if body.is_some() { 0.85 } else { 1. });
+                self.cue("slam", 0.8, if body.is_some() { 0.85 } else { 1. } * up);
                 self.kick(s.dir, 11.);
-                self.weigh(touch, body.is_some());
+                self.weigh(touch, true);
+                // A wall doesn't give.
+                if body.is_none() {
+                    self.cue("stone", 0.5, 0.9);
+                    self.shake = self.shake.max(0.6);
+                    if !self.calm { self.stop = self.stop.max(0.14) }
+                }
             }
         }
     }
@@ -501,13 +525,13 @@ impl Show {
         a.hp = 0;
         // It burns away once it lies there.
         let old = a.heavy();
-        a.gone = Some((true, if pit { 0.3 } else if old { -1.7 } else { -0.24 }));
+        a.gone = Some((true, if pit { -0.2 } else if old { -1.7 } else { -0.24 }));
         a.act(if old { &[(0., Hurt), (0.3, Call), (0.65, Down)] } else { &[(0., Hurt), (0.2, Down)] });
         a.spring = -2.4;
         let (at, face, wild) = (a.at, a.look, a.beast().and_then(|b| b.wild));
         if pit {
-            // Straight down.
-            a.travel([a.at + vec2(0., 60.)], 0.5, 0.);
+            // Straight down, and the edge closes over it.
+            a.deep = 2.;
             a.act(&[(0., Hurt)]);
         } else if let Some(from) = from.filter(|_| !slammed && !old) {
             // The blow carries it off its feet, but never out of the picture.
@@ -554,6 +578,37 @@ impl Show {
     }
 
     // ---- the great moments
+    /// Something with a name has happened. The first time in a fight nothing moves for half a second, then the name stands over the board.
+    /// After that it is only a word over whoever did it.
+    fn name(&mut self, r: Ruse, id: u32, f: &Fight) -> f32 {
+        if self.found.contains(&r) {
+            if self.floats.iter().any(|x| x.id == id && x.text == r.name()) { return 0. }
+            self.say(id, r.name(), crate::icon::ruse(r), GOLD);
+            self.cue("turned", 0.3, 1.);
+            return 0.1;
+        }
+        self.found.push(r);
+        let Some(who) = f.find(id).map(|u| u.kind) else { return 0. };
+        self.cast.push(id);
+        // The click before was meant for the blow. The next one hurries this.
+        (self.rush, self.stop) = (false, HUSH);
+        self.push.age = self.push.age.max(self.push.rise + self.push.hold);
+        self.stamp = Some(Stamp { ruse: r, who, age: 0. });
+        self.cue("heart", 0.35, 1.);
+        self.cue_in(0.01, "zafer", 0.6, 1.);
+        self.later.push((0.01, Late::Shake(0.5)));
+        STAMP - HUSH
+    }
+    /// Three stakes come up out of the ground, crossed, and thorns with them.
+    pub(super) fn stake(&mut self, h: Hex) -> f32 {
+        if self.tiles[h.idx()] == Tile::Thorn { return 0. }
+        self.tiles[h.idx()] = Tile::Thorn;
+        self.stakes.push((h, 0.));
+        self.puff(DUST, spot(h) + vec2(0., 10.), (70., 170.), 0.5, 0., 0.45);
+        self.shed(0., spot(h) + vec2(0., 20.), vec2(0., -1.), BARK, 7, 260., 15.);
+        self.cue("dig", 0.6, 1.);
+        0.3
+    }
     /// The Elder of this wood steps up before anything else happens.
     fn enter(&mut self) -> f32 {
         let Some(a) = self.units.iter_mut().find(|a| a.heavy()) else { return 0.05 };
@@ -636,6 +691,8 @@ impl Show {
     /// Hurt on the Edge. The lamp flickers.
     fn toss(&mut self, id: u32, held: bool) -> f32 {
         const FLICKER: f32 = 0.6;
+        // Hit again at once: only the last flicker counts.
+        if self.queue.iter().take_while(|e| !matches!(e, Event::Cast(..) | Event::Turn(_) | Event::Round(_))).any(|e| matches!(e, Event::Coin(o, _) if *o == id)) { return 0. }
         let Some(a) = self.of(id) else { return 0. };
         a.act(&[(0., Down), (if held { FLICKER } else { 9. }, Rest)]);
         let at = a.at;
@@ -654,6 +711,23 @@ impl Show {
         self.burst_in(FLICKER, at - vec2(0., 210.), 20, 200., &[GOLD, BONE, 0xffb04a], -60.);
         self.word(FLICKER, id, "Holds on", GOLD, 56., 1.);
         FLICKER + 0.5
+    }
+    /// Out of this fight. The knees give way, then all of the body: it lies there and breathes.
+    fn down(&mut self, id: u32) -> f32 {
+        const KNEES: f32 = 0.42;
+        let Some(a) = self.of(id) else { return 0. };
+        a.hp = 0;
+        (a.gone, a.lies, a.deep) = (Some((true, 0.)), true, 0.);
+        a.act(&[(0., Down), (KNEES, Rest)]);
+        let (at, name) = (a.at, a.person().map_or("", |p| p.name()));
+        self.alone(id, 1.25);
+        self.close_in(at, 1.34, 0.2, 0.85);
+        self.cry(id, Mood::Hurt, 0.5);
+        self.cue_in(KNEES + 0.17, "thud", 0.7, 0.7);
+        self.puff_in(KNEES + 0.17, DUST, at + vec2(0., 12.), (90., 230.), 0.5, 0., 0.5);
+        self.later.push((KNEES + 0.17, Late::Shake(0.45)));
+        self.word(0.3, id, format!("{name} is down"), CORAL, 58., 1.25);
+        1.2
     }
     /// One of yours is dead. Nothing shakes, nothing flies.
     fn lose(&mut self, id: u32) -> f32 {

@@ -186,7 +186,7 @@ pub fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place,
             p.lie = Lie::Foot(c);
             p.mirror_of(&format!("kit/{place}-{kind}"), k / 7 % 2 == 0 && kind != "stone", c.x, c.y + 34., w, w * tall, l.at(c, 0.62), &pools);
         }
-        for a in s.units.iter().filter(|a| a.gone.is_none()) {
+        for a in s.units.iter().filter(|a| a.gone.is_none() && a.sunk < 0.05) {
             let fig = crate::battle::figure_of(a, g, p.art);
             p.lie = Lie::Foot(a.at);
             p.mirror(&fig, a.at.y + 24., l.at(a.at, 0.8), &pools);
@@ -204,7 +204,7 @@ pub fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place,
             _ => {}
         }
     }
-    for a in s.units.iter().filter(|a| a.gone.is_none()) {
+    for a in s.units.iter().filter(|a| a.gone.is_none() && a.sunk < 0.05) {
         let fig = crate::battle::figure_of(a, g, p.art);
         p.lie = Lie::Foot(a.at);
         p.shade(&Puppet { lamp: l.lamp(a.at), ..fig }, a.at.y + 14., 0.8);

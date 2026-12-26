@@ -297,7 +297,7 @@ pub enum Event {
     Alight(u32),
     Poison(u32, i32),
     Hexed(u32),
-    /// You did something that has a name, for the first time in this fight, and who did.
+    /// Something with a name has just happened, and who did it. It comes every time, not only the first in a fight.
     Ruse(Ruse, u32),
     /// Thorns grow here.
     Stake(Hex),
@@ -537,7 +537,7 @@ impl Fight {
     }
     /// Something with a name has happened, and this one did it.
     pub(crate) fn ruse(&mut self, r: Ruse, by: u32) {
-        if self.ruses.iter().all(|x| x.0 != r) { self.ev.push(Event::Ruse(r, by)) }
+        self.ev.push(Event::Ruse(r, by));
         self.ruses.push((r, by));
     }
 

@@ -42,7 +42,7 @@ fn apart(s: &Show, a: &Actor) -> f32 {
 /// The place on the page over somebody's head, and how large things are there.
 pub fn head(s: &Show, a: &Actor, art: &Art) -> (Vec2, f32) {
     let (at, k) = far(a.at + vec2(apart(s, a), 0.));
-    (at + vec2(a.lunge.x * 0.5, 24. - tall(a, art) * crown(&a.kind) - a.lift) * k, k)
+    (at + vec2(a.lunge.x * 0.5, 24. - tall(a, art) * crown(&a.kind) - a.lift + a.low()) * k, k)
 }
 fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let (sheet, h) = (wear(&a.kind, art).0, tall(a, art));
@@ -53,7 +53,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let float = if flying { 12. + (t * 2.6 + phase).sin() * 5. } else { 0. };
     let (burn, fade) = match a.gone {
         Some((true, k)) if !a.man() => (k.max(0.) / 0.8, 1.),
-        Some((true, k)) => (0., 1. - span(k, 1., 0.5)),
+        Some((true, k)) => (0., if a.lies { 1. } else { 1. - span(k, 1., 0.5) }),
         Some((false, k)) => (0., 1. - span(k, 0.35, 0.4)),
         None => (0., 1.),
     };
@@ -65,12 +65,12 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let weak = edge || alive && !a.man() && a.hp * 10 <= a.max_hp * 3;
     let mut fig = Puppet {
         sheet, h, burn, fade, now: a.pose.frame(a.man()), was: a.was.frame(a.man()), mix: a.mix,
-        x: a.at.x + a.lunge.x + shiver + g.show.as_ref().map_or(0., |s| apart(s, a)), y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
+        x: a.at.x + a.lunge.x + shiver + g.show.as_ref().map_or(0., |s| apart(s, a)), y: a.at.y + 24. + a.lunge.y - a.lift - float + a.low(), face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
         lean: a.lunge.x * 0.0022 + if a.asleep { (t * 1.2 + phase).sin() * 0.03 } else if edge { 0.05 * a.face + (t * 1.1).sin() * 0.025 } else { 0. },
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
         tint: blend(if edge { 0xffc4b4 } else { WHITE }, 0xff8a70, a.sting * 0.55),
-        breath: if alive { (t * 2.3 + phase).sin() * 0.034 } else { 0.012 * (1.4 * t).sin() },
-        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge { 0.35 } else { 0. },
+        breath: if alive { (t * 2.3 + phase).sin() * 0.034 } else { (if a.lies { 0.05 } else { 0.012 }) * (1.4 * t).sin() },
+        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge || a.lies { 0.35 } else { 0. },
         t: 1. + t + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
     };
@@ -250,7 +250,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     let high = if a.man() { 66. } else { 82. } * (1. + 0.05 * (g.now * 10. + a.id as f32).sin());
                     p.puppet(&Puppet { sheet: "props/flame".into(), x: fig.x, y: a.at.y + 16., h: high, sway: (g.now * 8. + a.id as f32).sin() * 0.16, ..default() });
                 }
+                let from = p.sheet.pieces.len();
                 dressed(p, &fig, &a.kind);
+                settle(p, a, &fig, from);
                 p.holes.clear();
             }
         }

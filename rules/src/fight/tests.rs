@@ -781,6 +781,10 @@ mod ruses {
         x.walks('A', 0, 0);
         x.theirs();
         assert_eq!(x.hp('s'), 30 - 8);
+        // Told every time, not only the first.
+        x.0.ev.clear();
+        for _ in 0..2 { x.0.ruse(Ruse::Goad, id('A')) }
+        assert_eq!(x.0.told().len(), 2);
     }
     #[test]
     fn avalanche() {

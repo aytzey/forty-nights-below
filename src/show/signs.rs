@@ -203,6 +203,7 @@ const AIR: Vec2 = vec2(0., 55.);
 pub fn air_layer(p: &mut Canvas, s: &Show) {
     curtain(p, s);
     for a in s.units.iter().filter(|a| a.stands()) { ailing(p, a) }
+    stakes(p, s);
     for x in s.puffs.iter().filter(|x| !x.under) { puff(p, x) }
     for b in s.bolts.iter().filter(|b| b.age >= 0.) { bolt(p, s, b) }
     for b in s.bits.iter().filter(|b| b.age >= 0.) {
@@ -223,8 +224,64 @@ pub fn air_layer(p: &mut Canvas, s: &Show) {
     // Words are read on the page, however close the camera is.
     let (lens, off) = (std::mem::replace(&mut p.lens, (Vec2::ZERO, 1.)), std::mem::take(&mut p.off));
     p.lie = Lie::Page;
-    for x in s.words.iter().filter(|x| x.age >= 0.) { word(p, s, x, lens) }
+    for x in s.words.iter().filter(|x| x.age >= 0. && s.stamp.is_none()) { word(p, s, x, lens) }
+    if let Some(x) = &s.stamp { stamp(p, x) }
     (p.lens, p.off) = (lens, off);
+}
+/// The name of a trick, its picture and the face of whoever did it, above the board, where nobody stands.
+fn stamp(p: &mut Canvas, x: &Stamp) {
+    let (px, side, name) = (104., 128., x.ruse.name());
+    let icon = crate::icon::ruse(x.ruse);
+    // Read from the disk while everything holds its breath.
+    p.art.get(&icon);
+    let t = x.age - HUSH;
+    if t < 0. { return }
+    // It goes as it came, at once and in one piece.
+    let gone = span(x.age, STAMP, 0.25);
+    let at = vec2(800., 166. - 420. * gone * gone);
+    band(p, 166., 150., 0.95 * (1. - gone));
+    // It comes down on the page like a stamp.
+    p.lens = (at, 1. + 0.7 * (1. - (t / 0.1).min(1.)).powi(2) + 0.03 * (t / 0.7).min(1.));
+    let k = (t / 0.45).min(1.);
+    let out = p.art.letters.line(2, px, name).wide * 0.5 + 34. + side * 0.5;
+    p.shine("gen/wave", at, 2. * out + 260. + 800. * k, 240. + 200. * k, 0., GOLD, 0.8 * (1. - k));
+    p.whisper(at.x, at.y, px, GOLD, 1., name);
+    for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x05090d, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }
+    p.pic(&icon, at.x - out, at.y, side, side, WHITE, 1.);
+    bust(p, &x.who, at.x + out, at.y, side, -1.);
+    p.lens = (Vec2::ZERO, 1.);
+}
+/// What water, a pit or a fall does to a body that has been painted from piece `from` on.
+pub fn settle(p: &mut Canvas, a: &Actor, f: &Puppet, from: usize) {
+    if a.tilt > 0. {
+        // Flat it is as long as it was high, so its feet make room.
+        let (foot, way) = (vec2(f.x, f.y), a.face.signum());
+        p.topple(from, foot, foot + vec2(0.36 * f.h * a.tilt * way, 0.), -1.45 * a.tilt * way);
+    }
+    if a.sunk < 0.02 { return }
+    let pit = a.deep > 1.;
+    let edge = a.at.y + if pit { 40. } else { 18. };
+    p.trim(from, Rect::new(a.at.x - 600., a.at.y - 900., a.at.x + 600., edge));
+    if pit { return }
+    // Rings run out from where it stands in the water.
+    for i in 0..2 {
+        let k = (p.now * 0.7 + a.id as f32 * 0.3 + 0.5 * i as f32).fract();
+        p.shine("gen/wave", vec2(a.at.x, edge - 4.), 90. + 70. * k, 30. + 24. * k, 0., 0xbfeaff, 0.5 * (1. - k) * (a.sunk / 0.4).min(1.));
+    }
+}
+/// Stakes in the ground: three, crossed. They shoot up, too high at first.
+fn stakes(p: &mut Canvas, s: &Show) {
+    for &(h, t) in s.stakes.iter().filter(|x| x.1 < 1.) {
+        let (c, w) = (spot(h), 104.);
+        let k = 1. - (1. - (t / 0.2).min(1.)).powi(3);
+        let up = k + 0.18 * (span(t, 0.12, 0.2) * std::f32::consts::PI).sin();
+        let size = p.art.size("ui/stake");
+        let high = w * size.y / size.x;
+        p.lie = Lie::Foot(c);
+        let from = p.sheet.pieces.len();
+        p.pic("ui/stake", c.x, c.y + 24. + high * (0.5 - up), w, high, WHITE, 1. - span(t, 0.75, 0.25));
+        p.trim(from, Rect::new(c.x - 200., c.y - 400., c.x + 200., c.y + 24.));
+    }
 }
 /// Dark all round, and one in the light.
 fn curtain(p: &mut Canvas, s: &Show) {

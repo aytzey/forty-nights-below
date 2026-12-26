@@ -35,7 +35,7 @@ fn settle(s: &mut Show, f: &Fight, events: &[Event]) -> f32 {
     s.play(events.to_vec());
     let mut t = 0.;
     loop {
-        let done = s.step(TICK, f);
+        let done = s.step(TICK * s.tempo(), f);
         t += TICK;
         if done || !s.busy() { break }
         assert!(t < 4. + 1.6 * events.len() as f32, "still busy after {t} s: {events:?}");
@@ -52,10 +52,12 @@ fn typical(mut v: Vec<f32>) -> (f32, f32, usize) {
 fn the_picture_ends_where_the_rules_do() {
     let mut heard = BTreeSet::new();
     let (mut theirs, mut mine) = (vec![], vec![]);
+    // From your last order until you may act again: seconds, how many of theirs, and whether something great was in it.
+    let mut rounds: Vec<(f32, usize, bool)> = vec![];
     let mut dice = Dice(99);
     for n in 0..40 {
         let bot = if n % 2 == 0 { bot::CAREFUL } else { bot::CLUMSY };
-        let mut show: Option<Show> = None;
+        let (mut show, mut waits): (Option<Show>, _) = (None, false);
         bot.expedition(&mut Run::new(n), &mut dice, |run, events| {
             let Stage::Fight(f) = &run.stage else { return show = None };
             if show.is_none() || events.contains(&Event::Round(1)) { show = Some(Show::new(f)) }
@@ -68,7 +70,13 @@ fn the_picture_ends_where_the_rules_do() {
             assert!(s.zoom < 1.04 && s.queue.is_empty());
             heard.extend(std::mem::take(&mut s.sounds).into_iter().map(|c| { assert!(c.1 > 0. && c.1 <= 1. && c.2 > 0.2 && c.2 < 3., "{c:?}"); c.0 }));
             // One turn with one blow in it, and nothing great.
-            let great = |e: &Event| matches!(e, Event::Sight(_) | Event::Changes(..) | Event::Edge(_) | Event::Coin(..) | Event::Die(_) | Event::Up(_) | Event::Breaks(_) | Event::Rises(_) | Event::Gone(_) | Event::Over(_) | Event::Round(1) | Event::Fires(..) | Event::Hurt { crit: true, .. });
+            let great = |e: &Event| matches!(e, Event::Sight(_) | Event::Ruse(..) | Event::Changes(..) | Event::Edge(_) | Event::Coin(..) | Event::Die(_) | Event::Down(_) | Event::Up(_) | Event::Breaks(_) | Event::Rises(_) | Event::Gone(_) | Event::Over(_) | Event::Round(1) | Event::Fires(..) | Event::Hurt { crit: true, .. });
+            if waits && let Some(r) = rounds.last_mut() {
+                *r = (r.0 + t, r.1 + events.iter().filter(|e| matches!(e, Event::Cast(id, _, _) if *id < FOLK)).count(), r.2 || events.iter().any(great));
+            }
+            let others = matches!(f.next(), Next::Other(_));
+            if others && !waits { rounds.push(default()) }
+            waits = others;
             if events.iter().any(great) || !events.iter().any(|e| matches!(e, Event::Hurt { by: Some(_), .. })) { return }
             let beasts = events.iter().filter(|e| matches!(e, Event::Turn(id) if f.find(*id).is_some_and(|u| !u.man()))).count();
             match events.iter().find_map(|e| if let Event::Cast(id, ..) = e { f.find(*id) } else { None }) {
@@ -80,9 +88,16 @@ fn the_picture_ends_where_the_rules_do() {
     }
     let (theirs, mine) = (typical(theirs), typical(mine));
     println!("a beast's turn, usual and long: {theirs:?}, yours: {mine:?}");
+    for (what, great) in [("plain", false), ("great", true)] {
+        let all = |n: usize| rounds.iter().filter(move |r| r.1 == n && r.2 == great).map(|r| r.0);
+        for n in 1..7 { println!("{n} blows, {what}: {:?}, at most {:.1}", typical(all(n).collect()), all(n).fold(0., f32::max)) }
+    }
     assert!(theirs.2 > 100 && mine.2 > 15, "{} and {}", theirs.2, mine.2);
-    assert!((0.7..1.6).contains(&theirs.0) && theirs.1 < 2.4, "{theirs:?}");
-    assert!(mine.0 < 0.8 && mine.1 < 1.2, "{mine:?}");
+    assert!((0.7..1.4).contains(&theirs.0) && theirs.1 < 1.9, "{theirs:?}");
+    assert!(mine.0 < 0.6 && mine.1 < 0.8, "{mine:?}");
+    // Five of them and nothing great: five seconds. With everything that can happen nine, but for a few.
+    let long: Vec<f32> = rounds.iter().filter(|r| r.1 < 6 && r.0 > if r.2 { 9. } else { 5. }).map(|r| r.0).collect();
+    assert!(long.len() * 50 < rounds.len() && long.iter().all(|&t| t < 11.), "{} of {}: {long:?}", long.len(), rounds.len());
     let files: Vec<String> = std::fs::read_dir(crate::assets().join("audio")).unwrap().map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();
     assert!(heard.len() > 40, "{heard:?}");
     let lost: Vec<_> = heard.iter().filter(|n| !files.iter().any(|f| f == *n)).collect();
@@ -108,6 +123,23 @@ fn told(s: &mut Show, f: &Fight, clicks: &[f32]) -> f32 {
         assert!(n < 999);
     }
     n as f32 * TICK
+}
+#[test]
+fn a_trick_has_its_name_behind_what_it_did_and_only_once() {
+    let (run, me, foe) = scene();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let names = |all: &[Event]| super::told(all.to_vec()).iter().position(|e| matches!(e, Event::Ruse(..))).unwrap();
+    let (walk, hurt) = (Event::Walk(foe, vec![Hex(5, 1), Hex(4, 1)]), Event::Hurt { id: foe, by: None, much: 12, left: 3, crit: false, half: false, way: Some(Way::Push) });
+    assert_eq!(names(&[Event::Cast(foe, Deed::Bite, Hex(4, 1)), Event::Ruse(Ruse::Goad, me), hurt.clone(), Event::Turn(me), hurt.clone()]), 2);
+    assert_eq!(names(&[Event::Ruse(Ruse::Feint, me), walk.clone(), hurt.clone(), Event::Cast(foe, Deed::Bite, Hex(4, 1))]), 2);
+    assert_eq!(names(&[Event::Ruse(Ruse::Goad, me), hurt, walk]), 1);
+    let mut s = Show::new(f);
+    let mut time = |clicks: &[f32]| { s.play(vec![Event::Ruse(Ruse::Goad, me)]); told(&mut s, f, clicks) };
+    let (first, second) = (time(&[]), time(&[]));
+    assert!((1.1..1.3).contains(&first) && second < 0.2, "{first} {second}");
+    let mut s = Show::new(f);
+    s.play(vec![Event::Ruse(Ruse::Goad, me)]);
+    assert!(told(&mut s, f, &[0.1]) < 0.4);
 }
 #[test]
 fn a_click_for_the_blow_leaves_the_change_its_time() {

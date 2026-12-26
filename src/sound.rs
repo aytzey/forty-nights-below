@@ -141,6 +141,8 @@ pub struct Ear {
     solo: f32,
     back: f32,
     far: f32,
+    /// Beasts whose sign has pointed at one of their own since somebody last acted.
+    astray: Option<Vec<u32>>,
     /// For the tests: what was asked for and is not there.
     pub lost: Vec<&'static str>,
 }
@@ -152,7 +154,7 @@ impl Ear {
         for n in files {
             kept.entry(stem(&n).into()).or_default().1.push(n.split('.').next().unwrap().into());
         }
-        Self { kept, playing: vec![], next: 0, turn: HashMap::new(), quiet: 0., set: "", hot: false, solo: 0., back: 1., far: FAR, lost: vec![] }
+        Self { kept, playing: vec![], next: 0, turn: HashMap::new(), quiet: 0., set: "", hot: false, solo: 0., back: 1., far: FAR, astray: None, lost: vec![] }
     }
 }
 pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
@@ -225,6 +227,14 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
         let k = (g.now * 7.31).fract();
         due.push((if land.is_some() { "far" } else { "far-home" }, 0.35 + 0.3 * k, 0.92 + 0.16 * k));
         ear.far = FAR * (1. + 1.6 * k);
+    }
+    // A sign swings round to one of its own kind: something clicks, very quietly, once for each beast until somebody acts.
+    let signs = g.plan.as_ref().map_or(&g.signs, |p| &p.signs);
+    let mut now = signs.iter().filter(|s| matches!(&s.does, Does::Hits { hits, .. } if hits.first().is_some_and(|&h| h < FOLK))).map(|s| s.id);
+    match &mut ear.astray {
+        _ if g.signs.is_empty() => ear.astray = None,
+        Some(known) => if let Some(id) = now.find(|id| !known.contains(id)) { known.push(id); due.push(("turned", 0.14, 1.3)) },
+        None => ear.astray = Some(now.collect()),
     }
     // The same sound twice in one frame is one sound, the louder one.
     due.sort_by(|a, b| a.0.cmp(b.0).then(b.1.total_cmp(&a.1)));

@@ -92,6 +92,8 @@ impl Show {
         let whom = self.units.iter().find(|o| o.stands() && o.hex == h && o.id != id).map(|o| (o.id, o.at));
         let to = whom.map_or(spot(h), |o| o.1);
         self.part();
+        self.cast.clear();
+        self.row = 0;
         let l @ (go, wind, shot, _, _, start, _) = look(deed, &kind);
         (self.striker, self.look) = (Some((id, deed)), l);
         self.cue(start, 0.5, 1.);

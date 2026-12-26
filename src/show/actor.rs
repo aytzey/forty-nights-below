@@ -82,6 +82,14 @@ pub struct Actor {
     pub(super) eye: Option<Vec2>,
     /// Dead (true) or on its way home (false), and for how long.
     pub gone: Option<(bool, f32)>,
+    /// Out of this fight, but not dead: on the ground, and breathing. How far over it is, 0 upright and 1 flat.
+    pub lies: bool,
+    pub tilt: f32,
+    /// How much of its height is under the water, or below the edge of a pit, and where that is going. More than all of it falls ever faster.
+    pub sunk: f32,
+    pub(super) deep: f32,
+    /// Water carries it.
+    pub(super) flies: bool,
 }
 pub(super) fn ails(u: &Figure) -> Ails {
     [u.burning, u.poison > 0, u.pinned]
@@ -94,7 +102,7 @@ impl Actor {
             id: u.id, kind: u.kind, role: u.role, hex: u.at, hp: u.hp, max_hp: u.max, lag: u.hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
             was: Pose::Rest, mix: 1., done: 1., melt: 0.1, slow: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
             gaze: None, nod: 0., last: at, glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
-            stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), marks: vec![], fear: u.fear, runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None,
+            stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), marks: vec![], fear: u.fear, runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None, lies: false, tilt: 0., sunk: 0., deep: 0., flies: u.flies(),
         }
     }
     pub fn ails(&self) -> Ails {
@@ -127,8 +135,12 @@ impl Actor {
     pub fn squash(&self) -> f32 {
         1. + self.stretch
     }
+    /// How far below the ground its feet are.
+    pub fn low(&self) -> f32 {
+        self.sunk * self.tall()
+    }
     pub(super) fn rest(&self) -> Pose {
-        if self.down() { Pose::Down } else if self.winding || self.aiming { Pose::Wind } else { Pose::Rest }
+        if self.lies { Pose::Rest } else if self.down() { Pose::Down } else if self.winding || self.aiming { Pose::Wind } else { Pose::Rest }
     }
     pub(super) fn strike(&mut self, p: Pose) {
         if self.pose == p {
@@ -265,6 +277,9 @@ impl Actor {
             if *t >= 0. { self.kind = *kind }
             if *t > 1.37 { self.bloom = None }
         }
+        self.sunk += if self.deep > 1. { dt * (1. + 6. * self.sunk) } else { (self.deep - self.sunk) * (1. - (-dt * 16.).exp()) };
+        // From the knees on it goes over: it is as low as if it were half down already.
+        if self.lies && self.script.is_empty() { self.tilt = (self.tilt.max(0.5) + dt * 4. * self.tilt).min(1.) }
         self.lag += (self.hp as f32 - self.lag) * (1. - (-dt * 3.5).exp());
         if let Some(g) = &mut self.gone {
             g.1 += dt;

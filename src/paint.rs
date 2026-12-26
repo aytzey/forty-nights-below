@@ -882,6 +882,12 @@ impl<'a> Canvas<'a> {
         }
         pieces.retain(|p| p.count > 0);
     }
+    /// Turns everything painted since piece `from` round a place of the page and puts it down at another: somebody falls over.
+    pub fn topple(&mut self, from: usize, foot: Vec2, to: Vec2, angle: f32) {
+        let (foot, to, turn) = (self.place(foot.x, foot.y), self.place(to.x, to.y), Vec2::from_angle(angle));
+        let Some(base) = self.sheet.pieces.get(from).map(|p| p.corner) else { return };
+        for c in &mut self.sheet.corners[base as usize..] { c.at = (to + turn.rotate(Vec2::from(c.at) - foot)).into() }
+    }
     /// The shadow a figure throws on the ground at `y`.
     pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
         let (count, aspect, feet) = self.art.cut(&p.sheet);
