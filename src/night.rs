@@ -263,6 +263,7 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     let dip = if i > 0 { 1. - span(t, 0., 0.16) } else { 0. } + if last { 0. } else { span(t, long(&all[i]) - 0.12, 0.12) };
     p.rect(800., 450., 5000., 3000., INK, 0.9 * dip);
     p.glyph(Icon::ShadeBottom, 800., 800., 5000., 250., INK, 0.92);
+    p.rect(800., 1200., 5000., 550., INK, 0.92);
     for s in say { plate(p, s) }
     words(p, run, d, &all[i], t);
     if !last {
@@ -813,6 +814,7 @@ pub mod tests {
             }
         }
     }
+    pub fn sounds(name: &str) -> bool { ["wav", "ogg"].iter().any(|e| std::path::Path::new(&format!("assets/audio/{name}.{e}")).exists()) }
     #[test]
     fn everybody_has_a_place_in_the_portrait() {
         for n in 1..=20 {
@@ -836,7 +838,7 @@ pub mod tests {
             let (mut t, mut clicks) = (0.6, 1);
             while let Some(to) = next(d, t) { t = if to > t { to } else { t + 0.6 }; clicks += 1; assert!(clicks < 20) }
             assert!(t < 14.5 && clicks >= beats(d).len(), "{t} {clicks}");
-            assert!(cues(d).iter().all(|c| c.0 < ALL + 4.));
+            for (at, c) in cues(d) { assert!(at < ALL + 4. && sounds(c.0), "{at} {}", c.0) }
             for b in &d.grown { let l = lesson(&b.0, &b.1); assert!(l.2.len() < 100, "{}", l.2) }
             for b in &d.born { let l = has_from(b); assert!(!l.is_empty() && l.len() < 70, "{l}") }
             let (g, n, had) = most(run, d);

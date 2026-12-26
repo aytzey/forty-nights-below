@@ -363,6 +363,7 @@ mod tests {
                 assert!(!l.is_empty() && matches!(even(l).len(), 1 | 2), "{l}");
                 assert!(run.people[i].dead || !all[..i].contains(l), "{all:?}");
             }
+            for (_, c) in cues(run, fate) { assert!(crate::night::tests::sounds(c.0), "{}", c.0) }
             let (head, line) = heads(run, fate);
             assert!(head.len() < 24 && !line.is_empty() && line.len() < 90, "{line}");
             assert!(below(run).iter().all(|b| run.herd.iter().any(|o| o.id == b.id)));
