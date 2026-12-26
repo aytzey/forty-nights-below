@@ -8,14 +8,12 @@ pub fn skill(s: Skill) -> String { file(s.name()) }
 pub fn trick(t: Trick) -> String { file(t.name()) }
 pub fn nature(n: Nature) -> String { file(&format!("nature-{}", n.name())) }
 pub fn quirk(q: Quirk) -> String {
-    file(["quirk-last-of-nine", "quirk-grudge", "quirk-hums", "quirk-lucky-coin", "quirk-big-hands", "quirk-poacher", "quirk-sleepwalker", "quirk-too-tall", "quirk-old-wound", "quirk-sweet-tooth", "quirk-weak-lungs", "quirk-superstitious", "quirk-light-sleeper"][q as usize])
+    file(["quirk-other-half", "quirk-grudge", "quirk-hums", "quirk-lucky-coin", "quirk-big-hands", "quirk-poacher", "quirk-sleepwalker", "quirk-too-tall", "quirk-old-wound", "quirk-sweet-tooth", "quirk-weak-lungs", "quirk-superstitious", "quirk-light-sleeper"][q as usize])
 }
 pub fn wild(w: Wild) -> String { file(&format!("wild-{}", w.name())) }
 pub fn gift(g: Gift) -> String { file(["swift", "shell", "wings", "tusks", "venom", "ember"][g as usize]) }
-/// The twelve tricks he can find, in the order of `Ruse`.
-pub fn ruse(r: Ruse) -> String {
-    file(["boon-landslide", "boon-goad", "avalanche", "blaze", "boon-nightmare", "boon-domino", "boon-pyre", "undertow", "boon-sleepwalk", "pin", "boon-feint", "watch"][r as usize])
-}
+/// The twelve tricks he can find.
+pub fn ruse(r: Ruse) -> String { file(r.name()) }
 /// Conditions: asleep, pinned, poisoned, burning, hexed, frozen.
 pub fn is(name: &str) -> String { format!("icons/is-{name}") }
 
