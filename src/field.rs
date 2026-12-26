@@ -107,8 +107,8 @@ fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
     // Whatever flies or bursts lights up what is around it.
     l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), if r.col == GOLD { 0xff9e50 } else { r.col })));
     l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
-        let (r, k, c) = match b.kind { Shot::Moon => (300., 1.5, 0xb58cff), Shot::Dust => (300., 1.3, 0xe3b6ff), Shot::Arrow => (170., 0.5, 0xffe9b8), Shot::Light => (420., 1.6, 0xffb04a), Shot::Tongue => (1., 0., 0) };
-        (b.from.lerp(b.to, (b.age / b.life).min(1.)) + vec2(0., 40.), r, k, c)
+        let (r, k, c) = b.kind.light();
+        (b.from.lerp(b.to, (b.age / b.fly).min(1.)) + vec2(0., 40.), r, k, c)
     }));
     l.lamps.extend(s.puffs.iter().filter(|x| x.age >= 0.).filter_map(|x| Some((x.at + vec2(0., 40.), x.size.1 * 2.6, 1.8 * (1. - x.age / x.life).max(0.), burns(x.cell)?))));
     l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.3 + 0.9 * dark, 0xff9a50)));

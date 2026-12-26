@@ -1,6 +1,9 @@
 //! One body on the field: where it stands, how it moves, which pose it is in.
 use super::*;
 
+/// Burning, poisoned, pinned, marked.
+pub(super) type Ails = [bool; 4];
+
 #[derive(Clone)]
 pub struct Actor {
     pub id: u32,
@@ -28,6 +31,8 @@ pub struct Actor {
     /// How much of the time between the two poses is over, and how long it takes.
     pub(super) done: f32,
     pub(super) melt: f32,
+    /// How many times slower than usual it changes its pose. A death takes its time.
+    pub(super) slow: f32,
     pub(super) script: VecDeque<(f32, Pose)>,
     pub face: f32,
     pub(super) look: f32,
@@ -63,11 +68,20 @@ pub struct Actor {
     pub(super) stretch: f32,
     pub(super) spring: f32,
     pub asleep: bool,
+    /// What is wrong with the body, for all to see.
+    pub(super) ails: Ails,
+    /// A beast that has begun to run looks for the way out.
+    pub runs: bool,
+    /// Turning into somebody else: seconds before or after the new body breaks out, and who that is.
+    pub bloom: Option<(f32, Kind)>,
     pub winding: bool,
     /// Where its next blow will go.
     pub(super) eye: Option<Vec2>,
     /// Dead (true) or on its way home (false), and for how long.
     pub gone: Option<(bool, f32)>,
+}
+pub(super) fn ails(u: &Figure) -> Ails {
+    [u.burning, u.poison > 0, u.pinned, u.marked > 0]
 }
 impl Actor {
     pub fn new(u: &Figure) -> Self {
@@ -75,10 +89,13 @@ impl Actor {
         let at = spot(u.at);
         Self {
             id: u.id, kind: u.kind, role: u.role, hex: u.at, hp: u.hp, max_hp: u.max, lag: u.hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
-            was: Pose::Rest, mix: 1., done: 1., melt: 0.1, script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
+            was: Pose::Rest, mix: 1., done: 1., melt: 0.1, slow: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
             gaze: None, nod: 0., last: at, glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
-            stretch: 0., spring: 0., asleep: u.asleep, winding: false, eye: None, gone: None,
+            stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None,
         }
+    }
+    pub(super) fn ails(&self) -> Ails {
+        self.ails
     }
     pub fn man(&self) -> bool {
         matches!(self.kind, Kind::Person(_))
@@ -124,7 +141,7 @@ impl Actor {
             }
             self.done = 0.;
         }
-        (self.pose, self.melt) = (p, p.quick());
+        (self.pose, self.melt) = (p, p.quick() * self.slow);
     }
     pub(super) fn act(&mut self, script: &[(f32, Pose)]) {
         self.script = script.iter().copied().collect();
@@ -240,6 +257,11 @@ impl Actor {
         // A damped spring carries every squash.
         self.spring += (-self.stretch * 260. - self.spring * 13.) * dt;
         self.stretch = (self.stretch + self.spring * dt).clamp(-0.3, 0.3);
+        if let Some((t, kind)) = &mut self.bloom {
+            *t += dt;
+            if *t >= 0. { self.kind = *kind }
+            if *t > 0.85 { self.bloom = None }
+        }
         self.lag += (self.hp as f32 - self.lag) * (1. - (-dt * 3.5).exp());
         if let Some(g) = &mut self.gone {
             g.1 += dt;

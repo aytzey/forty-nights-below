@@ -17,7 +17,10 @@ const DEEP: u32 = 0x0e979d;
 const HEAT: u32 = 0xf0a818;
 /// How big a body is painted.
 pub fn tall(a: &Actor, art: &Art) -> f32 {
-    wear(&a.kind, art).1 * if a.man() { 1. } else if a.heavy() { 1.12 } else { 0.87 }
+    size(a, &a.kind, art)
+}
+fn size(a: &Actor, k: &Kind, art: &Art) -> f32 {
+    wear(k, art).1 * if a.man() { 1. } else if a.heavy() { 1.12 } else { 0.87 }
 }
 /// One of yours right behind a great one steps to its side of the hex, and the great one to the other, so that they stay two bodies.
 fn apart(s: &Show, a: &Actor) -> f32 {
@@ -54,7 +57,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     // Whoever stands on the Edge hardly stands.
     let edge = a.man() && a.hp <= 0 && alive;
     let weak = edge || alive && !a.man() && a.hp * 10 <= a.max_hp * 3;
-    Puppet {
+    let mut fig = Puppet {
         sheet, h, burn, fade, now: a.pose.frame(a.man()), was: a.was.frame(a.man()), mix: a.mix,
         x: a.at.x + a.lunge.x + shiver + g.show.as_ref().map_or(0., |s| apart(s, a)), y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
         lean: a.lunge.x * 0.0022 + if a.asleep { (t * 1.2 + phase).sin() * 0.03 } else if edge { 0.05 * a.face + (t * 1.1).sin() * 0.025 } else { 0. },
@@ -64,7 +67,9 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge { 0.35 } else { 0. },
         t: 1. + t + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
-    }
+    };
+    if let Some((t, new)) = &a.bloom { evolve(&mut fig, (wear(&a.kind, art).0, h), (wear(new, art).0, size(a, new, art)), *t) }
+    fig
 }
 /// The figure of somebody on the board, for shadows and mirrors on the ground.
 pub fn figure_of(a: &Actor, g: &Game, art: &Art) -> Puppet {

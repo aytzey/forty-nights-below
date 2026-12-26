@@ -25,6 +25,8 @@ pub mod fx {
     pub const GROUND: u8 = 21;
     /// A cloud of dust, but green.
     pub const VENOM: u8 = 22;
+    /// A mirror.
+    pub const GLASS: u8 = 23;
 }
 /// One painted piece that grows and fades where it is.
 pub struct Puff {
@@ -42,6 +44,8 @@ pub struct Puff {
 /// What leaves a body when something is done to it: a number, a word, or a small picture with either.
 pub struct Float {
     pub id: u32,
+    /// What it counts, 0 for a word.
+    pub sum: i32,
     pub at: Vec2,
     /// Where it leaves to: away from whoever struck.
     pub go: Vec2,
@@ -52,20 +56,95 @@ pub struct Float {
     pub age: f32,
     pub life: f32,
 }
+/// Something somebody wears or is, and that has just made a difference.
+pub struct Pop {
+    pub id: u32,
+    pub perk: Perk,
+    /// Which one of a chain.
+    pub n: usize,
+    pub age: f32,
+    /// Beside the others of its chain.
+    pub x: f32,
+}
+impl Pop {
+    pub const LIFE: f32 = 1.1;
+    pub fn name(&self) -> String {
+        match self.perk { Perk::Part(p) => p.name().into(), Perk::Quirk(q) => q.name().into(), Perk::Nature(n) => n.name().into(), Perk::Skill(s) => s.name().into(), Perk::Wild(w) => w.name().into(), Perk::Gift(g) => g.name().into() }
+    }
+}
+/// The word of a great moment, and a line under it.
+pub struct Word {
+    pub id: u32,
+    pub at: Vec2,
+    pub text: String,
+    pub line: &'static str,
+    /// Struck out, it falls to the ground.
+    pub falls: bool,
+    pub col: u32,
+    pub px: f32,
+    pub age: f32,
+    pub life: f32,
+}
 #[derive(Clone, Copy, PartialEq)]
 pub enum Shot {
     Arrow,
+    /// The same, into the foot.
+    Low,
+    /// The same, out of the sky.
+    Rain,
+    /// A thin golden one that only marks.
+    Dart,
+    Fire,
+    /// An arrow with a rope, a hook on a chain, a tongue: they hold on to whom they hit.
+    Rope,
+    Hook,
+    Tongue,
+    Hammer,
+    Spit,
     Moon,
     Dust,
-    Tongue,
+    Shard,
+    Curse,
+    /// Nothing flies there, but something comes back.
+    Pull,
+    /// A spark that runs from what has fired to what it does.
     Light,
+}
+impl Shot {
+    /// Seconds for a way.
+    pub fn pace(self, far: f32) -> f32 {
+        match self {
+            Shot::Tongue => 0.13,
+            Shot::Rain => 0.2,
+            Shot::Pull => 0.3,
+            Shot::Arrow | Shot::Low | Shot::Dart | Shot::Rope => 0.03 + far / 3400.,
+            Shot::Fire | Shot::Hook | Shot::Shard => 0.03 + far / 2600.,
+            _ => 0.05 + far / 1900.,
+        }
+    }
+    /// The light it carries: how far, how bright.
+    pub fn light(self) -> (f32, f32, u32) {
+        match self {
+            Shot::Moon | Shot::Curse | Shot::Pull => (300., 1.5, 0xb58cff),
+            Shot::Dust => (300., 1.3, 0xe3b6ff),
+            Shot::Fire => (380., 1.7, 0xff9a3a),
+            Shot::Light => (300., 1.3, 0xffb04a),
+            Shot::Shard => (300., 1.2, 0x9fd8ff),
+            Shot::Tongue | Shot::Hook | Shot::Hammer | Shot::Spit => (1., 0., 0),
+            _ => (170., 0.5, 0xffe9b8),
+        }
+    }
 }
 pub struct Bolt {
     pub kind: Shot,
     pub from: Vec2,
     pub to: Vec2,
     pub age: f32,
+    /// Seconds in the air, and until it is gone.
+    pub fly: f32,
     pub life: f32,
+    /// Who holds on to whom with it.
+    pub whom: Option<(u32, u32)>,
 }
 pub struct Bit {
     pub at: Vec2,
@@ -107,51 +186,28 @@ pub fn puff(p: &mut Canvas, x: &Puff) {
         return p.stamp("ui/fx-big", Some(Rect::from_corners(corner + 1., corner + 511.)), x.at.x, x.at.y, w, w * x.flat, x.angle, WHITE, 1. - span(k, 0.55, 0.45));
     }
     let w = x.size.0 + (x.size.1 - x.size.0) * (1. - (1. - k) * (1. - k));
+    if x.cell == fx::GLASS { return shot(p, 5, x.at, w * 1.2, x.angle, 1. - span(k, 0.6, 0.4)) }
     if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 1. - k) }
     let (cell, tint) = if x.cell == fx::VENOM { (DUST, 0x9fd648) } else { (x.cell, WHITE) };
     p.piece(cell, x.at.x, x.at.y, w, w * x.flat, x.angle, tint, 1. - span(k, 0.45, 0.55));
 }
 
+/// One of ui/shots: arrow, burning arrow, hammer, hook, spit, mirror.
+fn shot(p: &mut Canvas, i: usize, at: Vec2, w: f32, angle: f32, a: f32) {
+    let corner = vec2((i % 3) as f32, (i / 3) as f32) * 256.;
+    p.stamp("ui/shots", Some(Rect::from_corners(corner + 1., corner + 255.)), at.x, at.y, w, w, angle, WHITE, a);
+}
 /// Whatever flies does so about this high over the ground.
 const AIR: Vec2 = vec2(0., 55.);
 /// Shots, sparks, rings and numbers.
 pub fn air_layer(p: &mut Canvas, s: &Show) {
-    for x in s.puffs.iter().filter(|x| !x.under) {
-        puff(p, x);
-    }
-    let lie = |p: &mut Canvas, at: Vec2| p.lie = Lie::Foot(at + AIR);
-    for b in s.bolts.iter().filter(|b| b.age >= 0.) {
+    curtain(p, s);
+    for a in s.units.iter().filter(|a| a.stands()) { ailing(p, a) }
+    for x in s.puffs.iter().filter(|x| !x.under) { puff(p, x) }
+    for b in s.bolts.iter().filter(|b| b.age >= 0.) { bolt(p, s, b) }
+    for b in s.bits.iter().filter(|b| b.age >= 0.) {
         let k = b.age / b.life;
-        let at = b.from.lerp(b.to, k) - vec2(0., (k * std::f32::consts::PI).sin() * if b.kind == Shot::Arrow { 16. } else { 34. });
-        let dir = (b.to - b.from).normalize_or_zero();
-        lie(p, at);
-        match b.kind {
-            Shot::Arrow => {
-                p.line(at - dir * 74., at - dir * 20., 3., 0xfff0c8, 0.35);
-                p.line(at - dir * 38., at, 4., 0x6b4524, 1.);
-                p.arrow(at.x, at.y, 22., dir.to_angle(), 0xffe9b8, 1.);
-            }
-            Shot::Moon | Shot::Dust | Shot::Light => {
-                let c = match b.kind { Shot::Moon => 0xb58cff, Shot::Dust => 0xe3b6ff, _ => 0xffc46a };
-                let big = if b.kind == Shot::Light { 2.4 } else { 1. };
-                for i in 0..5 {
-                    let q = at - dir * i as f32 * 15. * big;
-                    p.glow(q.x, q.y, (74. - i as f32 * 12.) * big, c, 0.75 - i as f32 * 0.14);
-                }
-                p.glow(at.x, at.y, 44. * big, 0xfff6ff, 1.);
-                p.glyph(Icon::Dot, at.x, at.y, 17., 17., 0xfff6ff, 1.);
-            }
-            Shot::Tongue => {
-                let tip = b.from.lerp(b.to, (k * std::f32::consts::PI).sin());
-                p.line(b.from, tip, 13., 0x4a1722, 1.);
-                p.line(b.from, tip, 9., 0xef7f8e, 1.);
-                p.glyph(Icon::Dot, tip.x, tip.y, 22., 22., 0xf492a0, 1.);
-            }
-        }
-    }
-    for b in &s.bits {
-        let k = b.age / b.life;
-        lie(p, b.at);
+        p.lie = Lie::Foot(b.at + AIR);
         match b.cell {
             Some(c) => p.piece(c, b.at.x, b.at.y, b.size * 1.5, b.size * 1.5, b.angle, WHITE, 1. - span(k, 0.7, 0.3)),
             // A spark is as long as it is fast.
@@ -161,12 +217,182 @@ pub fn air_layer(p: &mut Canvas, s: &Show) {
             }
         }
     }
+    if let Some((id, held, t)) = s.coin && let Some(a) = s.actor(id) { lamp(p, a.at - vec2(0., 218.), held, t) }
     for x in &s.floats { float(p, x) }
+    for x in s.pops.iter().filter(|x| x.age >= 0.) { if let Some(a) = s.actor(x.id) { pop(p, x, a) } }
+    // Words are read on the page, however close the camera is.
+    let (lens, off) = (std::mem::replace(&mut p.lens, (Vec2::ZERO, 1.)), std::mem::take(&mut p.off));
+    p.lie = Lie::Page;
+    for x in s.words.iter().filter(|x| x.age >= 0.) { word(p, s, x, lens) }
+    (p.lens, p.off) = (lens, off);
 }
-/// Behind everybody who stands: the marks of blows on the ground.
+/// Dark all round, and one in the light.
+fn curtain(p: &mut Canvas, s: &Show) {
+    if s.night < 0.01 { return }
+    let (at, k) = far(s.light());
+    p.lie = Lie::Page;
+    p.stamp("gen/hole", None, at.x, at.y - 60. * k, 4200., 3400., 0., 0x02060a, 0.86 * s.night);
+}
+/// What is wrong with somebody, on the body itself.
+fn ailing(p: &mut Canvas, a: &Actor) {
+    let ([burning, sick, pinned, marked], at) = (a.ails(), a.at + a.lunge - vec2(0., a.lift));
+    let t = p.now + a.id as f32;
+    p.lie = Lie::Foot(a.at);
+    if burning {
+        p.glow(at.x, at.y - 30., 200., 0xff8a3c, 0.35);
+        for (i, x) in [-34f32, 4., 32.].into_iter().enumerate() {
+            let flick = 1. + 0.12 * (t * 11. + i as f32 * 2.1).sin();
+            p.puppet(&Puppet { sheet: "props/flame".into(), x: at.x + x, y: at.y + 22. - 10. * (i == 1) as i32 as f32, h: [34., 46., 30.][i] * flick, sway: (t * 8. + i as f32).sin() * 0.2, ..default() });
+        }
+        p.embers(at, 4, t);
+    }
+    if sick {
+        for i in 0..3 {
+            let k = (t * 0.7 + i as f32 * 0.33).fract();
+            let q = at + vec2((i as f32 - 1.) * 26. + (t * 3. + i as f32).sin() * 5., -30. - 70. * k);
+            p.glyph(Icon::Dot, q.x, q.y, 13. * (1. - 0.5 * k), 13. * (1. - 0.5 * k), 0xa4e03c, (k * 6.).min(1.) * (1. - k));
+        }
+    }
+    if pinned { shot(p, 0, at + vec2(6., 0.), 84., 1.95, 1.) }
+    if marked { p.shine("gen/wave", at + vec2(0., 18.), 128. + 8. * (t * 4.).sin(), 78., 0., GOLD, 0.8) }
+    if a.asleep {
+        for i in 0..3 {
+            let k = (t * 0.45 + i as f32 * 0.33).fract();
+            let q = at + vec2(a.face * 26. + 26. * k + (t * 2. + i as f32).sin() * 5., -a.tall() + 6. - 56. * k);
+            p.whisper(q.x, q.y, 18. + 14. * k, 0xe0d0ff, (k * 5.).min(1.) * (1. - k), "z");
+        }
+    }
+}
+fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
+    let k = (b.age / b.fly).min(1.);
+    let mut dir = (b.to - b.from).normalize_or_zero();
+    let flat = matches!(b.kind, Shot::Rain | Shot::Tongue | Shot::Hook | Shot::Rope | Shot::Light);
+    let mut at = b.from.lerp(b.to, k) - vec2(0., (k * std::f32::consts::PI).sin() * if flat { 0. } else if b.kind.pace(0.) < 0.04 { 14. } else { 34. });
+    let mut hand = b.from;
+    // What holds on goes where the body goes, and then back.
+    if b.age > b.fly && let Some((by, on)) = b.whom.and_then(|w| Some((s.actor(w.0)?, s.actor(w.1)?))) {
+        hand = by.at + by.lunge + vec2(by.face.signum() * 34., if by.man() { -76. } else { -48. });
+        at = (on.at + on.lunge - vec2(0., 52. + on.lift)).lerp(hand, span(b.age, b.life - 0.1, 0.1));
+        dir = (at - hand).normalize_or(dir);
+    }
+    p.lie = Lie::Foot(at + AIR);
+    let trail = |p: &mut Canvas, c: u32, n: i32, big: f32| for i in 0..n {
+        let q = at - dir * i as f32 * 15. * big;
+        p.glow(q.x, q.y, (74. - i as f32 * 52. / n as f32) * big, c, 0.75 - 0.6 * i as f32 / n as f32);
+    };
+    let turn = dir.to_angle();
+    match b.kind {
+        Shot::Arrow | Shot::Low | Shot::Rain | Shot::Rope => {
+            if b.kind == Shot::Rope { cord(p, hand, at - dir * 50., 5., 0x5a4326, 0xd8b87a) } else { p.line(at - dir * 150., at - dir * 50., 4., 0xfff0c8, 0.3) }
+            shot(p, 0, at - dir * 44., 108., turn, 1.);
+        }
+        Shot::Fire => {
+            trail(p, 0xff8a3c, 6, 1.5);
+            shot(p, 1, at - dir * 50., 128., turn, 1.);
+        }
+        Shot::Dart => {
+            p.line(at - dir * 210., at, 4., GOLD, 0.6);
+            p.line(at - dir * 90., at, 5., 0xfff6d8, 1.);
+        }
+        Shot::Hook => {
+            cord(p, hand, at - dir * 60., 9., 0x2a1c14, 0x9a6a48);
+            shot(p, 3, at - dir * 30., 92., turn, 1.);
+        }
+        Shot::Hammer => {
+            let spin = b.age * 26.;
+            for i in (0..3).rev() { shot(p, 2, at - dir * 26. * i as f32, 92., spin - 0.5 * i as f32, [1., 0.35, 0.15][i]) }
+        }
+        Shot::Spit => shot(p, 4, at - dir * 26., 92., turn, 1.),
+        Shot::Moon | Shot::Dust | Shot::Light => {
+            let c = match b.kind { Shot::Moon => 0xb58cff, Shot::Dust => 0xe3b6ff, _ => 0xffc46a };
+            let big = match b.kind { Shot::Moon => 1.5, Shot::Light => 0.7, _ => 1. };
+            trail(p, c, 5, big);
+            if b.kind == Shot::Dust {
+                for i in 0..4 { p.piece(fx::WING, at.x - dir.x * 22. * i as f32, at.y + (b.age * 30. + i as f32 * 2.).sin() * 10., 26., 26., b.age * 9. + i as f32, WHITE, 0.9 - 0.2 * i as f32) }
+            }
+            p.glow(at.x, at.y, 44. * big, 0xfff6ff, 1.);
+            p.glyph(Icon::Dot, at.x, at.y, 17. * big, 17. * big, 0xfff6ff, 1.);
+        }
+        Shot::Shard => {
+            trail(p, 0x9fd8ff, 4, 1.1);
+            for i in 0..3 { p.piece(fx::ICE, at.x - dir.x * 24. * i as f32, at.y - dir.y * 24. * i as f32 + [0., -9., 8.][i], [58., 40., 34.][i], [58., 40., 34.][i], turn + 0.8 + i as f32, WHITE, 1.) }
+        }
+        Shot::Curse => {
+            // It winds its way.
+            for i in 0..6 {
+                let q = at - dir * i as f32 * 17. + dir.perp() * (b.age * 34. - i as f32 * 0.9).sin() * 13.;
+                p.glyph(Icon::Dot, q.x, q.y, 30. - 4. * i as f32, 30. - 4. * i as f32, 0x1c0a30, 0.95 - 0.12 * i as f32);
+                p.glow(q.x, q.y, 62. - 7. * i as f32, 0x8a4cff, 0.6);
+            }
+        }
+        Shot::Pull => {
+            for i in 0..5 {
+                let q = b.from.lerp(b.to, (k - 0.07 * i as f32).max(0.)) + dir.perp() * (k * 9. - i as f32).sin() * 16.;
+                p.glow(q.x, q.y, 58. - 8. * i as f32, 0xc9b0ff, 0.8 - 0.14 * i as f32);
+            }
+        }
+        Shot::Tongue => {
+            p.line(hand, at, 13., 0x4a1722, 1.);
+            p.line(hand, at, 9., 0xef7f8e, 1.);
+            p.glyph(Icon::Dot, at.x, at.y, 24., 24., 0xf492a0, 1.);
+        }
+    }
+}
+/// A rope or a chain, two colours by turns.
+fn cord(p: &mut Canvas, a: Vec2, b: Vec2, w: f32, dark: u32, pale: u32) {
+    p.line(a, b, w, dark, 1.);
+    let n = (a.distance(b) / 15.) as i32;
+    for i in 0..n { p.line(a.lerp(b, (i as f32 + 0.2) / n as f32), a.lerp(b, (i as f32 + 0.75) / n as f32), w * 0.5, pale, 1.) }
+}
+/// The lamp over somebody on the Edge: it flickers, and then it burns or it doesn't.
+fn lamp(p: &mut Canvas, at: Vec2, held: bool, t: f32) {
+    let k = span(t, 0.6, 0.12);
+    let low = 0.45 + 0.4 * (t * 31.).sin() * (t * 17.).cos();
+    let lit = if held { low.lerp(1., k) } else { low * (1. - k) };
+    let a = span(t, 0., 0.12) * (1. - span(t, 1.05, 0.25));
+    p.lie = Lie::Foot(at + vec2(0., 218.));
+    p.glow(at.x, at.y - 8., 190. + 160. * k * held as i32 as f32, 0xffb04a, 0.8 * lit * a);
+    // Only the lantern, not its stand.
+    let cut = Rect::new(0., 0., 223., 250.);
+    p.stamp("props/lantern", Some(cut), at.x, at.y, 62., 69.5, 0., WHITE, a);
+    p.stamp("props/lantern-lit", Some(cut), at.x, at.y, 62., 69.5, 0., WHITE, a * lit.clamp(0., 1.));
+}
+/// A part jumps out of the body, large, with its name. When the next one comes it makes room.
+fn pop(p: &mut Canvas, x: &Pop, a: &Actor) {
+    let k = 1. - (1. - (x.age / 0.16).min(1.)).powi(3);
+    let over = 1. + 0.35 * (x.age / 0.2 * std::f32::consts::PI).sin().max(0.) * (x.age < 0.2) as i32 as f32;
+    let fade = 1. - span(x.age, Pop::LIFE - 0.25, 0.25);
+    let last = x.x.abs() < 1. || x.age < 0.2;
+    let size = 92. * (0.3 + 0.7 * k) * over * if last { 1. } else { 0.8 };
+    let at = a.at + vec2(x.x, -a.tall() * (0.45 + 0.55 * k) - 66. * k);
+    p.lie = Lie::Foot(a.at);
+    p.glow(at.x, at.y, size * 2.2, if a.man() { TEAL } else { CORAL }, 0.55 * fade);
+    p.glow(at.x, at.y, size * 1.9, INK, 0.7 * fade);
+    let icon = match x.perk {
+        Perk::Part(w) => { p.stamp(&format!("parts/{}", file(w.0)), Some(Rect::new(w.1 as usize as f32 * 256. + 1., 1., w.1 as usize as f32 * 256. + 255., 255.)), at.x, at.y, size, size, 0., WHITE, fade); None }
+        Perk::Quirk(q) => Some(crate::icon::quirk(q)),
+        Perk::Nature(n) => Some(crate::icon::nature(n)),
+        Perk::Skill(s) => Some(crate::icon::skill(s)),
+        Perk::Wild(w) => Some(crate::icon::wild(w)),
+        Perk::Gift(g) => Some(crate::icon::gift(g)),
+    };
+    if let Some(i) = icon {
+        let s = size * 0.74;
+        p.rect(at.x, at.y, s + 7., s + 7., 0x05090d, fade);
+        p.rect(at.x, at.y, s + 4., s + 4., 0xb48d4c, fade);
+        p.pic(&i, at.x, at.y, s, s, WHITE, fade);
+    }
+    if last { outlined(p, at + vec2(0., size * 0.5 + 12.), 25., if a.man() { 0xc8fff4 } else { 0xffd2c4 }, k * fade, 1, &x.name()) }
+}
+/// Behind everybody who stands: the marks of blows on the ground, and what your dead have left.
 pub fn under(p: &mut Canvas, s: &Show) {
     p.lie = Lie::Page;
-    p.rect(800., 450., 5000., 3000., INK, s.veil);
+    p.rect(800., 450., 5000., 3000., INK, s.veil.max(0.35 * s.night));
+    for &g in &s.graves {
+        p.lie = Lie::Foot(g);
+        p.pic("gen/glow", g.x, g.y + 22., 70., 24., 0x030608, 0.7);
+        p.pic("props/lantern", g.x, g.y - 12., 34., 67., WHITE, 1.);
+    }
     for x in s.puffs.iter().filter(|x| x.under) { puff(p, x) }
     p.lie = Lie::Ground;
 }
@@ -179,13 +405,35 @@ fn float(p: &mut Canvas, x: &Float) {
     let a = 1. - span(x.age, x.life - 0.3, 0.3);
     let px = (x.px * pop / 6.).round() * 6.;
     if let Some(i) = &x.icon {
-        let c = at - vec2(x.text.len() as f32 * x.px * 0.26 + 14., 0.);
-        p.pic(i, c.x, c.y, 40., 40., WHITE, a);
+        let s = if x.text.is_empty() { 58. } else { 40. };
+        let c = at - vec2(if x.text.is_empty() { 0. } else { x.text.len() as f32 * x.px * 0.26 + 24. }, 0.);
+        p.rect(c.x, c.y, s + 5., s + 5., 0x05090d, 0.9 * a);
+        p.pic(i, c.x, c.y, s, s, WHITE, a);
     }
     outlined(p, at, px, x.col, a, 1, &x.text);
 }
+/// Over the body it is about, but never off the page or under the row of turns.
+fn word(p: &mut Canvas, s: &Show, x: &Word, (eye, zoom): (Vec2, f32)) {
+    let a = s.actor(x.id);
+    let (foot, k) = far(a.map_or(x.at, |a| a.at));
+    let at = eye + (foot - vec2(0., (a.map_or(150., Actor::tall) + 62.) * k) - eye) * zoom;
+    let wide = x.text.len() as f32 * x.px * 0.27;
+    let grow = 1. + 0.5 * (1. - (x.age / 0.14).min(1.)).powi(2);
+    let mut fade = span(x.age, 0., 0.08) * (1. - span(x.age, x.life - 0.35, 0.35));
+    let mut at = vec2(at.x.clamp(wide + 40., 1560. - wide), at.y.clamp(170., 700.));
+    if x.falls {
+        at.y += 260. * (x.age - 0.25).max(0.).powi(2);
+        fade *= 1. - span(x.age, 0.45, 0.4);
+    }
+    let px = (x.px * grow / 4.).round() * 4.;
+    for _ in 0..2 { p.pic("gen/glow", at.x, at.y + 6., wide * 2.6 + 260., x.px * 3.4, INK, 0.85 * fade) }
+    p.whisper(at.x, at.y, px, x.col, fade, &x.text);
+    if x.falls { p.line(at + vec2(-wide - 10., 6.), at + vec2((wide * 2. + 20.) * span(x.age, 0.04, 0.12) - wide - 10., -2.), 6., x.col, fade) }
+    if !x.line.is_empty() { p.murmur(at.x, at.y + x.px * 0.5 + 18., 25., BONE, fade, x.line) }
+}
 /// Letters that can be read on any ground.
 pub fn outlined(p: &mut Canvas, at: Vec2, px: f32, c: u32, a: f32, font: usize, v: &str) {
+    if v.is_empty() { return }
     let w = 2. + px * 0.03;
     for d in [vec2(-w, 0.), vec2(w, 0.), vec2(0., -w), vec2(0., w * 1.3)] { p.text(at.x + d.x, at.y + d.y, px, INK, 0.85 * a, font, 0, v) }
     p.text(at.x, at.y, px, c, a, font, 0, v);

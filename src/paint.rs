@@ -1288,6 +1288,8 @@ impl Art {
         });
         // Light falls off softly; blending happens in linear space, so the tail has to be long.
         art.draw("gen/glow", 192, 192, |p| (1. - p.length() * 2.).max(0.).powf(2.6));
+        // Dark all round and nothing in the middle.
+        art.draw("gen/hole", 256, 256, |p| ease((p.length() * 2. - 0.07) / 0.2));
         for n in ["icons", "ui", "props"].into_iter().flat_map(names) {
             art.get(&n);
         }
