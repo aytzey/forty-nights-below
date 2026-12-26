@@ -316,9 +316,8 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
     match sheet {
         s if human(s) => (12., 560. / 512., 0.961),
         "units/hart" => (7., 1., 0.98),
-        // Trees, tufts and flames bend in the wind like everybody else.
+        // Trees and flames bend in the wind like everybody else.
         "props/flame" => (1., 116. / 50., 0.96),
-        "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
         // What a second trait looks like, held by its middle: swift, shell, wings, tusks, venom, ember.
         "ui/parts" => (6., 1., 0.5),
         "parts/wild" => (8., 1., 0.5),
@@ -326,7 +325,6 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         s if s.starts_with("parts/") => (6., 1., 0.5),
         s if s.ends_with("-figure") => (6., 560. / 512., 0.961),
         s if s.ends_with("-tree") => (1., 1. / 1.18, 0.96),
-        s if s.ends_with("-tuft") => (1., 58. / 42., 0.96),
         _ => (7., 1.25, 0.961),
     }
 }
@@ -554,7 +552,7 @@ impl<'a> Canvas<'a> {
         let image = self.art.get(name);
         let size = self.art.all[image as usize].size;
         let uv = cut.map_or(WHOLE, |r| Rect { min: r.min / size, max: r.max / size });
-        let wet = (name.ends_with("-pool") || name.ends_with("-spout")) && !plain();
+        let wet = name.ends_with("-pool") && !plain();
         self.paint_as(if wet { Layer::Water } else { Layer::Picture }, image, uv, x, y, w, h, angle, ink(c, a));
     }
     /// Mist that drifts over everything painted so far, and the shafts of light in it.
@@ -627,16 +625,13 @@ impl<'a> Canvas<'a> {
         let h = w * 941. / 1672.;
         let y = 450. + (h * 0.5 - top * 1.05 - 454.) * k;
         // How far the near things slide, and what stays where it is because somebody stands on it.
-        let (far, still) = match name { "art/below" => (2.2, 0.42), "fields/village" => (1.4, 0.28), "fields/map" | "fields/roads" => (0., 0.), n if n.starts_with("kit/") => (0., 0.), _ => (1.2, 0.4) };
+        let (far, still) = match name { "art/below" => (2.2, 0.42), "fields/village" => (1.4, 0.28), n if n.starts_with("kit/") => (0., 0.), _ => (1.2, 0.4) };
         self.deep(name, y, vec2(w, h) * k, c, far, still, 9999.);
         // Every flame in the painting burns: where it is, and how far it shines.
         let flames: &[(f32, f32, f32)] = match name {
-            "fields/map" => &[(1400., 70., 560.)],
             "fields/in-den" => &[(356., 222., 440.), (1364., 196., 360.)],
             "fields/in-market" => &[(398., 190., 440.), (1456., 152., 340.)],
             "fields/in-forge" => &[(110., 420., 700.)],
-            "fields/life" => &[(50., 90., 380.)],
-            "fields/stones" => &[(102., 310., 280.), (160., 382., 280.), (1492., 392., 320.)],
             _ => return,
         };
         if plain() { return }
