@@ -336,10 +336,10 @@ pub fn load(file: &[u8]) -> Option<HashMap<String, Rig>> {
     for _ in 0..two(take(2)?) {
         let n = take(1)?[0] as usize;
         let name = std::str::from_utf8(take(n)?).ok()?;
-        let name = format!("{}/{name}", if name == "hare" { "props" } else { "units" });
+        let name = format!("units/{name}");
         let head = take(7)?;
         let (kind, poses, joints) = ([Kind::Beast, Kind::Moth, Kind::Hero][head[0] as usize % 3], head[1], head[2] as usize);
-        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * [("units/hart", 0.98), ("props/hare", 0.94)].iter().find(|g| g.0 == name).map_or(0.961, |g| g.1), supple: if name == "units/hart" { 0.4 } else { 1. }, frames: vec![] };
+        let mut rig = Rig { kind, wide: real(&head[3..]), ground: CELL * if name == "units/hart" { 0.98 } else { 0.961 }, supple: if name == "units/hart" { 0.4 } else { 1. }, frames: vec![] };
         for _ in 0..poses {
             let mut at = [Vec2::NAN; JOINTS];
             for (j, b) in take(joints * 8)?.chunks(8).enumerate().take(JOINTS) {
