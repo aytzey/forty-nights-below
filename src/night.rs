@@ -114,7 +114,7 @@ fn answer(g: Gift) -> &'static str {
 fn advice(g: Gift) -> (&'static str, &'static str, Way) {
     match g {
         Gift::Swift => ("are swift", "strikes up close hurt them double", Way::Strike),
-        Gift::Shell => ("have shells", "their own kind hurts them double", Way::Kin),
+        Gift::Shell => ("have shells", "other beasts hurt them double", Way::Kin),
         Gift::Wings => ("have wings", "shots hurt them double", Way::Shot),
         Gift::Tusks => ("have tusks", "fire hurts them double", Way::Fire),
         Gift::Venom => ("spit venom", "they burst, so kill them from afar", Way::Shot),

@@ -180,7 +180,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)) && !g.omen.dead);
     let crowned = f.units.iter().find(|u| u.crowned && u.foe());
     if Key::Rear.new(g) && let Some(u) = crowned.filter(|u| u.rages()) {
-        return who(Key::Rear, true, u, "Half its blood is gone, and it rears. Nothing hurts it before that blow falls. Get off the red.");
+        return who(Key::Rear, true, u, "Half its blood is gone, and it rears. Nothing hurts it before that blow falls. Keep off the red.");
     }
     if Key::Elder.new(g) && f.board.goal == Goal::Elder && let Some(n) = told(crowned.and_then(|u| {
         let [what, but] = lesson(f, &u.hunter, "it")?;
@@ -205,13 +205,14 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         return Some(n);
     }
     if Key::Cub.new(g) && (f.turn > 2 || run.hunt > 1) && g.mina.out.is_none() && let Some(u) = f.units.iter().find(|u| u.friend && !f.sends(u.id()).is_empty()) {
-        return who(Key::Cub, false, u, format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
+        return who(Key::Cub, true, u, format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
     }
     if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && !f.targets(1).is_empty() {
         let k = f.skills()[1].skill;
-        if let Some(n) = told(note(Key::Skill, false, None, format!("Press 2 for {}. {}", k.name(), k.text()))) { return Some(n) }
+        if let Some(n) = told(note(Key::Skill, true, None, format!("Press 2 for {}. {}", k.name(), k.text()))) { return Some(n) }
     }
-    told(tell(g, run, f))
+    // The small things wait until you are out of the worst.
+    told(tell(g, run, f).filter(|_| g.omen.loss * 3 < f.hero.hp))
 }
 /// The way you can hurt `h` best, with what you have and with what they have, and how many times it counts.
 pub fn cure(f: &Fight, h: &Hunter) -> Option<(Way, i32)> {
@@ -294,11 +295,8 @@ pub fn learnt_by(g: &Game, a: Act) -> u64 {
             if o.dead.len() > f.dead.len() { keys.push(Key::Kill) }
         }
         Act::Send(..) => keys.push(Key::Cub),
-        // Whoever lets the skill or the beast wait has read about it.
-        Act::End => {
-            keys.push(Key::End);
-            keys.extend(now(g).and_then(|n| [Key::Skill, Key::Cub].into_iter().find(|&k| k as u8 == n.key)));
-        }
+        Act::Leave => keys.push(Key::Leave),
+        Act::End => keys.push(Key::End),
         _ => {}
     }
     keys.iter().fold(0, |b, &k| b | 1 << k as u8)

@@ -867,7 +867,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     if let Some((why, t)) = &g.refusal {
         // Said in the place of the tooltip, so neither hides the other.
         page.tip = None;
-        page.loud(800., 728. - 14. * ease(t * 4.), 24., MILK, 1. - span(*t, 1.1, 0.5), why);
+        let (y, a) = (728. - 14. * ease(t * 4.), 1. - span(*t, 1.1 + why.len() as f32 * 0.02, 0.5));
+        page.glyph(Icon::Dot, 800., y, why.len() as f32 * 15. + 160., 90., INK, 0.75 * a);
+        page.loud(800., y, 26., MILK, a, why);
     }
     page.tooltip();
     if g.unsaved {

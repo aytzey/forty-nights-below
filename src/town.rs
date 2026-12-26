@@ -417,13 +417,19 @@ fn bubble(p: &mut Canvas, head: Vec2, text: &str, got: Option<&Good>, a: f32, ta
     let lines = if got.is_some() { vec![] } else { even(text, 25) };
     let long = lines.iter().map(|l| p.art.letters.line(0, 18., l).wide).fold(0., f32::max);
     let size = if got.is_some() { vec2(108., 104.) } else { vec2(long * 1.3 + 40., (lines.len() as f32 * 23. + 36.) * 1.42) };
-    let flip = head.x > 800.;
+    let mut flip = head.x > 800.;
     let side = if flip { -1. } else { 1. };
     let mut at = head + vec2(side * size.x * 0.21, -size.y * 0.5);
     // No room above: beside the head, and clear of the face.
     if at.y - size.y * 0.5 < 66. { at = vec2(head.x + side * size.x * if 66. + size.y * 0.78 > head.y + 12. { 0.6 } else { 0.38 }, 66. + size.y * 0.5) }
     // Nobody talks across somebody else.
-    while let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(at, size * 0.9)).is_empty()) { at.y = r.min.y - size.y * 0.5 }
+    for _ in 0..4 {
+        let Some(r) = taken.iter().find(|r| !r.intersect(Rect::from_center_size(at, size * 0.9)).is_empty()) else { break };
+        if r.min.y > size.y { at.y = r.min.y - size.y * 0.5; continue }
+        // The page ends up there: on the other side of the head.
+        flip = !flip;
+        at = vec2(head.x + size.x * if flip { -0.6 } else { 0.6 }, 66. + size.y * 0.5);
+    }
     taken.push(Rect::from_center_size(at, size * 0.9));
     let y = at.y + (1. - a) * 10.;
     p.paper(at.x, y, size.x, size.y, flip, a);

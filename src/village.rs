@@ -420,7 +420,7 @@ fn drift(pack: &[&Hunter]) -> Option<(Gift, String, Option<(Way, String)>)> {
     let soft = |w: Way| pack.iter().filter(|h| h.takes(w) == 2).count();
     let way = WAYS.into_iter().max_by_key(|&w| (soft(w), Reverse(w))).filter(|&w| soft(w) > 0);
     Some((gift, say, way.map(|w| {
-        let what = ["Shots hurt", "Strikes up close hurt", "Slams hurt", "Fire hurts", "Blows of their own kind hurt", "Venom hurts"][w as usize];
+        let what = ["Shots hurt", "Strikes up close hurt", "Slams hurt", "Fire hurts", "Blows of other beasts hurt", "Venom hurts"][w as usize];
         let m = soft(w);
         (w, if m == n { format!("{what} them all double.") } else { format!("{what} {} of them double.", COUNT[m.min(12)].to_lowercase()) })
     })))
