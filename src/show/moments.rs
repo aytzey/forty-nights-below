@@ -316,8 +316,9 @@ impl Show {
             }
             Event::Skips(id) => {
                 let wet = self.actor(id).is_some_and(|a| self.tiles[a.hex.idx()] == Tile::Water);
-                if let Some(a) = self.of(id) { a.asleep = false; a.spring = 2. }
-                self.say(id, if wet { "Climbs out" } else { "Wakes up" }, "icons/is-asleep", GRAY);
+                let still = f.find(id).is_some_and(|u| u.asleep);
+                if let Some(a) = self.of(id) { a.asleep = still; a.spring = 2. }
+                self.say(id, if wet { "Climbs out" } else if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY);
                 0.35
             }
             Event::Over(won) => self.end(won),
@@ -389,7 +390,7 @@ impl Show {
         self.kick(dir, if foe { 5. } else { 9. } + hard);
         // A blow, the shove it gives and everybody it hits are one moment. Before a great one there is a breath.
         match self.queue.front() {
-            Some(Event::Shove(..) | Event::Die(_)) => 0.,
+            Some(Event::Shove(..) | Event::Die(_) | Event::Wakes(_)) => 0.,
             Some(Event::Hurt { id: w, .. }) if *w != id && by.is_some() => 0.,
             Some(Event::Changes(..) | Event::Edge(_) | Event::Coin(..) | Event::Up(_)) => 0.22,
             Some(Event::Asleep(_) | Event::Pinned(_) | Event::Alight(_) | Event::Poison(..) | Event::Marked(_) | Event::Hexed(_) | Event::Forgets(_) | Event::Burn(_) | Event::Freeze(_)) => 0.05,
@@ -447,7 +448,6 @@ impl Show {
                 self.splash(s.to);
                 self.kick(vec2(0., 1.), 6.);
                 self.weigh(s.to, false);
-                if let Some(a) = self.of(s.id) { a.asleep = true }
             }
             // The dark closes over it.
             Crash::Pit => {
