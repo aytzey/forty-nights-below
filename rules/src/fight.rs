@@ -1091,6 +1091,11 @@ impl Fight {
         (self.lost, self.again, self.more) = (false, false, false);
         if !self.queue.is_empty() { self.queue.remove(0); }
     }
+    /// Whether a runner is gone when its next turn begins. Not in the round it began to run, and not while something holds it.
+    pub fn goes(&self, id: u32) -> bool {
+        let next = self.round + !self.queue.iter().any(|s| s.id == id) as i32;
+        self.find(id).is_some_and(|u| u.runs.is_some_and(|since| next > since) && !u.pinned && !u.asleep && !u.wet && (u.role == Role::Leaves || u.at.0 == COLS - 1))
+    }
     /// The start of a turn. False when it is over already.
     fn begin(&mut self, i: usize, second: bool) -> bool {
         self.units[i].fired = 0;
@@ -1107,7 +1112,7 @@ impl Fight {
         for r in &mut u.rest { *r = (*r - 1).max(0) }
         u.hexed = (u.hexed - 1).max(0);
         let u = *u;
-        if let Some(since) = u.runs && self.round > since && !u.pinned && !u.asleep && !u.wet && (u.role == Role::Leaves || u.at.0 == COLS - 1) {
+        if self.goes(id) {
             self.units[i].up = false;
             self.units[i].away = true;
             self.ev.push(Event::Gone(id));
