@@ -187,7 +187,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [7, 24, 12][self as usize]
+        [7, 26, 12][self as usize]
     }
 }
 /// What a new level offers.

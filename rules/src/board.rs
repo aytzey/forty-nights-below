@@ -115,9 +115,9 @@ impl Goal {
     pub fn text(self) -> &'static str {
         [
             "Beat the crowned one.",
-            "Walk onto all three.",
+            "Walk onto all three, or beat everybody.",
             "Only a beast can break them. Make their blows land there.",
-            "Open the cage. If it lives, it is yours.",
+            "Open the cage, or beat everybody. If it lives, it is yours.",
             "The oldest of the wood. What you do most can't hurt it.",
             "It has seen all you do. Bring something new.",
         ][self as usize]

@@ -96,6 +96,21 @@ fn tiles() {
 }
 
 #[test]
+fn nobody_left() {
+    // With nobody left in the way, what you came for is yours.
+    for goal in [Goal::Alpha, Goal::Lanterns, Goal::Cage, Goal::Stones] {
+        let mut f = field(Class::Lal);
+        f.units[0] = Unit { hp: 1, crowned: true, ..Unit::new(Hunter::new(1, Body::Newt, None), FAR, false) };
+        f.board.goal = goal;
+        f.board.sites = vec![Hex(0, 0), Hex(7, 0)];
+        (f.lit, f.cub) = (vec![false; 2], Some(Hunter::new(5, Body::Fox, None)));
+        f.act(Act::Use(0, FAR)).unwrap();
+        assert_eq!(f.over, Some(if goal == Goal::Stones { Outcome::Failed } else { Outcome::Goal }));
+        assert_eq!(f.units.len(), (goal == Goal::Cage) as usize);
+    }
+}
+
+#[test]
 fn the_wheel() {
     // What killed its mother can't hurt it, and every trait but venom has one way that hurts double.
     let mut way = Way::Shot;

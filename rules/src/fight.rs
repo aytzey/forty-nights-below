@@ -469,11 +469,11 @@ impl Fight {
         if to != self.at && self.taken(to) || !self.board.tile(to).stands() {
             return None;
         }
-        let price = |w: &Flood| w.steps(to).map(|n| if self.alone() { 0 } else { (n - self.stride).max(0) });
+        let price = |w: &Flood| w.steps(to).map(|n| (n - self.stride).max(0));
         let clean = price(&ways[0]).filter(|&n| n <= self.ap);
         clean.map(|n| (n, &ways[0])).or_else(|| Some((price(&ways[1])?, &ways[1])))
     }
-    /// Nobody is left to stop you: walking is free and the dark holds its breath.
+    /// Nobody is left to stop you.
     pub fn alone(&self) -> bool {
         !self.units.iter().any(Unit::foe) && self.coming.is_empty()
     }
@@ -584,7 +584,7 @@ impl Fight {
         }
         self.ap -= price;
         self.walked = true;
-        if self.hero.wears(Gift::Ember) && !self.alone() {
+        if self.hero.wears(Gift::Ember) {
             self.burn(path[..path.len() - 1].to_vec(), ev);
         }
         self.stride = (self.stride - path.len() as i32 + 1).max(0);
@@ -619,15 +619,7 @@ impl Fight {
             return;
         }
         match self.board.goal {
-            Goal::Cage if !self.opened && self.at == self.board.sites[0] => {
-                self.opened = true;
-                if let Some(cub) = self.cub.clone() {
-                    let id = cub.id;
-                    if let Some(h) = self.join(cub, self.at, false) {
-                        ev.push(Event::Free(id, h));
-                    }
-                }
-            }
+            Goal::Cage if !self.opened && self.at == self.board.sites[0] => self.free(ev),
             Goal::Lanterns => {
                 if let Some(i) = self.board.sites.iter().position(|&s| s == self.at).filter(|&i| !self.lit[i]) {
                     self.lit[i] = true;
@@ -635,6 +627,15 @@ impl Fight {
                 }
             }
             _ => {}
+        }
+    }
+    fn free(&mut self, ev: &mut Vec<Event>) {
+        self.opened = true;
+        if let Some(cub) = self.cub.clone() {
+            let id = cub.id;
+            if let Some(h) = self.join(cub, self.board.sites[0], false) {
+                ev.push(Event::Free(id, h));
+            }
         }
     }
     pub(crate) fn close(&mut self, o: Outcome, ev: &mut Vec<Event>) {
@@ -971,6 +972,15 @@ impl Fight {
     fn settle(&mut self, ev: &mut Vec<Event>) {
         if self.over.is_some() { return }
         if self.quest == Quest::Open {
+            // With nobody left in the way, the walk there is not worth a turn.
+            match self.board.goal {
+                Goal::Cage if self.alone() && !self.opened => self.free(ev),
+                Goal::Lanterns if self.alone() => {
+                    self.lit.fill(true);
+                    ev.extend(self.board.sites.iter().map(|&s| Event::Lamp(s, true)));
+                }
+                _ => {}
+            }
             if self.decided() {
                 self.quest = Quest::Won;
                 ev.push(Event::Won);
@@ -1130,7 +1140,7 @@ impl Fight {
                 self.prowl(id, ev);
             }
         }
-        if self.turn > self.night && self.over.is_none() && !self.alone() {
+        if self.turn > self.night && self.over.is_none() {
             let n = 2 * (self.turn - self.night);
             ev.push(Event::Dark(n));
             self.wound(None, n, ev);
