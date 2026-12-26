@@ -13,11 +13,11 @@ You are one hunter in one winter: twenty hunts in forty nights, to bring Mina ho
 | killed by | child has | can't be hurt by | hurt double by | what it does | worn on a skill | worn as a coat |
 | --- | --- | --- | --- | --- | --- | --- |
 | Shot | Swift | Shot | Strike | Fast, and its blow follows you | Costs 1 AP less, once a turn | Your first 2 steps each turn are free |
-| Strike | Tusks | Strike | Fire | Its blow throws you 1 hex | 1 more damage | Whoever hits you takes 3 |
-| Slam | Shell | Slam | Kin | Can't be pushed or slammed. 2 more HP | Blocks 2 | Nothing moves you, and the first blow each turn hurts 2 less |
+| Strike | Tusks | Strike | Fire | Its blow throws you 1 hex | 1 more damage | Whoever hits you takes 3 first. The dead don't hit |
+| Slam | Shell | Slam | Kin | Can't be pushed or slammed. 2 more HP | Blocks 3 | Nothing moves you, and the first blow each turn hurts 2 less |
 | Fire | Ember | Fire | Slam | Its blow sets the ground on fire | Sets the ground on fire | Fire can't hurt you, and your steps leave it behind |
 | Kin | Wings | Kin | Shot | Crosses everything | Reaches 2 hexes farther | You cross water, thorns and beasts |
-| Venom | Venom | Venom | nothing, it bursts | Spits 2 hexes farther and poisons | Poisons | Whoever ends the turn beside you is poisoned |
+| Venom | Venom | Venom | nothing, it bursts | Spits 2 hexes farther and poisons | Poisons | Whoever ends the turn within 2 hexes of you is poisoned |
 
 Every body has a trait of its own. A child has one more, the answer to your hand, and what its mother had learned comes on top. The dead one's child learns the last thing **you** did to it, whatever finished it off. If you never touched it, it learns what did.
 
@@ -127,7 +127,20 @@ Every dead one leaves a part of what it had learned. Three parts make a piece fo
 | --- | --- | --- | --- |
 %ROWS%
 
-%PLAY%
+By hand, from saves: the first hunt with every hero, a second hunt, a hunt of the third week, two first Elders, and the Hart with Saye to the end.
+
+- **The first hunt** is a trick you can see. Boran ends it in two turns, the others in three, and nobody by hitting what stands beside them.
+- **The second hunt** already asked for something else: fire was closed on three of four, the goal needed the Shellback's own blow, and changing places with a moth killed it and put the stone in the way.
+- **An Elder** trampled two of its own and Lal's newt before her knife and a line of fire brought it down in the sixth turn. In between it reared, and rocks cut the valley in two. Saye's fell in the second: she stepped aside, and it charged into the wall behind her.
+- **The Hart** came with a wood that could only be Saye's: wings, shells and embers, nothing that burns and nobody who would hurt a friend. One hit too many before it reared cost 7 HP. She won on her last life with 6 HP left, by throwing it. That was a close thing you could count out.
+
+**What is still weak.**
+
+- Three turns in four have one best plan. The good ones are a puzzle more than a choice.
+- Saye's trade costs 1 AP and never rests, so her best turn is sometimes the same trade three times over.
+- One hero's Elder can be much easier than another's: what an old boar can't take, an old moth can.
+- Whoever falls in an ordinary hunt falls more often in the next one, too. Most of that is the weak build that made her fall, not the rule.
+- Against the Hart a third to a half of the HP you lose go to the dark. In the other hunts it is a fifth.
 
 ## Tried and dropped
 

@@ -86,7 +86,7 @@ impl Gift {
     }
     /// What it does for one of your skills.
     pub fn graft(self) -> &'static str {
-        ["Costs 1 AP less, once a turn", "Blocks 2", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
+        ["Costs 1 AP less, once a turn", "Blocks 3", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
     }
     /// What it does for you.
     pub fn worn(self) -> &'static str {
@@ -94,8 +94,8 @@ impl Gift {
             "Your first 2 steps each turn are free",
             "Nothing moves you, and the first blow each turn hurts 2 less",
             "You cross water, thorns and beasts",
-            "Whoever hits you takes 3",
-            "Whoever ends the turn beside you is poisoned",
+            "Whoever hits you takes 3 first. The dead don't hit",
+            "Whoever ends the turn within 2 hexes of you is poisoned",
             "Fire can't hurt you, and your steps leave it behind",
         ][self as usize]
     }
@@ -276,7 +276,7 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, fell: bool, room: usize, next
         } else {
             // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Once the wood is thick, whoever comes to an empty one is grown.
             let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect();
-            if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson).collect() }
+            if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && !full(b)).collect() }
             let mut cub = Hunter::new(*next, bodies[rng.pick(bodies.len())], lesson);
             cub.age = (dusk.grown.is_empty() && room > 5) as i32;
             Birth { cub, mother: None, father: None, why }

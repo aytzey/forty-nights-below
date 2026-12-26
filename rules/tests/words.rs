@@ -312,7 +312,7 @@ fn skills() {
 fn traits_on_a_skill() {
     let hit = |g: Gift| { let mut f = toad(Class::Boran, BY); f.hero.worn = worn(Slot::Hand, g); f.act(Act::Use(0, BY)).unwrap(); f };
     assert_eq!(hit(Gift::Swift).ap, 3);
-    assert_eq!(hit(Gift::Shell).block, 2);
+    assert_eq!(hit(Gift::Shell).block, 3);
     assert_eq!(hp(&hit(Gift::Tusks)), 20 - 4 - SLAM);
     assert!(hit(Gift::Ember).burning(Hex(7, 2)));
     let mut f = field(Class::Boran);

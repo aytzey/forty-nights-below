@@ -144,9 +144,11 @@ fn the_wood_answers() {
         println!("{c:?} wins {}%, {}% when children learn nothing. A habit costs {:.1} HP a hunt, an open mind {:.1}. {:.0}% have the answer, {:.0}% for the others",
             won(&human), won(&still), blood(&habit, c), blood(&open, c), theirs * 100., others * 100.);
         assert!((30..=75).contains(&won(&human)) && won(&still) >= won(&human) + 15, "{c:?}");
-        assert!(blood(&habit, c) > blood(&open, c), "{c:?}: a habit has to cost something");
         assert!(theirs > 0.25 && theirs > 1.5 * others, "{c:?}: the pack shows who bred it");
     }
+    // One hero alone is too few to tell. `--example meter` measures each.
+    let price = CLASSES.map(|c| blood(&habit, c) / blood(&open, c)).iter().sum::<f32>() / 3.;
+    assert!(price > 1.15, "a habit has to cost something: {price:.2}");
     let first: Vec<_> = human.iter().flat_map(|t| &t.notes).filter(|n| n.hunt == 5).collect();
     assert!(first.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() * 4 <= first.len(), "the first Elder");
     // The owner's own example: an archer who keeps away from the fast ones soon has a fast pack.

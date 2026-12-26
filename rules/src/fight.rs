@@ -10,7 +10,7 @@ pub const SLAM: i32 = 2;
 pub const FLAME: i32 = 2;
 /// A fall into a pit, for you and for whoever is too big to be lost in it.
 pub const FALL: i32 = 4;
-/// What a tusk coat gives back to whoever hits you.
+/// What a tusk coat does to whoever hits you, before the blow lands.
 pub const SPINES: i32 = 3;
 /// What bursts out of a venomous one when it dies.
 pub const BURST: i32 = 2;
@@ -824,7 +824,7 @@ impl Fight {
             struck.iter().for_each(|&id| self.harm(id, 1, Way::Strike, ev));
         }
         if k.has(Gift::Shell) {
-            self.block += 2;
+            self.block += 3;
         }
         if k.has(Gift::Venom) || slot == 0 && self.hero.boon(Boon::Rot) {
             struck.iter().for_each(|&id| self.sicken(id, ev));
@@ -1165,7 +1165,7 @@ impl Fight {
             }
         }
         if self.hero.wears(Gift::Venom) {
-            let near: Vec<_> = self.units.iter().filter(|u| u.foe() && u.at.dist(self.at) == 1).map(|u| u.id()).collect();
+            let near: Vec<_> = self.units.iter().filter(|u| u.foe() && u.at.dist(self.at) < 3).map(|u| u.id()).collect();
             near.into_iter().for_each(|id| self.sicken(id, ev));
         }
         for id in asleep {
@@ -1443,6 +1443,10 @@ impl Fight {
     }
     /// A hit on the hero, with whatever the hunter's traits add.
     fn bite(&mut self, id: u32, n: i32, dir: usize, ev: &mut Vec<Event>) {
+        if self.hero.wears(Gift::Tusks) {
+            self.harm(id, SPINES, Way::Strike, ev);
+            if self.unit(id).is_none() || self.over.is_some() { return }
+        }
         self.wound(Some(id), n, ev);
         let Some(u) = self.unit(id).filter(|_| self.over.is_none()).cloned() else { return };
         if u.hunter.has(Gift::Venom) {
@@ -1450,9 +1454,6 @@ impl Fight {
         }
         if u.hunter.has(Gift::Tusks) {
             self.shove_hero(dir, 1, ev);
-        }
-        if self.hero.wears(Gift::Tusks) && self.over.is_none() {
-            self.harm(id, SPINES, Way::Strike, ev);
         }
     }
     pub(crate) fn shove_hero(&mut self, dir: usize, n: i32, ev: &mut Vec<Event>) {
