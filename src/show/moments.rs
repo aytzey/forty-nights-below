@@ -117,16 +117,17 @@ impl Show {
                 // It lies there. Then the other heart begins.
                 a.act(&[(0., Down), (0.62, Call), (0.4, Rest)]);
                 let at = a.at;
-                self.alone(id, 1.1);
+                self.alone(id, 1.75);
                 // Nearer than any kill, or the camera would leave at the best moment.
-                self.close_in(at, 1.4, 0.2, 0.85);
+                self.close_in(at, 1.4, 0.2, 1.55);
                 self.cue_in(0.22, "heart", 0.8, 1.2);
                 self.later.extend([(0.62, Late::Cry(id, Mood::Call, 0.6)), (0.62, Late::Shake(0.6))]);
                 if let Some(u) = f.find(id) { self.later.push((0.62, Late::Grow(id, u.max / 2, u.max))) }
                 self.ring(0.62, at, CORAL, 330.);
                 self.burst_in(0.62, at + MIDDLE, 20, 280., &[CORAL, 0xffd2b8], -40.);
-                self.word(0.62, id, "Two-hearted", GOLD, 52., 0.8);
-                1.1
+                self.word(0.62, id, "Two-hearted", GOLD, 60., 1.15);
+                self.words.last_mut().unwrap().line = Wild::TwoHearted.text();
+                1.75
             }
             Event::Burst(id) => {
                 let at = self.at(id);
@@ -171,7 +172,7 @@ impl Show {
                 // At the end of the day they all leave at once, and one word is enough.
                 let more = self.next(|e| matches!(e, Event::Gone(_)));
                 if !more {
-                    self.word(0.2, id, if old { "It has seen enough" } else { "Got away" }, BONE, 54., 1.35);
+                    self.word(0.2, id, if old { "It leaves" } else { "Got away" }, BONE, 54., 1.35);
                     self.words.last_mut().unwrap().line = f.find(id).map_or("", crate::battle::lesson);
                 }
                 self.cry(id, Mood::Happy, 0.5);

@@ -438,7 +438,17 @@ fn word(p: &mut Canvas, s: &Show, x: &Word, (eye, zoom): (Vec2, f32)) {
     let wide = x.text.len() as f32 * x.px * 0.27;
     let grow = 1. + 0.5 * (1. - (x.age / 0.14).min(1.)).powi(2);
     let mut fade = span(x.age, 0., 0.08) * (1. - span(x.age, x.life - 0.35, 0.35));
-    let mut at = vec2(at.x.clamp(wide + 40., 1560. - wide), at.y.clamp(170., 700.));
+    // Nobody's head is behind it.
+    let low = x.px * 0.5 + if x.line.is_empty() { 0. } else { 34. };
+    let half = wide.max(x.line.len() as f32 * 5.6) + 30.;
+    let heads = s.units.iter().filter(|a| s.held() && a.stands()).filter_map(|a| {
+        let (foot, k) = far(a.at);
+        let foot = eye + (foot - eye) * zoom;
+        let head = foot.y - a.tall() * k * zoom;
+        ((foot.x - at.x).abs() < half && foot.y > at.y && head < at.y + low).then_some(head - low)
+    });
+    let y = heads.fold(at.y, f32::min).max(at.y - 130.);
+    let mut at = vec2(at.x.clamp(wide + 40., 1560. - wide), y.clamp(170., 700.));
     if x.falls {
         at.y += 260. * (x.age - 0.25).max(0.).powi(2);
         fade *= 1. - span(x.age, 0.45, 0.4);
