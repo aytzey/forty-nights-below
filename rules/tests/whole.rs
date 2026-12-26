@@ -2,6 +2,8 @@
 #[path = "common/bot.rs"]
 #[allow(dead_code)]
 mod bot;
+#[path = "common/tables.rs"]
+mod tables;
 use bot::*;
 use nights_rules::*;
 
@@ -82,6 +84,12 @@ fn no_kind_takes_over() {
         let most = BODIES.iter().map(|&b| t.run.wood.iter().filter(|h| h.body == b).count()).max().unwrap();
         assert!(most * 3 <= room(HUNTS) * 2, "{most} of a kind");
     }
+}
+
+/// docs/DESIGN.md says what the code does. When this fails: cargo run --release -p nights-rules --example tables
+#[test]
+fn the_design_is_true() {
+    for t in tables::tables() { assert!(include_str!("../../docs/DESIGN.md").contains(&t), "out of date:\n{t}") }
 }
 
 /// Nothing sells for more than it costs, whatever you make of it first.
