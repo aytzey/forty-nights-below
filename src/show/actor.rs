@@ -70,6 +70,9 @@ pub struct Actor {
     pub asleep: bool,
     /// What is wrong with the body, for all to see.
     pub(super) ails: Ails,
+    /// The pictures of everything that is up with it, and its fear, as far as the picture has got.
+    pub marks: Vec<String>,
+    pub fear: i32,
     /// A beast that has begun to run looks for the way out.
     pub runs: bool,
     /// Turning into somebody else: seconds before or after the new body breaks out, and who that is.
@@ -91,7 +94,7 @@ impl Actor {
             id: u.id, kind: u.kind, role: u.role, hex: u.at, hp: u.hp, max_hp: u.max, lag: u.hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
             was: Pose::Rest, mix: 1., done: 1., melt: 0.1, slow: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
             gaze: None, nod: 0., last: at, glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
-            stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None,
+            stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), marks: vec![], fear: u.fear, runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None,
         }
     }
     pub(super) fn ails(&self) -> Ails {

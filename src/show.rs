@@ -142,6 +142,7 @@ impl Show {
             let a = self.units.iter_mut().find(|a| a.id == u.id && a.stands()).unwrap();
             (a.hex, a.hp, a.max_hp, a.kind, a.role, a.asleep) = (u.at, u.hp, u.max, u.kind, u.role, u.asleep);
             (a.ails, a.runs, a.winding, a.bloom) = (actor::ails(u), u.runs.is_some(), u.watch, None);
+            (a.marks, a.fear) = (crate::card::state(f, u).into_iter().map(|w| w.0).collect(), u.fear);
             if a.path.is_empty() { a.at = spot(u.at) }
         }
         self.graves = f.units.iter().filter(|u| u.man() && !u.up && !u.away).map(|u| spot(u.at)).collect();

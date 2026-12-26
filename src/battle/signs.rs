@@ -44,7 +44,7 @@ fn soon(f: &Fight) -> Vec<u32> {
 /// Says where they are and how wide to each side.
 pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>) -> Vec<(Vec2, f32)> {
     let mut all: Vec<(&Actor, Vec2, f32, Vec<String>)> = s.units.iter().filter(|a| a.stands()).map(|a| {
-        let icons = f.find(a.id).filter(|u| u.up).map_or(vec![], |u| card::state(f, u).into_iter().map(|w| w.0).filter(|n| a.man() || !n.ends_with("asleep")).collect());
+        let icons: Vec<String> = a.marks.iter().filter(|n| a.man() || !n.ends_with("asleep")).cloned().collect();
         let half = if a.heavy() { 58. } else { 40. };
         (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 13. * icons.len() as f32, icons)
     }).collect();
@@ -109,7 +109,7 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     if u.is_some_and(|u| card::half(u).is_some()) { for y in [-0.5, 0.5] { p.rect(at.x, at.y + y * h - y * 4., 2., 6., BONE, 1.) } }
     if edge { p.loud(at.x, at.y - 1., 18., blend(CORAL, BONE, 0.4 + 0.6 * beat), 1., "Edge") } else { p.loud(at.x, at.y - 1., if a.heavy() { 23. } else { 20. }, WHITE, 1., hp) }
     if !a.man() { return }
-    let fear = u.map_or(0, |u| u.fear);
+    let fear = a.fear;
     p.rect(at.x, at.y + h * 0.5 + 6.5, w + 8., 9., 0x04090d, 0.95);
     for i in 0..TERROR {
         let step = w / TERROR as f32;

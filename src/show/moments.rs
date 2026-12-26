@@ -167,18 +167,23 @@ impl Show {
             }
             Event::Sight(id) => {
                 let Some(a) = self.of(id) else { return 0. };
+                let (at, name) = (a.at, a.beast().and_then(|b| b.wild).map_or("", Wild::name));
+                // Under its feet: over its head stands who waits in this room.
+                let under = at + vec2(0., a.tall() + 140.);
+                self.words.push(Word { id, at: under, text: name.into(), line: "", falls: false, col: GOLD, px: 46., age: -0.08, life: 1.2 });
+                // The Elder has its own entrance right after this.
+                if self.actor(id).is_some_and(Actor::heavy) { return 0. }
+                let Some(a) = self.of(id) else { return 0. };
                 a.act(&[(0.12, Call), (0.5, Rest)]);
                 a.spring = 2.4;
-                let (at, name) = (a.at, a.beast().and_then(|b| b.wild).map_or("", Wild::name));
                 self.alone(id, 0.85);
                 self.close_in(at, 1.2, 0.2, 0.5);
                 self.later.push((0.12, if name == Wild::Moonmad.name() { Late::Cue(("howl", 0.6, 1.)) } else { Late::Cry(id, Mood::Call, 0.5) }));
-                self.word(0.08, id, name, GOLD, 50., 1.2);
                 0.9
             }
             Event::Fear(id, n) => {
                 self.say(id, &format!("{n:+}"), "icons/fear", if n > 0 { FEAR } else { 0xd8fff0 });
-                if n > 0 && let Some(a) = self.of(id) { a.spring = -1.4 }
+                if let Some(a) = self.of(id) { a.fear = (a.fear + n).clamp(0, TERROR); if n > 0 { a.spring = -1.4 } }
                 if self.next(|e| matches!(e, Event::Fear(..))) { return 0. }
                 self.cue(if n > 0 { "ruh" } else { "mote" }, 0.35, if n > 0 { 0.8 } else { 0.9 });
                 0.1
@@ -321,7 +326,9 @@ impl Show {
                 let still = f.find(id).is_some_and(|u| u.asleep);
                 if let Some(a) = self.of(id) { a.asleep = still; a.spring = 2. }
                 self.cue(if wet { "pour" } else { "fur" }, 0.5, 1.);
-                self.say(id, if wet { "Climbs out" } else if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY);
+                // It has only just been told that it sleeps.
+                if wet { self.say(id, "Climbs out", "icons/is-frozen", 0x9fdcff) }
+                else if !still || !self.floats.iter().any(|x| x.id == id && x.text == "Asleep") { self.say(id, if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY) }
                 0.35
             }
             Event::Over(won) => self.end(won),

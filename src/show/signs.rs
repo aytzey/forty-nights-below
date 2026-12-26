@@ -260,7 +260,7 @@ fn ailing(p: &mut Canvas, a: &Actor) {
         }
     }
     if pinned { shot(p, 0, at + vec2(6., 0.), 84., 1.95, 1.) }
-    if marked { p.shine("gen/wave", at + vec2(0., 18.), 128. + 8. * (t * 4.).sin(), 78., 0., GOLD, 0.8) }
+    if marked { p.shine("gen/wave", a.at + vec2(0., 18.), 128. + 8. * (t * 4.).sin(), 78., 0., GOLD, 0.8) }
     if a.asleep {
         for i in 0..3 {
             let k = (t * 0.45 + i as f32 * 0.33).fract();

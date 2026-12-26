@@ -258,9 +258,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
-    if since > 0.4 && g.refusal.is_none() && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    if since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, &row, look) }
-    if let Some(u) = look.filter(|_| g.look || since > if aim.is_some() || !play { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
+    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || since > if aim.is_some() || !play { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),
