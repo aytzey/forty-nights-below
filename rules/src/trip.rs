@@ -111,6 +111,18 @@ pub enum Fate {
     /// You turned round.
     Back,
 }
+/// What is worth telling about somebody when it is over.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Feat {
+    /// Walked out of a fight at 0 HP.
+    Edge,
+    Broke,
+    Rose,
+    /// Struck down this Elder.
+    Slew(Beast),
+    /// Died in this layer, of this one. Nobody: the wood itself did it.
+    Fell(usize, Option<Beast>),
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
     pub dice: Dice,
@@ -142,6 +154,13 @@ pub struct Run {
     pub fled: u32,
     /// Elders killed.
     pub elders: u32,
+    /// The three and the Elder as they were when you went down, and what became of whom since then.
+    #[serde(default)]
+    pub began: Vec<Person>,
+    #[serde(default)]
+    pub led: Option<Beast>,
+    #[serde(default)]
+    pub feats: Vec<(u32, Feat)>,
     next: u32,
     folk: u32,
     shape: u8,
@@ -157,7 +176,7 @@ impl Run {
         let elder = herd[boar].id;
         let mut run = Self {
             dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
-            kills: 0, fled: 0, elders: 0, next, folk: FOLK, shape: SHAPES,
+            kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], next, folk: FOLK, shape: SHAPES,
         };
         run.recruit();
         run.lay();
@@ -250,6 +269,7 @@ impl Run {
     /// Down the stairs, into the first room.
     pub fn go(&mut self) -> Vec<Event> {
         if !matches!(self.stage, Stage::Party) { return vec![] }
+        (self.began, self.led, self.feats) = (self.people.clone(), self.beast(self.elder).copied(), vec![]);
         self.stage = Stage::Path;
         self.enter(0)
     }
@@ -312,6 +332,9 @@ impl Run {
             match u.kind {
                 Kind::Person(p) => {
                     let Some(q) = self.people.iter_mut().find(|q| q.id == p.id) else { continue };
+                    let by = u.hurt_by.and_then(|id| f.find(id)).and_then(|o| o.beast()).copied();
+                    let told = [(u.up && u.hp <= 0, Feat::Edge), (u.broken && !q.broken, Feat::Broke), (u.risen, Feat::Rose), (!u.up, Feat::Fell(self.layer, by))];
+                    self.feats.extend(told.into_iter().filter(|t| t.0).map(|t| (p.id, t.1)));
                     // Whoever stands, stands up. That is all.
                     *q = Person { hp: u.hp.max(1), fear: u.fear.min(TERROR - 1), broken: u.broken, dead: !u.up, ..p };
                 }
@@ -320,6 +343,7 @@ impl Run {
                     // Fallen, or gone and alive.
                     if !u.up && !u.away {
                         self.kills += 1;
+                        if b.id == self.elder { self.feats.push((u.hurt_by.unwrap_or(0), Feat::Slew(b))) }
                         self.herd.retain(|o| o.id != b.id);
                         parts.push(b);
                     } else if let Some(o) = self.herd.iter_mut().find(|o| o.id == b.id) {
@@ -330,7 +354,7 @@ impl Run {
                 }
             }
         }
-        for p in self.people.iter().filter(|p| p.dead) { self.graves.push((*p, self.trip)) }
+        for p in self.people.iter().filter(|p| p.dead) { if self.graves.iter().all(|g| g.0.id != p.id) { self.graves.push((*p, self.trip)) } }
         if !won || self.alive().next().is_none() {
             self.stage = Stage::End(Fate::Lost);
             return;
