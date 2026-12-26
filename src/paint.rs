@@ -300,6 +300,10 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
 }
 /// A card is a little larger than the cell so that sway and glow have room.
 const CARD_GRID: Vec4 = vec4(1.12, 1.12, -0.06, -0.06);
+/// How much of a body is left here.
+pub fn seen(holes: &[(Vec2, Vec2, f32)], at: Vec2) -> f32 {
+    holes.iter().map(|h| h.2.lerp(1., span(((at - h.0) / h.1).length(), 0.7, 0.5))).fold(1., f32::min)
+}
 /// A figure on its way to the page: its coat, its bones, and where the middle of its cell lies.
 struct Body {
     coat: Coat,
@@ -411,19 +415,21 @@ pub struct Canvas<'a> {
     pub lens: (Vec2, f32),
     pub lie: Lie,
     /// How much of the plane the window shows, 1600 x 900 or more, and window pixels to one of ours.
-    view: Vec2,
+    pub view: Vec2,
     dots: f32,
     /// Which way the eye leans, in pixels of the page.
     pub lean: Vec2,
     pub now: f32,
     /// The light that everybody stands in who brings none of its own.
     pub hour: Option<Light>,
+    /// Windows in every body drawn from now on: the middle on the page, how far each way, how much of the body stays.
+    pub holes: Vec<(Vec2, Vec2, f32)>,
     /// The painting under the light, its corner on the page and one over its size.
     under: (u32, [f32; 4]),
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -863,7 +869,9 @@ impl<'a> Canvas<'a> {
                 let up = b.size.z - to.y;
                 q = vec2(q.x, 0.) + b.fall * up;
             }
-            Corner { at: (b.at + turn.rotate(q * b.scale)).to_array(), uv: uv.to_array(), col: b.tint }
+            let at = b.at + turn.rotate(q * b.scale);
+            let [r, g, blue, a] = b.tint;
+            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at)] }
         }));
     }
 

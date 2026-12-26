@@ -55,10 +55,6 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
                 Body::Boar | Body::Hart => {}
             }
         }
-        if u.hunter.body == Body::Hart {
-            let safe: Vec<Hex> = Hex::all().filter(|h| !hexes.contains(h) && f.board.tile(*h) != Tile::Rock).collect();
-            outline(p, &safe, TEAL, 0.9);
-        }
         if u.hunter.body == Body::Boar {
             for d in 0..6 {
                 let (from, to) = (spot(u.at), spot(u.at.step(d)));
@@ -146,7 +142,7 @@ pub fn pull(p: &mut Canvas, g: &Game, s: &Show) {
 pub fn chip(p: &mut Canvas, f: &Fight, s: &Show) {
     let old = f.units.iter().find(|u| s.stage.reared(u) && s.stage.rear.1 > REAR);
     let (pic, name, text) = match (old, &s.stage.play) {
-        (Some(u), _) => (format!("icons/{}", skill_icon(u.hunter.body.skill())), u.hunter.body.rage().0, u.hunter.body.rage().1),
+        (Some(u), _) => (if u.hunter.body == Body::Hart { "icons/elder".into() } else { format!("icons/{}", skill_icon(u.hunter.body.skill())) }, u.hunter.body.rage().0, u.hunter.body.rage().1),
         (_, Some(q)) => (scene_icon(q.scene).into(), q.scene.name(), q.scene.text()),
         _ => return,
     };
@@ -154,8 +150,8 @@ pub fn chip(p: &mut Canvas, f: &Fight, s: &Show) {
     p.pic("gen/glow", 200., 150., 1500., 260., INK, 1.);
     p.pic(&pic, 62., 146., if old.is_some() { 60. } else { 78. }, 60., WHITE, 1.);
     p.pic("ui/slot", 62., 146., if old.is_some() { 74. } else { 94. }, 74., if old.is_some() { 0xff9a80 } else { WHITE }, 1.);
-    p.left(118., 134., 23., c, name);
-    p.left(118., 161., 18., MILK, text);
+    p.left(118., 133., 24., c, name);
+    p.left(118., 162., 20., MILK, text);
 }
 /// An Elder rears: its name, what it does, and nothing else on the page.
 pub fn rear(p: &mut Canvas, f: &Fight, s: &Show) {

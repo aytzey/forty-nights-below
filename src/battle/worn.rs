@@ -50,12 +50,23 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, h: &Hunter, crowned: bool) {
     for x in parts.iter().filter(|x| x.1) { p.puppet(&x.0) }
     p.puppet(f);
     for x in parts.iter().filter(|x| !x.1) { p.puppet(&x.0) }
+    // The Hart wears its lessons in its antlers, small as fruit, and they turn with its head.
+    if h.body == Body::Hart && let Some([neck, nose]) = p.joints(f, [NECK, NOSE]) {
+        let (side, lessons) = (if f.face < 0. { -1. } else { 1. }, h.gifts().skip(1).collect::<Vec<_>>());
+        let brow = ((nose - neck) * vec2(side, 1.)).normalize_or(Vec2::X);
+        for (i, at) in [(-0.3, 0.2), (-0.36, 0.05), (-0.26, -0.07), (-0.14, -0.13), (-0.01, -0.17), (0.09, -0.13)].into_iter().enumerate() {
+            let Some(&g) = lessons.get(i * lessons.len() / 6) else { break };
+            let q = neck + brow.rotate(vec2(at.0, at.1)) * vec2(side, 1.) * f.h * 0.92;
+            sign(p, g, q.x, q.y + (f.t * 1.6 + i as f32).sin() * 1.5, f.h * 0.1, f.fade);
+        }
+    }
     // The Hart has a crown of its own.
     if crowned && h.body != Body::Hart && let Some([neck, nose]) = p.joints(f, [NECK, NOSE]) {
         // How far from neck to nose the brow is, and how high over that line.
         let (share, up) = [(0.38, 0.165), (0.6, 0.17), (0.05, 0.215), (0.12, 0.155), (0.3, 0.17), (0.4, 0.125), (0., 0.)][h.body as usize];
         let (w, at) = (f.h * 0.25, neck.lerp(nose, share) - vec2(0., f.h * up));
-        p.stamp("props/crown", None, at.x, at.y, w, w * 0.67, 0., WHITE, f.fade);
+        let left = seen(&p.holes, p.place(at.x, at.y));
+        p.stamp("props/crown", None, at.x, at.y, w, w * 0.67, 0., WHITE, f.fade * left);
     }
 }
 #[test]
