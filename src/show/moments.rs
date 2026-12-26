@@ -169,7 +169,7 @@ impl Show {
                 let Some(a) = self.of(id) else { return 0. };
                 let (at, name) = (a.at, a.beast().and_then(|b| b.wild).map_or("", Wild::name));
                 // Under its feet: over its head stands who waits in this room.
-                let under = at + vec2(0., a.tall() + 140.);
+                let under = at + vec2(0., a.tall() + 195.);
                 self.words.push(Word { id, at: under, text: name.into(), line: "", falls: false, col: GOLD, px: 46., age: -0.08, life: 1.2 });
                 // The Elder has its own entrance right after this.
                 if self.actor(id).is_some_and(Actor::heavy) { return 0. }
