@@ -31,7 +31,7 @@ pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
         Stage::Fight(_) if g.placing() && g.t > TITLE => vec![(Note::Place, button(|c| *c == Cmd::Begin))],
         Stage::Fight(f) if g.idle() => fight(g, f, art).to_vec(),
         Stage::Spoils { .. } if g.t > 1. => vec![(Sew, button(if g.held.is_some() { |c| matches!(c, Cmd::Sew(_)) } else { |c| matches!(c, Cmd::Take(_)) }))],
-        Stage::Camp if g.t > 1. => vec![(Learn, button(|c| matches!(c, Cmd::Learn(..))))],
+        Stage::Camp if g.t > 1. => vec![(Learn, button(|c| matches!(c, Cmd::Learn(..))).map(|at| at - vec2(0., 36.)))],
         _ => return None,
     };
     all.into_iter().find_map(|(n, at)| Some((n, at.filter(|_| g.save.learnt & n.bit() == 0)?)))

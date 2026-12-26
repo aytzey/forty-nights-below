@@ -463,6 +463,8 @@ pub struct Canvas<'a> {
     pub words: Vec<(Rect, String)>,
     pub cards: Vec<(usize, Rect)>,
     pub tip: Option<(String, String)>,
+    /// From where to where on the page the tip must leave clear what it is about.
+    pub clear: Option<(f32, f32)>,
     /// What the right button does here.
     pub alt: Option<Cmd>,
     /// Moves everything that follows: screen shake, sliding cards.
@@ -485,7 +487,7 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, spots: vec![], gold: vec![], over: None, words: vec![], cards: vec![], tip: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
+        Self { view, dots, art, mouse, hot: None, spots: vec![], gold: vec![], over: None, words: vec![], cards: vec![], tip: None, clear: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -1201,7 +1203,9 @@ impl<'a> Canvas<'a> {
         let h = 42. + lines.len() as f32 * 23. + if lines.is_empty() { 0. } else { 6. };
         let x = self.mouse.x.clamp(w * 0.5 + 12., 1588. - w * 0.5);
         // Over the bottom bar it sits above the action points.
-        let y = if self.mouse.y > 750. {
+        let y = if let Some((top, low)) = self.clear.take() {
+            if top > h + 20. { top - h * 0.5 - 10. } else { low + h * 0.5 + 10. }
+        } else if self.mouse.y > 750. {
             746. - h * 0.5
         } else if self.mouse.y > h + 60. {
             self.mouse.y - h * 0.5 - 30.

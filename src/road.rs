@@ -165,7 +165,7 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     p.lie = Lie::Ground;
     let full = |p: &mut Canvas, name: &str, h: Hex, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * 1.01, HEX.y * 1.01, c, a);
     for h in Hex::all() {
-        if h.0 < 3 { full(p, "gen/hex", h, GOLD, 0.16) }
+        if h.0 < 3 { full(p, "gen/hex", h, TEAL, 0.2) }
         full(p, "gen/groove", h, here.line.0, here.line.1);
     }
     for rim in [false, true] { for h in Hex::all() {
@@ -191,7 +191,7 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     let all: Vec<_> = does.into_iter().filter(|t| b.tiles.contains(&t.0)).collect();
     let names: Vec<String> = all.iter().map(|t| t.1.into()).collect();
     p.murmur(at.x, at.y + high * 0.5 + 20., 20., BONE, 1., if names.is_empty() { "Open ground".into() } else { crate::night::capital(&list(&names)) });
-    if p.inside(at.x, at.y, w, high) { p.tip = Some(("The ground you will fight on".into(), all.into_iter().map(|t| t.2 + "\n").collect::<String>() + "Your three start on the left.")) }
+    if p.inside(at.x, at.y, w, high) { p.clear = Some((at.y - high * 0.5, at.y + high * 0.5 + 34.)); p.tip = Some(("The ground you will fight on".into(), all.into_iter().map(|t| t.2 + "\n").collect::<String>() + "Your three start on the left.")) }
 }
 /// How large a fight's page paints its plate, and how much of that lies beside the page.
 const PLATE: Vec2 = vec2(1616., 909.6);
@@ -282,7 +282,8 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wi
     }
     for (i, b) in all.iter().enumerate() {
         let x = at.x + (i as f32 - (n - 1) as f32 * 0.5) * step;
-        p.murmur(x, at.y + 46., if b.named() { 22. } else { 19. }, if b.named() { GOLD } else { MILK }, 1., if b.named() { b.name() } else { b.body.name().into() });
+        let (size, c, name) = if b.named() || b.elder { (22., GOLD, b.name()) } else { (19., MILK, b.body.name().into()) };
+        p.murmur(x, at.y + 46., size, c, 1., name);
         good_at(p, b, vec2(x, at.y + 82.));
         let below = gone && waiting(run, other).contains(b);
         if !gone && run.gone.contains(&b.id) { p.murmur(x, at.y + 116., 17., CORAL, 1., "got away") }
@@ -399,7 +400,7 @@ fn ran(p: &mut Canvas, run: &Run, away: &[Beast], at: Vec2, look: &mut Option<Ki
     for (i, b) in away[..shown].iter().enumerate() {
         if let Some(g) = learns(b) { p.badge(gift_icon(g), left + (i as f32 + 0.5) * (S + 34.) + S * 0.5, at.y + S * 0.34, 30., WHITE) }
     }
-    p.murmur(left + row + wide * 0.5, at.y, 22., CORAL, 1., text);
+    p.murmur(left + row + wide * 0.5, at.y, 22., BONE, 1., text);
 }
 pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, away: &[Beast]) {
     ground(p, g, run, vec2(800., 380.));
