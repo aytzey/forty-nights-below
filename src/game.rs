@@ -579,7 +579,7 @@ impl Game {
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Party) => self.advance(Run::go),
                 // A click leads to the next moment of the night, and out of it after the last.
-                Some(Stage::Night(d)) if let Some(t) = night::next(d, self.t) => self.t = t,
+                Some(Stage::Night(d)) if let Some(t) = night::next(self.run().unwrap(), d, self.t) => self.t = t,
                 _ => self.advance(|r| { r.wake(); vec![] }),
             },
             Cmd::Door(i) => {
@@ -602,6 +602,11 @@ impl Game {
                 let (Some(run), Some(Told { was: Some(was), .. })) = (&self.save.run, &mut self.told) else { return };
                 was.people = run.people.clone();
                 if let Stage::Spoils { parts, .. } = &mut was.stage { parts.remove(i); }
+            }
+            // What lies there is gone for good, so that is asked once.
+            Cmd::Pass if !self.warned && matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { parts, .. }) if !parts.is_empty()) => {
+                self.warned = true;
+                self.refuse("You may still take something. Click again to leave it here.")
             }
             Cmd::Pass => self.tend("leave", Run::pass),
             Cmd::Touch(id) => {
@@ -626,7 +631,7 @@ impl Game {
         // A part has been looked at while it was in your hand.
         if self.waits().is_some_and(|t| t.t > 1.5 && matches!(t.was, Some(Run { stage: Stage::Spoils { .. }, .. }))) { self.scene() }
         if let Some(run) = &self.save.run {
-            let due = match &run.stage { Stage::Night(d) => night::cues(d), Stage::End(f) => end::cues(run, *f), _ => vec![] };
+            let due = match &run.stage { Stage::Night(d) => night::cues(run, d), Stage::End(f) => end::cues(run, *f), _ => vec![] };
             self.cues.extend(due.into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
         }
         let (Some(run), Some(show)) = (&mut self.save.run, &mut self.show) else { return };
@@ -722,7 +727,7 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     if g.page != Page::Run { return [here, cast(run, art)].concat() }
     match &run.stage {
         Stage::Party => grounds(0),
-        Stage::Path => [grounds(run.layer + 1), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
+        Stage::Path => [grounds(run.layer), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
         Stage::Fight(_) | Stage::Spoils { .. } | Stage::Strange(_) => [fields(&[door, "fire"]), props(&["chest-shut"])].concat(),
         Stage::Camp => [fields(&["wood", door]), props(&["things", "arrow"])].concat(),
         Stage::Night(_) => fields(&[door, "end-dawn", "end-dark"]),

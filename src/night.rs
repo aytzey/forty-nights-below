@@ -1,4 +1,4 @@
-//! The wood's turn, as a small play under the great tree. Whoever got away comes in hurt, and leaves with the answer to what hurt it.
+//! The wood's turn, as a small play under the great tree. First the Elder, which learns what hurt the wood most. Whoever got away comes in hurt, and leaves with the answer to what hurt it.
 //! Then those behind the door you did not take, then the young and what they have from whom, and in the end the whole wood that waits for you.
 //! What hurt them most hangs over all of it.
 use crate::{card::card, dress::*, game::*, kit::*, pages::{figure, ground_shadow}, paint::*, show::*, sound::{Mood, voice}};
@@ -6,8 +6,10 @@ use nights_rules::*;
 
 /// One moment of the night.
 pub enum Beat<'a> {
+    /// The Elder, before and after. It learns without having been there. Or whoever leads from now on.
+    Leads((Beast, Beast)),
     /// It got away. Before and after.
-    Learns(&'a (Beast, Beast)),
+    Learns((Beast, Beast)),
     /// The others who did, when there are too many to look at each.
     Others(Vec<&'a (Beast, Beast)>),
     /// They stood behind a door you did not take.
@@ -31,15 +33,27 @@ const BORN: f32 = 1.05;
 
 /// Long enough to read its last line, which comes about two seconds in. A click leads on at once.
 fn long(b: &Beat) -> f32 {
-    match b { Beat::Learns(_) => 4.4, Beat::Others(_) => 4., Beat::Left(_) => 4.2, Beat::Child(_) => 3.8, Beat::Litter(_) => 3.6, Beat::Came(_) => 2.6, Beat::Wood => 0. }
+    match b { Beat::Leads(_) | Beat::Learns(_) => 4.4, Beat::Others(_) => 4., Beat::Left(_) => 4.2, Beat::Child(_) => 3.8, Beat::Litter(_) => 3.6, Beat::Came(_) => 2.6, Beat::Wood => 0. }
 }
-pub fn beats(d: &Dusk) -> Vec<Beat<'_>> {
-    let (away, left): (Vec<_>, Vec<_>) = d.grown.iter().partition(|g| g.0.today == Today::Away);
+/// The one that leads the wood, before and after this night.
+fn elder(run: &Run, d: &Dusk) -> Option<(Beast, Beast)> {
+    let now = *run.herd.iter().find(|b| b.id == run.elder)?;
+    // As you met it, or at the camp as it was when you went down.
+    let was = d.grown.iter().find(|g| g.1.id == now.id).map(|g| g.0).or(run.led.filter(|b| b.id == now.id && run.layer > CAMP));
+    let was = was.unwrap_or(Beast { elder: run.led.is_none_or(|b| b.id == now.id), ..now });
+    if !was.elder { return Some((was, now)) }
+    // Whatever it went through itself, it thinks about what hurt the wood.
+    let mut hurt = [0; 6];
+    if let Some(w) = d.lesson { hurt[w as usize] = 1 }
+    Some((Beast { hurt, ..was }, now))
+}
+pub fn beats<'a>(run: &Run, d: &'a Dusk) -> Vec<Beat<'a>> {
+    let (away, left): (Vec<_>, Vec<_>) = d.grown.iter().filter(|g| g.0.id != run.elder).partition(|g| g.0.today == Today::Away);
     // Whoever learnt something comes first. With many, two of them stand for all.
     let mut away: Vec<&(Beast, Beast)> = away;
     away.sort_by_key(|g| g.0.gift == g.1.gift);
     let rest = if away.len() > 3 { away.split_off(2) } else { vec![] };
-    let mut all: Vec<Beat> = away.into_iter().map(Beat::Learns).collect();
+    let mut all: Vec<Beat> = elder(run, d).map(Beat::Leads).into_iter().chain(away.into_iter().map(|g| Beat::Learns(*g))).collect();
     if !rest.is_empty() { all.push(Beat::Others(rest)) }
     if !left.is_empty() { all.push(Beat::Left(left)) }
     let mut born: Vec<&Birth> = d.born.iter().collect();
@@ -60,22 +74,22 @@ fn clock(all: &[Beat]) -> (Vec<f32>, f32) {
     (all.iter().map(|b| { let at = t; t += long(b) / pace; at }).collect(), pace)
 }
 /// Where a click leads: to the next moment. Nowhere: the night is over.
-pub fn next(d: &Dusk, t: f32) -> Option<f32> {
-    let (from, _) = clock(&beats(d));
+pub fn next(run: &Run, d: &Dusk, t: f32) -> Option<f32> {
+    let (from, _) = clock(&beats(run, d));
     if let Some(&at) = from.iter().find(|&&at| at > t) { return Some(at + 0.001) }
     // A click that was meant for the moment before doesn't send you on.
     (t - from[from.len() - 1] < 0.5 && from.len() > 1).then_some(t)
 }
 /// Sounds of the night and when they are due.
-pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
-    let all = beats(d);
+pub fn cues(run: &Run, d: &Dusk) -> Vec<(f32, Cue)> {
+    let all = beats(run, d);
     let (from, pace) = clock(&all);
     let cry = |b: &Beast, m: Mood, loud: f32| { let c = voice(b, m); (c.0, loud, c.1) };
     let shown = |b: &Beast, loud: f32| if b.wild == Some(Wild::Moonmad) { ("howl", loud, 1.) } else { cry(b, Mood::Call, loud) };
     all.iter().zip(from).flat_map(|(b, from)| {
         let due: Vec<(f32, Cue)> = match b {
-            Beat::Learns((was, now)) => {
-                let mut due = vec![(0.12, cry(was, Mood::Hurt, 0.5)), (BLOOM - 0.9, ("evolve", 0.9, 0.9)), (SHOW + 0.95, shown(now, 0.6))];
+            Beat::Leads((was, now)) | Beat::Learns((was, now)) => {
+                let mut due = vec![(0.12, cry(was, if now.elder { Mood::Call } else { Mood::Hurt }, 0.5)), (BLOOM - 0.9, ("evolve", 0.9, 0.9)), (SHOW + 0.95, shown(now, 0.6))];
                 if let Some(w) = was.sore() { due.push((IN + 0.02, hurts(w))) }
                 if now.gift != was.gift && let Some(g) = now.gift { due.push((SHOW + 0.28, shows(g))) }
                 due
@@ -106,7 +120,7 @@ pub fn count(n: usize) -> &'static str {
 const IS: [&str; 6] = ["is swift", "has a shell", "has wings", "has tusks", "is venomous", "burns"];
 const ARE: [&str; 6] = ["are swift", "have shells", "have wings", "have tusks", "are venomous", "burn"];
 /// The same as a thing you can have from your mother.
-const THING: [&str; 6] = ["Swift legs", "A shell", "Wings", "Tusks", "Venom", "Fire"];
+pub const THING: [&str; 6] = ["Swift legs", "A shell", "Wings", "Tusks", "Venom", "Fire"];
 const ODD: [&str; 8] = ["Two heads", "Giant", "Golden", "Swollen", "Two hearts", "Leeching", "Made of glass", "Moonmad"];
 
 /// What somebody is called when you talk about it: by its name, if you know each other.
@@ -124,8 +138,24 @@ fn lesson(was: &Beast, now: &Beast) -> (String, String, String) {
     let why = format!("{} hurt {}", w.name(), was.name());
     let g = w.answer();
     if was.has(g) { return (why, format!("it {} already", IS[g as usize]), "That hurts it half as much. It is why it is still alive.".into()) }
-    let lost = was.gift.filter(|_| now.gift != was.gift).map_or(String::new(), |g| format!(" It gave up its {} for that.", ["swift legs", "shell", "wings", "tusks", "venom", "fire"][g as usize]));
-    (why, format!("now it {}", IS[g as usize]), format!("{}: {}.{lost}", g.name(), crate::card::low(g.text())))
+    (why, format!("now it {}", IS[g as usize]), format!("{}: {}.{}", g.name(), crate::card::low(g.text()), gave_up(was, now)))
+}
+/// What you did most, and what the Elder makes of it. `None`: nobody hurt anybody.
+fn crowned(run: &Run, d: &Dusk, was: &Beast, now: &Beast) -> (String, String, String) {
+    let name = now.name();
+    let does = |g: Gift| format!("{}: {}.", g.name(), crate::card::low(g.text()));
+    if !was.elder { return (format!("{name} leads the wood now"), now.gift.map_or(format!("a {}", now.kind()), |g| format!("it {}", IS[g as usize])), crate::card::story(now)) }
+    let Some(w) = d.lesson else { return ("Nobody hurt the wood".into(), format!("{name} has learnt nothing"), "It has all winter.".into()) };
+    let g = w.answer();
+    let why = ["You shot most", "You struck most", "You pushed most", "You burnt most", "You poisoned most", "You let them hit each other"][w as usize].into();
+    // At home you don't hear when it learnt that, unless you have met it.
+    let sure = run.layer > CAMP || now.body.gift() == g || d.grown.iter().any(|b| b.1.id == now.id);
+    if was.has(g) { return (why, format!("{name} {}{}", IS[g as usize], if sure { " already" } else { "" }), does(g)) }
+    (why, format!("{name} has learnt: {}", g.name()), does(g) + &gave_up(was, now))
+}
+/// It has room for one.
+fn gave_up(was: &Beast, now: &Beast) -> String {
+    was.gift.filter(|_| now.gift != was.gift).map_or(String::new(), |g| format!(" It gave up its {} for that.", ["swift legs", "shell", "wings", "tusks", "venom", "fire"][g as usize]))
 }
 /// Something a child was born with, and which of the two has it: true is the mother.
 struct Trait {
@@ -221,7 +251,7 @@ fn jolt(t: f32, at: f32) -> f32 { if t < at { 0. } else { (-(t - at) * 14.).exp(
 
 pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     let Some(run) = g.run() else { return };
-    let all = beats(d);
+    let all = beats(run, d);
     let (from, pace) = clock(&all);
     let i = from.iter().rposition(|&f| f <= g.t).unwrap_or(0);
     let last = i + 1 == all.len();
@@ -230,7 +260,7 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     let learnt = |b: &(Beast, Beast)| b.0.gift != b.1.gift;
     // How brightly the hollow burns, how dark the rest is, how hard the ground shakes, how much the thing glows.
     let (fire, room, shake, flare) = match &all[i] {
-        Beat::Learns(b) => {
+        Beat::Leads(b) | Beat::Learns(b) => {
             let shown = match b.1.gift { Some(Gift::Shell | Gift::Tusks) if learnt(b) => jolt(t, SHOW + 0.3), _ => 0. };
             (0.5 + 0.4 * span(t, BLOOM - 0.3, 0.3), vec3(0.62, 0.7, 1.05), 0.8 * jolt(t, BLOOM + 0.27) + shown, span(t, IN, 0.3))
         }
@@ -242,7 +272,7 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
         Beat::Wood => (0.8, vec3(0.84, 0.9, 1.18), jolt(t, STEP + 0.12), span(t, STEP, 0.3)),
     };
     let push = match &all[i] {
-        Beat::Learns(_) => 0.05 + 0.05 * span(t, 0., SHOW),
+        Beat::Leads(_) | Beat::Learns(_) => 0.05 + 0.05 * span(t, 0., SHOW),
         Beat::Child(_) => 0.03 + 0.05 * span(t, 0., BORN),
         Beat::Wood => 0.,
         _ => 0.03 * span(t, 0., 2.),
@@ -256,7 +286,7 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     thing(p, over, HOOK, HANGS * (1. + 0.06 * flare), swing, 1.);
     let mut say = vec![];
     match &all[i] {
-        Beat::Learns(b) => learns(p, g, run, b, t, &mut say),
+        Beat::Leads(b) | Beat::Learns(b) => learns(p, g, run, b, t, &mut say),
         Beat::Others(them) | Beat::Left(them) => grow(p, g, them, t, &mut say),
         Beat::Child(b) => child(p, g, b, t, &mut say),
         Beat::Litter(them) => litter(p, g, d, them, t),
@@ -282,9 +312,11 @@ fn words(p: &mut Canvas, run: &Run, d: &Dusk, b: &Beat, t: f32) {
     let (soon, then) = (span(t, 0.12, 0.25), span(t, BLOOM + 0.15, 0.25));
     let under = |p: &mut Canvas, s: &str, a: f32| p.whisper(800., 850., 23., MILK, a, s);
     match b {
-        Beat::Learns((was, now)) => {
-            let (why, so, what) = lesson(was, now);
+        Beat::Leads((was, now)) | Beat::Learns((was, now)) => {
+            let (why, so, what) = if now.elder { crowned(run, d, was, now) } else { lesson(was, now) };
+            let crown = |p: &mut Canvas, x: f32, y: f32, s: f32, a: f32| if a > 0.5 { p.badge("elder", x, y, s * 0.7, WHITE) };
             match was.sore() {
+                _ if now.elder && !was.elder => chain(p, 792., Some(&crown), &why, soon, now.gift.map(sign).as_ref().map(|s| s as _), &so, then),
                 Some(w) => chain(p, 792., Some(&hung(Some(w))), &why, soon, Some(&sign(w.answer())), &so, then),
                 None => chain(p, 792., None, &why, soon, None, &so, then),
             }
@@ -403,7 +435,7 @@ fn shadow(p: &mut Canvas, f: &Puppet, a: f32) {
 
 /// It limps out of the dark, the thing that hurt it lights up, it turns into somebody else, and then the same thing comes again.
 fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f32, say: &mut Words) {
-    let at = vec2(800., 676.);
+    let (at, leads) = (vec2(800., 676.), was.elder);
     let new = now.gift.filter(|_| now.gift != was.gift);
     let bloom = t - BLOOM;
     let mut f = stand(p, g, was, at, 1.);
@@ -414,11 +446,10 @@ fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f
         f.x -= 420. * (1. - ease(k)) * if k < 1. { 1. } else { 0. };
         walk(&mut f, Some(was.body), 2.6 * k);
         // One leg carries less than the others.
-        f.y += 7. * (k * 19.).sin().max(0.);
-        f.lean = 0.05 + 0.03 * (k * 19.).sin();
+        if !leads { (f.y, f.lean) = (f.y + 7. * (k * 19.).sin().max(0.), 0.05 + 0.03 * (k * 19.).sin()) }
         f.fade = span(k, 0., 0.3);
     } else {
-        scene(&mut f, false, t - IN, &[(-9., 0.1, Pose::Rest), (0., 0.1, Pose::Hurt)]);
+        scene(&mut f, false, t - IN, &[(-9., 0.1, Pose::Rest), (0., 0.1, if leads { Pose::Rest } else { Pose::Hurt })]);
     }
     f.tint = blend(0x59688a, WHITE, span(t, 0., IN));
     let kind = Kind::Beast(if bloom < 0. { *was } else { *now });
@@ -441,11 +472,12 @@ fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f
         shadow(p, &Puppet { y: at.y, ..f.clone() }, f.fade);
         dressed(p, &f, &kind);
     }
-    // What came out of its side flies up to what the wood has learnt.
+    // What came out of its side flies up to what the wood has learnt. The Elder is the one that takes it from there.
     if let Some(w) = was.sore().filter(|_| changes) {
         let k = ((bloom + 0.1) / 0.55).clamp(0., 1.);
         if k > 0. && k < 1. {
             let (from, to) = (at - vec2(20., 150.), HOOK + vec2(0., 130.));
+            let (from, to) = if leads { (to, from) } else { (from, to) };
             let q = from.lerp(to, k * k) + vec2(130. * (k * std::f32::consts::PI).sin(), 0.);
             for j in 0..6 {
                 let k = (k - 0.05 * j as f32).max(0.);
@@ -806,7 +838,7 @@ pub mod tests {
                     let by = run.herd.get(dice.pick(20)).copied();
                     for i in 0..3 {
                         let p = &mut run.people[i];
-                        (p.hp, p.kills, p.dead) = (1 + dice.pick(p.max_hp() as usize) as i32, p.kills + dice.pick(7) as u16, fate == Fate::Lost || i > 0 && dice.pick(4) == 0);
+                        (p.hp, p.kills, p.dead) = (1 + dice.pick(p.max_hp() as usize) as i32, p.kills + dice.pick(7) as u16, fate == Fate::Lost && i == 2);
                         if dice.pick(2) == 0 { p.parts[dice.pick(6)] = Some(BODIES[dice.pick(6)]) }
                         let id = p.id;
                         if p.dead { run.graves.push((*p, run.trip)); run.feats.push((id, Feat::Fell(dice.pick(3), by))) }
@@ -844,9 +876,15 @@ pub mod tests {
             let Stage::Night(d) = &run.stage else { return };
             nights += 1;
             let (mut t, mut clicks) = (0.6, 1);
-            while let Some(to) = next(d, t) { t = if to > t { to } else { t + 0.6 }; clicks += 1; assert!(clicks < 20) }
-            assert!(t < ALL + 1.5 && clicks >= beats(d).len(), "{t} {clicks}");
-            for (at, c) in cues(d) { assert!(at < ALL + 4. && sounds(c.0), "{at} {}", c.0) }
+            while let Some(to) = next(run, d, t) { t = if to > t { to } else { t + 0.6 }; clicks += 1; assert!(clicks < 20) }
+            assert!(t < ALL + 1.5 && clicks >= beats(run, d).len(), "{t} {clicks}");
+            // The Elder's lesson comes first, always.
+            let all = beats(run, d);
+            let Beat::Leads((was, now)) = &all[0] else { panic!("no Elder") };
+            let l = crowned(run, d, was, now);
+            assert!(now.id == run.elder && l.0.len() + l.1.len() < 66 && !l.2.is_empty() && l.2.len() < 100, "{l:?}");
+            assert!(!was.elder || d.lesson.is_none_or(|w| now.has(w.answer())), "{l:?}");
+            for (at, c) in cues(run, d) { assert!(at < ALL + 4. && sounds(c.0), "{at} {}", c.0) }
             for b in &d.grown { let l = lesson(&b.0, &b.1); assert!(l.2.len() < 100, "{}", l.2) }
             for b in &d.born { let l = has_from(b); assert!(!l.is_empty() && l.len() < 70, "{l}") }
             let (g, n, had) = most(run, d);
