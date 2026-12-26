@@ -323,7 +323,7 @@ fn boons() {
     let mut f = have(Boon::Goad, Class::Boran, FAR);
     add(&mut f, 2, Body::Newt, Hex(6, 2), 20);
     f.units[2].blow = Some(Blow { skill: None, dir: 3, far: 1, aim: None });
-    assert_eq!(hp(&f.forecast().after), 20 - 3);
+    assert_eq!(hp(&f.forecast().after), 20 - 4);
     let mut f = field(Class::Lal);
     f.hero.boons = vec![Boon::Rot];
     add(&mut f, 1, Body::Newt, FAR, 20);

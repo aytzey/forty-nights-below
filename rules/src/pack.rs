@@ -136,8 +136,8 @@ impl Body {
     }
 }
 
-/// With fewer kinds than this in the wood, new ones come over the ridge.
-pub const KINDS: usize = 3;
+/// One kind can be two thirds of the wood and no more. After that new ones come over the ridge.
+const SHARE: (usize, usize) = (2, 3);
 /// Valleys a hunter has to live through to be grown, and to be old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
@@ -258,12 +258,13 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
         let why = dusk.dead.get(i).cloned();
         let lesson = why.as_ref().map(|d| d.1.gift());
         *next += 1;
+        let many = |b: Body| dusk.grown.iter().filter(|g| g.1.body == b).count() + dusk.born.iter().filter(|o| o.cub.body == b).count();
+        let full = |b: Body| many(b) >= (room * SHARE.0 / SHARE.1).max(1);
         // The oldest has children first, then everybody in turn.
         let pick = |not: Option<usize>, births: &[i32], fit: &dyn Fn(&Hunter) -> bool| {
             (0..dusk.grown.len()).filter(|&k| Some(k) != not).min_by_key(|&k| (!fit(&dusk.grown[k].1), births[k], -dusk.grown[k].1.age, k))
         };
-        let kinds = BODIES.iter().filter(|&&b| dusk.grown.iter().any(|g| g.1.body == b) || dusk.born.iter().any(|o| o.cub.body == b)).count();
-        let mother = pick(None, &births, &|_| true).filter(|_| kinds >= KINDS);
+        let mother = pick(None, &births, &|h| !full(h.body)).filter(|&k| !full(dusk.grown[k].1.body));
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
             births[a] += 1;
@@ -273,9 +274,8 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
             cub.age = cub.gift.is_none() as i32;
             Birth { cub, mother: Some(mother), father, why }
         } else {
-            // A free place, or too few kinds left: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
-            let here = |b: Body| dusk.grown.iter().any(|g| g.1.body == b) || dusk.born.iter().any(|o| o.cub.body == b);
-            let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && !here(b)).collect();
+            // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
+            let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect();
             if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson).collect() }
             let mut cub = Hunter::new(*next, bodies[rng.pick(bodies.len())], lesson);
             cub.age = dusk.grown.is_empty() as i32;

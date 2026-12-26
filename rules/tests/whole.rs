@@ -75,6 +75,15 @@ fn every_board_is_fair() {
     }
 }
 
+/// However you hunt, no kind takes over the wood.
+#[test]
+fn no_kind_takes_over() {
+    for t in many(12, Bot::Human, Rules::default(), HUNTS, None) {
+        let most = BODIES.iter().map(|&b| t.run.wood.iter().filter(|h| h.body == b).count()).max().unwrap();
+        assert!(most * 3 <= room(HUNTS) * 2, "{most} of a kind");
+    }
+}
+
 /// Nothing sells for more than it costs, whatever you make of it first.
 #[test]
 fn no_deal_makes_you_rich() {

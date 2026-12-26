@@ -170,9 +170,11 @@ impl Run {
         let mut pack = self.wood.clone();
         self.rng.shuffle(&mut pack);
         pack.sort_by_key(|h| std::cmp::Reverse(h.age));
-        let young = pack.split_off(2.min(pack.len()));
-        let mut young = young;
+        let mut young = pack.split_off(2.min(pack.len()));
         self.rng.shuffle(&mut young);
+        // The first of every kind, then the second ones, so that you see who lives here.
+        let mut seen = [0; 7];
+        young.sort_by_cached_key(|h| { seen[h.body as usize] += 1; seen[h.body as usize] });
         pack.extend(young);
         // Whoever you let live grows, and the Elder and the Hart with it.
         let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0).max(OLD);

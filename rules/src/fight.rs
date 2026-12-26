@@ -863,8 +863,12 @@ impl Fight {
             2 => ev.push(Event::Weak(id)),
             _ => {}
         }
-        let more = way == Way::Kin && self.hero.boon(Boon::Goad) || way == Way::Slam && self.hero.boon(Boon::Landslide);
-        let n = ((n + more as i32) * u.hunter.takes(way)).min(u.hp);
+        let more = match way {
+            Way::Kin if self.hero.boon(Boon::Goad) => 2,
+            Way::Slam if self.hero.boon(Boon::Landslide) => 1,
+            _ => 0,
+        };
+        let n = ((n + more) * u.hunter.takes(way)).min(u.hp);
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
         let (lives, foe) = (u.hp > 0, !u.friend);

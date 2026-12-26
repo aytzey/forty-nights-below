@@ -84,7 +84,7 @@ impl Boon {
             "Whoever is slammed is stunned.",
             "1 AP for every beast you stun.",
             "A push runs on through everyone in the row.",
-            "Beasts hurt each other 1 more.",
+            "Beasts hurt each other 2 more.",
             "Your attack poisons.",
             "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
@@ -187,7 +187,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [7, 20, 14][self as usize]
+        [7, 24, 12][self as usize]
     }
 }
 /// What a new level offers.
