@@ -9,7 +9,7 @@ pub use hud::{END, bar};
 use hud::*;
 pub mod scene;
 mod worn;
-pub use worn::dressed;
+pub use worn::{dressed, part_of};
 
 /// Where a hunt takes place. Every land has three places, and no two look alike.
 pub struct Place {
@@ -99,7 +99,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let flying = a.hunter.as_ref().is_some_and(|h| h.body == Body::Moth) && !a.down();
     let float = if flying { 12. + (t * 2.6 + phase).sin() * 5. } else { 0. };
     let (burn, fade) = match a.gone {
-        Some((true, k)) => (k / 0.8, 1.),
+        Some((true, k)) => (k.max(0.) / 0.8, 1.),
         Some((false, k)) => (0., 1. - span(k, 0.35, 0.4)),
         None => (0., 1.),
     };
@@ -116,7 +116,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
         tint: blend(WHITE, 0xff8a70, a.sting * 0.55),
         breath: if tense { (t * 6.5 + phase).sin() * 0.026 } else if alive { (t * if weak { 1.5 } else { 2.3 } + phase).sin() * 0.034 } else { 0.008 * (t * 1.4).sin() },
-        flash: (a.flash_col, a.flash * 0.75),
+        flash: (a.flash_col, a.flash.min(1.)),
         grey: if a.dazed { 0.55 } else { 0. },
         t: 1. + t * if a.dazed { 0.4 } else { 1. } + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
@@ -126,7 +126,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
 fn shadow(p: &mut Canvas, a: &Actor, fig: &Puppet) {
     let wide = fig.h * if a.hero() { 0.5 } else { 0.68 };
     let k = 1. - (a.lift / 200.).min(0.5);
-    let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).min(1.));
+    let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).clamp(0., 1.));
     p.pic("gen/glow", a.at.x + a.lunge.x * 0.6, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.8 * fade);
     if a.hunter.as_ref().is_some_and(|h| h.body == Body::Moth) { return }
     for q in p.joints(fig, if a.hero() { [9, 11, 9, 11] } else { [9, 11, 13, 15] }).into_iter().flatten() {
@@ -147,7 +147,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let play = idle;
     let shake = if g.save.still { 0. } else { s.shake * s.shake * 9. };
     p.off = s.cam + vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * shake;
-    p.lens = (far(s.eye).0, s.zoom);
+    p.lens = (s.eye, s.zoom);
 
     // The night comes on turn by turn.
     let dark = (s.turn as f32 - 1. + s.since.min(1.)).max(0.) / f.night as f32;
@@ -282,9 +282,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
     }
 
-    for x in s.puffs.iter().filter(|x| x.under) {
-        puff(p, x);
-    }
+    under(p, s);
 
     // ---- everything that stands, back to front
     let mut stands: Vec<(f32, Stand)> = vec![];
@@ -299,8 +297,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
     }
     stands.extend(scene::stags(s).into_iter().map(|(at, now, face)| (at.y, Stand::Stag(at, now, face))));
-    stands.extend(s.units.iter().map(|u| (u.at.y, Stand::Actor(u))));
-    stands.push((s.hero.at.y + 0.5, Stand::Actor(&s.hero)));
+    stands.extend(s.units.iter().map(|u| (s.depth(u), Stand::Actor(u))));
+    stands.push((s.depth(&s.hero) + 0.5, Stand::Actor(&s.hero)));
     stands.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Nobody hides you or the one under the cursor: whoever stands before them lets you look through.
     let lead = s.units.iter().any(|a| a.heavy() && !a.down() && a.gone.is_none());
@@ -332,7 +330,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Stand::Site(i) => site(p, g, f, s, i, pulse),
             Stand::Actor(a) => {
                 let mut fig = puppet(a, g, p.art);
-                (fig.light, fig.lamp) = (light.at(a.at, 0.95), light.lamp(a.at));
+                (fig.light, fig.lamp) = (light.at(a.at, 0.95) * s.glare(a), light.lamp(a.at));
                 // Tomorrow it will be somewhere else, or nowhere.
                 if next.is_some_and(|n| if a.hero() { n.at != f.at } else { n.unit(a.id()).is_none_or(|u| u.at != a.hex) }) { fig.fade *= 1. - 0.88 * peek }
                 // Two that change places are seen where they land.
@@ -360,6 +358,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 dressed(p, &fig, h, a.crowned && a.gone.is_none());
                 if s.dusk < 0.5 && f.unit(a.id()).is_some_and(|u| untouchable(f, u)) { shell(p, a, fig.h, g.now) }
                 p.holes.clear();
+                learned(p, s, a, &fig);
             }
         }
     }
@@ -520,6 +519,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         hud(p, g, f, s, play);
         scene::chip(p, f, s);
     }
+    prizes(p, f, s);
     scene::rear(p, f, s);
     if let Some(u) = over.and_then(|h| f.unit_at(h)) { card(p, f, then, omen, u) } else if let Some((n, h)) = next_one { card(p, f, then, omen, &Unit::new(n.clone(), h, false)) }
     match s.over {
@@ -710,9 +710,9 @@ fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
     }
     l.lamps.extend(s.units.iter().filter(|a| shines(a)).map(|a| (a.at - vec2(0., 40.), 620., 0.25 + 0.75 * dark, 0xffe9b8)));
     // Whatever flies or bursts lights up what is around it.
-    l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), r.col)));
+    l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), if r.col == GOLD { 0xff9e50 } else { r.col })));
     l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
-        let (r, k, c) = match b.kind { Shot::Moon => (300., 1.5, 0xb58cff), Shot::Dust => (300., 1.3, 0xe3b6ff), Shot::Arrow => (170., 0.5, 0xffe9b8), Shot::Tongue => (1., 0., 0) };
+        let (r, k, c) = match b.kind { Shot::Moon => (300., 1.5, 0xb58cff), Shot::Dust => (300., 1.3, 0xe3b6ff), Shot::Arrow => (170., 0.5, 0xffe9b8), Shot::Light => (420., 1.6, 0xffb04a), Shot::Tongue => (1., 0., 0) };
         (b.from.lerp(b.to, (b.age / b.life).min(1.)) + vec2(0., 40.), r, k, c)
     }));
     l.lamps.extend(s.puffs.iter().filter(|x| x.age >= 0.).filter_map(|x| Some((x.at + vec2(0., 40.), x.size.1 * 2.6, 1.8 * (1. - x.age / x.life).max(0.), burns(x.cell)?))));
@@ -1019,7 +1019,7 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
         part(&mut tags, &[]);
         return tags.iter().for_each(|t| t.draw(p));
     }
-    for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down()) {
+    for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down() && !s.aside(a)) {
         let (u, here) = (then.unit(a.id()), f.unit(a.id()));
         tags.push(Tag {
             at: foot(place(a)), hp: a.hp, to: if now { (u.map_or(0, |u| u.hp) - omen.hurt.get(&a.id()).copied().unwrap_or(0)).max(0) } else { a.hp },
@@ -1035,7 +1035,7 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
     }
     let hero = plan.filter(|p| p.after.at != f.at).map_or(s.hero.at, |p| spot(p.after.at));
     let kept = if !now { s.hero.hp } else if omen.dead { 0 } else { s.hero.hp - omen.loss };
-    if !s.hero.down() {
+    if !s.hero.down() && !s.aside(&s.hero) {
         let block = if now { then.block } else { s.block };
         tags.push(Tag { at: foot(hero), hp: s.hero.hp, to: kept.min(s.hero.max_hp), rim: TEAL, loss: CORAL, gifts: vec![], sick: s.dusk < 0.5 && f.poison > 0, block, you, big: 1.08 });
     }

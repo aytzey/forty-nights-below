@@ -4,7 +4,9 @@ use nights_rules::{Event, *};
 use std::collections::VecDeque;
 
 pub mod scene;
-use scene::Staged;
+use scene::{EYES, REAR, Staged, Tide};
+mod signs;
+pub use signs::*;
 pub const HEX: Vec2 = vec2(166., 127.);
 /// Centre of a hex on the page.
 pub fn spot(h: Hex) -> Vec2 {
@@ -394,6 +396,8 @@ impl Actor {
     }
 }
 
+/// How large a number is written.
+fn size(n: i32) -> f32 { 44. + n.abs().min(9) as f32 * 4. }
 /// Seconds a word stays across the valley.
 pub const WORD: f32 = 2.6;
 /// What beasts lose to each other. Good news, so it is not coral.
@@ -457,14 +461,46 @@ struct Slam {
     dir: Vec2,
 }
 
-/// Words or numbers that rise from a spot.
+/// What a float shows beside its number or in place of one.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sign {
+    Shield,
+    Venom,
+    Flame,
+    Broken,
+}
+/// What leaves a body when something is done to it: one number or one sign, never more than one for each.
 pub struct Float {
-    /// Harm to one body adds up in one number.
-    who: Option<(Who, i32)>,
+    who: Who,
+    /// Harm within a moment adds up.
+    sum: i32,
     pub at: Vec2,
+    /// Where it leaves to: away from whoever struck.
+    pub go: Vec2,
     pub text: String,
+    pub sign: Option<Sign>,
+    /// It hit the weak spot.
+    pub twice: bool,
     pub col: u32,
     pub px: f32,
+    pub age: f32,
+}
+/// Why a blow did nothing.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Why {
+    /// Its body has always been like that.
+    Born,
+    /// It has learned it, and from you.
+    Learned,
+    /// An Elder that has not done its great deed.
+    Spared,
+}
+/// A blow that did nothing: to whom, by which way, from where, how long ago.
+pub struct Ward {
+    pub id: u32,
+    pub way: Way,
+    pub why: Why,
+    pub from: Vec2,
     pub age: f32,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -473,6 +509,8 @@ pub enum Shot {
     Moon,
     Dust,
     Tongue,
+    /// A light that runs to a lantern or a stone.
+    Light,
 }
 pub struct Bolt {
     pub kind: Shot,
@@ -512,7 +550,9 @@ struct Push {
     age: f32,
 }
 /// Seconds the camera takes to come back.
-const BACK_OUT: f32 = 0.3;
+const BACK_OUT: f32 = 0.24;
+/// Seconds until the flame that a kill gives back has reached the others.
+pub const PRIZE: f32 = 0.85;
 
 pub struct Show {
     pub hero: Actor,
@@ -544,20 +584,38 @@ pub struct Show {
     spent: Option<u32>,
     /// Whoever has died here: where, how, and how long ago. The wood is watching.
     pub deaths: Vec<(Vec2, Way, f32)>,
-    /// A blow that did nothing: to whom, which way, how long ago.
-    pub wards: Vec<(u32, Way, f32)>,
+    pub wards: Vec<Ward>,
+    /// You have been told tonight that they learn from you.
+    taught: bool,
+    /// Flames on their way from the dead to you: from where, how long ago.
+    pub prizes: Vec<(Vec2, f32)>,
+    /// Whoever the last blow was about stands before everybody else: the one it hit, whoever struck, and how much longer.
+    focus: (Option<Who>, Option<Who>, f32),
+    /// Sounds and shaking that come a little later: in how many seconds.
+    later: Vec<(f32, Option<Cue>, f32)>,
+    /// How dark it is around a great moment.
+    pub veil: f32,
+    /// Seconds since a great one was shown to you, as the hunt begins.
+    enter: Option<(u32, f32)>,
+    /// The second wave: eyes first, then everybody.
+    pub tide: Option<Tide>,
+    /// The lantern or the stone that the light is running to.
+    spark: Option<Hex>,
+    /// The next harm is venom.
+    sick: bool,
     /// Kills that followed each other: how many, where the last one was, how long ago.
     pub streak: Option<(usize, Vec2, f32)>,
     /// Somebody who is yours from now on.
     pub hearts: Vec<(Vec2, f32)>,
-    /// A word across the valley: what you came for is done.
-    pub word: Option<(&'static str, f32)>,
+    /// Words across the valley: what you came for is done, or what they have learned.
+    pub word: Option<(&'static str, &'static str, f32)>,
     /// The setting that spares your eyes: the camera stands still.
     pub calm: bool,
     /// Camera: a spring for blows, and a push towards a place.
     pub cam: Vec2,
     cam_v: Vec2,
     pub zoom: f32,
+    /// The point of the page that stays where it is.
     pub eye: Vec2,
     push: Push,
     /// 1 while the pack acts, up to 2 while a big blow holds the picture.
@@ -594,11 +652,14 @@ impl Show {
         let mut s = Self {
             hero: Actor::new(Who::Hero, None, f.at, f.hero.hp, f.hero.max_hp), units: vec![], queue: default(), wait: 0., stop: 0., floats: vec![],
             bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], slam: None, jolt: (Vec2::ZERO, Vec2::ZERO, 9.), striker: None, from: Vec2::ZERO, struck: Vec2::ZERO, look: None, chain: 0, kills: 0, tempo: 1., bare: None, spent: None,
-            deaths: f.dead.iter().map(|d| (Vec2::ZERO, d.1, 99.)).collect(), wards: vec![], streak: None, hearts: vec![], word: None, calm: false,
+            deaths: f.dead.iter().map(|d| (Vec2::ZERO, d.1, 99.)).collect(), wards: vec![], taught: false, prizes: vec![], focus: (None, None, 0.), later: vec![], veil: 0., enter: None, tide: None, spark: None, sick: false, streak: None, hearts: vec![], word: None, calm: false,
             cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1., eye: vec2(800., 300.), push: Push { from: (Vec2::ZERO, 1.), to: (Vec2::ZERO, 1.), rise: 1., hold: 0., age: 9. }, dusk: 0., shake: 0., marks: vec![], night: false, tossed: false, lit: vec![], flames: vec![], spouts: vec![], block: 0, turn: 1, ap: 0, rest: vec![], xp: 0, purse: f.hero.xp as f32, ripe: 9., pulse: None,
             since: 0., over: None, stage: Staged::new(f), sounds: vec![], dice: Dice(7),
         };
         s.sync(f);
+        // The great one is shown to you before anything else. Not when you come back to a hunt that has begun.
+        let great = f.units.iter().find(|u| u.crowned && u.foe() && matches!(f.board.goal, Goal::Elder | Goal::Hart));
+        s.enter = great.filter(|u| f.turn == 1 && f.dead.is_empty() && u.hp == u.max_hp).map(|u| (u.id(), -0.3));
         s
     }
     /// Makes the picture agree with the rules, whatever was or wasn't played.
@@ -606,7 +667,8 @@ impl Show {
         let settle = |a: &mut Actor, h: Hex, hp: i32| {
             a.hex = h;
             a.hp = hp;
-            if a.path.is_empty() {
+            // Whoever is on the way home does not come back.
+            if a.path.is_empty() && f.over.is_none() {
                 a.at = spot(h);
             }
         };
@@ -645,7 +707,9 @@ impl Show {
     /// What each hunter threatens, as the rules have it now.
     fn mark(&mut self, f: &Fight) {
         let old = std::mem::take(&mut self.marks);
-        for u in f.units.iter().filter(|u| u.blow.is_some()) {
+        // An Elder that is about to rear has not marked anything yet.
+        let early = |id: u32| self.queue.iter().any(|e| matches!(e, Event::Rear(o, _) if *o == id));
+        for u in f.units.iter().filter(|u| u.blow.is_some() && !early(u.id())) {
             let hexes = f.marks(u);
             let age = old.iter().find(|m| m.0 == u.id() && m.1 == hexes).map_or(0.4, |m| m.2);
             if let (Some(a), Some(&h)) = (self.units.iter_mut().find(|a| a.id() == u.id()), hexes.first()) {
@@ -655,24 +719,26 @@ impl Show {
         }
     }
     fn tally(&mut self, f: &Fight) {
-        self.ap = f.ap;
+        // What the dead give back counts when it arrives.
+        let owed = self.prizes.len() + self.queue.iter().filter(|e| matches!(e, Event::Die(..))).count();
+        self.ap = (f.ap - owed as i32).max(0);
         self.rest.clone_from(&f.rest);
     }
     /// `night` when the pack acts: then the numbers follow the events, not the rules.
     pub fn play(&mut self, events: Vec<Event>, night: bool, f: &Fight) {
         self.night = night;
-        if !night {
-            self.tally(f);
-        }
+        self.enter = None;
+        if night { self.ap = 0 }
         self.chain = 0;
         if night && !events.is_empty() {
             self.cue("nightfall", 0.4, 1.);
             self.wait = 0.16;
         }
         // Long nights are told faster.
-        let blows = events.iter().filter(|e| matches!(e, Event::Strike(..) | Event::Cast(..))).count();
-        self.tempo = 1. + 0.1 * blows.saturating_sub(3).min(4) as f32;
+        let much = events.iter().filter(|e| matches!(e, Event::Strike(..) | Event::Cast(..) | Event::Leap(..) | Event::Gust(_) | Event::Burst(_) | Event::Fell(_) | Event::Die(..))).count();
+        self.tempo = 1. + 0.1 * much.saturating_sub(3).min(5) as f32;
         self.queue.extend(events);
+        if !night { self.tally(f) }
     }
     fn cue(&mut self, name: &'static str, loud: f32, speed: f32) {
         // No two blows sound the same, but a note stays a note.
@@ -680,10 +746,17 @@ impl Show {
         let k = if NOTES.contains(&name) { 1. } else { 0.95 + 0.1 * self.roll() };
         self.sounds.push((name, loud, speed * k));
     }
-    /// A beast says something in its own voice.
+    /// The same, in a moment, and the ground shakes with it.
+    fn late_cue(&mut self, secs: f32, name: &'static str, loud: f32, speed: f32, shake: f32) {
+        self.later.push((secs, Some((name, loud, speed)), shake));
+    }
+    /// A beast says something in its own voice, now or in a moment. `deep` is below 1 for the great ones.
     fn cry(&mut self, id: u32, m: Mood, loud: f32) {
+        self.call(id, m, loud, 1., 0.);
+    }
+    fn call(&mut self, id: u32, m: Mood, loud: f32, deep: f32, secs: f32) {
         let Some((name, speed)) = self.actor(Who::Unit(id)).and_then(|a| Some(voice(a.hunter.as_ref()?, m))) else { return };
-        self.cue(name, loud, speed);
+        self.later.push((secs, Some((name, loud, speed * deep)), 0.));
     }
     /// The page moves with a blow and swings back.
     fn kick(&mut self, dir: Vec2, px: f32) {
@@ -693,18 +766,49 @@ impl Show {
         let p = &self.push;
         // A small blow does not end the look at a big one.
         if self.calm || p.to.1 > zoom + 0.01 && p.age < p.rise + p.hold { return }
-        let to = (at - vec2(0., 60.), zoom);
-        self.push = Push { from: (if self.zoom < 1.01 { to.0 } else { self.eye }, self.zoom), to, rise, hold, age: 0. };
+        // As near to the middle as the edges of the painting allow.
+        let eye = ((vec2(800., 430.) - (far(at).0 - vec2(0., 60.)) * zoom) / (1. - zoom)).clamp(Vec2::ZERO, vec2(1600., 900.));
+        self.push = Push { from: (if self.zoom < 1.01 { eye } else { self.eye }, self.zoom), to: (eye, zoom), rise, hold, age: 0. };
     }
-    /// The weight of a blow: a nudge, or a moment that everything stops for.
+    /// Enough seen: the camera comes back.
+    fn let_go(&mut self) {
+        self.push.age = self.push.age.max(self.push.rise + self.push.hold);
+    }
+    /// A click says so too. Whatever you have to know has been shown by then.
+    pub fn skip(&mut self) {
+        let rearing = self.stage.rear.1 < REAR;
+        if self.enter.take().is_none() && (self.night || rearing && self.stage.rear.1 < 0.9 || self.over.is_some()) { return }
+        self.let_go();
+        if rearing { (self.wait, self.stage.rear.1) = (0., REAR) }
+    }
+    /// The weight of a blow: a nudge, or a moment that everything stops for, with both of them in the picture.
     fn weigh(&mut self, at: Vec2, big: bool) {
+        // What rolls over everybody is seen from where everybody can be seen.
+        if self.swept() { return }
+        let by = if self.striker.is_some() { self.from } else { at };
+        let wide = far(by).0.distance(far(at).0);
         // At night the next one is already waiting.
-        let hold = if self.night { 0.2 } else { 0.35 };
-        if big { self.close_in(at, 1.45, 0.09, 0.1 + hold) } else { self.close_in(at, 1.12, 0.08, 0.06) }
-        self.stop = self.stop.max(if big && !self.calm { 0.1 } else { 0.05 });
+        let hold = if self.night { 0.2 } else { 0.3 };
+        if big { self.close_in((by + at) * 0.5, (1150. / (wide + 480.)).clamp(1.1, 1.3), 0.07, 0.1 + hold) } else { self.close_in((by + at) * 0.5, 1.06, 0.08, 0.05) }
+        self.stop = self.stop.max(if big && !self.calm { 0.1 } else { 0.045 });
+    }
+    /// Who is drawn over whom: from back to front, but whoever this moment is about stands before everybody.
+    pub fn depth(&self, a: &Actor) -> f32 {
+        let (hit, by, left) = self.focus;
+        a.at.y + if left <= 0. { 0. } else if hit == Some(a.who) { 2000. } else if by == Some(a.who) { 1000. } else { 0. }
+    }
+    /// In a dark moment the numbers of all the others are out of the way.
+    pub fn aside(&self, a: &Actor) -> bool { self.glare(a) < 0.8 }
+    /// How much light somebody gets while it is dark around the others.
+    pub fn glare(&self, a: &Actor) -> f32 {
+        if self.focus.2 > 0. && [self.focus.0, self.focus.1].contains(&Some(a.who)) { 1. } else { 1. - 0.75 * self.veil }
+    }
+    fn look_at(&mut self, who: Who, secs: f32) {
+        let by = self.striker.filter(|&w| w != who);
+        self.focus = (Some(who), by, secs);
     }
     fn held(&self) -> bool {
-        self.push.to.1 > 1.3 && self.push.age < self.push.rise + self.push.hold
+        self.push.to.1 > 1.09 && self.push.age < self.push.rise + self.push.hold
     }
     /// The hero follows your cursor, and draws when it is on somebody.
     pub fn point(&mut self, at: Vec2, aiming: bool) {
@@ -715,11 +819,12 @@ impl Show {
     }
     /// Playing out something you did yourself.
     pub fn mine(&self) -> bool {
-        self.busy() && !self.night && self.over.is_none()
+        self.busy() && !self.night && self.over.is_none() && self.enter.is_none()
     }
     pub fn busy(&self) -> bool {
         // While the camera is close the cursor points at something else than it seems to.
-        !self.queue.is_empty() || self.wait > 0. || self.zoom > 1.03 || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.55))
+        // Once it is over, nobody has to wait for whoever still walks.
+        self.over.is_none_or(|o| o.1 < 9.) && (!self.queue.is_empty() || self.wait > 0. || self.zoom > 1.03 || self.enter.is_some() || self.travelling() || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.3)))
     }
     fn travelling(&self) -> bool {
         self.hero.travelling() || self.units.iter().any(Actor::travelling)
@@ -740,9 +845,15 @@ impl Show {
         let slow = if self.stop > 0. { 0. } else { dt * self.tempo };
         self.stop -= dt;
         self.wait = (self.wait - slow).max(0.);
+        if self.tide.is_some() && !matches!(self.queue.front(), Some(Event::Come(..))) && !self.travelling() { self.tide = None }
         while self.wait <= 0.
-            // The pack moves together. Everything else waits for whoever is on the way.
-            && self.queue.front().is_some_and(|e| matches!(e, Event::Walk(Who::Unit(_), _) | Event::Mark(..)) || self.swept() && self.slam.is_none() && matches!(e, Event::Shove(.., Crash::None)) || !self.travelling())
+            // The pack moves together, and the second wave comes as one. Everything else waits for whoever is on the way.
+            && self.queue.front().is_some_and(|e| match e {
+                Event::Walk(Who::Unit(_), _) | Event::Mark(..) if self.tide.is_none() => true,
+                Event::Come(..) if self.tide.is_some() => true,
+                Event::Shove(.., Crash::None) if self.swept() && self.slam.is_none() => true,
+                _ => !self.travelling(),
+            })
             && let Some(e) = self.queue.pop_front()
         {
             self.wait = self.begin(e, f);
@@ -753,18 +864,34 @@ impl Show {
         self.live(dt, was);
         self.since += dt;
         self.stage.update(slow);
+        self.deeds(slow, dt, f);
+        let mut due = vec![];
+        self.later.retain_mut(|l| { l.0 -= slow; if l.0 <= 0. { due.push((l.1, l.2)) } l.0 > 0. });
+        for (cue, shake) in due {
+            self.sounds.extend(cue);
+            self.shake = self.shake.max(shake);
+            if shake > 0. { self.kick(vec2(0., 1.), 9. * shake) }
+        }
+        self.focus.2 -= dt;
+        if let Some(t) = &mut self.tide { t.age += slow }
+        let arrived = self.prizes.extract_if(.., |x| { x.1 += dt; x.1 >= PRIZE }).count() as i32;
+        if arrived > 0 {
+            // You may have spent it while it was on its way.
+            self.ap = (self.ap + arrived).min(f.ap);
+            self.cue("spark", 0.5, 1.25);
+        }
         self.shake = (self.shake - dt * 2.6).max(0.);
         self.marks.iter_mut().for_each(|m| m.2 += slow);
         if let Some(l) = &mut self.pulse {
             l.1 += dt;
         }
         self.deaths.iter_mut().for_each(|d| d.2 += dt);
-        self.wards.retain_mut(|w| { w.2 += dt; w.2 < 0.9 });
+        self.wards.retain_mut(|w| { w.age += dt; w.age < 1.1 });
         if let Some(k) = &mut self.streak { k.2 += dt }
         self.streak = self.streak.filter(|k| k.2 < 1.3);
         self.hearts.retain_mut(|h| { h.1 += dt; h.1 < 1.4 });
-        if let Some(w) = &mut self.word { w.1 += dt }
-        self.word = self.word.filter(|w| w.1 < WORD);
+        if let Some(w) = &mut self.word { w.2 += dt }
+        self.word = self.word.filter(|w| w.2 < WORD);
         self.pulse = self.pulse.filter(|l| l.1 < 0.9);
         self.ripe += dt;
         let (old, need) = (self.purse, f.hero.need() as f32);
@@ -776,7 +903,7 @@ impl Show {
         }
         self.floats.retain_mut(|x| {
             x.age += dt;
-            x.age < 1.15
+            x.age < 1.
         });
         self.bolts.retain_mut(|x| {
             x.age += slow;
@@ -830,6 +957,8 @@ impl Show {
         self.zoom = 1. + (p.from.1 + (p.to.1 - p.from.1) * k - 1.) * (1. + 0.05 * (p.age / (p.rise + p.hold)).min(1.)) * back;
         self.eye = p.from.0.lerp(p.to.0, k);
         let dark = (self.night && busy) as i32 as f32 + self.held() as i32 as f32;
+        let gloom = if self.held() { self.gloom().max(0.18) } else { self.gloom() };
+        self.veil += (gloom - self.veil) * (1. - (-dt * if gloom > self.veil { 13. } else { 6. }).exp());
         self.dusk += (dark - self.dusk) * (1. - (-dt * if dark > self.dusk { 24. } else { 9. }).exp());
         self.jolt.2 += dt;
         self.puffs.retain_mut(|p| {
@@ -940,7 +1069,7 @@ impl Show {
         self.puff(cell, at - vec2(0., if cell == fx::GROUND { 0. } else { 50. }), (size * 0.6, size), 1., angle, 0.3);
     }
     pub fn puff(&mut self, cell: u8, at: Vec2, size: (f32, f32), flat: f32, angle: f32, life: f32) {
-        self.puffs.push(Puff { cell, at, size, flat, angle, age: 0., life, under: matches!(cell, fx::CRACK | fx::GROUND) });
+        self.puffs.push(Puff { cell, at, size, flat, angle, age: 0., life, under: matches!(cell, fx::CRACK | fx::SLASH..=fx::GROUND) });
     }
     /// Pieces of a body that fly along with the blow and come to lie on the ground.
     fn shed(&mut self, at: Vec2, dir: Vec2, cell: u8, n: usize, speed: f32, size: f32) {
@@ -970,6 +1099,23 @@ impl Show {
             self.cry(kin, Mood::Call, 0.35);
         }
     }
+    /// Sparks that all go one way.
+    fn spray(&mut self, at: Vec2, dir: Vec2, n: usize, speed: f32, col: &[u32]) {
+        for i in 0..n {
+            let (a, r, l) = (self.roll() - 0.5, self.roll(), self.roll());
+            let v = Vec2::from_angle(dir.to_angle() + a * 0.9) * speed * (0.4 + 0.9 * r);
+            self.bits.push(Bit { at, v, col: col[i % col.len()], size: 5. + 5. * r, age: 0., life: 0.2 + 0.25 * l, fall: 300., cell: None, angle: 0., spin: 0., floor: 9999. });
+        }
+    }
+    /// One more of what you came for: the next note.
+    fn note(&mut self) {
+        let n = self.lit.iter().filter(|&&l| l).count().clamp(1, 6);
+        self.sounds.push(("short-bell", 0.45, LADDER[n - 1]));
+    }
+    /// Nobody is left to stop you.
+    fn alone(&self) -> bool {
+        !self.units.iter().any(|a| !a.friend && !a.down() && a.gone.is_none())
+    }
     fn roll(&mut self) -> f32 {
         (self.dice.draw() >> 44) as f32 / 1048576.
     }
@@ -980,47 +1126,38 @@ impl Show {
             self.bits.push(Bit { at, v, col: col[i % col.len()], size: 4. + 7. * s, age: 0., life: 0.35 + 0.5 * l, fall, cell: None, angle: 0., spin: 0., floor: 9999. });
         }
     }
-    fn say(&mut self, at: Vec2, text: impl Into<String>, col: u32, px: f32) {
-        let text = text.into();
-        // Said twice is said once.
-        if let Some(f) = self.floats.iter_mut().find(|f| f.who.is_none() && f.text == text && f.at.distance(at) < 160.) {
-            f.age = 0.;
-            return;
+    /// One number or one sign for one body. `sum` adds up while it is fresh, and a number is worth more than a sign.
+    fn tell(&mut self, who: Who, sum: i32, sign: Option<Sign>, col: u32) -> Option<&mut Float> {
+        let from = self.striker.filter(|&w| w != who).map(|_| self.from);
+        let a = self.actor(who)?;
+        // Off the chest and away from the blow. Straight from above or below it goes where there is room.
+        let dx = from.map_or(0., |f| a.at.x - f.x);
+        let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
+        let at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
+        let old = self.floats.iter().position(|f| f.who == who && f.age < 0.7);
+        if let Some(f) = old.map(|i| &self.floats[i]).filter(|f| f.sum != 0) {
+            if sum == 0 { return None }
+            if f.sum.signum() == sum.signum() && f.col == col { return self.floats.iter_mut().find(|f| f.who == who && f.age < 0.7).map(|f| {
+                f.sum += sum;
+                (f.text, f.px, f.age) = (format!("{:+}", f.sum), size(f.sum), 0.);
+                f
+            }) }
         }
-        // Numbers that land on the same body push the older ones up, line by line.
-        let mut y = at.y - px * 0.5;
-        for f in self.floats.iter_mut().rev().filter(|f| (f.at.x - at.x).abs() < 70. && (f.at.y - at.y).abs() < 160.) {
-            f.at.y = f.at.y.min(y - f.px * 0.6);
-            y = f.at.y - f.px * 0.6;
-        }
-        self.floats.push(Float { who: None, at, text, col, px, age: 0. });
+        self.floats.retain(|f| f.who != who);
+        self.floats.push(Float { who, sum, at, go: vec2(side * 74., -44.), text: if sum == 0 { String::new() } else { format!("{sum:+}") }, sign, twice: false, col, px: size(sum), age: 0. });
+        self.floats.last_mut()
     }
-    /// Harm to one body within a moment is one number that grows.
-    fn count(&mut self, who: Who, n: i32, at: Vec2, col: u32) {
-        let size = |n: i32| 42. + n.min(9) as f32 * 4.;
-        if let Some(f) = self.floats.iter_mut().find(|f| f.age < 0.75 && f.who.is_some_and(|w| w.0 == who)) {
-            let sum = f.who.unwrap().1 + n;
-            (f.who, f.text, f.px, f.age, f.col, f.at) = (Some((who, sum)), format!("-{sum}"), size(sum), 0., col, at);
-            return;
-        }
-        self.say(at, format!("-{n}"), col, size(n));
-        self.floats.last_mut().unwrap().who = Some((who, n));
-    }
-    /// Where words about somebody stand: over the head, never on the face.
-    fn head(&mut self, who: Who) -> Vec2 {
-        self.actor(who).map_or(vec2(800., 450.), |a| a.at - vec2(0., a.tall() + 26.))
-    }
-    /// Another hand, another number.
+    /// Another hand: what comes next has nothing to do with the last blow.
     fn part(&mut self) {
-        (self.striker, self.look) = (None, None);
-        self.floats.iter_mut().for_each(|f| f.who = None);
+        (self.striker, self.look, self.sick) = (None, None, false);
+        self.floats.iter_mut().for_each(|f| f.age = f.age.max(0.7));
     }
     fn strikes(&mut self, who: Who) {
         self.part();
         self.striker = Some(who);
         if let Some(a) = self.actor(who) {
             // You see who it is before you see what it does.
-            (a.flash, a.flash_col) = (if a.hero() { 0. } else { 0.55 }, if a.friend { TEAL } else { CORAL });
+            (a.flash, a.flash_col) = (if a.hero() { 0. } else { 0.4 }, if a.friend { TEAL } else { CORAL });
             self.from = a.at;
         }
         if let Who::Unit(id) = who { self.spent = Some(id) }
@@ -1030,9 +1167,8 @@ impl Show {
         let Who::Unit(id) = who else { return };
         let col = if self.actor(who).is_some_and(|a| a.friend) { TEAL } else { CORAL };
         for m in self.marks.extract_if(.., |m| m.0 == id) {
-            // Every ring is a lamp: many of them share the light.
-            let col = blend(INK, col, (1.4 / (m.1.len() as f32).sqrt()).min(1.));
-            self.rings.extend(m.1.iter().map(|&h| Ring { at: spot(h), col, size: HEX.x * 1.25, age: 0. }));
+            // Every ring is a lamp: a few are enough.
+            self.rings.extend(m.1.iter().take(4).map(|&h| Ring { at: spot(h), col, size: HEX.x * 1.25, age: 0. }));
         }
         if let Some(a) = self.actor(who) {
             a.winding = false;
@@ -1151,7 +1287,7 @@ impl Show {
                         }
                         self.look = None;
                         self.shake = 1.2;
-                        self.puffs.push(Puff { cell: fx::GROUND, at: target + vec2(0., 8.), size: (260., 440.), flat: 0.8, angle: 0., age: -0.24, life: 0.6, under: true });
+                        self.puffs.push(Puff { cell: fx::CRACK, at: target + vec2(0., 8.), size: (220., 330.), flat: 0.7, angle: 0., age: -0.24, life: 0.8, under: true });
                         for i in 0..6 {
                             let d = Vec2::from_angle(i as f32 * 1.047) * vec2(126., 73.);
                             self.puffs.push(Puff { cell: fx::DUST, at: target + d, size: (60., 135.), flat: 0.6, angle: 0., age: -0.24 - 0.012 * i as f32, life: 0.4, under: false });
@@ -1190,39 +1326,78 @@ impl Show {
             }
             Event::Glance(id, way) => {
                 let who = Who::Unit(id);
-                let p = self.head(who);
-                let from = self.from;
-                if let Some(a) = self.actor(who) {
-                    // It shakes it off.
-                    (a.flash, a.flash_col) = (0.6, TEAL);
-                    a.lunge = (a.at - from).normalize_or_zero() * 7.;
-                    a.spring = 1.4;
-                    self.wards.push((id, way, 0.));
+                let (mine, from) = (self.striker == Some(Who::Hero), self.from);
+                let Some(a) = self.actor(who) else { return 0. };
+                let Some(h) = &a.hunter else { return 0. };
+                let why = if h.takes(way) != 0 { Why::Spared } else if [h.gift, h.second].contains(&Some(way.gift())) { Why::Learned } else { Why::Born };
+                let dir = (a.at - from).normalize_or(Vec2::X);
+                let (at, gold) = (a.at, why == Why::Spared);
+                (a.flash, a.flash_col) = (if gold { 0.5 } else { 0.3 }, if gold { GOLD } else { TEAL });
+                // It hardly moves.
+                a.lunge = dir * 7.;
+                a.spring = if gold { 0.5 } else { 1.4 };
+                self.wards.push(Ward { id, way, why, from, age: 0. });
+                // The blow goes on, but past it.
+                let chest = at - vec2(0., 74.);
+                let off = vec2(dir.x * 0.75 - dir.y * 0.4, -0.7).normalize();
+                if mine && let Some(b) = self.bolts.iter().rev().find(|b| b.to.distance(at) < 90.) {
+                    let kind = b.kind;
+                    self.bolts.push(Bolt { kind, from: chest, to: chest + off * 330., age: 0., life: 0.24 });
                 }
-                self.say(p - vec2(0., 40.), match way { Way::Slam => "Too heavy", Way::Fire => "Fireproof", Way::Kin => "Out of reach", _ => "Immune" }, TEAL, 26.);
-                self.cue("shell", 0.5, 0.8);
-                self.cue("anvil", 0.22, 0.7);
-                if self.night { 0.25 } else { 0.12 }
+                self.spray(chest, off, 14, 460., if gold { &[GOLD, 0xfff0c0] } else { &[0xbff4ee, WHITE, TEAL] });
+                self.cue("anvil", if gold { 0.6 } else { 0.4 }, if gold { 0.75 } else { 1.05 });
+                self.cue("shell", 0.4, 0.8);
+                match why {
+                    Why::Spared => {
+                        for i in 0..2 { self.rings.push(Ring { at, col: GOLD, size: 260. + 150. * i as f32, age: -0.09 * i as f32 }) }
+                        self.cue("can", 0.3, 0.5);
+                    }
+                    Why::Learned => {
+                        self.late_cue(0.12, "stone", 0.45, 1.5, 0.);
+                        if mine && !std::mem::replace(&mut self.taught, true) {
+                            // The first time tonight it gets a moment of its own.
+                            self.look_at(who, 0.9);
+                            self.close_in((from + at) * 0.5, 1.25, 0.08, 0.55);
+                            self.stop = if self.calm { 0. } else { 0.08 };
+                            self.word = Some(("It learned this from you", "Only another way hurts it now", 0.25));
+                            self.call(id, Mood::Call, 0.5, 0.9, 0.2);
+                            if let Some(a) = self.actor(who) { a.act(&[(0.2, Pose::Call), (0.45, Pose::Rest)]) }
+                            return 0.4;
+                        }
+                    }
+                    Why::Born => {}
+                }
+                if self.swept() { 0.03 } else if self.night { 0.2 } else { 0.12 }
             }
             Event::Come(id, h) => {
+                let Some(t) = &mut self.tide else {
+                    // First only their eyes.
+                    self.rise(h);
+                    self.queue.push_front(Event::Come(id, h));
+                    return EYES;
+                };
+                let (i, n) = (t.out, t.eyes.len());
+                t.out += 1;
                 let edge = spot(h) + if h.0 > 5 { vec2(240., 0.) } else { vec2(60., if h.1 == 0 { -150. } else { 190. }) };
                 let leaf = [fx::LEAF, fx::DROP, fx::ICE, fx::LEAF, fx::LEAF][f.board.place.min(4)];
                 if let Some(u) = f.unit(id) {
                     let mut a = Actor::new(Who::Unit(id), Some(u.hunter.clone()), h, u.max_hp, u.max_hp);
                     a.at = edge;
-                    // The wood moves first. Then it is there.
-                    a.travel([edge, spot(h)], 0.2, 46.);
-                    a.act(&[(0.2, Pose::Leap), (0.2, Pose::Call), (0.34, Pose::Rest)]);
+                    a.travel([spot(h)], 0.26, 64.);
+                    a.act(&[(0., Pose::Leap), (0.24, Pose::Call), (0.3, Pose::Rest)]);
                     self.units.push(a);
                 }
                 let (at, half) = (spot(h), edge.lerp(spot(h), 0.45));
                 for a in self.units.iter_mut().filter(|a| a.id() != id).chain([&mut self.hero]) { a.glance(at, 0.9) }
-                self.shed(half, spot(h) - edge, leaf, 14, 300., 26.);
-                self.puff(fx::DUST, half, (90., 190.), 0.5, 0., 0.4);
-                self.cue("swish", 0.5, 0.55);
-                self.cue("leave", 0.4, 1.);
-                self.cry(id, Mood::Call, 0.45);
-                0.3
+                self.shed(half, spot(h) - edge, leaf, 9, 340., 24.);
+                self.puff(fx::DUST, half, (90., 200.), 0.5, 0., 0.4);
+                // Each is louder than the one before, and the ground answers.
+                let k = (i + 1) as f32 / n as f32;
+                self.cue("swish", 0.25 + 0.3 * k, 0.6);
+                self.cue("leave", 0.25 + 0.3 * k, 1.);
+                self.call(id, Mood::Call, 0.25 + 0.35 * k, 1., 0.12);
+                self.late_cue(0.26, "slam", 0.2 + 0.4 * k, 0.9 - 0.3 * k, 0.35 + 0.6 * k);
+                (0.8 / n as f32).min(0.24)
             }
             Event::Pop(h) => {
                 let at = spot(h);
@@ -1238,8 +1413,6 @@ impl Show {
                 0.12
             }
             Event::Hurt(who, n) => {
-                // Over the white heart of the mark as well.
-                let p = self.actor(who).map_or(Vec2::ZERO, |a| a.at - vec2(0., (a.tall() + 26.).max(168.)));
                 let bare = self.bare.take().is_some_and(|id| who == Who::Unit(id));
                 // A blow, the shove it gives and everybody it hits are one moment.
                 let (one, dies) = match self.queue.front() {
@@ -1247,6 +1420,8 @@ impl Show {
                     Some(Event::Hurt(w, ..)) => (*w != who, false),
                     Some(Event::Die(id, ..)) => (true, who == Who::Unit(*id)),
                     Some(Event::Daze(_) | Event::Weak(_) | Event::Glance(..)) => (true, false),
+                    // The one that goes down for you or falls back.
+                    Some(Event::Fell(_)) => (true, false),
                     _ => (false, false),
                 };
                 let hero = who == Who::Hero;
@@ -1262,13 +1437,16 @@ impl Show {
                 let Some(a) = self.actor(who) else { return 0. };
                 a.hp = (a.hp - n).max(0);
                 if n == 0 {
-                    (a.flash, a.flash_col) = (0.5, TEAL);
-                    self.say(p, "Blocked", TEAL, 26.);
+                    (a.flash, a.flash_col) = (0.4, TEAL);
+                    let at = a.at;
+                    self.tell(who, 0, Some(Sign::Shield), TEAL);
+                    if let Some(from) = from { self.spray(at - vec2(0., 70.), (from - at).normalize_or_zero(), 9, 330., &[TEAL, 0xd8fffa]) }
                     self.cue("shell", 0.4, 1.3);
-                    return 0.09;
+                    return if self.swept() { 0.03 } else { 0.09 };
                 }
                 let dir = from.map_or(vec2(0., -0.3), |f| (a.at - f).normalize_or_zero());
-                (a.flash, a.flash_col, a.sting, a.spring) = (1., WHITE, 1., -2.4);
+                // All white for a blink. Whoever dies of it is white as long as everything stands still.
+                (a.flash, a.flash_col, a.sting, a.spring) = (if dies { 1.9 } else { 1.25 }, WHITE, 1., -2.4);
                 if a.path.is_empty() {
                     // Knocked back, and home again.
                     a.lunge = dir * (18. + 4. * n.min(6) as f32);
@@ -1279,19 +1457,19 @@ impl Show {
                 let (at, body, half) = (a.at, a.hunter.as_ref().map(|h| stuff(h.body)), n * 2 >= a.max_hp);
                 self.struck = at;
                 self.chain += own as usize;
-                self.count(who, n, p + vec2(dir.x * 26., 0.), if hero { CORAL } else if bare { GOLD } else if own { KIN } else { BONE });
+                let sick = std::mem::take(&mut self.sick);
+                let col = if sick { 0xb9e45a } else if hero { CORAL } else if bare { GOLD } else if own { KIN } else { BONE };
+                // Its weak spot makes the number half as large again.
+                if let Some(f) = self.tell(who, -n, sick.then_some(Sign::Venom), col) && bare { (f.twice, f.px) = (true, f.px * 1.35) }
                 if bare {
-                    // This is what its weak spot was for.
-                    if let Some(f) = self.floats.iter_mut().find(|f| f.who == Some((who, n))) { f.px *= 1.3 }
-                    // Next to the number, or to the sign of its death.
-                    self.say(if dies { at + vec2(92., -128.) } else { p + vec2(dir.x * 26. + 98., 6.) }, "x2", GOLD, 40.);
                     self.rings.push(Ring { at, col: GOLD, size: 240., age: 0. });
                     self.burst(at + vec2(0., -30.), 18, 300., &[GOLD, 0xfff0c0], 300.);
                     self.cue("slam", 0.6, 1.35);
                 }
                 if let Some(cell) = look.filter(|_| from.is_some()) {
-                    self.mark_of(cell, at - dir * if cell == fx::PIERCE { 0. } else { 24. }, dir, if dies || bare || half { 330. } else { 205. + 25. * n.min(4) as f32 });
+                    self.mark_of(cell, at - dir * if cell == fx::PIERCE { 0. } else { 24. }, dir, if dies || bare || half { 235. } else { 140. + 18. * n.min(4) as f32 });
                 }
+                self.look_at(who, if dies { 0.55 } else { 0.3 });
                 if !dies { self.weigh(at, bare || half) }
                 let hard = n.min(6) as f32;
                 self.cue("thud", (0.45 + hard * 0.06).min(0.8), if hero { 0.8 } else { 1.15 - hard * 0.05 });
@@ -1318,38 +1496,37 @@ impl Show {
                 }
                 self.kick(dir, if hero { 9. } else { 5. } + hard);
                 // At night you want to see who that was before the next one comes.
-                if one { 0. } else if self.night { 0.22 } else { 0.1 }
+                if one { 0. } else if self.swept() { 0.03 } else if self.night { 0.2 } else { 0.1 }
             }
             Event::Heal(n) => {
-                let p = self.head(Who::Hero);
                 self.hero.hp = (self.hero.hp + n).min(self.hero.max_hp);
-                self.say(p, format!("+{n}"), 0xa7e58a, 42.);
+                self.tell(Who::Hero, n, None, 0xa7e58a);
                 self.burst(self.hero.at - vec2(0., 60.), 14, 120., &[0xa7e58a, 0xe6ffc8], -90.);
                 0.1
             }
             Event::Poison(who) => {
                 self.part();
-                let p = self.head(who);
-                self.say(p + vec2(0., 20.), "Venom", 0xb9e45a, 24.);
-                self.puff(fx::VENOM, p + vec2(0., 60.), (50., 170.), 0.7, 0., 0.45);
+                self.sick = true;
+                let at = self.actor(who).map_or(Vec2::ZERO, |a| a.at);
+                self.puff(fx::VENOM, at - vec2(0., 60.), (50., 170.), 0.7, 0., 0.45);
                 self.cue("slime", 0.3, 1.2);
-                0.08
+                0.05
             }
             Event::Drain(n) => {
-                let p = self.head(Who::Hero);
-                self.say(p, format!("-{n} AP next turn"), 0xcdb0ff, 23.);
+                self.tell(Who::Hero, -n, Some(Sign::Flame), 0xcdb0ff);
                 self.burst(self.hero.at + middle, 12, 170., &[0xcf86f0, 0xe3b6ff], -40.);
                 0.18
             }
             Event::Daze(id) => {
+                let mut at = Vec2::ZERO;
                 if let Some(a) = self.actor(Who::Unit(id)) {
-                    a.dazed = true;
-                    a.winding = false;
+                    (a.dazed, a.winding) = (true, false);
+                    a.spring = -1.8;
+                    at = a.at;
                 }
                 self.marks.retain(|m| m.0 != id);
-                let p = self.head(Who::Unit(id));
-                self.say(p, "Stunned", 0xcdb0ff, 24.);
-                0.1
+                self.burst(at - vec2(0., 110.), 9, 170., &[0xcdb0ff, 0xf4e6ff], -30.);
+                if self.swept() { 0.03 } else { 0.08 }
             }
             Event::Wake(id) => {
                 if let Some(a) = self.actor(Who::Unit(id)) {
@@ -1366,8 +1543,9 @@ impl Show {
                 let Some(a) = self.actor(Who::Unit(id)) else { return 0. };
                 a.hp = 0;
                 a.winding = false;
-                a.gone = Some((!pit, 0.));
-                a.act(&[(0., Pose::Hurt), (0.12, Pose::Down)]);
+                // It burns away once it lies there.
+                a.gone = Some((!pit, if pit { 0. } else { -0.24 }));
+                a.act(&[(0., Pose::Hurt), (0.2, Pose::Down)]);
                 a.spring = -2.4;
                 let (at, face, old) = (a.at, a.look, a.heavy());
                 if pit {
@@ -1375,18 +1553,29 @@ impl Show {
                     a.travel([a.at + vec2(0., 46.)], 0.5, 0.);
                     a.act(&[(0., Pose::Hurt)]);
                 } else if let Some(from) = from.filter(|_| !slammed && !old) {
-                    // The blow carries it off its feet.
-                    a.travel([a.at + (a.at - from).normalize_or_zero() * 74.], 0.3, 34.);
+                    // The blow carries it off its feet, but never out of the picture.
+                    let to = a.at + (a.at - from).normalize_or_zero() * 128.;
+                    a.travel([near(far(to).0.clamp(vec2(90., 390.), vec2(1510., 740.)))], 0.3, 58.);
                 }
                 a.look = face;
                 self.marks.retain(|m| m.0 != id);
                 // The sign of its death takes the place of the number.
-                self.floats.retain(|x| x.who.is_none_or(|w| w.0 != Who::Unit(id)));
+                self.floats.retain(|x| x.who != Who::Unit(id));
                 self.deaths.push((at, way, 0.));
+                self.prizes.push((at, -0.12 * self.prizes.len() as f32));
                 self.weigh(at, true);
-                if old { (self.push.to.1, self.push.hold) = (self.push.to.1.min(1.5), 0.9) }
+                self.look_at(Who::Unit(id), 0.55);
+                if old && !self.stage.sweeping() {
+                    // A winter's work. The whole valley lights up.
+                    (self.push.hold, self.stop) = (0.75, if self.calm { 0. } else { 0.18 });
+                    for i in 0..3 { self.rings.push(Ring { at, col: GOLD, size: 420. + 420. * i as f32, age: -0.13 * i as f32 }) }
+                    self.burst(at + middle, 44, 620., &[GOLD, 0xfff0c0, 0xffb04a], -60.);
+                    self.puff(fx::WHIRL, at, (260., 760.), 0.75, 0., 0.9);
+                    self.late_cue(0.2, "slam", 0.7, 0.5, 1.4);
+                    self.call(id, Mood::Hurt, 0.7, 0.6, 0.);
+                }
                 self.cue("dus", 0.5, 1.);
-                if !pit { self.puffs.push(Puff { cell: fx::DUST, at: at + vec2(0., 10.), size: (90., 220.), flat: 0.5, angle: 0., age: -0.24, life: 0.45, under: false }) }
+                if !pit { self.puffs.push(Puff { cell: fx::DUST, at: at + vec2(0., 10.), size: (90., 220.), flat: 0.5, angle: 0., age: -0.3, life: 0.45, under: false }) }
                 self.burst(at + middle, 14 + 8 * self.kills.min(4), 280. + 50. * self.kills.min(4) as f32, &[BONE, GOLD, WHITE], -80.);
                 self.startle(id);
                 // Each kill of a turn rings one note higher.
@@ -1397,7 +1586,7 @@ impl Show {
                     self.rings.push(Ring { at, col: GOLD, size: 200. + 50. * n as f32, age: 0. });
                 }
                 // The first one at night gets its moment, the rest tumble after it.
-                if self.night { (0.36 - 0.07 * self.kills as f32).max(0.15) } else { 0.16 }
+                if self.night { (0.36 - 0.07 * self.kills as f32).max(0.15) } else { 0.12 }
             }
             Event::Tame(id) => {
                 let hero = self.hero.at;
@@ -1422,12 +1611,11 @@ impl Show {
                     Goal::Cage => "The young one is free",
                     Goal::Elder => "The Elder has fallen",
                     Goal::Hart => "The White Hart kneels",
-                }, late)) }
+                }, "Hunt on, or go home whenever you like.", late)) }
                 self.cue("zafer", 0.5, 1.);
                 0.4
             }
             Event::Fell(id) => {
-                let p = self.head(Who::Unit(id));
                 if let Some(a) = self.actor(Who::Unit(id)) {
                     a.hp = 1;
                     a.gone = Some((false, 0.));
@@ -1437,9 +1625,21 @@ impl Show {
                     a.act(&[(0., Pose::Hurt)]);
                 }
                 self.marks.retain(|m| m.0 != id);
-                self.say(p, "Limps home", BONE, 24.);
+                self.tell(Who::Unit(id), 0, Some(Sign::Broken), BONE);
                 self.cue("dus", 0.4, 1.);
                 0.5
+            }
+            Event::Break(h) | Event::Lamp(h, true) if f.over.is_some() && self.alone() && self.spark != Some(h) => {
+                // Nobody is left. The light finds the rest by itself, one after the other.
+                if f.board.sites.iter().position(|&s| s == h).is_some_and(|i| self.lit.get(i) == Some(&true)) { return 0. }
+                self.let_go();
+                let (from, first) = (self.spark.map_or(self.hero.at, spot), self.spark.is_none());
+                let (long, late) = (0.1 + from.distance(spot(h)) / 2900., if first { 0.45 } else { 0. });
+                self.bolts.push(Bolt { kind: Shot::Light, from: from - vec2(0., 60.), to: spot(h) - vec2(0., 60.), age: -late, life: long });
+                if first { self.late_cue(late, "mote", 0.6, 1., 0.) }
+                self.spark = Some(h);
+                self.queue.push_front(e);
+                late + long
             }
             Event::Break(h) => {
                 if let Some(l) = f.board.sites.iter().position(|&s| s == h).and_then(|i| self.lit.get_mut(i)) {
@@ -1447,10 +1647,15 @@ impl Show {
                 }
                 self.rings.push(Ring { at: spot(h), col: GOLD, size: 300., age: 0. });
                 self.burst(spot(h) - vec2(0., 50.), 30, 280., &[0xd9cdb2, 0x9b8c74, GOLD], 520.);
+                self.puff(fx::DUST, spot(h) + vec2(0., 10.), (90., 210.), 0.6, 0., 0.45);
                 self.shake = self.shake.max(1.);
                 self.cue("stone", 0.7, 1.);
-                self.cue("short-bell", 0.4, 1.);
-                0.3
+                self.note();
+                if self.spark.is_some() {
+                    self.puff(fx::CRACK, spot(h) + vec2(0., 8.), (150., 250.), 0.7, 0., 0.7);
+                    self.kick(vec2(0., 1.), 9.);
+                    0.06
+                } else { 0.3 }
             }
             Event::Free(id, h) => {
                 if let Some(u) = f.unit(id) {
@@ -1500,21 +1705,29 @@ impl Show {
                 let col = if on { GOLD } else { 0x6d8aa0 };
                 self.rings.push(Ring { at: spot(h), col, size: 260., age: 0. });
                 self.burst(spot(h) - vec2(0., 70.), 14, 140., &[col, BONE], -40.);
-                self.cue(if on { "lamp" } else { "snuff" }, 0.5, 1.);
-                0.24
+                // Every light sounds a step higher than the last.
+                self.cue(if on { "lamp" } else { "snuff" }, 0.5, 0.88 + 0.12 * self.lit.iter().filter(|l| **l).count() as f32);
+                if on { self.note() }
+                if self.spark.is_some() {
+                    self.shed(spot(h) - vec2(0., 80.), vec2(0., -1.), fx::EMBER, 12, 300., 20.);
+                    self.rings.push(Ring { at: spot(h), col: 0xffb04a, size: 460., age: -0.05 });
+                    0.06
+                } else { 0.2 }
             }
             Event::Relic(r) => {
                 self.pulse = Some((r, 0.));
-                let p = self.head(Who::Hero);
-                self.say(p - vec2(0., 26.), r.name(), GOLD, 22.);
+                self.rings.push(Ring { at: self.hero.at, col: GOLD, size: 210., age: 0. });
+                self.cue("mote", 0.5, 1.);
                 0.
             }
-            Event::Dark(n) => {
+            Event::Dark(_) => {
                 self.part();
-                let p = self.head(Who::Hero);
-                self.say(p - vec2(0., 28.), format!("The dark: {n}"), 0x9fb6ff, 24.);
+                // It closes in on you from all sides.
+                let at = self.hero.at;
+                for x in [-64., 62.] { self.puff(fx::SMOKE, at + vec2(x, -58.), (230., 90.), 1., x * 0.006, 0.5) }
+                self.rings.push(Ring { at, col: 0x5b74c8, size: 330., age: 0. });
                 self.cue("gece", 0.4, 1.);
-                0.2
+                0.16
             }
             Event::Turn(n) => {
                 (self.turn, self.kills) = (n, 0);
@@ -1527,12 +1740,15 @@ impl Show {
             Event::Over(o) => {
                 self.over = Some((o, 0.));
                 self.marks.clear();
+                // The last words of the hunt have the page to themselves.
+                if let Some(k) = &mut self.streak { k.2 = k.2.max(0.9) }
                 match o {
                     Outcome::Goal => {
                         self.cue(if matches!(f.board.goal, Goal::Elder | Goal::Hart) { "triumph" } else { "zafer" }, 0.5, 1.);
+                        self.let_go();
                         for id in self.units.iter().filter(|u| u.friend).map(Actor::id).collect::<Vec<_>>() { self.cry(id, Mood::Happy, 0.4) }
                         let p = self.hero.at;
-                        self.close_in(p, 1.22, 0.35, 1.);
+                        self.close_in(p, 1.22, 0.3, 0.45);
                         self.hero.act(&[(0., Pose::Leap), (0.3, Pose::Rest)]);
                         self.hero.hop(34.);
                         self.puff(fx::WHIRL, p, (180., 620.), 1., 0., 0.8);
@@ -1565,7 +1781,7 @@ impl Show {
     fn swing(&mut self, who: Who, at: Hex, shot: Option<Shot>, wind: f32) -> f32 {
         let to = spot(at);
         // Nobody is there any more: only the ground takes it.
-        let miss = who != Who::Hero && !matches!(self.queue.front(), Some(Event::Hurt(..) | Event::Weak(_) | Event::Glance(..) | Event::Shove(..) | Event::Daze(_) | Event::Drain(_) | Event::Break(_) | Event::Rouse(_)));
+        let miss = who != Who::Hero && !matches!(self.queue.front(), Some(Event::Hurt(..) | Event::Weak(_) | Event::Glance(..) | Event::Shove(..) | Event::Daze(_) | Event::Drain(_) | Event::Break(_) | Event::Rouse(_) | Event::Rear(..)));
         let Some(a) = self.actor(who) else { return 0. };
         let from = a.at;
         a.toward(to);
@@ -1632,6 +1848,8 @@ mod tests {
     #[test]
     fn the_picture_ends_where_the_rules_do() {
         let (mut longest, mut ends) = (0, [0; 2]);
+        // Seconds of every turn of theirs: on a usual one, with a great deed or the second wave in it, and of what you do yourself.
+        let mut told_in: [Vec<f32>; 3] = default();
         for seed in 0..60u64 {
             let mut run = Run::new([Class::Lal, Class::Boran, Class::Saye][seed as usize % 3], seed);
             // One in four has to fear for its life.
@@ -1647,12 +1865,17 @@ mod tests {
                     _ => run.proceed(),
                 }
             }
+            let mut show = Show::new(run.fight().unwrap());
+            // An Elder and the Hart come in by themselves, and one click is enough of it.
+            assert_eq!(show.enter.is_some(), matches!(run.fight().unwrap().board.goal, Goal::Elder | Goal::Hart));
+            if seed % 2 == 0 { show.skip() } else { for _ in 0..80 { show.step(1. / 60., run.fight().unwrap()); } }
+            assert!(show.enter.is_none(), "the entrance takes too long");
             if let Stage::Fight(f) = &mut run.stage {
                 f.hero.tools = vec![TOOLS[seed as usize % 3], TOOLS[(seed as usize + 1) % 3]];
                 // Elders and the Hart soon do what only they can.
                 for u in f.units.iter_mut().filter(|u| u.crowned) { u.hp = u.max_hp / 2 + 2 }
+                show.sync(f);
             }
-            let mut show = Show::new(run.fight().unwrap());
             let mut dice = Dice(seed);
             for n in 0..200 {
                 let f = run.fight().unwrap();
@@ -1665,6 +1888,7 @@ mod tests {
                 let events = run.act(act).unwrap();
                 let f = run.fight().unwrap();
                 let told = format!("seed {seed} step {n} {act:?} {events:?}");
+                let kind = if act != Act::End { 2 } else { events.iter().any(|e| matches!(e, Event::Rear(..) | Event::Great(..) | Event::Come(..) | Event::Herd(..) | Event::Roar(_))) as usize };
                 show.play(events, act == Act::End, f);
                 let mut frames = 0;
                 while !show.step(1. / 60., f) {
@@ -1672,9 +1896,11 @@ mod tests {
                     assert!(frames < 1800, "playback hangs: {told}");
                 }
                 longest = longest.max(frames);
+                if f.over.is_none() { told_in[kind].push(frames as f32 / 60.) }
                 assert_eq!(drawn(&show), true_ones(f), "{told}");
                 assert_eq!((&show.lit, &show.stage.tiles, show.xp), (&f.lit, &f.board.tiles, f.hero.xp), "{told}");
                 show.sync(f);
+                assert!(f.over.is_some() || show.ap == (f.ap - show.prizes.len() as i32).max(0), "every flame is on the bar or on its way there: {told}");
                 assert!(show.units.iter().filter(|a| a.gone.is_none()).all(|a| f.over.is_some() || a.at == spot(a.hex)), "{told}");
                 if let Some(o) = f.over {
                     ends[o as usize] += 1;
@@ -1684,6 +1910,12 @@ mod tests {
             }
         }
         println!("longest turn {:.1} s, ends {ends:?}", longest as f32 / 60.);
+        for v in &mut told_in {
+            v.sort_by(f32::total_cmp);
+            println!("{} turns: half under {:.1} s, nine of ten under {:.1}, longest {:.1}", v.len(), v[v.len() / 2], v[v.len() * 9 / 10], v[v.len() - 1]);
+        }
+        // Nobody should have to wait.
+        for (v, most) in told_in.iter().zip([3.5, 5., 1.5]) { assert!(v[v.len() * 9 / 10] < most, "their turns take too long") }
         assert!(ends.iter().all(|&n| n > 0), "every ending has to be seen: {ends:?}");
     }
 }

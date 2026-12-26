@@ -888,6 +888,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     if hands.left_hit && let Some(o) = g.show.as_mut().and_then(|s| s.over.as_mut()).filter(|o| o.1 > 0.7) {
         o.1 = 99.;
     }
+    // A click also ends a look at something you have seen by now.
+    if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && let Some(s) = &mut g.show { s.skip() }
     // A click on nothing hurries you up the stairs.
     let hurry = click.is_none() && hands.left_hit || hands.just_pressed(KeyCode::Enter) || hands.just_pressed(KeyCode::Space);
     let key = g.key(hands);

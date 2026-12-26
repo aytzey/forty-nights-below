@@ -44,6 +44,8 @@ fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
     let live = match g { Gift::Wings => 0.06 * (f.t * 6.5).sin(), Gift::Swift => 0.08 * (f.t * 1.9).sin(), Gift::Ember => 0.05 * (f.t * 5.3).sin(), _ => 0. } * (f.t != 0.) as i32 as f32;
     Some((Puppet { sheet: "ui/parts".into(), now: g as u32, was: g as u32, mix: 1., x: at.x, y: at.y, h: size * l, lean: side * (way.to_angle() + turn + live), squash: 1., sway: 0., breath: 0., feet: Vec2::ZERO, drag: Vec2::ZERO, ..f.clone() }, behind))
 }
+/// The picture of one thing it has learned, where that sits on its body.
+pub fn part_of(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<Puppet> { hang(p, f, b, g).map(|x| x.0) }
 /// Draws a beast with everything it has learned on its body. `f` is the figure `wear` gives for `h`; the same everywhere, on the board and off it.
 pub fn dressed(p: &mut Canvas, f: &Puppet, h: &Hunter, crowned: bool) {
     let parts: Vec<_> = hidden(&f.sheet, h).filter_map(|g| hang(p, f, h.body, g)).collect();
