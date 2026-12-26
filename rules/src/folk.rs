@@ -139,7 +139,7 @@ const LINES: &[Say] = &[
     (T, 1, |_| true, "It hums at night, my amber. I tell people it's the wind."),
     (B, 8, |r| r.killer.is_some() && fell(r), "{killer} didn't mean it. I think. I drew it with smaller teeth."),
     (B, 8, |r| !r.spoils.kin.is_empty(), "{kin} is sleeping under my bed. Is that allowed? It's too late anyway."),
-    (B, 8, |r| read(r, 1), "A little one slept on Mina's coat? I'm never allowed one on the bed."),
+    (B, 8, |r| read(r, 1), "A fox cub slept on Mina's coat? I'm never allowed one on the bed."),
     (B, 9, |r| read(r, 5), "It only listens? Nobody up here does that."),
     (B, 9, |r| read(r, 6), "Five of them, because she ran from one? I'd have run, too."),
     (B, 7, |r| r.beasts.iter().any(|b| b.1), "{beast} limps. I'll sit up with it. It snores."),

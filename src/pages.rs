@@ -224,9 +224,7 @@ pub fn farewell(p: &mut Canvas, g: &Game, i: usize) {
 /// A page of Mina's diary.
 pub fn diary(p: &mut Canvas, g: &Game, i: usize) {
     let (picture, night, text) = PAGES[i.min(PAGES.len() - 1)];
-    // It is her own beast that sleeps on her coat.
-    let cub = g.run().and_then(|r| r.tree.iter().find(|h| h.minas())).map_or("fox cub", |h| ["fox cub", "small shellback", "moth child", "boar piglet", "small toad", "small newt"][h.body as usize % 6]);
-    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), &text.replace("fox cub", cub));
+    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), text);
 }
 
 // ---- choices

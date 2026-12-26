@@ -447,7 +447,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Tile::Water => Some(("Deep water".into(), format!("Whoever is pushed in loses {WATER} HP and its blow."))),
             Tile::Rock => Some(("Rock".into(), format!("Stops steps and shots. Whoever is pushed into it loses {SLAM} HP."))),
             Tile::Ice => Some(("Ice".into(), "Whoever is pushed here slides on.".into())),
-            Tile::Pit => Some(("A pit".into(), "Whoever is pushed in is beaten.".into())),
+            Tile::Pit => Some(("A pit".into(), format!("Whoever is pushed in is gone. A great one loses {FALL} HP and hangs on."))),
             Tile::Ground if f.burning(h) => Some(("Fire".into(), format!("It takes {FLAME} HP from whoever enters or stays."))),
             Tile::Ground if f.spouts.contains(&h) => Some(("A spring".into(), format!("It bursts when the turn ends: {WATER} HP, and a beast loses its blow."))),
             Tile::Ground if f.stone(h).is_some() => Some(("Standing stone".into(), "Only the blow of a beast breaks it, yours too. When nobody is left, they fall by themselves.".into())),

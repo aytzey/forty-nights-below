@@ -180,7 +180,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)) && !g.omen.dead);
     let crowned = f.units.iter().find(|u| u.crowned && u.foe());
     if Key::Rear.new(g) && let Some(u) = crowned.filter(|u| u.rages()) {
-        return who(Key::Rear, true, u, "Half its blood is gone, and it rears. Nothing hurts it before that blow falls. Keep off the red.");
+        return who(Key::Rear, true, u, "Now it rears, and nothing hurts it. Keep off the red until it has struck.");
     }
     if Key::Elder.new(g) && f.board.goal == Goal::Elder && let Some(n) = told(crowned.and_then(|u| {
         let [what, but] = lesson(f, &u.hunter, "it")?;
@@ -277,7 +277,10 @@ fn free(f: &Fight, n: &Note) -> Vec2 {
     let folk = f.units.iter().map(|u| u.at).chain([f.at]).map(|h| (h, 68.));
     let hexes: Vec<(Hex, f32)> = folk.chain(red(f).into_iter().chain(n.hex).chain(f.tracks.iter().copied()).chain(f.board.sites.iter().copied()).map(|h| (h, 30.))).collect();
     let on = |c: Vec2| hexes.iter().any(|&(h, low)| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && at.y + low * k > c.y - half.y });
-    (0..10).flat_map(|i| [-40., 40.].map(|x| LOW + vec2(x * i as f32, 0.))).filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
+    // Its own arrow stands a little above what it points at.
+    let hides = |c: Vec2| n.at.is_some_and(|at| (at.x - c.x).abs() < half.x + 45. && (at.y.max(60.) - 22. - c.y).abs() < half.y + 45.);
+    let low = (0..10).flat_map(|i| [-40., 40.].map(|x| LOW + vec2(x * i as f32, 0.))).filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c) && !hides(c));
+    low.or_else(|| [0., -110., 110., 220., 330.].map(|x| HIGH + vec2(x, 0.)).into_iter().find(|&c| !hides(c))).unwrap_or(HIGH)
 }
 /// What you know once you have done `a`.
 pub fn learnt_by(g: &Game, a: Act) -> u64 {
