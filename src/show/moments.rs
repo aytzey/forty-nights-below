@@ -5,6 +5,8 @@ use Pose::*;
 
 const FEAR: u32 = 0xc7a4ff;
 const FIRE: [u32; 3] = [0xffb04a, 0xff7a3c, 0xffe2a0];
+/// HP that a Giant has more, and loses with its name.
+const GIANT: i32 = 8;
 /// Halfway up a body.
 const MIDDLE: Vec2 = vec2(0., -46.);
 
@@ -92,7 +94,7 @@ impl Show {
             }
             Event::Heal(id, n, left) => {
                 if let Some(a) = self.of(id) { a.hp = left }
-                self.count(id, n, 0xa7e58a, None, false);
+                self.count(id, n, 0xa7e58a, false, false);
                 let at = self.at(id);
                 self.burst(at - vec2(0., 60.), 14, 120., &[0xa7e58a, 0xe6ffc8], -90.);
                 self.cue("mote", 0.45, 1.);
@@ -140,7 +142,7 @@ impl Show {
                 self.puff(DUST, at + vec2(-14., 12.), (50., 130.), 0.5, 0., 0.32);
                 0.34
             }
-            Event::Changes(id, w) => self.change(id, w, f),
+            Event::Changes(id, w) => self.change(id, w),
             Event::Gone(id) => {
                 let Some(a) = self.of(id) else { return 0. };
                 let old = a.heavy();
@@ -212,12 +214,19 @@ impl Show {
                 self.later.push((0.34, Late::Shake(0.6)));
                 1.3
             }
+            Event::Fires(id, Perk::Skill(Skill::Shield)) => {
+                let at = self.queue.front().and_then(about).map_or(self.at(id), |w| self.at(w));
+                self.puff(WARD, at - vec2(0., 76.), (90., 170.), 1., 0., 0.5);
+                self.fire(id, Perk::Skill(Skill::Shield), 0.)
+            }
             Event::Fires(id, Perk::Skill(Skill::Watch)) => {
                 // The arrow has been on the string all the time.
                 self.striker = Some((id, Deed::Skill(Skill::Shoot)));
                 self.look = deeds::look(Deed::Skill(Skill::Shoot), &self.actor(id).map_or(f.units[0].kind, |a| a.kind));
+                let on = self.queue.front().and_then(about);
                 let wait = self.fire(id, Perk::Skill(Skill::Watch), 0.);
-                let Some(on) = self.queue.front().and_then(about) else { return wait };
+                self.bolts.pop();
+                let Some(on) = on else { return wait };
                 let to = self.at(on);
                 let Some(a) = self.of(id) else { return wait };
                 (a.winding, a.glance.1) = (false, 0.);
@@ -255,7 +264,7 @@ impl Show {
                 let at = self.at(id);
                 self.burst(at + vec2(0., -20.), 14, 180., &FIRE, -240.);
                 self.cue("burn", 0.4, 1.2);
-                self.ail(id, "Burning", "icons/is-burning", 0xffa04a, |e| matches!(e, Event::Alight(_)))
+                0.05
             }
             Event::Poison(id, n) => {
                 if let Some(a) = self.of(id) { a.ails[1] = true }
@@ -274,10 +283,13 @@ impl Show {
             Event::Forgets(id) => {
                 let Some(a) = self.of(id) else { return 0. };
                 let (kind, at) = (a.kind, a.at);
-                let Some(u) = f.find(id) else { return 0. };
-                (a.kind, a.max_hp, a.hp, a.flash, a.flash_col, a.spring) = (u.kind, u.max, u.hp, 1.4, 0xe8dcff, -2.6);
+                let Kind::Beast(b) = &mut a.kind else { return 0. };
                 // Its name breaks off and falls down.
-                let name = if let Kind::Beast(b) = kind { b.wild.map(Wild::name).or(b.gift.map(Gift::name)).unwrap_or("") } else { "" };
+                let name = b.wild.map(Wild::name).or(b.gift.map(Gift::name)).unwrap_or("");
+                let less = if b.wild == Some(Wild::Giant) { GIANT } else { 0 };
+                (b.wild, b.gift) = (None, None);
+                (a.max_hp, a.flash, a.flash_col, a.spring) = (a.max_hp - less, 1.4, 0xe8dcff, -2.6);
+                a.hp = (a.hp - less).clamp(1, a.max_hp);
                 self.word(0., id, name, FEAR, 46., 0.9);
                 self.words.last_mut().unwrap().falls = true;
                 self.shed(0., at, vec2(0., -1.), stuff(&kind).0, 12, 340., 24.);
@@ -292,8 +304,8 @@ impl Show {
                 match s {
                     Skill::Mirror => { self.puff(GLASS, at - vec2(0., 70.), (90., 170.), 1.2, 0., 0.7); self.cue("spare", 0.3, 1.5) }
                     // Everybody he stands before.
-                    Skill::Shield => for i in 0..self.units.len() { if self.units[i].man() && self.units[i].stands() { let q = self.units[i].at; self.ring(0.05 * i as f32, q, TEAL, 170.) } },
-                    Skill::Brace => self.ring(0., at, TEAL, 200.),
+                    Skill::Shield => for i in 0..self.units.len() { if self.units[i].man() && self.units[i].stands() { let q = self.units[i].at; self.puff_in(0.06 * i as f32, WARD, q - vec2(0., 76.), (90., 170.), 1., 0., 0.6) } },
+                    Skill::Brace => { self.puff(WARD, at - vec2(0., 76.), (100., 190.), 1., 0., 0.6); self.ring(0., at, TEAL, 200.) }
                     _ => {}
                 }
                 if self.next(|e| matches!(e, Event::Set(..))) { 0. } else { 0.2 }
@@ -340,7 +352,7 @@ impl Show {
         let (at, kind, big) = (a.at, a.kind, crit || much * 2 >= a.max_hp || falls);
         let hard = much.min(6) as f32;
         let sick = by.is_none() && way == Some(Way::Poison);
-        self.count(id, -much, if sick { 0xb9e45a } else if !foe { CORAL } else if crit { GOLD } else { BONE }, half.then_some("icons/shield"), crit);
+        self.count(id, -much, if sick { 0xb9e45a } else if !foe { CORAL } else if crit { GOLD } else { BONE }, half, crit);
         if crit {
             self.ring(0., at, GOLD, 240.);
             self.burst(at + MIDDLE, 18, 300., &[GOLD, 0xfff0c0], 300.);
@@ -388,7 +400,7 @@ impl Show {
     /// A condition: its word over the body. Several at once are one moment.
     fn ail(&mut self, id: u32, text: &str, icon: &str, col: u32, same: fn(&Event) -> bool) -> f32 {
         self.say(id, text, icon, col);
-        if self.next(same) { 0. } else { 0.16 }
+        if self.next(same) { 0. } else if self.next(|e| matches!(e, Event::Hurt { .. })) { 0.05 } else { 0.16 }
     }
     fn splash(&mut self, at: Vec2) {
         self.puff(CROWN, at - vec2(0., 14.), (150., 300.), 0.62, 0., 0.45);
@@ -539,7 +551,7 @@ impl Show {
         1.25
     }
     /// Something grows on it, now. The fight holds its breath.
-    fn change(&mut self, id: u32, w: Wild, f: &Fight) -> f32 {
+    fn change(&mut self, id: u32, w: Wild) -> f32 {
         const BREAK: f32 = 0.9;
         let Some(a) = self.of(id) else { return 0. };
         let (at, old) = (a.at, stuff(&a.kind).0);
@@ -548,8 +560,8 @@ impl Show {
         a.bloom = Some((-BREAK, kind));
         a.script.clear();
         a.glance.1 = 0.;
-        let more = if w == Wild::Giant { 8 } else { 0 };
-        let max = f.find(id).map_or(a.max_hp, |u| u.max);
+        let more = if w == Wild::Giant { GIANT } else { 0 };
+        let max = a.max_hp + more;
         let hp = (a.hp + more + 5).min(max);
         self.later.push((BREAK, Late::Grow(id, hp, max)));
         self.part();

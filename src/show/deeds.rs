@@ -52,7 +52,7 @@ pub(super) fn look(d: Deed, by: &Kind) -> Look {
             Drag => (Draw, 0.16, Some(Hook), SLASH, 190., "latch", "bark"),
             Moonfire => (Spell, 0.2, Some(Moon), BLOOM, 290., "buyu", "blaze"),
             Blaze => (Spell, 0.18, None, SHOCK, 260., "blaze", "burn"),
-            Dust => (Spell, 0.18, Some(Shot::Dust), WHIRL, 200., "dust", "ruh"),
+            Dust => (Spell, 0.18, Some(Shot::Dust), HAZE, 200., "dust", "ruh"),
             Switch => (Spell, 0.16, None, BLOOM, 0., "buyu", ""),
             Frost => (Spell, 0.18, Some(Shard), ICE, 210., "kay-frost", "stone"),
             Unname => (Spell, 0.26, Some(Pull), SLASH, 230., "ruh", "bark"),
@@ -62,7 +62,7 @@ pub(super) fn look(d: Deed, by: &Kind) -> Look {
         Deed::Trick(t) => match t {
             Trick::Pounce => (Move, 0., None, BITE, 330., "swish", "bite"),
             Trick::Quake => (Jump, 0.26, None, SHOCK, 170., "sars", "slam"),
-            Trick::Dust => (Spell, 0.18, Some(Shot::Dust), WHIRL, 260., "wing", "dust"),
+            Trick::Dust => (Spell, 0.18, Some(Shot::Dust), HAZE, 260., "wing", "dust"),
             Trick::Charge => (Swing, 0.03, None, SHOCK, 340., "", "slam"),
             Trick::Tongue => (Draw, 0.12, Some(Tongue), BITE, 210., "slurp", "thud"),
             Trick::Blaze => (Swing, 0.16, None, SHOCK, 280., "blaze", "burn"),
@@ -71,7 +71,7 @@ pub(super) fn look(d: Deed, by: &Kind) -> Look {
             Kind::Beast(b) => match b.body {
                 Body::Fox => (Swing, 0.13, None, BITE, 250., "swish", "bite"),
                 Body::Shell => (Swing, 0.24, None, SHOCK, 250., "kay", "slam"),
-                Body::Moth => (Draw, 0.16, Some(Shot::Dust), WHIRL, 170., "wing", "dust"),
+                Body::Moth => (Draw, 0.16, Some(Shot::Dust), HAZE, 190., "wing", "dust"),
                 Body::Boar => (Toss, 0.17, None, SLASH, 280., "swish", "thud"),
                 Body::Toad => (Draw, 0.16, Some(Spit), fx::VENOM, 210., "slurp", "slime"),
                 Body::Newt => (Swing, 0.13, None, SLASH, 230., "spark", "burn"),
@@ -226,6 +226,12 @@ impl Show {
                 // Something is pulled out of the body, back to the hand.
                 self.bolts.push(Bolt { kind: Pull, from: to - vec2(0., 52.), to: hand, age: -lands, fly: 0.3, life: 0.3, whom: None });
             }
+            Deed::Skill(Skill::Dust) | Deed::Trick(Trick::Dust) => self.puff_in(lands, HAZE, to - vec2(0., 40.), (70., 260.), 0.8, 0., 0.7),
+            Deed::Skill(Skill::Hex) => {
+                self.puff_in(lands, SMOKE, to - vec2(0., 50.), (60., 230.), 1., 0., 0.6);
+                self.ring(lands, to, 0x8a5cf0, 190.);
+                self.burst_in(lands, to - vec2(0., 50.), 14, 200., &hue(deed), 120.);
+            }
             Deed::Trick(Trick::Pounce) => if let Some(a) = self.of(id) { a.spring = 2.6 },
             _ => {}
         }
@@ -236,7 +242,6 @@ impl Show {
         match deed {
             Deed::Skill(Skill::FireArrow | Skill::Blaze | Skill::Moonfire) | Deed::Trick(Trick::Blaze) => self.burst(at - vec2(0., 40.), 18, 260., &hue(deed), -160.),
             Deed::Skill(Skill::Frost) => self.shed(0., at, -dir, ICE, 10, 300., 20.),
-            Deed::Skill(Skill::Hex) => self.ring(0., at, 0x8a5cf0, 190.),
             Deed::Skill(Skill::Hammer | Skill::HammerThrow) | Deed::Trick(Trick::Charge) | Deed::Bite if self.look.3 == SHOCK => {
                 self.spray(at - vec2(0., 50.), dir, 10, 520., &[GOLD, 0xfff0c0]);
                 self.puff(DUST, at + vec2(0., 14.), (60., 170.), 0.5, 0., 0.32);

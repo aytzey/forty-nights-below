@@ -156,7 +156,7 @@ impl Show {
     pub fn busy(&self) -> bool {
         // While the camera is close the cursor points at something else than it seems to. Once it is over, nobody has to wait for whoever still walks.
         self.over.is_none_or(|o| o.1 < 9.)
-            && (!self.queue.is_empty() || self.wait > 0. || self.zoom > 1.03 || self.travelling() || self.later.iter().any(|l| matches!(l.1, Late::Flame(_) | Late::Ice(_) | Late::Grow(..))) || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.3)))
+            && (!self.queue.is_empty() || self.wait > 0. || self.zoom > 1.035 || self.travelling() || self.later.iter().any(|l| matches!(l.1, Late::Flame(_) | Late::Ice(_) | Late::Grow(..))) || self.units.iter().any(|u| u.gone.is_some_and(|g| g.1 < 0.3)))
     }
     fn travelling(&self) -> bool {
         self.units.iter().any(Actor::travelling)
@@ -224,7 +224,7 @@ impl Show {
     fn weigh(&mut self, at: Vec2, big: bool) {
         let by = self.striker.map_or(at, |s| self.at(s.0));
         let wide = far(by).0.distance(far(at).0);
-        if big { self.close_in((by + at) * 0.5, (1150. / (wide + 480.)).clamp(1.1, 1.3), 0.07, 0.3) } else { self.close_in((by + at) * 0.5, 1.06, 0.08, 0.05) }
+        if big { self.close_in((by + at) * 0.5, (1150. / (wide + 480.)).clamp(1.1, 1.3), 0.07, 0.3) } else { self.close_in((by + at) * 0.5, 1.05, 0.08, 0.04) }
         self.stop = self.stop.max(if big && !self.calm { 0.1 } else { 0.045 });
     }
     /// Dark all round, and this one in the light.
@@ -281,18 +281,18 @@ impl Show {
         }
     }
     /// One number for one body. It adds up while it is fresh.
-    fn count(&mut self, id: u32, n: i32, col: u32, icon: Option<&'static str>, big: bool) {
+    fn count(&mut self, id: u32, n: i32, col: u32, half: bool, big: bool) {
         let from = self.striker.filter(|s| s.0 != id).map(|s| self.at(s.0));
         let Some(a) = self.actor(id) else { return };
         // Off the chest and away from the blow. Straight from above or below it goes where there is room.
         let dx = from.map_or(0., |f| a.at.x - f.x);
         let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
         let at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
-        let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.icon.as_deref() == icon).map_or(0, |f| f.sum);
+        let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or(0, |f| f.sum);
         self.floats.retain(|f| f.id != id || f.sum == 0);
         let sum = old + n;
         let px = (42. + 5. * sum.abs().min(9) as f32) * if big { 1.35 } else { 1. };
-        self.floats.push(Float { id, sum, at, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: icon.map(Into::into), col, px, age: 0., life: 1.1 });
+        self.floats.push(Float { id, sum, at, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life: 1.1 });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
@@ -300,7 +300,7 @@ impl Show {
         let at = a.at - vec2(0., a.tall() + 22.);
         // One above the other, so that none hides another.
         let n = self.floats.iter().filter(|x| x.id == id && x.sum == 0 && x.age < 0.8).count() as f32;
-        self.floats.push(Float { id, sum: 0, at: at - vec2(0., 38. * n), go: vec2(0., -26.), text: text.into(), icon: Some(icon.into()).filter(|i: &String| !i.is_empty()), col, px: 30., age: 0., life: 1.1 });
+        self.floats.push(Float { id, sum: 0, at: at - vec2(0., 42. * n), go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
     }
     /// The word of a great moment.
     fn word(&mut self, secs: f32, id: u32, text: impl Into<String>, col: u32, px: f32, life: f32) {

@@ -27,6 +27,10 @@ pub mod fx {
     pub const VENOM: u8 = 22;
     /// A mirror.
     pub const GLASS: u8 = 23;
+    /// A cloud of dust, but violet: it makes you sleep.
+    pub const HAZE: u8 = 24;
+    /// A shield before somebody.
+    pub const WARD: u8 = 25;
 }
 /// One painted piece that grows and fades where it is.
 pub struct Puff {
@@ -51,6 +55,8 @@ pub struct Float {
     pub go: Vec2,
     pub text: String,
     pub icon: Option<String>,
+    /// The body took only half of it.
+    pub half: bool,
     pub col: u32,
     pub px: f32,
     pub age: f32,
@@ -118,7 +124,7 @@ impl Shot {
             Shot::Rain => 0.2,
             Shot::Pull => 0.3,
             Shot::Arrow | Shot::Low | Shot::Dart | Shot::Rope => 0.03 + far / 3400.,
-            Shot::Fire | Shot::Hook | Shot::Shard => 0.03 + far / 2600.,
+            Shot::Fire | Shot::Hook | Shot::Shard | Shot::Moon => 0.03 + far / 2600.,
             _ => 0.05 + far / 1900.,
         }
     }
@@ -169,7 +175,7 @@ pub struct Ring {
 
 /// The light of an effect that gives any. It is dim: a blow darkens the floor and colours what is left.
 pub fn burns(cell: u8) -> Option<u32> {
-    match cell { WHIRL => Some(0x7a5c30), SLASH | BITE => Some(0x8a2a1c), SHOCK | GROUND | PIERCE => Some(0x7c4a18), BLOOM => Some(0x584290), fx::VENOM => Some(0x3e5418), _ => None }
+    match cell { WHIRL => Some(0x7a5c30), SLASH | BITE => Some(0x8a2a1c), SHOCK | GROUND | PIERCE => Some(0x7c4a18), BLOOM => Some(0x584290), fx::VENOM => Some(0x3e5418), fx::HAZE => Some(0x584290), _ => None }
 }
 pub fn puff(p: &mut Canvas, x: &Puff) {
     if x.age < 0. {
@@ -187,8 +193,9 @@ pub fn puff(p: &mut Canvas, x: &Puff) {
     }
     let w = x.size.0 + (x.size.1 - x.size.0) * (1. - (1. - k) * (1. - k));
     if x.cell == fx::GLASS { return shot(p, 5, x.at, w * 1.2, x.angle, 1. - span(k, 0.6, 0.4)) }
+    if x.cell == fx::WARD { return p.glyph(Icon::Shield, x.at.x, x.at.y, w, w * 1.15, 0x8ff0e4, 0.75 * (1. - span(k, 0.35, 0.65))) }
     if let Some(c) = burns(x.cell) { p.shine("gen/glow", x.at, w * 2.4, w * 2., 0., c, 1. - k) }
-    let (cell, tint) = if x.cell == fx::VENOM { (DUST, 0x9fd648) } else { (x.cell, WHITE) };
+    let (cell, tint) = match x.cell { fx::VENOM => (DUST, 0x9fd648), fx::HAZE => (DUST, 0xc79cff), c => (c, WHITE) };
     p.piece(cell, x.at.x, x.at.y, w, w * x.flat, x.angle, tint, 1. - span(k, 0.45, 0.55));
 }
 
@@ -400,16 +407,21 @@ fn float(p: &mut Canvas, x: &Float) {
     if x.age < 0. { return }
     let pop = 1. + 0.9 * (1. - (x.age / 0.13).min(1.)).powi(2);
     let k = 1. - (1. - (x.age / 0.5).min(1.)).powi(3);
-    let at = x.at + x.go * k;
+    let mut at = x.at + x.go * k;
     p.lie = Lie::Foot(x.at + vec2(0., 80.));
     let a = 1. - span(x.age, x.life - 0.3, 0.3);
     let px = (x.px * pop / 6.).round() * 6.;
+    let wide = x.text.chars().count() as f32 * px * 0.27;
     if let Some(i) = &x.icon {
-        let s = if x.text.is_empty() { 58. } else { 40. };
-        let c = at - vec2(if x.text.is_empty() { 0. } else { x.text.len() as f32 * x.px * 0.26 + 24. }, 0.);
-        p.rect(c.x, c.y, s + 5., s + 5., 0x05090d, 0.9 * a);
-        p.pic(i, c.x, c.y, s, s, WHITE, a);
+        let s = if x.text.is_empty() { 58. } else { 36. };
+        // Picture and word stand together in the middle.
+        let left = if x.text.is_empty() { 0. } else { wide + 8. };
+        at.x += if x.text.is_empty() { 0. } else { 14. };
+        p.rect(at.x - left - if left > 0. { s * 0.5 } else { 0. }, at.y, s + 5., s + 5., 0x05090d, 0.9 * a);
+        p.pic(i, at.x - left - if left > 0. { s * 0.5 } else { 0. }, at.y, s, s, WHITE, a);
     }
+    // It bounced off.
+    if x.half { p.glyph(Icon::Shield, at.x - wide - 16., at.y, x.px * 0.8, x.px * 0.9, 0x8ff0e4, a) }
     outlined(p, at, px, x.col, a, 1, &x.text);
 }
 /// Over the body it is about, but never off the page or under the row of turns.
