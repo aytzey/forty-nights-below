@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage, sparse
 from scipy.sparse.csgraph import dijkstra
 from scipy.sparse.linalg import splu
-from joints import HAND, FIX
+from joints import HAND, FIX, FACE
 
 ROOT = Path(__file__).parent.parent
 NOTE = Path(__file__).parent / 'joints.json'
@@ -24,6 +24,8 @@ JOINTS = {
     'moth': 'hip chest neck beak feeler legs knees claws nu nu_t nl nl_t fu fu_t fl fl_t'.split(),
     'hero': 'hip chest neck top hair cape0 cape1 cape2 a_k a_f b_k b_f ea ha eb hb tip butt'.split(),
 }
+# Two spots on every head, for whatever is worn on it: between the eyes, and the chin.
+for k in JOINTS: JOINTS[k] += ['-'] * (18 - len(JOINTS[k])) + ['eye', 'chin']
 # Bones as (from, to, where along the first joint's side it takes hold).
 BONES = {
     'beast': [('hip', 'chest', 0), ('chest', 'neck', .3), ('neck', 'nose', 0), ('neck', 'ear', .35), ('tail0', 'tail1', .1), ('tail1', 'tail2', 0),
@@ -54,6 +56,10 @@ def known():
     for name, poses in FIX.items():
         for pose, at in poses.items():
             for joint, xy in at.items(): all_[name][pose][JOINTS[kind(name)].index(joint)] = xy
+    # All sheets of a hero are painted over the same drawing, so their faces are where the first one's are.
+    for name, poses in all_.items():
+        face = FACE.get(name, FACE.get(body(name))) if name in FACE or kind(name) == 'hero' else [tuple(j[18:]) or (None, None) for j in poses]
+        all_[name] = [list(j)[:18] + [None] * (18 - len(j)) + list(f) for j, f in zip(poses, face)]
     return all_
 def look(out, names):
     rows, notes = [], known()
@@ -67,6 +73,7 @@ def look(out, names):
                 p, q = np.array(at[a], float), np.array(at[b], float); col = f'hsl({i * 47 % 360},100%,60%)'
                 d.line([tuple(p), tuple(q)], (0, 0, 0), round(7 * k)); d.line([tuple(p + (q - p) * hold), tuple(q)], col, round(4 * k))
                 for v in (p, q): d.ellipse([*(v - 5 * k), *(v + 5 * k)], col, (0, 0, 0))
+            if at['eye'] and at['chin']: d.line([tuple(at['eye']), tuple(at['chin'])], (255, 0, 255), round(4 * k))
             row.append(bg.resize((round(w * 300 / h), 300), Image.LANCZOS))
         s = Image.new('RGB', (sum(r.width for r in row), 300)); x = 0
         for r in row: s.paste(r.convert('RGB'), (x, 0)); x += r.width
@@ -100,6 +107,8 @@ def tree(k):
     up = {t: f for f, t, _ in BONES[k]}
     if k == 'beast': up['tail0'] = 'hip'
     if k == 'moth': up['legs'] = 'hip'
+    if k == 'hero': up |= {'neck': 'chest', 'cape0': 'chest', 'butt': 'chest'}
+    up |= {'eye': 'neck', 'chin': 'eye'}
     return up
 
 def carry(k, mould, cell, joints):
@@ -152,7 +161,7 @@ def shift(v, by, axis):
 def fit_one(name):
     hand = name if name in HAND else next((k for k in HAND if body(k) == body(name)), None)
     if not hand: return name, None
-    c = cells(name); J = HAND[name][:len(c)] if hand == name else [carry(kind(name), a, b, j) for a, b, j in zip(cells(hand), c, HAND[hand])]
+    c = cells(name); J = HAND[name][:len(c)] if hand == name else [carry(kind(name), a, b, j) for a, b, j in zip(cells(hand), c, known()[hand])]
     print(name, len(c), flush=True)
     return name, J
 def fit(names):

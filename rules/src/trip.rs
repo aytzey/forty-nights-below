@@ -172,7 +172,7 @@ impl Run {
         let mut herd = wood(&mut next, &mut dice);
         // The first Elder is one you can't forget: a boar with two heads.
         let boar = herd.iter().position(|b| b.body == Body::Boar && b.age > 0).unwrap();
-        (herd[boar].wild, herd[boar].age) = (Some(Wild::TwoHeaded), 2);
+        (herd[boar].wild, herd[boar].age, herd[boar].elder) = (Some(Wild::TwoHeaded), 2, true);
         let elder = herd[boar].id;
         let mut run = Self {
             dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
@@ -508,8 +508,8 @@ impl Run {
                 let dusk = night(&mut self.herd, std::mem::take(&mut self.harm), room, true, &mut self.next, &mut self.dice);
                 // The one you know best leads the wood now.
                 if self.beast(self.elder).is_none() {
-                    let heir = self.herd.iter().max_by_key(|b| (b.away, b.killed.is_some(), b.age, b.wild.is_some(), std::cmp::Reverse(b.id))).unwrap();
-                    self.elder = heir.id;
+                    let heir = self.herd.iter_mut().max_by_key(|b| (b.away, b.killed.is_some(), b.age, b.wild.is_some(), std::cmp::Reverse(b.id))).unwrap();
+                    (heir.elder, self.elder) = (true, heir.id);
                 }
                 self.lay();
                 self.stage = Stage::Night(Box::new(dusk));

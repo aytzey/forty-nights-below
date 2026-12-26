@@ -403,13 +403,16 @@ pub struct Beast {
     pub mother: Option<u32>,
     /// The last of your people it has killed, by the number of the name.
     pub killed: Option<u8>,
+    /// It leads the wood and wears the crown.
+    #[serde(default)]
+    pub elder: bool,
 }
 /// Nights until a beast is grown, and until it is old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
 impl Beast {
     pub fn new(id: u32, body: Body) -> Self {
-        Self { id, body, gift: None, wild: None, age: 0, away: 0, today: Today::Unmet, hurt: [0; 5], mother: None, killed: None }
+        Self { id, body, gift: None, wild: None, age: 0, away: 0, today: Today::Unmet, hurt: [0; 5], mother: None, killed: None, elder: false }
     }
     /// 0 young, 1 grown, 2 old.
     pub fn stage(&self) -> usize {

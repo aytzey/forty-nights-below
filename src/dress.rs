@@ -102,6 +102,13 @@ pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32
     f.grey = 0.;
 }
 
+/// The same for anybody who becomes somebody else: grows up, learns, or gets something wild. Says whom to draw:
+/// `let k = evolve_kind(&mut f, &old, &new, bloom, p.art); dressed(p, &f, k);`
+pub fn evolve_kind<'a>(f: &mut Puppet, old: &'a Kind, new: &'a Kind, bloom: f32, art: &Art) -> &'a Kind {
+    evolve(f, wear(old, art), wear(new, art), bloom);
+    if bloom < 0. { old } else { new }
+}
+
 /// The sheet somebody wears, and how tall its cell is drawn on the board.
 pub fn wear(k: &Kind, art: &Art) -> (String, f32) {
     match k {
@@ -134,6 +141,78 @@ const CHEST: usize = 1;
 const NECK: usize = 2;
 const NOSE: usize = 3;
 const TAIL: usize = 5;
+const LEGS: [(usize, usize); 2] = [(8, 9), (10, 11)];
+const ARM: (usize, usize) = (12, 13);
+use crate::limb::{CHIN, EYE};
+
+/// A cell of a painting that hangs on a body. `hold` is the spot of the cell that lies at `at`, `size` its height on the page and `wide` how much
+/// wider than high it is, less than nothing for its mirror image. `turn` is meant for somebody who looks right.
+#[expect(clippy::too_many_arguments)]
+fn stick(f: &Puppet, sheet: &str, cell: u32, at: Vec2, hold: Vec2, size: f32, wide: f32, turn: f32) -> Puppet {
+    let side = if f.face < 0. { -1. } else { 1. };
+    let away = Vec2::from_angle(turn).rotate((Vec2::splat(0.5) - hold) * vec2(wide.signum(), 1.) * size * vec2(wide.abs(), 1.));
+    Puppet {
+        sheet: sheet.into(), now: cell, was: cell, mix: 1., x: at.x + away.x * side, y: at.y + away.y, h: size, face: f.face * wide, lean: turn * side,
+        squash: 1., sway: 0., breath: 0., feet: Vec2::ZERO, drag: Vec2::ZERO, fat: 0., head: false, ..f.clone()
+    }
+}
+/// How a person wears a part: the spot of its painting that is held, its size in pixels of a pose cell, and how far it is turned.
+fn fit(w: Part) -> (f32, f32, f32, f32) {
+    use Body::*;
+    match w.1 {
+        // By the spot between the eyes.
+        Place::Head => match w.0 { Fox => (0.72, 0.58, 160., 0.), Shell => (0.6, 0.96, 120., 0.), Moth => (0.6, 0.98, 130., 0.), Boar => (0.45, 0.2, 112., 0.), Toad => (0.74, 0.74, 150., 0.), Newt => (0.74, 0.9, 140., 0.) },
+        Place::Eyes => (0.5, 0.5, 86., 0.),
+        // By the root: at the neck, or on the back.
+        Place::Back => match w.0 { Fox => (0.48, 0.12, 165., 0.), Shell => (0.5, 0.5, 205., 0.), Moth => (0.93, 0.66, 250., 0.), Boar => (0.5, 0.75, 210., -1.4), Toad => (0.5, 0.85, 140., -0.9), Newt => (0.5, 0.75, 210., -1.4) },
+        // By the hand and by the ankle. The turn is that of the bone in the painting.
+        Place::Arm => match w.0 { Fox => (0.8, 0.78, 118., 0.74), Shell => (0.76, 0.72, 128., 0.8), Moth => (0.8, 0.72, 128., 0.7), Boar => (0.72, 0.74, 118., 0.82), Toad => (0.68, 0.8, 122., 0.9), Newt => (0.74, 0.7, 120., 0.72) },
+        Place::Leg => match w.0 { Fox => (0.5, 0.86, 125., 1.6), Shell => (0.5, 0.86, 118., 1.6), Moth => (0.5, 0.86, 125., 1.6), Boar => (0.55, 0.86, 118., 1.5), Toad => (0.22, 0.86, 125., 1.6), Newt => (0.45, 0.86, 125., 1.6) },
+        Place::Tail => match w.0 { Fox => (0.95, 0.55, 185., 0.), Shell => (0.95, 0.5, 185., 0.), Moth => (0.9, 0.35, 165., 0.), Boar => (0.95, 0.45, 165., 0.), Toad => (0.95, 0.42, 185., 0.), Newt => (0.95, 0.86, 190., 0.) },
+    }
+}
+/// What somebody wears: what the body hides, and what lies on it.
+fn worn(p: &Canvas, f: &Puppet, q: &Person, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>) {
+    let Some([hip, chest, neck, eye, chin, cape]) = p.joints(f, [HIP, CHEST, NECK, EYE, CHIN, TAIL + 1]) else { return };
+    let side = if f.face < 0. { -1. } else { 1. };
+    let k = f.h / 512. * [1., 1.18, 1.][q.class as usize];
+    let way = |from: Vec2, to: Vec2| ((to - from) * vec2(side, 1.)).to_angle();
+    // How far the head and the trunk lean from standing straight. A chin is a little before the eyes.
+    let (nod, lean) = (way(chin, eye) + 1.69, way(hip, chest) + std::f32::consts::FRAC_PI_2);
+    let from = |at: Vec2, turn: f32, x: f32, y: f32| at + Vec2::from_angle(turn).rotate(vec2(x, y) * k) * vec2(side, 1.);
+    let live = (f.t != 0.) as i32 as f32;
+    let trail = f.drag * vec2(side, 1.) * 0.004;
+    let mut all: Vec<Part> = q.worn().collect();
+    // Legs lie under everything, a mask under a hood, and a hand before the face.
+    all.sort_by_key(|w| match w.1 { Place::Leg => 0, Place::Back => 1, Place::Eyes => 2, Place::Head => 3, Place::Arm => 4, Place::Tail => 5 });
+    for w in all {
+        let ((x, y, size, turn), sheet, cell) = (fit(w), format!("parts/{}", file(w.0)), w.1 as u32);
+        let put = |at: Vec2, turn: f32, size: f32, wide: f32| stick(f, &sheet, cell, at, vec2(x, y), size * k, wide, turn);
+        match w.1 {
+            Place::Head => front.push(put(eye, nod + turn, size, 1.)),
+            Place::Eyes => front.push(put(from(eye, nod, 3., 0.), nod, size, 0.86)),
+            Place::Arm => if let Some([elbow, hand]) = p.joints(f, [ARM.0, ARM.1]) { front.push(put(hand, way(elbow, hand) - turn, size, 1.)) },
+            Place::Leg => for (a, b) in LEGS {
+                if let Some([knee, foot]) = p.joints(f, [a, b]) { front.push(put(foot, way(knee, foot) - turn, size, 1.)) }
+            },
+            Place::Tail => {
+                let swing = 0.09 * live * (f.t * 1.9).sin() - trail.y - trail.x * 0.4;
+                behind.push(put(hip.lerp(cape, 0.45), lean * 0.5 + turn + swing, size, 1.));
+            }
+            Place::Back => match w.0 {
+                Body::Fox => front.push(put(from(neck, lean, -4., 4.), lean * 0.7, size, 1.)),
+                Body::Shell => behind.push(put(from(hip.lerp(chest, 0.6), lean, -52., 0.), lean, size, 1.)),
+                Body::Moth => {
+                    let beat = 0.07 * live * (f.t * 5.2).sin();
+                    let far = Puppet { tint: blend(f.tint, 0x000000, 0.35), ..put(from(chest, lean, -4., 14.), lean + 0.55 - beat, size * 0.86, 1.) };
+                    behind.extend([far, put(from(chest, lean, -12., 14.), lean + beat, size, 1.)]);
+                }
+                Body::Toad => behind.push(put(from(chest, lean, -34., 4.), lean + turn, size, 1.)),
+                _ => behind.push(put(from(hip.lerp(chest, 0.6), lean, -40., 0.), lean + turn, size, -1.)),
+            },
+        }
+    }
+}
 
 /// Where a part sits: between which two joints and how far, then forward and up from there, its size (all in lengths of a trunk),
 /// how far it is turned, and whether the body hides its root.
@@ -164,15 +243,93 @@ fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
     let at = from.lerp(to, share) + (way * along + vec2(way.y, -way.x) * up) * l * vec2(side, 1.);
     // Wings beat, tails swing, flames flicker.
     let live = match g { Gift::Wings => 0.06 * (f.t * 6.5).sin(), Gift::Swift => 0.08 * (f.t * 1.9).sin(), Gift::Ember => 0.05 * (f.t * 5.3).sin(), _ => 0. } * (f.t != 0.) as i32 as f32;
-    Some((Puppet { sheet: "ui/parts".into(), now: g as u32, was: g as u32, mix: 1., x: at.x, y: at.y, h: size * l, lean: side * (way.to_angle() + turn + live), squash: 1., sway: 0., breath: 0., feet: Vec2::ZERO, drag: Vec2::ZERO, ..f.clone() }, behind))
+    Some((stick(f, "ui/parts", g as u32, at, Vec2::splat(0.5), size * l, 1., way.to_angle() + turn + live), behind))
+}
+/// The body itself, with what the wild has done to its paint.
+fn hide(f: &Puppet, b: &Beast) -> Puppet {
+    let mut f = f.clone();
+    let rim = |f: &mut Puppet, c: u32| if f.glow.1 == 0. { f.glow = (c, 0.9) };
+    match b.wild {
+        Some(Wild::Golden) => { f.tint = blend(f.tint, 0xffc02e, 0.95); f.grey = f.grey.max(0.8); f.light *= 1.75; rim(&mut f, 0xffe9a0) }
+        Some(Wild::Glass) => { f.tint = blend(f.tint, 0xa8ecff, 0.8); f.grey = f.grey.max(0.75); f.light *= 1.5; f.fade *= 0.6; rim(&mut f, WHITE) }
+        Some(Wild::Moonmad) => { f.tint = blend(f.tint, 0xa9b8ff, 0.6); f.grey = f.grey.max(0.35); rim(&mut f, 0xcfdcff) }
+        Some(Wild::Swollen) => { f.fat = 0.34; f.tint = blend(f.tint, 0xffb9b0, 0.5) }
+        Some(Wild::Leeching) => f.tint = blend(f.tint, 0xff9c90, 0.5),
+        Some(Wild::Giant) => f.fat = 0.14,
+        _ => {}
+    }
+    f
+}
+/// What the wild has put on a body, and what you have done to it.
+fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>) {
+    let Some([hip, chest, neck, nose, eye, chin]) = p.joints(f, [HIP, CHEST, NECK, NOSE, EYE, CHIN]) else { return };
+    let (side, l) = (if f.face < 0. { -1. } else { 1. }, trunk(b.body) * f.h);
+    let way = |from: Vec2, to: Vec2| ((to - from) * vec2(side, 1.)).to_angle();
+    let (back, brow) = (if b.body == Body::Moth { 0. } else { way(hip, chest) }, way(neck, nose) - [0.37, -0.3, 0.24, 0.48, 0.14, -0.03][b.body as usize]);
+    let from = |at: Vec2, turn: f32, x: f32, y: f32| at + Vec2::from_angle(turn).rotate(vec2(x, y) * l) * vec2(side, 1.);
+    let middle = hip.lerp(chest, 0.5);
+    let put = |cell: u32, at: Vec2, size: f32, turn: f32| stick(f, "parts/wild", cell, at, Vec2::splat(0.5), size * l, 1., turn);
+    match b.wild {
+        Some(Wild::TwoHeaded) => behind.push(Puppet { head: true, look: f.look + 0.85, y: f.y - 0.2 * l, ..f.clone() }),
+        Some(Wild::Swollen) => front.extend([put(0, from(middle, back, -0.32, -0.3), 0.62, back), put(0, from(middle, back, 0.3, -0.12), 0.45, back + 2.), put(0, from(neck, back, -0.05, -0.2), 0.36, back + 4.)]),
+        Some(Wild::TwoHearted) => front.push(put(1, from(hip.lerp(chest, 0.7), back, 0., -0.02), 0.72 * (1. + 0.09 * beat(f.t)), back)),
+        Some(Wild::Leeching) => front.push(put(2, chin, 0.62, brow)),
+        _ => {}
+    }
+    if b.named() && let Some(w) = b.sore() {
+        front.push(match w {
+            Way::Arrow => put(4, from(middle, back, -0.25, -0.42), 0.6, back - 0.5),
+            Way::Fire => put(6, from(middle, back, -0.1, -0.05), 0.6, back),
+            _ => put(5, from(middle, back, -0.25, 0.), 0.6, back),
+        });
+    }
+    if b.elder { front.push(put(7, from(eye, brow, 0., -0.4), 0.62, brow)) }
+}
+/// Two beats of a heart and a rest.
+fn beat(t: f32) -> f32 {
+    let k = (t * 0.9).fract();
+    (-((k - 0.12) / 0.07).powi(2)).exp() + 0.7 * (-((k - 0.36) / 0.08).powi(2)).exp()
+}
+/// Light that is no paint: sparks of gold, a sheen on glass, hearts that glow, white eyes.
+fn gleam(p: &mut Canvas, f: &Puppet, b: &Beast) {
+    let Some([hip, chest, neck, nose, eye]) = p.joints(f, [HIP, CHEST, NECK, NOSE, EYE]) else { return };
+    let (l, a) = (trunk(b.body) * f.h, f.fade * (1. - f.burn).max(0.));
+    match b.wild {
+        Some(w @ (Wild::Golden | Wild::Glass)) => for i in 0..5 {
+            let k = f.t * 0.55 + i as f32 * 0.618;
+            let n = (k.floor() * 7.3 + i as f32 * 3.1).sin() * 43758.5;
+            let (u, v) = (n.rem_euclid(1.), (n * 7.).rem_euclid(1.));
+            let at = if u < 0.65 { hip.lerp(chest, u * 1.8 - 0.1) } else { neck.lerp(nose, (u - 0.65) * 2.5) } - vec2(0., (v * 0.8 - 0.25) * l);
+            let s = l * (0.35 + 0.35 * v) * (k.fract() * std::f32::consts::PI).sin().powi(2);
+            let c = if w == Wild::Golden { 0xfff0b0 } else { WHITE };
+            for turn in [0.3, 1.87] { p.shine("gen/glow", at, s * 1.6, s * 0.2, turn, c, a) }
+        },
+        Some(Wild::TwoHearted) => p.glow(hip.lerp(chest, 0.7).x, hip.lerp(chest, 0.7).y, l * (1.7 + 0.5 * beat(f.t)), 0xff4a1c, a * (0.5 + 0.3 * beat(f.t))),
+        Some(Wild::Moonmad) => {
+            p.shine("gen/glow", eye, l * 0.9, l * 0.9, 0., 0xcfdcff, a * 0.5);
+            p.shine("gen/glow", eye, l * 0.42, l * 0.3, 0., WHITE, a);
+        }
+        _ => {}
+    }
 }
 /// Draws somebody with everything on the body. `f` is the figure `wear` gives for `k`; the same everywhere, on the board and off it.
 pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
-    let Kind::Beast(b) = k else { return p.puppet(f) };
-    let part = b.gift.filter(|&g| !f.sheet.ends_with(gift_icon(g))).and_then(|g| hang(p, f, b.body, g));
-    if let Some(x) = part.as_ref().filter(|x| x.1) { p.puppet(&x.0) }
-    p.puppet(f);
-    if let Some(x) = part.as_ref().filter(|x| !x.1) { p.puppet(&x.0) }
+    let (mut behind, mut front) = (vec![], vec![]);
+    let body = match k {
+        Kind::Person(q) => { worn(p, f, q, &mut behind, &mut front); f.clone() }
+        Kind::Beast(b) => {
+            let f = hide(f, b);
+            if let Some((x, under)) = b.gift.filter(|&g| !f.sheet.ends_with(gift_icon(g))).and_then(|g| hang(p, &f, b.body, g)) { if under { behind.push(x) } else { front.push(x) } }
+            grown(p, &f, b, &mut behind, &mut front);
+            f
+        }
+    };
+    for x in &behind { p.puppet(x) }
+    // The rim around a body must not run across it: what lies on the body gets its rim from behind it.
+    if f.glow.1 > 0. { for x in &front { p.puppet(x) } }
+    p.puppet(&body);
+    if let Kind::Beast(b) = k { gleam(p, &body, b) }
+    for x in &mut front { x.glow.1 = 0.; p.puppet(x) }
 }
 /// The name of a body among the paintings.
 pub fn file(b: Body) -> &'static str {
@@ -183,9 +340,22 @@ pub fn part_pic(p: &mut Canvas, w: Part, x: f32, y: f32, s: f32) {
     let left = w.1 as usize as f32 * 256.;
     p.stamp(&format!("parts/{}", file(w.0)), Some(Rect::new(left + 1., 1., left + 255., 255.)), x, y, s, s, 0., WHITE, 1.);
 }
-/// Head and shoulders in a square of size `s`, for the row of turns and small lists. `face` is 1 for somebody who looks right.
+/// Head and shoulders in a square of size `s`, for the row of turns, cards and lists. `face` is 1 for somebody who looks right.
 pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
-    let (sheet, h) = wear(k, p.art);
     p.slab(x, y, s, s);
-    dressed(p, &Puppet { sheet, x, y: y + s * 0.45, h: h * s / 158., face, ..default() }, k);
+    let from = p.sheet.pieces.len();
+    let (sheet, _) = wear(k, p.art);
+    // How much of a pose cell the square shows, and what of the head lies in the middle of it.
+    let (view, up) = match k {
+        Kind::Person(q) => ([205., 215., 200.][q.class as usize], 0.),
+        Kind::Beast(b) => ([215., 235., 235., 250., 235., 255.][b.body as usize], 0.),
+    };
+    let mut f = Puppet { sheet, h: s * 512. / view, face, ..default() };
+    let at = match k {
+        Kind::Person(_) => p.joints(&f, [EYE, CHIN]).map(|[eye, chin]| eye.lerp(chin, 0.5)),
+        Kind::Beast(_) => p.joints(&f, [EYE, NOSE, NECK]).map(|[eye, nose, neck]| (eye + nose + neck) / 3.),
+    }.unwrap_or(vec2(0., -f.h * crown(k))) + vec2(0., up);
+    (f.x, f.y) = (x - at.x, y - at.y);
+    dressed(p, &f, k);
+    p.trim(from, Rect::from_center_size(vec2(x, y), Vec2::splat(s)));
 }

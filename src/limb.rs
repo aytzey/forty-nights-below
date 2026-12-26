@@ -44,7 +44,10 @@ const TAIL: usize = 5;
 const LIMB: usize = 8;
 const TIP: usize = 16;
 const BUTT: usize = 17;
-const JOINTS: usize = 18;
+/// Between the eyes, and the chin. They go where the head goes.
+pub const EYE: usize = 18;
+pub const CHIN: usize = 19;
+const JOINTS: usize = 20;
 
 const BEAST: [(usize, usize); 14] = [(0, 1), (1, 2), (2, 3), (2, 4), (5, 6), (6, 7), (0, 8), (8, 9), (0, 10), (10, 11), (1, 12), (12, 13), (1, 14), (14, 15)];
 /// Hanging legs where a tail would be, and four wings for limbs: eye spot and tip.
@@ -207,7 +210,7 @@ impl Rig {
             let (l0, l1) = (d0.length().max(1.), d1.length().max(1.));
             let (u, v) = (d0 / l0, d1 / l1);
             let long = (l1 / l0).clamp(0.6, 1.6);
-            let thick = if i == 0 { 1. + p.breath * 0.7 } else { 1. };
+            let thick = if i == 0 { 1. + p.breath * 0.7 + p.fat } else { 1. };
             // Turn, and stretch along the bone only.
             let (up, vp) = (u.perp() * thick, v.perp());
             let col = |e: Vec2| v * u.dot(e) * long + vp * up.dot(e);
@@ -298,9 +301,16 @@ impl Rig {
     pub fn joint(&self, frame: u32, bones: &Bones, i: usize) -> Vec2 {
         let at = &self.frames[frame as usize].at;
         let i = if at[i].is_nan() { HIP } else { i };
-        let bone = [BEAST, MOTH, HERO][self.kind as usize].iter().position(|b| b.0 == i || b.1 == i).unwrap_or(0);
+        let held = if i >= EYE { HEAD } else { i };
+        let bone = [BEAST, MOTH, HERO][self.kind as usize].iter().position(|b| b.0 == held || b.1 == held).unwrap_or(0);
         let q = at[i].extend(1.).extend(0.);
         vec2(bones[bone * 2].dot(q), bones[bone * 2 + 1].dot(q))
+    }
+    /// How much of a corner belongs to the head, 0 to 1. The neck fades out.
+    pub fn of_head(&self, c: &[u8; 10]) -> f32 {
+        let head = if self.kind == Kind::Hero { [0.; 4] } else { [0., 0.45, 1., 1.] };
+        let share = (0..4).map(|i| head.get(c[2 + i] as usize).unwrap_or(&0.) * c[6 + i] as f32 / 255.).sum::<f32>();
+        ((share - 0.3) / 0.25).clamp(0., 1.)
     }
     pub fn skin(&self, frame: u32) -> &Skin {
         &self.frames[frame as usize].skin

@@ -280,13 +280,17 @@ pub struct Puppet {
     pub drag: Vec2,
     /// How far the body has moved off its feet.
     pub feet: Vec2,
+    /// How much thicker the trunk is than its painting.
+    pub fat: f32,
+    /// Only the head and the neck of it, for whoever has two.
+    pub head: bool,
 }
 impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
             tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE, lamp: Lamp::default(),
-            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO,
+            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, fat: 0., head: false,
         }
     }
 }
@@ -300,6 +304,9 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
         // What a second trait looks like, held by its middle: swift, shell, wings, tusks, venom, ember.
         "ui/parts" => (6., 1., 0.5),
+        "parts/wild" => (8., 1., 0.5),
+        s if s.starts_with("parts/head") => (1., 1., 0.5),
+        s if s.starts_with("parts/") => (6., 1., 0.5),
         s if s.ends_with("-figure") => (6., 560. / 512., 0.961),
         s if s.ends_with("-tree") => (1., 1. / 1.18, 0.96),
         s if s.ends_with("-tuft") => (1., 58. / 42., 0.96),
@@ -311,6 +318,21 @@ const CARD_GRID: Vec4 = vec4(1.12, 1.12, -0.06, -0.06);
 /// How much of a body is left here.
 pub fn seen(holes: &[(Vec2, Vec2, f32)], at: Vec2) -> f32 {
     holes.iter().map(|h| h.2.lerp(1., span(((at - h.0) / h.1).length(), 0.7, 0.5))).fold(1., f32::min)
+}
+/// Takes from a shape what lies beyond a line; `out` says how far beyond it a corner is. `was` only saves memory.
+fn clip(cut: &mut Vec<Corner>, was: &mut Vec<Corner>, out: impl Fn(&Corner) -> f32) {
+    std::mem::swap(cut, was);
+    cut.clear();
+    for (i, a) in was.iter().enumerate() {
+        let b = &was[(i + 1) % was.len()];
+        let (da, db) = (out(a), out(b));
+        if da <= 0. { cut.push(*a) }
+        if (da <= 0.) != (db <= 0.) {
+            let t = da / (da - db);
+            let mix = |x: f32, y: f32| x + (y - x) * t;
+            cut.push(Corner { at: [0, 1].map(|i| mix(a.at[i], b.at[i])), uv: [0, 1].map(|i| mix(a.uv[i], b.uv[i])), col: [0, 1, 2, 3].map(|i| mix(a.col[i], b.col[i])) });
+        }
+    }
 }
 /// A figure on its way to the page: its coat, its bones, and where the middle of its cell lies.
 struct Body {
@@ -325,6 +347,7 @@ struct Body {
     bones: limb::Bones,
     /// The painted pose whose skin this is. A stiff card has none.
     pose: Option<u32>,
+    head: bool,
     at: Vec2,
     angle: f32,
     scale: Vec2,
@@ -338,6 +361,7 @@ fn bend(art: &Art, p: &Puppet, b: &mut Body) {
     (b.size.x, b.size.y) = (rig.wide, limb::CELL);
     b.grid = vec4(limb::STEP / rig.wide, limb::STEP / limb::CELL, 0., 0.);
     b.pose = Some(shown);
+    b.head = p.head;
 }
 
 /// The hour and every lamp of a valley: place, reach, strength, colour.
@@ -720,7 +744,7 @@ impl<'a> Canvas<'a> {
             vec2(f.x, if f.y < 0. { f.y.min(-0.1) } else { f.y.max(0.1) })
         };
         Body {
-            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None,
+            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None, head: false,
             at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
         }
     }
@@ -775,20 +799,7 @@ impl<'a> Canvas<'a> {
                 cut.clear();
                 cut.extend([old[a], old[b], old[c]]);
                 // The sides it crosses, one after the other. What is outside of one of them goes.
-                for (_, &side) in SIDES.iter().enumerate().filter(|(i, _)| (far[a] | far[b] | far[c]) >> i & 1 == 1) {
-                    std::mem::swap(&mut cut, &mut was);
-                    cut.clear();
-                    for (i, a) in was.iter().enumerate() {
-                        let b = &was[(i + 1) % was.len()];
-                        let (da, db) = (out(a, side), out(b, side));
-                        if da <= 0. { cut.push(*a) }
-                        if (da <= 0.) != (db <= 0.) {
-                            let t = da / (da - db);
-                            let mix = |x: f32, y: f32| x + (y - x) * t;
-                            cut.push(Corner { at: [0, 1].map(|i| mix(a.at[i], b.at[i])), uv: [0, 1].map(|i| mix(a.uv[i], b.uv[i])), col: [0, 1, 2, 3].map(|i| mix(a.col[i], b.col[i])) });
-                        }
-                    }
-                }
+                for (_, &side) in SIDES.iter().enumerate().filter(|(i, _)| (far[a] | far[b] | far[c]) >> i & 1 == 1) { clip(&mut cut, &mut was, |c| out(c, side)) }
                 if cut.len() < 3 { continue }
                 let n = self.sheet.corners.len() as u32;
                 self.sheet.faces.extend((1..cut.len() as u32 - 1).flat_map(|i| [n, n + i, n + i + 1]));
@@ -797,6 +808,30 @@ impl<'a> Canvas<'a> {
         }
         piece.count = self.sheet.faces.len() as u32 - piece.first;
         if piece.count > 0 { self.sheet.pieces.push(piece) }
+    }
+    /// Cuts everything painted since piece `from` to a frame on the page.
+    pub fn trim(&mut self, from: usize, r: Rect) {
+        let r = Rect::from_corners(self.place(r.min.x, r.min.y), self.place(r.max.x, r.max.y));
+        let out = |c: &Corner, side: usize| [r.min.x - c.at[0], c.at[0] - r.max.x, r.min.y - c.at[1], c.at[1] - r.max.y][side];
+        let Sheet { corners, faces, pieces } = &mut self.sheet;
+        let Some((first, base)) = pieces.get(from).map(|p| (p.first, p.corner)) else { return };
+        let (all, old) = (faces.split_off(first as usize), corners.split_off(base as usize));
+        let (mut cut, mut was): (Vec<Corner>, Vec<Corner>) = default();
+        for p in &mut pieces[from..] {
+            let own = &all[(p.first - first) as usize..][..p.count as usize];
+            (p.first, p.corner) = (faces.len() as u32, corners.len() as u32);
+            for f in own.chunks_exact(3) {
+                cut.clear();
+                cut.extend(f.iter().map(|&i| old[(i - base) as usize]));
+                for side in 0..4 { clip(&mut cut, &mut was, |c| out(c, side)) }
+                if cut.len() < 3 { continue }
+                let n = corners.len() as u32;
+                faces.extend((1..cut.len() as u32 - 1).flat_map(|i| [n, n + i, n + i + 1]));
+                corners.append(&mut cut);
+            }
+            p.count = faces.len() as u32 - p.first;
+        }
+        pieces.retain(|p| p.count > 0);
     }
     /// The shadow a figure throws on the ground at `y`.
     pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
@@ -811,7 +846,7 @@ impl<'a> Canvas<'a> {
         if lamp != Lamp::default() {
             let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), warp: [sway, 0., 0., 0.], ..default() };
             let body = Body {
-                coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
+                coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None, head: false,
                 at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
             };
             return self.lay(Layer::Figure, name, body);
@@ -846,7 +881,7 @@ impl<'a> Canvas<'a> {
                 lamp: p.lamp.from.extend(p.lamp.sun).extend(0.).to_array(),
                 hue: p.lamp.hue.extend(0.).to_array(),
             },
-            tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None,
+            tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None, head: false,
             at: self.place(p.x, p.y) - Vec2::from_angle(p.lean).rotate(vec2(0., (feet - 0.5) * p.h * p.squash * k)),
             angle: p.lean,
             scale: vec2(p.h * aspect * wide, p.h * p.squash) * k,
@@ -872,7 +907,9 @@ impl<'a> Canvas<'a> {
     /// Bends the skin over the bones and puts it on the page.
     fn lay(&mut self, kind: Layer, sheet: &str, mut b: Body) {
         let image = self.art.get(sheet);
-        let skin = b.pose.and_then(|i| Some(self.art.rigs.get(sheet)?.skin(i))).unwrap_or(&self.art.card);
+        let rig = self.art.rigs.get(sheet);
+        let skin = b.pose.and_then(|i| Some(rig?.skin(i))).unwrap_or(&self.art.card);
+        let head = rig.filter(|_| b.head);
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
         self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat);
@@ -893,7 +930,7 @@ impl<'a> Canvas<'a> {
             }
             let at = b.at + turn.rotate(q * b.scale);
             let [r, g, blue, a] = b.tint;
-            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at)] }
+            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at) * head.map_or(1., |r| r.of_head(c))] }
         }));
         let Sheet { corners, faces, pieces } = &mut self.sheet;
         let first = faces.len();
@@ -927,6 +964,8 @@ impl<'a> Canvas<'a> {
                 }
             }
             if !turned.is_empty() { faces.truncate(keep) }
+        } else if head.is_some() {
+            faces.extend(skin.faces.chunks_exact(3).map(|f| [n + f[0], n + f[1], n + f[2]]).filter(|f| f.iter().any(|&i| corners[i as usize].col[3] > 0.)).flatten())
         } else { faces.extend(skin.faces.iter().map(|i| n + i)) }
         pieces.last_mut().unwrap().count += (faces.len() - first) as u32;
     }
