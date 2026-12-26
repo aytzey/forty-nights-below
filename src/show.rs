@@ -233,7 +233,7 @@ impl Show {
                 a.hex = h;
                 a.act(&[(0., Leap), (0.4, Rest)]);
                 a.travel([spot(h)], 0.4, 90.);
-                self.cue("leap", 0.5, 1.);
+                self.cue("spring", 0.5, 1.);
                 0.
             }
             Event::Shove(id, way, crash, _) => {
@@ -254,7 +254,7 @@ impl Show {
             Event::Swap(a, b) => {
                 let (x, y) = (self.at(a), self.at(b));
                 for (id, to) in [(a, y), (b, x)] { if let Some(o) = self.of(id) { o.travel([to], 0.3, 60.) } }
-                self.cue("moon", 0.6, 1.);
+                self.cue("ruh", 0.6, 1.);
                 0.
             }
             Event::Cast(id, deed, h) => {
@@ -264,10 +264,10 @@ impl Show {
                 a.toward(to);
                 a.act(&[(0., Wind), (0.2, Hit), (0.3, Rest)]);
                 let shot = match deed {
-                    Deed::Skill(s) if matches!(s.class(), Class::Witch) => Some((Shot::Moon, "moon")),
-                    Deed::Skill(s) if s.class() == Class::Archer && s.reach().1 > 1 => Some((Shot::Arrow, "arrow")),
+                    Deed::Skill(s) if matches!(s.class(), Class::Witch) => Some((Shot::Moon, "ruh")),
+                    Deed::Skill(s) if s.class() == Class::Archer && s.reach().1 > 1 => Some((Shot::Arrow, "swish")),
                     Deed::Trick(Trick::Dust) => Some((Shot::Dust, "wing")),
-                    Deed::Trick(Trick::Tongue) => Some((Shot::Tongue, "tongue")),
+                    Deed::Trick(Trick::Tongue) => Some((Shot::Tongue, "slurp")),
                     _ => None,
                 };
                 if let Deed::Skill(s) = deed { self.tell(id, s.name(), None, BONE, 26.) }
@@ -282,7 +282,7 @@ impl Show {
                     _ => {
                         let d = (to - from).clamp_length_max(60.);
                         if let Some(a) = self.of(id) { a.lean(&[(0., d * -0.3, 14.), (0.2, d, 30.), (0.14, Vec2::ZERO, 9.)]) }
-                        self.later.push((0.18, ("swing", 0.5, 1.)));
+                        self.later.push((0.18, ("swish", 0.5, 1.)));
                         0.24
                     }
                 }
@@ -343,8 +343,8 @@ impl Show {
                 self.tell(id, name, None, TEAL, 26.);
                 0.15
             }
-            Event::Burn(all) => { self.flames.extend(all); self.cue("fire", 0.5, 1.); 0.1 }
-            Event::Freeze(all) => { for h in all { self.tiles[h.idx()] = Tile::Ice } self.cue("freeze", 0.5, 1.); 0.1 }
+            Event::Burn(all) => { self.flames.extend(all); self.cue("burn", 0.5, 1.); 0.1 }
+            Event::Freeze(all) => { for h in all { self.tiles[h.idx()] = Tile::Ice } self.cue("kay-frost", 0.5, 1.); 0.1 }
             Event::Asleep(id) => { if let Some(a) = self.of(id) { a.asleep = true } self.tell(id, "Asleep", Some("icons/is-asleep".into()), 0xc7a4ff, 30.); 0.2 }
             Event::Pinned(id) => { self.tell(id, "Pinned", Some("icons/is-pinned".into()), BONE, 30.); 0.2 }
             Event::Alight(id) => { self.tell(id, "Burning", Some("icons/is-burning".into()), 0xffa04a, 30.); 0.15 }
@@ -352,7 +352,7 @@ impl Show {
             Event::Marked(id) => { self.tell(id, "Marked", Some("icons/is-marked".into()), GOLD, 30.); 0.2 }
             Event::Hexed(id) => { self.tell(id, "Hexed", Some("icons/is-hexed".into()), 0xc7a4ff, 30.); 0.2 }
             Event::Forgets(id) => { self.tell(id, "Loses it", None, TEAL, 34.); 0.4 }
-            Event::Set(id, s) => { self.tell(id, s.name(), None, TEAL, 28.); self.cue("shield", 0.5, 1.); 0.25 }
+            Event::Set(id, s) => { self.tell(id, s.name(), None, TEAL, 28.); self.cue("shell", 0.5, 1.); 0.25 }
             Event::Skips(id) => { if let Some(a) = self.of(id) { a.asleep = false } self.tell(id, "Loses the turn", None, GRAY, 28.); 0.4 }
             Event::Over(won) => { self.over = Some((won, 0.)); self.cue(if won { "zafer" } else { "fall" }, 0.6, 1.); 0. }
         }

@@ -253,11 +253,12 @@ mod tests {
         let files = files();
         let all: HashSet<&str> = files.iter().map(|f| if short(f) { stem(f) } else { f.strip_suffix(".ogg").unwrap() }).collect();
         let quoted = |line: &'static str| line.split('"').skip(1).step_by(2);
-        let source = [include_str!("show.rs"), include_str!("game.rs")].into_iter().flat_map(str::lines);
-        let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\""].iter().any(|c| l.contains(c))).flat_map(quoted);
-        let night = include_str!("night.rs").split("pub fn cues").nth(1).unwrap().split("\n}").next().unwrap().lines().flat_map(quoted);
+        // Every name that follows one of these is a sound.
+        const ASKS: [&str; 6] = ["cue(\"", "sounds.push(\"", "tend(\"", "=> Some(\"", "cues.push((\"", ", (\""];
+        let named = |text: &'static str| ASKS.into_iter().flat_map(move |a| text.split(a).skip(1)).filter_map(|t| t.split('"').next()).filter(|n| !n.contains([' ', '{', '+']));
+        let cues = [include_str!("show.rs"), include_str!("game.rs"), include_str!("night.rs")].into_iter().flat_map(named);
         let mine = include_str!("sound.rs").split("mod tests").next().unwrap().lines().filter(|l| ["=> [\"", "music-", "air-", "SOLO: "].iter().any(|c| l.contains(c))).flat_map(quoted);
-        let missing: Vec<&str> = cues.chain(night).chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
+        let missing: Vec<&str> = cues.chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
     }
     /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.

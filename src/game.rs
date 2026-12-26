@@ -302,9 +302,9 @@ impl Game {
             Cmd::Door(i) => self.advance(|r| r.enter(i)),
             Cmd::Back => self.advance(|r| { r.turn_back(); vec![] }),
             Cmd::Take(i) => self.held = if self.held == Some(i) { None } else { Some(i) },
-            Cmd::Sew(id) => if let Some(i) = self.held { self.tend("sew", |r| { r.sew(i, id); }) },
+            Cmd::Sew(id) => if let Some(i) = self.held { self.tend("wear", |r| { r.sew(i, id); }) },
             Cmd::Pass => self.tend("leave", Run::pass),
-            Cmd::Touch(id) => self.tend("moon", |r| { r.touch(id); }),
+            Cmd::Touch(id) => self.tend("ruh", |r| { r.touch(id); }),
             Cmd::Rest(k) => self.advance(|r| { r.rest(k); vec![] }),
         }
     }
