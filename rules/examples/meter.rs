@@ -24,6 +24,11 @@ fn main() {
             let dead = |n: &Note| n.outcome == Some(Outcome::Dead);
             let after = |fell: bool| { let m: Vec<bool> = all.iter().flat_map(|t| t.notes.windows(2)).filter(|w| dead(&w[0]) == fell && w[1].hunt % 5 != 0).map(|w| dead(&w[1])).collect(); pc(m.iter().filter(|d| **d).count(), m.len()) };
             println!("        ordinary hunts end in a fall {}% after a fall, {}% otherwise", after(true), after(false));
+            for scene in [None].into_iter().chain(SCENES.map(Some)) {
+                let of: Vec<&Note> = all.iter().flat_map(|t| &t.notes).filter(|n| n.scene == scene && n.hunt > 3 && n.hunt % 5 != 0).collect();
+                let avg = |f: &dyn Fn(&Note) -> usize| of.iter().map(|n| f(n)).sum::<usize>() as f32 / of.len().max(1) as f32;
+                println!("        scene {scene:?}: {:.1} HP lost, {:.1} turns, {:.1} kills, {:.1} of them by each other, {}% fall", avg(&|n| n.lost as usize), avg(&|n| n.turns as usize), avg(&|n| n.kills.len()), avg(&|n| n.kills.iter().filter(|k| k.0 == Way::Kin).count()), pc(of.iter().filter(|n| dead(n)).count(), of.len()));
+            }
             CLASSES.into_iter().for_each(|c| deep(c, &all));
         }
     }

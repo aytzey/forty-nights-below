@@ -35,8 +35,8 @@ You may fall twice. The third time ends the winter. Whoever brought you down is 
 
 - **Ages.** Born: base HP. Grown after 1 night: 2 more HP, 1 more bite, 1 more step, and the skill of its body. Old after 3: 4 more HP, 2 more bite, a wider reach.
 - **The wood** feeds 3 beasts at first, 6 at the first Elder, 12 at the second and 16 at the end. It grows harder by more beasts, not by more HP. At most 7 stand against you, and at the end of turn 3 the rest step out. One kind can be two thirds of the wood and no more. After that new ones come over the ridge, and they carry the answer too.
-- **Elders.** The one that has lived longest. What you do most can't hurt it. Its HP: 13, 29 and 45, and more when the oldest of the wood has lived longer than 3 nights. When half its blood is gone it does one great thing of its body, marked a turn ahead (`elder.rs`). Until then it can't fall.
-- **The White Hart** has nothing of its own. All it has it has from you: the two ways you used most can't hurt it. 99 HP, a night of ten turns, and its great deed comes every other turn, with one safe place: right beside it.
+- **Elders.** The one that has lived longest. What you do most can't hurt it. Nothing stuns it either, or it would never get to do anything. Its HP: 13, 27 and 41, and more when the oldest of the wood has lived longer than 3 nights. When half its blood is gone it does one great thing of its body, marked a turn ahead (`elder.rs`). Until then it can't fall.
+- **The White Hart** has nothing of its own. All it has it has from you: the two ways you used most can't hurt it. 89 HP, a night of ten turns, and its great deed comes every other turn, with one safe place: right beside it.
 
 ## A turn
 
@@ -50,7 +50,7 @@ Whoever is pushed into rock or a body takes 2, and so does the body. Thorns, fir
 | Light the lanterns | Walk onto all three, or beat everybody. |
 | Break the stones | Make their blows land there, or beat everybody. |
 | Free the young one | Open the cage, or beat everybody. If it lives, it is yours. |
-| Bring down the Elder | The oldest of the wood. What you do most can't hurt it. |
+| Bring down the Elder | The oldest of the wood. What you do most can't hurt it, and nothing stuns it. |
 | Face the White Hart | It has seen all you do. Bring something new. |
 
 **Boards** are 8 by 5: eight shapes, two sides up, and the land's own ground in them: thorns in the hollow, water in the grotto, ice in the frost, pits on the brink. The next valley always has another shape. A third of the later hunts has a scene: wind that moves everybody, a herd that clears a row, or a sleeper you don't want to wake.
@@ -65,11 +65,11 @@ Whoever is pushed into rock or a body takes 2, and so does the body. Thorns, fir
 | Thornboar | 6 | 3 | 1 | 1 | Tusks | Charge |
 | Mire toad | 5 | 3 | 1 | 1 | Venom | Tongue |
 | Cinder newt | 5 | 3 | 1 | 1 | Ember | Blaze |
-| White Hart | 24 | 7 | 3 | 1 | none of its own | Charge |
+| White Hart | 24 | 5 | 3 | 1 | none of its own | Charge |
 
 ## Heroes, skills and cards
 
-Lal has 11 HP, Boran 28, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Every beast is worth 1 XP, young or old, a crowned one 3, a goal 3. You have your attack, your own skill, and two places for what you learn from bodies you have killed. Every hero has two ways from the first night: Lal the bow and the knife, Boran the hammer and the throw, Saye the fire and the trade.
+Lal has 11 HP, Boran 30, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Every beast is worth 1 XP, young or old, a crowned one 3, a goal 3. You have your attack, your own skill, and two places for what you learn from bodies you have killed. Every hero has two ways from the first night: Lal the bow and the knife, Boran the hammer and the throw, Saye the fire and the trade.
 
 | skill | from | AP | rests | range | damage | way | text |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -88,18 +88,18 @@ Lal has 11 HP, Boran 28, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Ev
 
 | boon | text |
 | --- | --- |
-| Stride | After your attack your next 2 steps are free. |
+| Stride | After your attack your steps are free this turn. |
 | Second Wind | A kill makes all your skills ready again. |
 | Shield Walk | Every step you walk blocks 2 this turn. |
-| Landslide | Slams hurt 1 more. |
+| Landslide | Slams hurt 2 more. |
 | Daze | Whoever is slammed is stunned. |
-| Sleepwalk | 1 AP for every beast you stun. |
-| Domino | A push runs on through everyone in the row. |
-| Goad | Beasts hurt each other double. |
+| Nightmare | Whoever is stunned takes double damage. |
+| Domino | You push 1 hex farther, and through everyone in the row. |
+| Goad | Beasts strike without care, and hurt each other double. |
 | Rot | Your attack poisons. |
 | Plague | Whoever dies poisons everyone beside it. |
 | Wildfire | Fire leaps to beasts beside it. |
-| Pyre | A beast that dies lights the ground around it. |
+| Pyre | A beast that dies bursts into flames, and burns everyone beside it. |
 
 | relic | gives | takes |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Every dead one leaves a part of what it had learned. Three parts make a piece fo
 | tool | price | text |
 | --- | --- | --- |
 | Honey cake | 12 | Heals 5. |
-| Fire pot | 16 | Sets a hex and all around it on fire. |
+| Fire pot | 16 | Burns everyone in a hex and around it, and the ground. |
 | Snare | 24 | Catches a beast with 5 HP or less. It is yours. |
 
 ## Is it fun, and is the idea true?
@@ -140,7 +140,9 @@ Every dead one leaves a part of what it had learned. Three parts make a piece fo
 - **Whoever never got to you learns venom**, and **the rarer parent gives the body**: rules nobody could see. The archer's fast pack got clearer without them.
 - **A leap without a knife** for Lal: with one way to hurt she had nothing to change to and won 21%.
 - **Rest for Saye's trade**: her second way was closed every other turn, and habit was as good as sense.
-- **Moths that keep as far away as they can**: for Boran that was a walk, not a fight. Three hexes are enough.
+- **Moths that keep as far away as they can**: for Boran that was a walk, not a fight. Two hexes are enough.
+- **Elders you can stun**: with the right card Boran threw the Hart over his shoulder for four turns and it never moved.
+- **Cards that only add a little** (free steps, 1 more damage, fire that comes a turn late): nobody would have noticed them. Now each one changes what you try.
 - Before 14: balance, finish or spare, tales, names for deeds, houses, salt, smoke, the Stag Tooth, the way home at any time. All gone.
 
 A trap worth knowing: four of the eight shapes failed their own fairness check, two of them always, and the game quietly made bare fields. `every_board_is_fair` watches that now.

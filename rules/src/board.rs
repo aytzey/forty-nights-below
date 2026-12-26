@@ -118,7 +118,7 @@ impl Goal {
             "Walk onto all three, or beat everybody.",
             "Make their blows land there, or beat everybody.",
             "Open the cage, or beat everybody. If it lives, it is yours.",
-            "The oldest of the wood. What you do most can't hurt it.",
+            "The oldest of the wood. What you do most can't hurt it, and nothing stuns it.",
             "It has seen all you do. Bring something new.",
         ][self as usize]
     }

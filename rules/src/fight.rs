@@ -456,7 +456,7 @@ impl Fight {
         ev.push(Event::Tool(t, at));
         match t {
             Tool::Cake => self.heal(5, ev),
-            Tool::Firepot => self.burn(at.near().chain([at]).collect(), ev),
+            Tool::Firepot => self.flare(at.near().chain([at]).collect(), ev),
             Tool::Snare => {
                 let i = self.units.iter().position(|u| u.at == at && u.up()).unwrap();
                 let u = self.units.remove(i);
@@ -683,11 +683,11 @@ impl Fight {
         self.ap -= cost;
         self.quick[slot] = true;
         self.rest[slot] = s.rest();
-        // Stride: free steps after your attack, once a turn.
+        // Stride: after your attack this turn's steps are free.
         if slot == 0 && self.hero.boon(Boon::Stride) && !self.strode {
-            (self.stride, self.strode) = (self.stride + 2, true);
+            (self.stride, self.strode) = (self.stride + 9, true);
         }
-        let (n, way, push) = (self.dealt(slot), k.way(), k.push());
+        let (n, way, push) = (self.dealt(slot), k.way(), k.push() + (k.push() > 0 && self.hero.boon(Boon::Domino)) as i32);
         let from = self.at;
         let foe = self.unit_at(at).map(|u| u.id());
         if !matches!(s, Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Pounce | Skill::Charge) {
@@ -836,6 +836,12 @@ impl Fight {
         Ok(())
     }
     /// Sets ground on fire for two nights. Whoever stands on it feels it when the turn ends.
+    /// Fire that burns whoever stands in it at once.
+    fn flare(&mut self, spots: Vec<Hex>, ev: &mut Vec<Event>) {
+        let hit: Vec<u32> = self.units.iter().filter(|u| u.foe() && spots.contains(&u.at)).map(|u| u.id()).collect();
+        self.burn(spots, ev);
+        hit.into_iter().for_each(|id| self.harm(id, FLAME, Way::Fire, ev));
+    }
     fn burn(&mut self, mut spots: Vec<Hex>, ev: &mut Vec<Event>) {
         spots.retain(|&h| self.board.tile(h).stands() && self.stone(h).is_none());
         self.flames.retain(|f| !spots.contains(&f.0));
@@ -845,13 +851,11 @@ impl Fight {
         }
     }
     pub(crate) fn daze(&mut self, id: u32, ev: &mut Vec<Event>) {
+        // Nobody holds an Elder still: it would never get to do anything.
+        if self.great_hunt() && self.unit(id).is_some_and(|u| u.crowned && u.foe()) { return ev.push(Event::Glance(id, Way::Slam)) }
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.up() && !u.dazed) else { return };
         (u.dazed, u.blow) = (true, None);
-        let foe = !u.friend;
         ev.push(Event::Daze(id));
-        if foe && self.hero.boon(Boon::Sleepwalk) {
-            self.ap += 1;
-        }
     }
     fn sicken(&mut self, id: u32, ev: &mut Vec<Event>) {
         if let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.up()) {
@@ -892,10 +896,11 @@ impl Fight {
         if hand.is_some() { u.by = hand }
         let more = match way {
             Way::Kin if !u.friend && self.hero.boon(Boon::Goad) => n,
-            Way::Slam if self.hero.boon(Boon::Landslide) => 1,
+            Way::Slam if self.hero.boon(Boon::Landslide) => 2,
             _ => 0,
         };
-        let n = ((n + more) * u.hunter.takes(way)).min(u.hp - spare);
+        let twice = 1 + (u.dazed && !u.friend && self.hero.boon(Boon::Sleepwalk)) as i32;
+        let n = ((n + more) * u.hunter.takes(way) * twice).min(u.hp - spare);
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
         let (lives, foe) = (u.hp > 0, !u.friend);
@@ -928,7 +933,7 @@ impl Fight {
             near.iter().filter(|&&o| self.unit(o).is_some_and(|o| o.foe())).copied().collect::<Vec<_>>().into_iter().for_each(|o| self.sicken(o, ev));
         }
         if self.hero.boon(Boon::Pyre) {
-            self.burn(u.at.near().filter(|&h| h != self.at).chain([u.at]).collect(), ev);
+            self.flare(u.at.near().filter(|&h| h != self.at).chain([u.at]).collect(), ev);
         }
         let (at, bursts) = (u.at, u.hunter.has(Gift::Venom));
         self.dead.push((u.hunter, way));
@@ -1505,6 +1510,8 @@ impl Fight {
         let (map, near) = self.roam(&me);
         let red: Vec<Hex> = self.units.iter().filter(|u| u.id() != id).flat_map(|u| self.marks(u)).collect();
         let site = self.next_site().unwrap_or(prey);
+        // Goaded, they strike whoever is in the way.
+        let care = if self.hero.boon(Boon::Goad) { 0 } else { 14 };
         let mut best: Option<(i32, Hex, Option<Blow>)> = None;
         for &(h, n) in &near {
             for b in self.aims(&me, h, prey) {
@@ -1515,8 +1522,8 @@ impl Fight {
                 // Hexes you could step to that nobody covers yet; friends that would be hit.
                 let cover = marks.iter().filter(|&&m| m != prey && m.dist(self.at) <= 2 && !self.taken(m) && !red.contains(&m)).count() as i32;
                 let friends = marks.iter().filter(|&&m| self.sleeper() == Some(m) || self.unit_at(m).is_some_and(|u| u.foe() && u.id() != id && u.hunter.takes(Way::Kin) > 0)).count() as i32;
-                let place = if me.hunter.range() > 1 { 3 * h.dist(prey).min(3) } else { 4 * (h.dist(self.at) == 1) as i32 - h.dist(site) };
-                let v = 3 * self.force(&me, b) + 4 * cover - 14 * friends - 18 * red.contains(&h) as i32 + place;
+                let place = if me.hunter.range() > 1 { 3 * h.dist(prey).min(2) } else { 4 * (h.dist(self.at) == 1) as i32 - h.dist(site) };
+                let v = 3 * self.force(&me, b) + 4 * cover - care * friends - 18 * red.contains(&h) as i32 + place;
                 let key = (v * 10 - n, h, Some(b));
                 if best.as_ref().is_none_or(|o| (key.0, std::cmp::Reverse(key.1)) > (o.0, std::cmp::Reverse(o.1))) {
                     best = Some(key);

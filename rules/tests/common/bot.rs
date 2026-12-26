@@ -62,6 +62,7 @@ pub enum Extra {
 pub struct Note {
     pub hunt: i32,
     pub goal: Option<Goal>,
+    pub scene: Option<Scene>,
     pub outcome: Option<Outcome>,
     pub turns: i32,
     pub hp: (i32, i32),
@@ -241,7 +242,7 @@ fn hurt(ev: &[Event]) -> i32 {
 pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
     let bot = bot.tonight(run.hunt, run.hero.class);
     let f = run.fight().unwrap();
-    let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
+    let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), scene: f.play.as_ref().map(|p| p.scene), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
     for _ in 0..30 {
         see(run);
         let f = run.fight().unwrap().clone();

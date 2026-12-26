@@ -64,7 +64,7 @@ impl Tool {
     pub fn text(self) -> &'static str {
         [
             "Heals 5.",
-            "Sets a hex and all around it on fire.",
+            "Burns everyone in a hex and around it, and the ground.",
             "Catches a beast with 5 HP or less. It is yours.",
         ][self as usize]
     }

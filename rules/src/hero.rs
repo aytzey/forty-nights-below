@@ -74,22 +74,22 @@ impl Boon {
         GIFTS[self as usize / 2]
     }
     pub fn name(self) -> &'static str {
-        ["Stride", "Second Wind", "Shield Walk", "Landslide", "Daze", "Sleepwalk", "Domino", "Goad", "Rot", "Plague", "Wildfire", "Pyre"][self as usize]
+        ["Stride", "Second Wind", "Shield Walk", "Landslide", "Daze", "Nightmare", "Domino", "Goad", "Rot", "Plague", "Wildfire", "Pyre"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [
-            "After your attack your next 2 steps are free.",
+            "After your attack your steps are free this turn.",
             "A kill makes all your skills ready again.",
             "Every step you walk blocks 2 this turn.",
-            "Slams hurt 1 more.",
+            "Slams hurt 2 more.",
             "Whoever is slammed is stunned.",
-            "1 AP for every beast you stun.",
-            "A push runs on through everyone in the row.",
-            "Beasts hurt each other double.",
+            "Whoever is stunned takes double damage.",
+            "You push 1 hex farther, and through everyone in the row.",
+            "Beasts strike without care, and hurt each other double.",
             "Your attack poisons.",
             "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
-            "A beast that dies lights the ground around it.",
+            "A beast that dies bursts into flames, and burns everyone beside it.",
         ][self as usize]
     }
 }
@@ -187,7 +187,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [11, 28, 15][self as usize]
+        [11, 30, 15][self as usize]
     }
 }
 /// What a new level offers.

@@ -131,7 +131,7 @@ impl Body {
             Body::Boar => (6, 3, 1, 1),
             Body::Toad => (5, 3, 1, 1),
             Body::Newt => (5, 3, 1, 1),
-            Body::Hart => (24, 7, 3, 1),
+            Body::Hart => (24, 5, 3, 1),
         }
     }
 }
