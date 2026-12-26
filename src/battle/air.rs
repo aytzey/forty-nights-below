@@ -113,14 +113,17 @@ pub(super) fn air_layer(p: &mut Canvas, s: &Show) {
     }
     // It can't be hurt that way: a shield, and what it holds off.
     for &(id, way, t) in &s.wards {
-        let Some(at) = s.units.iter().find(|u| u.id() == id).map(|u| u.at) else { continue };
+        let Some(u) = s.units.iter().find(|u| u.id() == id) else { continue };
+        // A great one before its deed holds everything off, in gold.
+        let (at, proud) = (u.at, u.hunter.as_ref().is_some_and(|h| h.takes(way) != 0));
+        let (c0, c1) = if proud { (0x4a3208, 0xffd873) } else { (0x0f3a40, TEAL) };
         lie(p, at);
         let (a, k) = (1. - span(t, 0.55, 0.35), 1. + 0.5 * (1. - span(t, 0., 0.12)));
         let c = at + vec2((t * 60.).sin() * 7. * (1. - t * 4.).max(0.), -76.);
-        p.glow(c.x, c.y, 210., TEAL, 0.5 * a);
-        p.glyph(Icon::Shield, c.x, c.y, 130. * k, 130. * k, 0x0f3a40, a);
-        p.glyph(Icon::Shield, c.x, c.y, 116. * k, 116. * k, TEAL, a);
-        crate::night::emblem(p, way, c.x, c.y - 5., 58. * k, a);
+        p.glow(c.x, c.y, 210., c1, 0.5 * a);
+        p.glyph(Icon::Shield, c.x, c.y, 130. * k, 130. * k, c0, a);
+        p.glyph(Icon::Shield, c.x, c.y, 116. * k, 116. * k, c1, a);
+        if !proud { crate::night::emblem(p, way, c.x, c.y - 5., 58. * k, a) }
     }
     for &(at, t) in &s.hearts {
         lie(p, at);
@@ -141,7 +144,8 @@ pub(super) fn air_layer(p: &mut Canvas, s: &Show) {
     if let Some((n, at, t)) = s.streak {
         // One word for all of them, clear of the signs.
         lie(p, at);
-        let c = p.place(at.x, at.y - 290.).max(vec2(0., 170.));
+        // When all is over the words about it have the upper third.
+        let c = p.place(at.x, at.y - 290.).max(vec2(0., if s.over.is_some() { 400. } else { 170. }));
         let lens = std::mem::replace(&mut p.lens, (Vec2::ZERO, 1.));
         p.lie = Lie::Page;
         let k = 1. + 0.7 * (1. - (t / 0.14).min(1.)).powi(2);
