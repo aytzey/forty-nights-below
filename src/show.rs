@@ -231,6 +231,8 @@ impl Show {
     }
     /// Dark all round, and this one in the light.
     fn alone(&mut self, id: u32, secs: f32) {
+        // The click before was meant for the blow, not for what came of it. The next one hurries this too.
+        self.rush = false;
         self.lone = (id, secs);
         // What was before is over.
         self.floats.iter_mut().for_each(|f| f.age = f.age.max(f.life - 0.3));
@@ -242,7 +244,7 @@ impl Show {
     }
     #[expect(clippy::too_many_arguments)]
     fn puff_in(&mut self, secs: f32, cell: u8, at: Vec2, size: (f32, f32), flat: f32, angle: f32, life: f32) {
-        self.puffs.push(Puff { cell, at, size, flat, angle, age: -secs, life, under: matches!(cell, fx::CRACK | fx::SLASH..=fx::GROUND) });
+        self.puffs.push(Puff { cell, at, size, flat, angle, age: -secs, life, under: matches!(cell, fx::WHIRL | fx::CRACK | fx::SLASH..=fx::GROUND) });
     }
     fn ring(&mut self, secs: f32, at: Vec2, col: u32, size: f32) {
         self.rings.push(Ring { at, col, size, age: -secs });
@@ -291,6 +293,7 @@ impl Show {
         // Off the chest and away from the blow. Straight from above or below it goes where there is room.
         let dx = from.map_or(0., |f| a.at.x - f.x);
         let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
+        let side = if a.at.x > 1300. { -1. } else { side };
         let at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
         let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or(0, |f| f.sum);
         self.floats.retain(|f| f.id != id || f.sum == 0);
@@ -303,7 +306,7 @@ impl Show {
         let Some(a) = self.actor(id) else { return };
         let at = a.at;
         // One above the other, so that none hides another.
-        let first = if self.pops.iter().any(|x| x.id == id && x.age < 0.7) { 3 } else { 0 };
+        let first = if self.pops.iter().any(|x| x.id == id && x.age < Pop::LIFE) { 3 } else { 0 };
         let line = (first..).find(|&n| !self.floats.iter().any(|x| x.id == id && x.sum == 0 && x.line == n)).unwrap();
         self.floats.push(Float { id, sum: 0, at, line, go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
     }

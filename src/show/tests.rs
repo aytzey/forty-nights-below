@@ -1,5 +1,5 @@
 //! Thousands of turns of bots, played through a show with a clock that always ticks the same.
-use super::*;
+use super::{*, moments::READ};
 use std::collections::BTreeSet;
 
 const TICK: f32 = 1. / 60.;
@@ -87,4 +87,48 @@ fn the_picture_ends_where_the_rules_do() {
     assert!(heard.len() > 40, "{heard:?}");
     let lost: Vec<_> = heard.iter().filter(|n| !files.iter().any(|f| f == *n)).collect();
     assert!(lost.is_empty(), "no file for {lost:?}");
+}
+
+/// The first room as it opens, one of yours and one of the pack.
+fn scene() -> (Run, u32, u32) {
+    let mut run = Run::new(7);
+    run.go();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let of = |man: bool| f.units.iter().find(|u| u.man() == man && u.role == Role::Plain).unwrap().id;
+    let (me, foe) = (of(true), of(false));
+    (run, me, foe)
+}
+/// Seconds until everything is told, with a click after each of these.
+fn told(s: &mut Show, f: &Fight, clicks: &[f32]) -> f32 {
+    let mut n = 0;
+    while s.busy() {
+        n += 1;
+        s.update(TICK, f);
+        if clicks.iter().any(|c| (c / TICK) as i32 == n) { s.skip() }
+        assert!(n < 999);
+    }
+    n as f32 * TICK
+}
+#[test]
+fn a_click_for_the_blow_leaves_the_change_its_time() {
+    let (run, me, foe) = scene();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let time = |clicks: &[f32]| {
+        let mut s = Show::new(f);
+        s.play(vec![Event::Hurt { id: foe, by: Some(me), much: 3, left: 4, crit: false, half: false, way: Some(Way::Blow) }, Event::Changes(foe, Wild::Glass)]);
+        told(&mut s, f, clicks)
+    };
+    let (alone, early, twice) = (time(&[]), time(&[0.1]), time(&[0.1, 0.6]));
+    assert!(alone < 3.1 && alone - early < 0.3, "{alone} {early}");
+    assert!(twice < 1.5, "{twice}");
+}
+#[test]
+fn what_happens_to_yours_is_read_before_the_next_turn() {
+    let (run, me, foe) = scene();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let mut s = Show::new(f);
+    s.play(vec![Event::Turn(foe), Event::Hurt { id: me, by: Some(foe), much: 2, left: 9, crit: false, half: false, way: Some(Way::Blow) }, Event::Turn(me)]);
+    let mut seen = 0.;
+    while s.turn != Some(me) || s.queue.len() == 3 { s.step(TICK, f); seen += (s.turn == Some(foe) && !s.floats.is_empty()) as i32 as f32 * TICK }
+    assert!((READ..READ + 0.1).contains(&seen), "{seen}");
 }

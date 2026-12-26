@@ -122,7 +122,7 @@ impl Actor {
     }
     /// How high the head is over the feet.
     pub fn tall(&self) -> f32 {
-        self.beast().map_or(188., |b| [98., 116., 134., 122., 104., 96.][b.body as usize] * (1. + 0.17 * b.stage() as f32) * if self.heavy() { 1.2 } else { 1. })
+        self.beast().map_or(188., |b| [98., 116., 134., 122., 104., 96.][b.body as usize] * (1. + 0.17 * b.stage() as f32) * if self.heavy() { 1.2 } else { 1. } * if b.wild == Some(Wild::Giant) { HUGE } else { 1. })
     }
     pub fn squash(&self) -> f32 {
         1. + self.stretch
@@ -263,7 +263,7 @@ impl Actor {
         if let Some((t, kind)) = &mut self.bloom {
             *t += dt;
             if *t >= 0. { self.kind = *kind }
-            if *t > 0.85 { self.bloom = None }
+            if *t > 1.37 { self.bloom = None }
         }
         self.lag += (self.hp as f32 - self.lag) * (1. - (-dt * 3.5).exp());
         if let Some(g) = &mut self.gone {

@@ -96,8 +96,8 @@ pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32
     let air = soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2));
     f.y -= 34. * air;
     f.drag = vec2(0., -46. * soft(k(-0.6, 0.3)) * (1. - k(0., 0.12))) + vec2(0., 60. * k(0.08, 0.1) * (1. - k(0.27, 0.2)));
-    scene(f, human(&f.sheet), bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
-    f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.42)));
+    scene(f, human(&f.sheet), bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (1.15, 0.22, Pose::Rest)]);
+    f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.22)));
     f.glow = (BONE, (0.5 + 0.5 * k(-0.6, 0.5)) * (1. - k(0.5, 0.4)));
     f.grey = 0.;
 }
@@ -109,13 +109,15 @@ pub fn evolve_kind<'a>(f: &mut Puppet, old: &'a Kind, new: &'a Kind, bloom: f32,
     if bloom < 0. { old } else { new }
 }
 
+/// How much larger a Giant is.
+pub const HUGE: f32 = 1.3;
 /// The sheet somebody wears, and how tall its cell is drawn on the board.
 pub fn wear(k: &Kind, art: &Art) -> (String, f32) {
     match k {
         Kind::Person(p) => (person_sheet(p.class, p.look, art), 208.),
         Kind::Beast(b) => {
             let body = file(b.body);
-            let size = [172., 202., 232.][b.stage()] * if b.wild == Some(Wild::Giant) { 1.15 } else { 1. };
+            let size = [172., 202., 232.][b.stage()] * if b.wild == Some(Wild::Giant) { HUGE } else { 1. };
             let own = b.gift.map(|g| format!("units/{body}-{}", gift_icon(g)));
             let sheet = own.filter(|s| art.sheet(s)).unwrap_or_else(|| format!("units/{body}-{}", b.stage() + 1));
             // Two sheets were cut at another scale than the rest.
@@ -293,7 +295,7 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
         }
         Some(Wild::Swollen) => front.extend([put(0, from(middle, back, -0.32, -0.3), 0.62, back), put(0, from(middle, back, 0.3, -0.12), 0.45, back + 2.), put(0, from(neck, back, -0.05, -0.2), 0.36, back + 4.)]),
         Some(Wild::TwoHearted) => front.push(put(1, from(hip.lerp(chest, 0.7), back, 0., -0.02), 0.72 * (1. + 0.09 * beat(f.t)), back)),
-        Some(Wild::Leeching) => front.push(put(2, chin, 0.62, brow)),
+        Some(Wild::Leeching) => front.push(put(2, chin, 1.1, brow)),
         _ => {}
     }
     if b.named() && let Some(w) = b.sore().or(b.scar) {
@@ -395,7 +397,7 @@ pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
 #[test]
 fn everything_hangs_on_every_body() {
     let mut art = Art::new();
-    let mut p = Canvas::new(&mut art, Vec2::ZERO, vec2(1600., 900.), 1.);
+    let p = Canvas::new(&mut art, Vec2::ZERO, vec2(1600., 900.), 1.);
     let mut bad = vec![];
     let mut near = |f: &Puppet, all: &[Puppet], what: String| {
         for x in all { let far = vec2(x.x - f.x, x.y - f.y + 0.4 * f.h).length() / f.h; if !(far < 0.7) { bad.push(format!("{what}: {} {} {far:.2}", x.sheet, x.now)) } }

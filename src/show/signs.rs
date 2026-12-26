@@ -432,7 +432,7 @@ fn float(p: &mut Canvas, s: &Show, x: &Float) {
 fn word(p: &mut Canvas, s: &Show, x: &Word, (eye, zoom): (Vec2, f32)) {
     let a = s.actor(x.id);
     // It stands where the camera is going to, and does not swim with it.
-    let (eye, zoom) = if s.push.to.1 > 1.09 { s.push.to } else { (eye, zoom) };
+    let (eye, zoom) = if s.held() { s.push.to } else { (eye, zoom) };
     let (foot, k) = far(x.at);
     let at = eye + (foot - vec2(0., (a.map_or(150., Actor::tall) + 62.) * k) - eye) * zoom;
     let wide = x.text.len() as f32 * x.px * 0.27;

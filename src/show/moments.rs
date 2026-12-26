@@ -7,6 +7,8 @@ const FEAR: u32 = 0xc7a4ff;
 const FIRE: [u32; 3] = [0xffb04a, 0xff7a3c, 0xffe2a0];
 /// HP that a Giant has more, and loses with its name.
 const GIANT: i32 = 8;
+/// Seconds a number or a word over one of yours stands alone before somebody else's turn begins.
+pub(super) const READ: f32 = 0.45;
 /// Halfway up a body.
 const MIDDLE: Vec2 = vec2(0., -46.);
 
@@ -35,10 +37,15 @@ impl Show {
                 self.enter()
             }
             Event::Turn(id) => {
+                let fresh = self.floats.iter().filter(|x| self.actor(x.id).is_some_and(Actor::man)).map(|x| READ - x.age).fold(0., f32::max);
+                if fresh > 0. { self.queue.push_front(e); return fresh }
                 (self.turn, self.since, self.rush) = (Some(id), 0., false);
                 (self.chain, self.kills) = (0, 0);
                 self.part();
-                if self.actor(id).is_none_or(Actor::man) { 0. } else { 0.06 }
+                let Some(a) = self.actor(id).filter(|a| !a.man()) else { return 0. };
+                // The rules have no event for whoever stays where it is.
+                if a.ails[2] && !a.asleep && !self.floats.iter().any(|x| x.id == id && x.text == "Pinned") { self.say(id, "Pinned", "icons/is-pinned", BONE); return 0.35 }
+                0.06
             }
             Event::Walk(id, way) => {
                 let charge = matches!(self.queue.front(), Some(Event::Cast(who, Deed::Trick(Trick::Charge), _)) if *who == id);
@@ -111,7 +118,8 @@ impl Show {
                 a.act(&[(0., Down), (0.62, Call), (0.4, Rest)]);
                 let at = a.at;
                 self.alone(id, 1.1);
-                self.close_in(at, 1.26, 0.2, 0.75);
+                // Nearer than any kill, or the camera would leave at the best moment.
+                self.close_in(at, 1.4, 0.2, 0.85);
                 self.cue_in(0.22, "heart", 0.8, 1.2);
                 self.later.extend([(0.62, Late::Cry(id, Mood::Call, 0.6)), (0.62, Late::Shake(0.6))]);
                 if let Some(u) = f.find(id) { self.later.push((0.62, Late::Grow(id, u.max / 2, u.max))) }
@@ -138,16 +146,19 @@ impl Show {
                 a.hop(30.);
                 a.act(&[(0., Hurt), (0.2, Leap), (0.2, Rest)]);
                 let at = a.at;
-                self.say(id, "Runs", "icons/runs", TEAL);
+                self.word(0.05, id, "Runs", TEAL, 54., 0.95);
                 self.cry(id, Mood::Hurt, 0.5);
                 self.puff(DUST, at + vec2(-14., 12.), (50., 130.), 0.5, 0., 0.32);
-                0.34
+                // At nightfall they all run at once.
+                if self.next(|e| matches!(e, Event::Runs(_))) { return 0.12 }
+                self.close_in(at, 1.22, 0.14, 0.42);
+                0.55
             }
             Event::Changes(id, w) => self.change(id, w),
             Event::Gone(id) => {
                 let Some(a) = self.of(id) else { return 0. };
-                let old = a.heavy();
                 // One more look at you, and off it goes.
+                let old = a.heavy();
                 a.gone = Some((false, -0.5));
                 (a.look, a.glance.1) = (-1., 0.);
                 let at = a.at;
@@ -155,16 +166,21 @@ impl Show {
                 a.look = -1.;
                 a.act(&[(0.2, Call), (0.2, Leap), (0.5, Leap)]);
                 self.later.push((0.4, Late::Face(id, 1.)));
-                self.close_in(at - vec2(120., 0.), 1.12, 0.2, 0.5);
-                self.word(0.25, id, if old { "It has seen enough" } else { "Got away" }, GRAY, if old { 44. } else { 38. }, 1.2);
-                if let Some(u) = f.find(id) { self.words.last_mut().unwrap().line = crate::battle::lesson(u) }
+                self.alone(id, 1.25);
+                self.close_in(at, 1.34, 0.2, 0.95);
+                // At the end of the day they all leave at once, and one word is enough.
+                let more = self.next(|e| matches!(e, Event::Gone(_)));
+                if !more {
+                    self.word(0.2, id, if old { "It has seen enough" } else { "Got away" }, BONE, 54., 1.35);
+                    self.words.last_mut().unwrap().line = f.find(id).map_or("", crate::battle::lesson);
+                }
                 self.cry(id, Mood::Happy, 0.5);
                 self.cue_in(0.42, "leave", 0.6, 0.9);
                 self.puff_in(0.42, DUST, at + vec2(0., 12.), (60., 160.), 0.5, 0., 0.4);
                 // Two notes down.
                 self.later.extend([(0.42, Late::Cue(("turned", 0.35, LADDER[2]))), (0.62, Late::Cue(("turned", 0.35, LADDER[0] * 0.5)))]);
                 for a in self.units.iter_mut().filter(|a| a.man() && a.stands()) { a.glance(at + vec2(300., 0.), 1.6); a.spring = -0.9 }
-                0.85
+                if more { 0.4 } else { 1.4 }
             }
             Event::Sight(id) => {
                 let Some(a) = self.of(id) else { return 0. };
@@ -333,7 +349,8 @@ impl Show {
                 else if !still || !self.floats.iter().any(|x| x.id == id && x.text == "Asleep") { self.say(id, if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY) }
                 0.35
             }
-            Event::Over(won) => self.end(won),
+            // Nobody cheers when one of them got away. The Elder of the first room always does.
+            Event::Over(won) => self.end(won, won && !f.units.iter().any(|u| u.away && u.role == Role::Plain)),
         }
     }
 
@@ -514,10 +531,11 @@ impl Show {
         let Some(a) = self.of(id) else { return 0. };
         a.hp = 0;
         // It burns away once it lies there.
-        a.gone = Some((true, if pit { 0.3 } else { -0.24 }));
-        a.act(&[(0., Hurt), (0.2, Down)]);
+        let old = a.heavy();
+        a.gone = Some((true, if pit { 0.3 } else if old { -1.7 } else { -0.24 }));
+        a.act(if old { &[(0., Hurt), (0.3, Call), (0.65, Down)] } else { &[(0., Hurt), (0.2, Down)] });
         a.spring = -2.4;
-        let (at, face, old, wild) = (a.at, a.look, a.heavy(), a.beast().and_then(|b| b.wild));
+        let (at, face, wild) = (a.at, a.look, a.beast().and_then(|b| b.wild));
         if pit {
             // Straight down.
             a.travel([a.at + vec2(0., 60.)], 0.5, 0.);
@@ -533,13 +551,27 @@ impl Show {
         self.weigh(at, true);
         self.focus = (Some(id), self.striker.map(|s| s.0), 0.55);
         if old {
-            // A winter's work. The whole valley lights up.
-            (self.push.hold, self.stop) = (0.9, if self.calm { 0. } else { 0.18 });
-            for i in 0..3 { self.ring(0.13 * i as f32, at, GOLD, 420. + 420. * i as f32) }
-            self.burst(at + MIDDLE, 44, 620., &[GOLD, 0xfff0c0, 0xffb04a], -60.);
-            self.puff(WHIRL, at, (260., 760.), 0.75, 0., 0.9);
-            self.later.push((0.2, Late::Shake(1.4)));
-            self.cue_in(0.2, "slam", 0.7, 0.5);
+            // A whole evening was about this one. It cries out, it sways, it falls, and then it takes its time to burn.
+            const FALL: f32 = 0.95;
+            let name = self.actor(id).and_then(Actor::beast).map_or(String::new(), Beast::name);
+            self.alone(id, FALL + 1.9);
+            self.close_in(at, 1.6, 0.5, FALL + 1.35);
+            self.stop = if self.calm { 0. } else { 0.2 };
+            if let Some(a) = self.of(id) { a.lean(&[(0.15, vec2(26., 0.), 5.), (0.35, vec2(-22., 0.), 5.), (0.35, Vec2::ZERO, 9.)]) }
+            self.cue_in(0.12, "heart", 0.9, 0.9);
+            self.cue_in(0.6, "heart", 0.7, 0.75);
+            self.later.push((0.3, Late::Cry(id, Mood::Call, 0.8)));
+            // It lies there, and the whole valley lights up.
+            self.later.push((FALL + 0.3, Late::Shake(1.4)));
+            self.cue_in(FALL + 0.3, "slam", 0.8, 0.5);
+            self.cue_in(FALL + 0.3, "long-bell", 0.6, 1.);
+            self.puff_in(FALL + 0.3, DUST, at + vec2(0., 12.), (160., 420.), 0.5, 0., 0.6);
+            for i in 0..3 { self.ring(FALL + 0.35 + 0.13 * i as f32, at, GOLD, 420. + 420. * i as f32) }
+            self.burst_in(FALL + 0.35, at + MIDDLE, 44, 620., &[GOLD, 0xfff0c0, 0xffb04a], -60.);
+            self.word(FALL + 0.35, id, name, GOLD, 76., 1.55);
+            self.words.last_mut().unwrap().line = "leads this wood no more";
+            self.startle(id);
+            return FALL + 1.9;
         }
         self.cue("dus", 0.5, 1.);
         self.cue(match wild { Some(Wild::Glass) => "glass", Some(Wild::Golden) => "coin", _ => "" }, 0.8, 1.);
@@ -568,6 +600,8 @@ impl Show {
     /// Something grows on it, now. The fight holds its breath.
     fn change(&mut self, id: u32, w: Wild) -> f32 {
         const BREAK: f32 = 0.9;
+        /// Seconds the new body stands in the light, and the first of them belong to the sparks.
+        const LIGHT: f32 = 1.6;
         let Some(a) = self.of(id) else { return 0. };
         let (at, old) = (a.at, stuff(&a.kind).0);
         let mut kind = a.kind;
@@ -578,27 +612,41 @@ impl Show {
         let more = if w == Wild::Giant { GIANT } else { 0 };
         let max = a.max_hp + more;
         let hp = (a.hp + more + 5).min(max);
+        let healed = hp - more - a.hp;
+        // Behind its tail, or where there is room.
+        let beside = vec2(90. + 0.5 * a.tall() * if w == Wild::Giant { HUGE } else { 1. }, -50.) * vec2(if at.x > 1300. { -1. } else { 1. }, 1.);
         self.later.push((BREAK, Late::Grow(id, hp, max)));
         self.part();
-        self.alone(id, BREAK + 0.75);
-        self.close_in(at, 1.55, 0.55, BREAK + 0.1);
+        self.alone(id, BREAK + LIGHT);
+        self.close_in(at, 1.8, 0.6, BREAK + LIGHT - 0.6);
+        // Every change has its own light and its own voice.
+        let (col, voice) = match w {
+            Wild::Swollen => (0xb9e45a, "slime"),
+            Wild::TwoHearted => (CORAL, "heart"),
+            Wild::Leeching => (0xff4a3a, "slurp"),
+            Wild::Glass => (0xa8ecff, "glass"),
+            _ => (GOLD, ""),
+        };
         // The painted sound breaks open after just as long.
         self.cue("evolve", 0.7, 1.);
+        self.cue_in(BREAK + 0.05, voice, 0.7, 1.);
         self.puff(DUST, at + vec2(0., 10.), (60., 150.), 0.5, 0., 0.5);
-        self.ring(BREAK, at, GOLD, 520.);
+        self.ring(BREAK, at, col, 520.);
         self.ring(BREAK + 0.1, at, BONE, 340.);
         self.puff_in(BREAK, WHIRL, at - vec2(0., 20.), (160., 520.), 0.8, 0., 0.7);
-        self.burst_in(BREAK, at + MIDDLE, 40, 460., &[GOLD, BONE, 0xffb04a], 120.);
+        self.burst_in(BREAK, at + MIDDLE, 40, 520., &[col, BONE, col], 120.);
         self.shed(BREAK, at, vec2(0., -1.), old, 14, 460., 26.);
         // It lands, and everybody knows.
         self.later.extend([(BREAK + 0.27, Late::Shake(0.9)), (BREAK + 0.12, Late::Cry(id, Mood::Call, 0.7))]);
         self.cue_in(BREAK + 0.27, "slam", 0.5, 0.7);
         self.puff_in(BREAK + 0.27, DUST, at + vec2(0., 12.), (90., 240.), 0.5, 0., 0.45);
-        self.word(BREAK + 0.08, id, w.name(), GOLD, 74., 1.5);
+        self.word(BREAK + 0.08, id, w.name(), GOLD, 74., LIGHT);
+        self.words.last_mut().unwrap().line = w.text();
+        self.floats.push(Float { id, sum: healed, at: at + beside, line: 0, go: vec2(0., -26.), text: format!("+{healed}"), icon: Some("ui/heart".into()), half: false, col: 0xa7e58a, px: 40., age: -(BREAK + 0.35), life: 1.1 });
         for a in self.units.iter_mut().filter(|a| a.id != id && a.stands()) {
             a.lean(&[(BREAK + 0.02, (a.at - at).normalize_or_zero() * 16., 24.), (0.3, Vec2::ZERO, 7.)]);
         }
-        BREAK + 0.75
+        BREAK + LIGHT
     }
     /// 0 HP, and still on their feet.
     fn edge(&mut self, id: u32) -> f32 {
@@ -657,16 +705,19 @@ impl Show {
         for a in self.units.iter_mut().filter(|a| a.man() && a.stands()) { a.spring = -1. }
         2.3
     }
-    fn end(&mut self, won: bool) -> f32 {
+    fn end(&mut self, won: bool, cheer: bool) -> f32 {
         self.over = Some((won, 0.));
         self.part();
-        if won {
+        if cheer {
             self.cue("zafer", 0.5, 1.);
             for (i, a) in self.units.iter_mut().filter(|a| a.man() && a.stands()).enumerate() {
                 a.act(&[(0.1 + 0.12 * i as f32, Leap), (0.34, Rest)]);
                 a.look = 1.;
                 self.rings.push(Ring { at: a.at, col: GOLD, size: 240., age: -0.1 - 0.12 * i as f32 });
             }
+        } else if won {
+            self.cue("lamp", 0.5, 0.8);
+            for a in self.units.iter_mut().filter(|a| a.man() && a.stands()) { a.glance(a.at + vec2(400., 0.), 3.); a.spring = -0.9 }
         } else {
             self.cue("fall", 0.55, 1.);
         }
