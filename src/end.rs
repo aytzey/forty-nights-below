@@ -44,7 +44,7 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
         if let Some(b) = by {
             let lives = run.herd.iter().any(|o| o.id == b.id);
             say(lives, format!("{} did it. It is still down there.", b.name()));
-            say(!lives, format!("Fell to {}. It didn't live long either.", called(&Beast { killed: None, ..b })));
+            say(!lives, format!("{} did it. It is dead too.", crate::night::capital(&called(&Beast { killed: None, ..b }))));
         }
         say(p.trips > 1, format!("Came home {} times. Not this time.", count(p.trips as usize).to_lowercase()));
         say(kills > 2, format!("Killed {} before that.", count(kills).to_lowercase()));
@@ -192,8 +192,8 @@ fn one(p: &mut Canvas, g: &Game, run: &Run, q: &Person, x: f32, t: f32) {
         p.lit("props/mound", x, FEET + 8. - h * 0.5 + 40. * (1. - k), w, h * k.max(0.05), false, light.0, light.1, 0.);
         let on = run.graves.iter().find(|b| b.0.id == q.id).map_or(run.trip, |b| b.1);
         let y = FEET + 8. - h * 0.635;
-        p.text(x + 4., y - 9., 27., 0x3a2210, k, 2, 0, q.name());
-        p.text(x + 4., y + 16., 15., 0x5a3a1c, k, 1, 0, format!("Expedition {on}"));
+        p.text(x + 4., y - 9., 27., 0x1e0f05, k, 2, 0, q.name());
+        p.text(x + 4., y + 16., 15., 0x3a2210, k, 1, 0, format!("Expedition {on}"));
         return;
     }
     let kind = Kind::Person(*q);
@@ -209,11 +209,16 @@ fn one(p: &mut Canvas, g: &Game, run: &Run, q: &Person, x: f32, t: f32) {
     p.shade(&Puppet { lamp, ..f.clone() }, FEET - 3., 0.4 * f.fade);
     dressed(p, &f, &kind);
 }
+/// Two lines of about the same length, never one word alone.
+fn even(line: &str) -> Vec<String> {
+    let n = wrap(line, 34).len();
+    (12..=34).map(|w| wrap(line, w)).find(|l| l.len() == n).unwrap_or_default()
+}
 /// What became of them, under their feet: the name, one line, and what they have to show for it.
 fn told(p: &mut Canvas, run: &Run, q: &Person, x: f32, line: &str, a: f32) {
     if a > 0.05 { p.pic("gen/glow", x, 645., 470., 250., 0x030a12, 0.9 * a) }
     if !q.dead { p.whisper(x, 590., 30., BONE, a, q.name()) }
-    for (i, l) in wrap(line, 34).iter().enumerate() { p.murmur(x, 620. + 23. * i as f32, 18., MILK, a, l) }
+    for (i, l) in even(line).iter().enumerate() { p.murmur(x, 620. + 23. * i as f32, 18., MILK, a, l) }
     let n = killed(q, run);
     let kills = if n == 0 { "killed nobody".into() } else { format!("{n} killed") };
     let room = run.feats.iter().rev().find_map(|f| if let Feat::Fell(l, _) = f.1 && f.0 == q.id { Some(l) } else { None });
@@ -232,7 +237,7 @@ fn told(p: &mut Canvas, run: &Run, q: &Person, x: f32, line: &str, a: f32) {
 /// The Elder: it falls, or it comes to see who is left, or it waits in the dark with everybody who got away.
 fn lair(p: &mut Canvas, g: &Game, run: &Run, fate: Fate, t: f32) {
     let Some((e, by)) = elder(run) else { return };
-    let kind = Kind::Beast(e);
+    let kind = Kind::Beast(Beast { elder: e.elder && (by.is_none() || t < 0.45), ..e });
     let (sheet, h) = wear(&kind, p.art);
     let k = 2.05 * (232. / h).clamp(0.9, 1.1);
     let mut f = figure(sheet, LAIR.x, LAIR.y, h * k, -1., g.now);
@@ -266,13 +271,13 @@ fn lair(p: &mut Canvas, g: &Game, run: &Run, fate: Fate, t: f32) {
     let lamp = p.falls(vec2(f.x, f.y)).map_or(f.lamp, |l| l.1);
     p.shade(&Puppet { lamp, ..f.clone() }, LAIR.y - 3., 0.42 * f.fade);
     dressed(p, &f, &kind);
-    // Its crown: on its head, or on the ground beside it.
-    let cell = Some(Rect::new(7. * 256. + 1., 1., 8. * 256. - 1., 255.));
-    let high = LAIR.y - f.h * crown(&kind) - 26.;
+    // Its crown rolls off.
     if by.is_some() {
+        let high = LAIR.y - f.h * crown(&kind) - 26.;
         let fall = ((t - 0.5) / 0.45).clamp(0., 1.);
-        p.stamp("parts/wild", cell, LAIR.x - 60. - 190. * fall, high + (LAIR.y - 20. - high) * fall * fall, 100., 100., -2.7 * fall, WHITE, 1.);
-    } else { p.stamp("parts/wild", cell, f.x, high, 100., 100., 0., WHITE, f.fade) }
+        let cell = Some(Rect::new(7. * 256. + 1., 1., 8. * 256. - 1., 255.));
+        p.stamp("parts/wild", cell, LAIR.x - 60. - 190. * fall, high + (LAIR.y - 20. - high) * fall * fall, 100., 100., -2.7 * fall, WHITE, span(t, 0.3, 0.15));
+    }
     let a = span(t, if by.is_some() { 0.9 } else { ROAR }, 0.3);
     let was = run.led.filter(|w| by.is_none() && w.id == e.id && w.kind() != e.kind());
     p.pic("gen/glow", LAIR.x, 645., 520., 200., 0x030a12, 0.8 * a);
@@ -285,11 +290,16 @@ fn still_there(p: &mut Canvas, run: &Run, then: &Run, fate: Fate, a: f32) -> Opt
     if a < 0.05 { return None }
     let all = below(run);
     let leads = then.herd.iter().find(|b| b.id == then.elder).map(|b| b.name()).unwrap_or_default();
-    let head = match (fate, all.len()) {
-        (Fate::Won, 0) => format!("Nobody got away. {} still live there, and {leads} leads them now.", count(run.herd.len())),
-        (Fate::Won, _) => format!("Got away. You will meet them again. {leads} leads the wood now."),
-        (_, 0) => format!("Nobody got away. {} still live there.", count(run.herd.len())),
-        _ => "Got away. You will meet them again.".into(),
+    // What hurt them most is what the night is about.
+    let about = match &then.stage { Stage::Night(d) => d.lesson, _ => None }.map(|w| w.name().to_lowercase());
+    let head = match (all.len(), fate, about) {
+        (0, Fate::Won, _) => format!("Nobody got away. {} still live there, and {leads} leads them now.", count(run.herd.len())),
+        (0, ..) => format!("Nobody got away. {} still live there.", count(run.herd.len())),
+        (n, Fate::Won, w) => format!("You will meet {} again. {leads} leads the wood now{}.", if n == 1 { "it" } else { "them" }, w.map_or(String::new(), |w| format!(", and thinks about {w}"))),
+        (n, _, w) => {
+            let (it, thinks) = if n == 1 { ("it", "it thinks") } else { ("them", "they think") };
+            format!("You will meet {it} again.{}", w.map_or(String::new(), |w| format!(" Tonight {thinks} about {w}.")))
+        }
     };
     let left = 66.;
     p.text(left, 752., 22., GOLD, a, 2, -1, head);
@@ -350,7 +360,7 @@ mod tests {
             let Stage::End(fate) = run.stage else { return };
             let all = epilogue(run);
             for (i, l) in all.iter().enumerate() {
-                assert!(!l.is_empty() && wrap(l, 34).len() < 3, "{l}");
+                assert!(!l.is_empty() && matches!(even(l).len(), 1 | 2), "{l}");
                 assert!(run.people[i].dead || !all[..i].contains(l), "{all:?}");
             }
             let (head, line) = heads(run, fate);

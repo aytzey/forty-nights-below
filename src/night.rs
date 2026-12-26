@@ -146,6 +146,8 @@ fn has_from(b: &Birth) -> String {
         [t] if t.from.is_none() => format!("{}, and nobody knows why", t.what.to_lowercase()),
         [t] => t.what.to_lowercase() + like(t),
         [a, b, ..] if a.from == b.from => format!("{} and {}{}", a.what, b.what, like(a)).to_lowercase(),
+        // What the wild gave it by itself comes last.
+        [a, b, ..] if a.from.is_none() => format!("{}{}, {} like nobody", b.what, like(b), a.what).to_lowercase(),
         [a, b, ..] => format!("{}{}, {}{}", a.what, like(a), b.what, like(b)).to_lowercase(),
     }
 }
@@ -179,7 +181,7 @@ fn soft(run: &Run, g: Gift) -> Option<String> {
     let all = [Way::Arrow, Way::Blow, Way::Fire].into_iter().filter(|w| w.answer() != g);
     let (n, w, y) = all.filter_map(|w| Some((run.herd.iter().filter(|b| b.has(w.answer())).count(), w, yours(run, w)?))).min_by_key(|x| x.0)?;
     let has = w.answer() as usize;
-    (n * 3 <= run.herd.len()).then(|| format!("{} {}. {y} will do.", if n > 0 { format!("Only {}", count(n).to_lowercase()) } else { "None".into() }, if n == 1 { IS[has] } else { ARE[has] }))
+    (n * 4 < run.herd.len()).then(|| format!("{} {}. {y} will do.", if n > 0 { format!("Only {}", count(n).to_lowercase()) } else { "None".into() }, if n == 1 { IS[has] } else { ARE[has] }))
 }
 
 // ---- the clearing
@@ -270,9 +272,9 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
 }
 fn words(p: &mut Canvas, run: &Run, d: &Dusk, b: &Beat, t: f32) {
     let sign = |g: Gift| move |p: &mut Canvas, x: f32, y: f32, s: f32, a: f32| if a > 0. { p.badge(gift_icon(g), x, y, s * 0.9 * a, WHITE) };
-    let hung = |w: Option<Way>| move |p: &mut Canvas, x: f32, y: f32, s: f32, a: f32| thing(p, w, vec2(x, y - s * 0.6), s * 1.2, 0., a);
+    let hung = |w: Option<Way>| move |p: &mut Canvas, x: f32, y: f32, s: f32, a: f32| thing(p, w, vec2(x, y - s * 0.62), s * 1.12, 0., a);
     let (soon, then) = (span(t, 0.12, 0.25), span(t, BLOOM + 0.15, 0.25));
-    let mut under = |p: &mut Canvas, s: &str, a: f32| p.whisper(800., 850., 23., MILK, a, s);
+    let under = |p: &mut Canvas, s: &str, a: f32| p.whisper(800., 850., 23., MILK, a, s);
     match b {
         Beat::Learns((was, now)) => {
             let (why, so, what) = lesson(was, now);
@@ -303,8 +305,12 @@ fn words(p: &mut Canvas, run: &Run, d: &Dusk, b: &Beat, t: f32) {
             let g = d.lesson.map(Way::answer);
             let n = all.iter().filter(|b| g.is_some_and(|g| b.cub.has(g))).count();
             let first = format!("{} more {} born", count(all.len()), if all.len() == 1 { "was" } else { "were" });
-            let Some(g) = g.filter(|_| n > 0) else { return chain(p, 792., None, &first, soon, None, "none of them has met you yet", then) };
-            chain(p, 792., None, &first, soon, Some(&sign(g)), &format!("{} of them {} already", count(n).to_lowercase(), if n == 1 { IS } else { ARE }[g as usize]), then);
+            let Some(g) = g.filter(|_| n > 0) else { return chain(p, 792., None, &first, soon, None, if all.len() == 1 { "it hasn't met you yet" } else { "none of them has met you yet" }, then) };
+            chain(p, 792., None, &first, soon, Some(&sign(g)), &match all.len() {
+                1 => format!("it {} already", IS[g as usize]),
+                m if m == n => format!("{} {} already", if n == 2 { "both" } else { "all of them" }, ARE[g as usize]),
+                _ => format!("{} of them {} already", count(n).to_lowercase(), if n == 1 { IS } else { ARE }[g as usize]),
+            }, then);
             under(p, &format!("{} hurt the wood most, and mothers don't forget.", d.lesson.unwrap().name()), span(t, SHOW - 0.3, 0.3));
         }
         Beat::Came(all) => {
@@ -386,30 +392,9 @@ fn shadow(p: &mut Canvas, f: &Puppet, a: f32) {
     let lamp = p.falls(vec2(f.x, f.y)).map_or(f.lamp, |l| l.1);
     p.shade(&Puppet { lamp, ..f.clone() }, f.y - 3., 0.42 * a);
 }
-/// One cell of the sheet of wild pieces: 4 an arrow in the fur, 5 a bandage, 6 a burn, 7 a crown.
-fn wild_piece(p: &mut Canvas, i: usize, at: Vec2, s: f32, angle: f32, a: f32) {
-    let x = i as f32 * 256.;
-    p.stamp("parts/wild", Some(Rect::new(x + 1., 1., x + 255., 255.)), at.x, at.y, s, s, angle, WHITE, a);
-}
 
 // ---- its moments
 
-/// What it took from you, where it hit: middle of the body and size. It stays until the new body throws it off.
-fn wound(p: &mut Canvas, f: &Puppet, b: &Beast, a: f32) {
-    let Some(w) = b.sore() else { return };
-    let side = f.face.signum();
-    let at = vec2(f.x - 0.06 * f.h * side, f.y - f.h * crown(&Kind::Beast(*b)) * 0.62);
-    let s = f.h * 0.2;
-    match w {
-        Way::Arrow => wild_piece(p, 4, at - vec2(0., s * 0.3), s, 0., a),
-        Way::Fire => wild_piece(p, 6, at, s * 1.1, 0.2 * side, a),
-        Way::Poison => for i in 0..3 {
-            let k = (f.t * 0.7 + i as f32 * 0.33).fract();
-            p.piece(fx::DROP, at.x + (i as f32 - 1.) * s * 0.5, at.y + s * (0.2 + 1.3 * k), s * 0.45, s * 0.45, 0., 0xc8f04a, a * (1. - k));
-        },
-        _ => wild_piece(p, 5, at, s, 0.15 * side, a),
-    }
-}
 /// It limps out of the dark, the thing that hurt it lights up, it turns into somebody else, and then the same thing comes again.
 fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f32, say: &mut Words) {
     let at = vec2(800., 676.);
@@ -436,8 +421,8 @@ fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f
         let k = span(bloom, -0.12, 0.7);
         p.glow(at.x, at.y - 120., 760. * k, hue(was.sore()), 0.5 * (1. - 0.6 * k));
         if bloom > -0.12 && k < 1. { p.piece(fx::WHIRL, at.x, at.y - 60., 260. + 520. * k, 180. + 270. * k, 0., WHITE, 1. - span(bloom, 0.3, 0.4)) }
-        let [old, new] = [was, now].map(|b| wear(&Kind::Beast(*b), p.art)).map(|(s, h)| (s, h * whole));
-        evolve(&mut f, old, new, bloom);
+        evolve_kind(&mut f, &Kind::Beast(*was), &Kind::Beast(*now), bloom, p.art);
+        f.h *= whole;
         // You still see who it is through the light.
         f.flash = (blend(hue(was.sore()), WHITE, 0.55), f.flash.1 * 0.86);
     }
@@ -449,7 +434,6 @@ fn learns(p: &mut Canvas, g: &Game, run: &Run, (was, now): &(Beast, Beast), t: f
         if t > SHOW { scene(&mut f, false, t - SHOW, &[(-9., 0.1, Pose::Rest), (0.3, 0.14, Pose::Call), (1., 0.2, Pose::Rest)]) }
         shadow(p, &Puppet { y: at.y, ..f.clone() }, f.fade);
         dressed(p, &f, &kind);
-        if bloom < -0.1 || !changes { wound(p, &f, was, f.fade) }
     }
     // What came out of its side flies up to what the wood has learnt.
     if let Some(w) = was.sore().filter(|_| changes) {
@@ -619,8 +603,8 @@ fn grow(p: &mut Canvas, g: &Game, them: &[&(Beast, Beast)], t: f32, say: &mut Wo
         if was.stage() != now.stage() || was.gift != now.gift {
             let k = span(bloom, -0.12, 0.7);
             p.glow(at.x, at.y - 90., 520. * k, 0xffe0a0, 0.4 * (1. - 0.6 * k));
-            let [old, new] = [was, now].map(|b| wear(&Kind::Beast(*b), p.art)).map(|(s, h)| (s, h * whole));
-            evolve(&mut f, old, new, bloom);
+            evolve_kind(&mut f, &Kind::Beast(*was), &Kind::Beast(*now), bloom, p.art);
+            f.h *= whole;
             f.glow.1 *= span(bloom, -0.7, 0.4);
             f.flash = (0xffe4b8, f.flash.1 * 0.84);
         } else {
@@ -629,7 +613,6 @@ fn grow(p: &mut Canvas, g: &Game, them: &[&(Beast, Beast)], t: f32, say: &mut Wo
         f.h *= small;
         shadow(p, &Puppet { y: at.y, ..f.clone() }, f.fade);
         dressed(p, &f, &Kind::Beast(if bloom < 0. { *was } else { *now }));
-        if bloom < -0.1 { wound(p, &f, was, f.fade) }
         // The row behind has no room for names, only for what is new.
         let new = now.gift.filter(|_| was.gift != now.gift);
         let sign = new.map(|g| (crate::icon::gift(g), span(bloom, 0.1, 0.2))).into_iter().collect();
@@ -769,8 +752,6 @@ fn wood(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32, say: &mut Words) 
         if p.inside(at.x, at.y - f.h * crown(&Kind::Beast(*b)) * 0.5, gap * if leads { 1.5 } else { 0.8 }, f.h * crown(&Kind::Beast(*b))) { seen = Some((*b, at.x)); (f.glow, f.tint) = ((BONE, 1.), WHITE) }
         dressed(p, &f, &Kind::Beast(*b));
         if leads {
-            let up = at.y + if b.has(top) { 20. * step } else { 0. } - f.h * crown(&Kind::Beast(*b)) - 24.;
-            wild_piece(p, 7, vec2(at.x, up), 84., 0., f.fade);
             say.push(Plate { at: vec2(at.x, at.y + 34.), c: GOLD, a: f.fade, name: format!("{} leads them", b.name()), signs: vec![] });
         }
     }
