@@ -1,6 +1,6 @@
 # The Unreal version
 
-Branch `unreal`. `main` stays the Bevy version (13.0, unfinished: docs/13/durum.md) until this one is better in every way.
+Branch `unreal`. `main` stays the Bevy version (13.0, unfinished: docs/13/durum.md).
 
 ## How it is built
 
@@ -44,10 +44,10 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 - `Canvas::backdrop` holds the list of painted flames; every one of them burns.
 - `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page; set `r.Tonemapper.Sharpen=0` in `Engine.ini` before every run, the game deletes that file.
 
-## Where it stands (25 December 2026)
+## Where it stands (26 December 2026, version 14)
 
-The game runs, looks and sounds like itself, is packaged, and has passed on the laptop: windows, keys, sound, two long random games (14,465 frames each, the last one under 0.5 GB). Plain pages differ from the reference by 1.2 of 255 at most; one figure stood in another idle pose. On the laptop's Vega at 1600x900 half of the frames take under 8 ms, at 1920x1080 about 10. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
+Version 14 rebuilt the rules around one idea, the wood learns your hand, and the fights, the night and the first half hour with them. It exists only in Unreal; `main` still holds the Bevy version. In 288 winters each: a bot that errs like a person wins 52%, one that holds on to its favourite way wins 26 points less than the same bot taking what works, a careful one wins 95%.
 
-Never done: sound judged by ear, other computers than these two, Windows.
+On the laptop's Vega at 1920x1080 the graphics card draws half of a fight's frames in 10 ms and 99 of 100 in 12.6, while the machine was busy with other work. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
 
-Known difference: where a bent body folds over itself, its shadow is drawn twice as dark. Bevy used the depth buffer against that.
+Never done: sound judged by ear, other computers than these two, Windows, a whole winter played by a person.

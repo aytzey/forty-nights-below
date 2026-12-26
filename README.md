@@ -1,12 +1,12 @@
-# Forty Nights Below 12
+# Forty Nights Below 14
 
-What you spare comes back stronger, and it has children.
+The wood learns your hand.
 
-Your village stands on the antlers of the White Hart. This winter its bell fell silent, Mina went down to look, and the Hart sinks deeper every night. You have forty nights.
+Your village stands on the antlers of the White Hart. This winter its bell fell silent, Mina went down to look, and the Hart sinks deeper every night. You have forty nights, and twenty hunts.
 
-A small turn-based game about a village, the ways below it and the beasts you raise. Choose a way down, a prize at its end and how far you dare to go: what is in your sack is only yours once you are home. Every hunter you leave alive may be a parent tonight, and you choose both. Pair a fox with a shellback and an armored fox is born. It can fight beside you, or live in the Den and run errands while you are away.
+A small turn-based game about being hunted by whatever you teach. What you did last to a beast can't hurt its child. Whoever you leave alive grows up, has children, and hands on what it has learned. The oldest of them waits for you on every fifth hunt, and at the end the White Hart, which can't be hurt by the two ways you used most.
 
-Gear, prices, maps and packs are different every winter, and what you do in one valley waits for you in a later one. An Elder comes on nights 10, 20 and 30, the White Hart on night 40. Falling costs nights and your sack, not the winter.
+Three hunters: Lal shoots, Boran throws, Saye burns. Gear, prices, valleys and packs are different every winter.
 
 ## Play
 
@@ -15,36 +15,30 @@ UE=~/UnrealEngine ./build.sh pack   # only in a source checkout, see docs/UNREAL
 ./play.sh
 ```
 
-Linux x86-64 with X11 or XWayland, Vulkan and ALSA. Keep `dipkok` beside `assets/`.
+Linux x86-64 with X11 or XWayland, Vulkan and ALSA.
 
 | | |
 | --- | --- |
-| Click a teal hex | walk there, 1 action point (AP) a step |
-| Click a hunter | strike it with your first skill |
-| 1 to 5 | pick a skill, then click a golden hex |
-| The number on your beast, or a click on it | send your beast: 1 AP, once a turn |
-| Rest on End turn, or hold Tab | see where they will stand next turn |
-| Z, X, C | use what is in your pockets, no AP |
-| B | your things |
-| H | go home, on the map |
+| Click a teal hex | walk there, one flame a step |
+| Click a beast | your first skill |
+| 1 to 5 | pick a skill, or send the beast that walks with you, then click a golden hex |
+| Rest on End turn, or hold Tab | see the next turn |
+| Z, X, C | use what is in your pockets, no flame |
+| H | go home, once you have what you came for |
 | Space | end the turn |
-| Hold the mouse button | hurry the pack along |
+| Hold Space or the mouse button | hurry the pack and the night along |
 | Esc, right click | put a skill away, open the menu |
 | F11 | full screen |
 
-Red hexes are where the pack will strike when you end your turn, whoever stands there. A blow belongs to its hunter: push the hunter and its red hexes move along, onto its own friends if you like.
+Red hexes are hit when you end your turn, whoever stands there. Step aside, and they hit each other. Nothing in a fight is random: rest the cursor on anything you can do and the game shows what comes of it.
 
-Nothing in a fight is random. Hover over anything you can do and the game shows the AP it costs, the harm it does and every blow you would take tonight.
+You may fall twice. The third time ends the winter.
 
-A golden ring means a hunter is off balance: driven into something, stunned, or hit by another beast. Your next hit on it counts double.
-
-At 0 HP a hunter kneels. **Finish** it for XP and its line ends. **Spare** it and you learn its skill, but it will be back.
-
-Your winter is saved after every action in `~/.local/share/dipkok/nights-13.json`, and so is the Grove. The Grove, settings and dawns seen are taken over from version 11, 10 or 9, a descent in progress is not. Older saves are left alone.
+Your winter is saved after every action in `~/.local/share/dipkok/nights-14.json`. Settings and wins are taken over from versions 9 to 13, a winter in progress is not. Older saves are left alone.
 
 ## For developers
 
-- `docs/DESIGN.md`: the rules, their numbers and why they are what they are.
-- `rules/`: the whole rule set without any drawing. `cargo test -p nights-rules`, and `cargo run --release -p nights-rules --example meter -- 48 T` plays it with bots to check the balance.
-- `src/show.rs` plays the events of the rules back as animation, `src/battle.rs` draws the board, `src/village.rs` the story, the village and the trips, `src/town.rs` everybody who walks about in it, `src/pages.rs` the other pages, `src/paint.rs` is the painter underneath.
-- `art/prompts` and `art/raw`: the brief and the uncut painting behind every picture. `tools/cut.py` turns a pose sheet into a game strip, `tools/thumbs.py` makes the small Grove portraits.
+- `docs/DESIGN.md`: the rules, their numbers and why they are what they are. A test keeps its tables true.
+- `docs/UNREAL.md`: how the game and the engine fit together, how to build, check and pack it, and where it stands.
+- `rules/`: the whole rule set without any drawing. `cargo run --release -p nights-rules --example meter -- 48 human` plays it with bots to check the balance.
+- `src/`: `battle.rs` draws the board, `show.rs` plays the events of the rules back, `night.rs` tells the night in the wood, `village.rs` and `town.rs` are home, `pages.rs` the other pages, `notes.rs` is Mina's notebook, `paint.rs` the painter underneath.
