@@ -261,9 +261,9 @@ fn hide(f: &Puppet, b: &Beast) -> Puppet {
     }
     f
 }
-/// What the wild has put on a body, and what you have done to it.
-fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>) {
-    let Some([hip, chest, neck, nose, eye, chin]) = p.joints(f, [HIP, CHEST, NECK, NOSE, EYE, CHIN]) else { return };
+/// What the wild has put on a body, and what you have done to it. Returns the crown.
+fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>) -> Option<Puppet> {
+    let [hip, chest, neck, nose, eye, chin] = p.joints(f, [HIP, CHEST, NECK, NOSE, EYE, CHIN])?;
     let (side, l) = (if f.face < 0. { -1. } else { 1. }, trunk(b.body) * f.h);
     let way = |from: Vec2, to: Vec2| ((to - from) * vec2(side, 1.)).to_angle();
     let (back, brow) = (if b.body == Body::Moth { 0. } else { way(hip, chest) }, way(neck, nose) - [0.37, -0.3, 0.24, 0.48, 0.14, -0.03][b.body as usize]);
@@ -303,10 +303,8 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
             _ => put(5, from(middle, back, -0.25, 0.), 0.85, back),
         });
     }
-    if b.elder {
-        let skull = [(-0.12, -0.3), (0., -0.18), (-0.05, -0.34), (-0.1, -0.3), (0.05, -0.22), (0., -0.14)][b.body as usize];
-        front.push(stick(f, "parts/wild", 7, from(crowned, brow, skull.0, skull.1), vec2(0.5, 0.74), 0.8 * l, 1., brow));
-    }
+    let skull = [(-0.12, -0.3), (0., -0.18), (-0.05, -0.34), (-0.1, -0.34), (0.05, -0.24), (0., -0.14)][b.body as usize];
+    b.elder.then(|| stick(f, "parts/wild", 7, from(crowned, brow, skull.0, skull.1), vec2(0.5, 0.74), 1.05 * l, 1., brow))
 }
 /// Two beats of a heart and a rest.
 fn beat(t: f32) -> f32 {
@@ -337,16 +335,15 @@ fn gleam(p: &mut Canvas, f: &Puppet, b: &Beast) {
 }
 /// Draws somebody with everything on the body. `f` is the figure `wear` gives for `k`; the same everywhere, on the board and off it.
 pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
-    let (mut behind, mut front) = (vec![], vec![]);
+    let (mut behind, mut front, mut gold) = (vec![], vec![], None);
     let body = match k {
         Kind::Person(q) => { worn(p, f, q, &mut behind, &mut front); Puppet { show: if q.parts[Place::Leg as usize].is_some() { Shown::Bare } else { Shown::All }, ..f.clone() } }
         Kind::Beast(b) => {
-            let plain = (f.tint, f.grey, f.light, f.fade);
+            let plain = f;
             let f = hide(f, b);
             if let Some((x, under)) = b.gift.filter(|&g| !f.sheet.ends_with(gift_icon(g))).and_then(|g| hang(p, &f, b.body, g)) { if under { behind.push(x) } else { front.push(x) } }
-            grown(p, &f, b, &mut behind, &mut front);
-            // No wild look spoils the crown.
-            if b.elder && let Some(x) = front.last_mut() { (x.tint, x.grey, x.light, x.fade) = plain }
+            // No wild look dulls the crown, and the dark doesn't hide it.
+            gold = grown(p, &f, b, &mut behind, &mut front).map(|x| Puppet { tint: plain.tint, grey: plain.grey, fade: plain.fade, light: (plain.light * 1.5).max(Vec3::splat(0.9)), glow: (GOLD, 0.6), ..x });
             f
         }
     };
@@ -356,6 +353,7 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
     p.puppet(&body);
     if let Kind::Beast(b) = k { gleam(p, &body, b) }
     for x in &mut front { x.glow.1 = 0.; p.puppet(x) }
+    if let Some(x) = gold { p.puppet(&x) }
 }
 /// The name of a body among the paintings.
 pub fn file(b: Body) -> &'static str {
@@ -379,7 +377,8 @@ pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
         }
         Kind::Beast(b) => {
             let view = [215., 235., 235., 250., 235., 255.][b.body as usize];
-            if b.wild == Some(Wild::TwoHeaded) || b.elder { (view * 1.25, 40.) } else { (view, 0.) }
+            let more = (b.wild == Some(Wild::TwoHeaded)) as i32 as f32 + b.elder as i32 as f32;
+            (view * (1. + 0.25 * more), 42. * more)
         }
     };
     let mut f = Puppet { sheet, h: s * 512. / view, face, ..default() };
@@ -422,7 +421,8 @@ fn everything_hangs_on_every_body() {
             for now in 0..10 {
                 let f = Puppet { sheet: sheet.clone(), was: now, now, h, ..default() };
                 let (mut behind, mut front) = (vec![], vec![]);
-                grown(&p, &f, &b, &mut behind, &mut front);
+                let gold = grown(&p, &f, &b, &mut behind, &mut front);
+                front.extend(gold);
                 assert_eq!(behind.len() + front.len(), 3, "{sheet} {now}");
                 near(&f, &front, format!("{sheet} {now}"));
             }
