@@ -74,13 +74,13 @@ Lal has 11 HP, Boran 30, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Ev
 | skill | from | AP | rests | range | damage | way | text |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Shoot | Lal | 2 | no | 4 | 2 | Shot | Pushes 1 hex. Not at whoever is beside you. |
-| Tumble | Lal | 1 | 2 | 2 | 2 | Strike | Leap 2 hexes. Your knife hits whoever you leap over. |
+| Tumble | Lal | 1 | 1 | 2 | 2 | Strike | Leap. Your knife hits whoever you leap over. |
 | Hammer | Boran | 1 | no | 1 | 3 | Strike | Knocks it back until something stops it. |
 | Heave | Boran | 1 | no | 1 | none |  | Throw a neighbour over your shoulder. It lands with a slam. |
 | Moonfire | Saye | 2 | no | 4 | 2 | Fire | Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too. |
 | Switch | Saye | 1 | no | 3 | none |  | Trade places with a beast. It lands with a slam. |
 | Pounce | Ember fox | 2 | 2 | 4 | 3 | Strike | Leap over a beast and strike it. |
-| Quake | Shellback | 2 | 3 | 2 | 2 | Strike | Hits and pushes everyone around you. |
+| Quake | Shellback | 2 | 3 | 2 | 2 | Strike | Hits and pushes everyone in reach. |
 | Dust | Moonmoth | 1 | 3 | 4 | none |  | Stuns a beast: it loses its blow. |
 | Charge | Thornboar | 2 | 2 | 5 | 3 | Strike | Rush a straight line and push 2 hexes. |
 | Tongue | Mire toad | 1 | 2 | 5 | 3 | Strike | Drag a beast to your side. It loses its blow. |

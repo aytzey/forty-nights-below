@@ -321,7 +321,14 @@ impl Run {
     fn cards(&mut self) -> Vec<Card> {
         let mut skills: Vec<Skill> = self.slain.iter().map(|b| b.skill()).filter(|s| !self.hero.learned.contains(s)).collect();
         self.rng.shuffle(&mut skills);
-        let mut boons: Vec<Boon> = BOONS.into_iter().filter(|&b| !self.hero.boon(b)).collect();
+        // Nobody is offered what does nothing for them.
+        let known = self.hero.skills(None);
+        let fits = |b: Boon| match b {
+            Boon::SecondWind => known.iter().any(|k| k.skill.rest() > 0),
+            Boon::Sleepwalk => self.hero.boon(Boon::Daze) || known.iter().any(|k| matches!(k.skill, Skill::Dust | Skill::Tongue)),
+            _ => true,
+        };
+        let mut boons: Vec<Boon> = BOONS.into_iter().filter(|&b| !self.hero.boon(b) && fits(b)).collect();
         self.rng.shuffle(&mut boons);
         let n = (!skills.is_empty()) as usize;
         let mut all: Vec<Card> = skills.into_iter().take(n).map(Card::Skill).chain(boons.into_iter().take(3 - n).map(Card::Boon)).collect();

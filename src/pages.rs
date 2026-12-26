@@ -1,5 +1,5 @@
 //! Every page that isn't the board.
-use crate::{battle::{dressed, gift_icon, relic_icon, skill_icon, title as rank}, game::*, night::{clearing, emblem, most, prove}, paint::*, show::*};
+use crate::{battle::{band, dressed, gift_icon, relic_icon, skill_icon, title as rank}, game::*, night::{clearing, emblem, most, prove}, paint::*, show::*};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -33,9 +33,10 @@ pub fn title(p: &mut Canvas, g: &Game) {
     let mut y = 484.;
     if let Some(r) = run {
         p.button(292., y, 360., 84., "Continue", Cmd::Resume, true);
-        p.left(494., y - 12., 19., MILK, format!("{}, night {} of {NIGHTS}", r.hero.class.name(), r.night()));
+        p.pic("gen/glow", 610., y, 480., 150., INK, 0.8);
+        p.left(494., y - 12., 19., BONE, format!("{}, night {} of {NIGHTS}", r.hero.class.name(), r.night()));
         let place = match &r.stage { Stage::Fight(f) => format!("On a hunt: {}", f.board.goal.name()), Stage::Home => "At home".into(), _ => "Night in the wood".into() };
-        p.left(494., y + 13., 17., 0xb4c0c8, place);
+        p.left(494., y + 14., 18., MILK, place);
         y += 98.;
     }
     p.button(292., y, 360., if run.is_some() { 70. } else { 84. }, "New winter", Cmd::Heroes, run.is_none());
@@ -58,19 +59,19 @@ fn lesson(p: &mut Canvas, g: &Game) {
     let [was, now] = both(n).map(|h| wear(&h, p.art));
     // The next two are fetched in time.
     for h in both(n + 1) { let sheet = wear(&h, p.art).0; p.art.get(&sheet); }
-    let (at, bloom, k) = (vec2(700., 812.), t - BLOOM, 1.55);
+    let (at, bloom, k) = (vec2(640., 824.), t - BLOOM, 1.15);
     let a = span(t, 0.1, 0.3) * (1. - span(t, LONG - 0.35, 0.3));
-    p.glow(at.x, at.y - 70., 640., 0xffc25a, 0.22 * a);
-    ground_shadow(p, at.x, at.y - 2., 190., a);
+    p.glow(at.x, at.y - 60., 480., 0xffc25a, 0.22 * a);
+    ground_shadow(p, at.x, at.y - 2., 140., a);
     let mut f = figure(was.0.clone(), at.x, at.y, was.1 * k, 1., g.now);
     if bloom > -0.9 { evolve(&mut f, (was.0, was.1 * k), (now.0, now.1 * k), bloom) } else { scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (0.46, 0.06, Pose::Hurt)]) }
-    f.flash = (0xffe4b8, f.flash.1 * 0.84);
+    f.flash = (0xffe4b8, f.flash.1 * 0.5);
     f.fade = a;
     if bloom > 0.75 { prove(p, &both(n)[1], way.gift(), f, bloom - 0.75, 1.) } else { p.puppet(&f) }
     // How it died falls on it, and what it learned hangs there afterwards.
     let (down, turn) = (span(t, 0.3, 0.16), span(bloom, -0.1, 0.25));
     let hit = ((t - 0.44) / 0.3).clamp(0., 1.);
-    let over = vec2(at.x + 14., at.y - 262.);
+    let over = vec2(at.x + 14., at.y - 200.);
     if t > 0.44 && hit < 1. { p.piece(fx::BLOOM, over.x, over.y, 170. + 90. * hit, 170. + 90. * hit, 0., WHITE, 1. - hit) }
     emblem(p, way, over.x, over.y, 84. * (2.4 - 1.4 * down), down * (1. - turn) * a);
     if turn > 0. && a > 0.5 { p.badge(gift_icon(way.gift()), over.x, over.y, 68. * turn, WHITE) }
@@ -286,10 +287,11 @@ pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
         (f.tint, f.flash, f.glow, f.fade) = (0xe8d8b8, (0xffe6b0, 1. - up), (GOLD, 1.), span(g.t, 0., 0.3));
         ground_shadow(p, 800., 424., 260., up);
         dressed(p, &f, &h, false);
+        band(p, 70., 46., 0.6 * up);
         p.whisper(800., 48., 46., GOLD, span(g.t, 0.3, 0.4), format!("{} the Elder {}", h.name, if caught { "is yours now" } else { "is gone" }));
     }
     p.glyph(Icon::ShadeBottom, 800., 690., 5000., 460., INK, 0.75);
-    p.whisper(800., 98., 24., MILK, span(g.t, 0.7, 0.4), if caught { "It brings you something. It gives, and it takes." } else { "Take what it leaves. It gives, and it takes." });
+    p.murmur(800., 98., 22., MILK, span(g.t, 0.7, 0.4), if caught { "It brings you something. It gives, and it takes." } else { "Take what it leaves. It gives, and it takes." });
     for (i, r) in all.iter().enumerate() {
         choice(p, g, i, all.len(), Cmd::Relic(i), 654., vec2(380., 440.), 0.85, |p, x, y, over| {
             let (gives, takes) = r.text();
@@ -314,8 +316,9 @@ pub fn cards(p: &mut Canvas, g: &Game, all: &[Card]) {
     clearing(p, g, 0.45, vec3(0.5, 0.56, 0.8), 0xffc46a);
     let a = span(g.t, 0., 0.35);
     p.glyph(Icon::ShadeTop, 800., 90., 5000., 230., INK, 0.75);
+    band(p, 96., 46., 0.6 * a);
     p.whisper(800., 74., 50., GOLD, a, format!("{} reaches level {}", h.class.name(), h.level));
-    p.whisper(800., 126., 24., MILK, a, "1 more max HP, and one of these.");
+    p.murmur(800., 126., 22., MILK, a, "1 more max HP, and one of these.");
     let full = h.learned.len() >= KNOWS;
     for (i, c) in all.iter().enumerate() {
         choice(p, g, i, all.len(), Cmd::Card(i), 520., vec2(400., 660.), 0.05, |p, x, y, over| {
@@ -363,15 +366,16 @@ pub fn mercy(p: &mut Canvas, g: &Game) {
     p.lens.1 = 1.;
     p.glyph(Icon::ShadeTop, 800., 100., 5000., 260., INK, 0.85);
     p.glyph(Icon::ShadeBottom, 800., 780., 5000., 290., INK, 0.85);
+    band(p, 116., 74., 0.6 * span(g.t, 0.9, 0.5));
     p.whisper(800., 70., 54., BONE, span(g.t, 0.9, 0.5), "The White Hart kneels");
-    p.whisper(800., 124., 24., MILK, span(g.t, 1.3, 0.5), "Its children learned all this from you.");
+    p.murmur(800., 124., 22., MILK, span(g.t, 1.3, 0.5), "Its children learned all this from you.");
     ways(p, run, 800., 176., 46., span(g.t, 1.5, 0.4));
     // First you see it kneel.
     if g.t < 1.5 { return }
     for (x, label, line, mercy) in [(560., "Let it live", "It is a mother too. Let it go home.", true), (1040., "End it", "No more dark. No more Hart.", false)] {
         p.button(x, 782., 340., 82., label, Cmd::Judge(mercy), mercy);
         p.key(x - 184., 782., if mercy { "1" } else { "2" });
-        p.whisper(x, 846., 22., if mercy { GOLD } else { CORAL }, span(g.t, 1.7, 0.4), line);
+        p.murmur(x, 846., 20., if mercy { GOLD } else { CORAL }, span(g.t, 1.7, 0.4), line);
     }
 }
 /// The first parents of a hunter, oldest first.
@@ -399,18 +403,21 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
     if won {
         p.glyph(Icon::Dot, if run.mercy { 560. } else { 800. }, 150., 1100., 420., INK, 0.5);
         // What the wood has become stands behind them, and hunts nobody any more.
+        // A few of them, one of every kind before the second of any.
         let mut all: Vec<&Hunter> = run.wood.iter().collect();
-        all.sort_by_key(|h| (h.id * 37) % 101);
+        let mut kinds = [0; 8];
+        all.sort_by_cached_key(|h| { let k = &mut kinds[h.body as usize]; *k += 1; (*k, (h.id * 37) % 101) });
+        all.truncate(6);
         let n = all.len();
         for (i, h) in all.into_iter().enumerate() {
             // The middle is free for whoever made it.
             let side = if i * 2 < n { -1. } else { 1. };
-            let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 102. + side * 104.;
+            let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 188. + side * 118.;
             let (sheet, tall) = wear(h, p.art);
             let a = span(g.t, 1.2 + 0.08 * i as f32, 0.5);
             let y = 612. + (i % 2) as f32 * 40.;
             ground_shadow(p, x, y - 2., tall * 0.5, a);
-            let mut f = figure(sheet, x, y, tall * (0.9 + 0.12 * (i % 2) as f32), -side, g.now);
+            let mut f = figure(sheet, x, y, tall * (0.78 + 0.1 * (i % 2) as f32), -side, g.now);
             (f.fade, f.tint) = (a, 0xc4c8d8);
             dressed(p, &f, h, false);
         }

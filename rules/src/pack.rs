@@ -168,6 +168,10 @@ impl Hunter {
     pub fn stage(&self) -> usize {
         (self.age >= GROWN) as usize + (self.age >= OLD) as usize
     }
+    /// What it was not born with, in the order it came.
+    pub fn learned(&self) -> impl Iterator<Item = Gift> + use<> {
+        [self.gift, self.second].into_iter().flatten()
+    }
     /// Every trait it has, its body's first. The Hart is white: all it has, it has from you.
     pub fn gifts(&self) -> impl Iterator<Item = Gift> + use<> {
         [Some(self.body.gift()).filter(|_| self.body != Body::Hart), self.gift, self.second].into_iter().flatten()

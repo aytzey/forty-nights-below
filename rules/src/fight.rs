@@ -852,7 +852,10 @@ impl Fight {
     }
     pub(crate) fn daze(&mut self, id: u32, ev: &mut Vec<Event>) {
         // Nobody holds an Elder still: it would never get to do anything.
-        if self.great_hunt() && self.unit(id).is_some_and(|u| u.crowned && u.foe()) { return ev.push(Event::Glance(id, Way::Slam)) }
+        if self.great_hunt() && self.unit(id).is_some_and(|u| u.crowned && u.foe()) {
+            if !ev.iter().any(|e| matches!(e, Event::Hurt(Who::Unit(o), _) if *o == id)) { ev.push(Event::Glance(id, Way::Slam)) }
+            return;
+        }
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.up() && !u.dazed) else { return };
         (u.dazed, u.blow) = (true, None);
         ev.push(Event::Daze(id));

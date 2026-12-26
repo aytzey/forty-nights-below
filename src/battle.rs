@@ -5,7 +5,7 @@ use nights_rules::*;
 mod air;
 use air::*;
 mod hud;
-pub use hud::{END, bar, flames};
+pub use hud::{END, band, bar, flames};
 use hud::*;
 pub mod scene;
 mod worn;
@@ -91,6 +91,18 @@ fn tall(a: &Actor, art: &Art) -> f32 {
 fn proud(f: &Fight, u: &Unit) -> bool { matches!(f.board.goal, Goal::Elder | Goal::Hart) && u.foe() && u.crowned && u.reared < 2 }
 /// And at half its HP nothing hurts it at all.
 fn untouchable(f: &Fight, u: &Unit) -> bool { proud(f, u) && u.hp <= u.max_hp / 2 }
+/// One of yours right behind a great one steps to its side of the hex, and the great one to the other, so that they stay two bodies.
+fn apart(s: &Show, a: &Actor) -> f32 {
+    let stands = |o: &Actor| o.gone.is_none() && !o.down();
+    let (great, mine) = (a.heavy() && !a.friend, a.friend || a.hero());
+    if !stands(a) || !great && !mine { return 0. }
+    s.units.iter().chain([&s.hero]).filter(|o| stands(o) && if great { o.friend || o.hero() } else { o.heavy() && !o.friend }).map(|o| {
+        let d = if great { o.at - a.at } else { a.at - o.at };
+        // Only in the row behind, and never with a jump when somebody walks by.
+        let k = ((-d.y - 20.) / 50.).clamp(0., 1.) * ((170. + d.y) / 40.).clamp(0., 1.) * ((130. - d.x.abs()) / 40.).clamp(0., 1.);
+        (d.x / 30.).clamp(-1., 1.) * k * if great { -34. } else { 50. }
+    }).sum::<f32>().clamp(-50., 50.)
+}
 fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let (sheet, h) = (a.hunter.as_ref().map_or_else(|| hero_sheet(g.fight().unwrap().hero.class), |h| wear(h, art).0), tall(a, art));
     let phase = a.id() as f32 * 1.7;
@@ -111,7 +123,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let weak = alive && !a.hero() && a.hp * 10 <= a.max_hp * 3;
     Puppet {
         sheet, h, burn, fade, now: a.pose.frame(a.hero()), was: a.was.frame(a.hero()), mix: a.mix,
-        x: a.at.x + a.lunge.x + shiver, y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
+        x: a.at.x + a.lunge.x + shiver + g.show.as_ref().map_or(0., |s| apart(s, a)), y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
         lean: a.lunge.x * 0.0022 + if tense { 0.035 * a.face } else { 0. } + if a.dazed { (t * 5. + phase).sin() * 0.05 } else { 0. },
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
         tint: blend(WHITE, 0xff8a70, a.sting * 0.55),
@@ -127,7 +139,7 @@ fn shadow(p: &mut Canvas, a: &Actor, fig: &Puppet) {
     let wide = fig.h * if a.hero() { 0.5 } else { 0.68 };
     let k = 1. - (a.lift / 200.).min(0.5);
     let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).clamp(0., 1.));
-    p.pic("gen/glow", a.at.x + a.lunge.x * 0.6, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.8 * fade);
+    p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.8 * fade);
     if a.hunter.as_ref().is_some_and(|h| h.body == Body::Moth) { return }
     for q in p.joints(fig, if a.hero() { [9, 11, 9, 11] } else { [9, 11, 13, 15] }).into_iter().flatten() {
         // The more of it is in the air, the less it touches.
@@ -136,6 +148,20 @@ fn shadow(p: &mut Canvas, a: &Actor, fig: &Puppet) {
     }
 }
 
+/// Why place `i` of the bar does nothing to somebody.
+pub fn why(f: &Fight, i: usize, u: &Unit) -> &'static str {
+    let (k, far) = (f.skills()[i], u.at.dist(f.at));
+    match k.skill {
+        Skill::Tumble => "Click the hex you want to land on.",
+        _ if far > k.range() => "Out of reach.",
+        Skill::Shoot if far == 1 => "Too close. Step back first.",
+        Skill::Heave | Skill::Tongue if u.hunter.has(Gift::Shell) => "Nothing moves a shell.",
+        Skill::Heave => "There is no room behind you.",
+        Skill::Tongue if far == 1 => "It is beside you already.",
+        Skill::Tongue if f.board.sees(f.at, u.at) => "There is no room beside you.",
+        _ => "Something is in the way.",
+    }
+}
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let Some(s) = &g.show else { return };
     // While the night plays, the ground is still the one before it.
@@ -302,7 +328,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     stands.sort_by(|a, b| a.0.total_cmp(&b.0));
     // Nobody hides you or the one under the cursor: whoever stands before them lets you look through.
     let lead = s.units.iter().any(|a| a.heavy() && !a.down() && a.gone.is_none());
-    let seen: Vec<(Vec2, f32)> = s.units.iter().filter(|a| over == Some(a.hex)).chain([&s.hero]).filter(|a| !a.down() && a.gone.is_none()).map(|a| (a.at, tall(a, p.art))).collect();
+    let seen: Vec<(Vec2, f32)> = s.units.iter().filter(|a| over == Some(a.hex)).chain([&s.hero]).filter(|a| !a.down() && a.gone.is_none()).map(|a| (a.at + vec2(apart(s, a), 0.), tall(a, p.art))).collect();
     // A gust runs over trees and thorns from the left; stones do not care.
     let sway = |kind: &str, at: Vec2| if !kind.starts_with('t') { 0. } else {
         let t = g.now - at.x * 0.0025;
@@ -337,11 +363,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 if swapped(then, f, a.who) { fig.fade *= 0.15 }
                 if a.hero() && behind(then, f) { fig.fade *= 0.35 }
                 shadow(p, a, &fig);
-                if a.hero() && s.block > 0 { ward(p, a.at - vec2(0., a.lift), s.block, pulse) }
+                if a.hero() && s.block > 0 { ward(p, vec2(fig.x, a.at.y - a.lift), s.block, pulse) }
                 p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y).map(|&(at, h)| {
                     let k = far(at).1 * p.lens.1;
                     p.lie = Lie::Foot(at);
-                    (p.place(at.x, at.y + 24. - h * 0.66), vec2(64., h * 0.33) * k, 0.26.lerp(1., s.dusk))
+                    (p.place(at.x, at.y + 24. - h * 0.66), if a.heavy() { vec2(48., h * 0.3) } else { vec2(64., h * 0.33) } * k, 0.26.lerp(1., s.dusk))
                 }).collect();
                 p.lie = Lie::Foot(a.at);
                 let Some(h) = a.hunter.as_ref() else { fig.glow = (TEAL, 0.8); p.puppet(&fig); p.holes.clear(); continue };
@@ -353,10 +379,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     }
                     if over == Some(a.hex) && !a.down() { fig.glow = (if a.friend { TEAL } else if targets.contains(&a.hex) || foes.contains(&a.hex) { GOLD } else { BONE }, 1.) }
                     // Whom you can't aim at steps back while you aim.
-                    if aim.is_some() && !targets.contains(&a.hex) && over != Some(a.hex) { fig.fade *= 0.5 }
+                    if aim.is_some() && !targets.contains(&a.hex) && over != Some(a.hex) { (fig.grey, fig.tint) = (fig.grey.max(0.6), blend(fig.tint, 0x000000, 0.35)) }
                 }
                 dressed(p, &fig, h, a.crowned && a.gone.is_none());
-                if s.dusk < 0.5 && f.unit(a.id()).is_some_and(|u| untouchable(f, u)) { shell(p, a, fig.h, g.now) }
+                if s.dusk < 0.5 && f.unit(a.id()).is_some_and(|u| untouchable(f, u)) { shell(p, vec2(fig.x, a.at.y - a.lift), fig.h, g.now) }
                 p.holes.clear();
                 learned(p, s, a, &fig);
             }
@@ -483,16 +509,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let foe = f.unit_at(h);
         p.hot = match (aim, foe) {
             (Some(i), _) if targets.contains(&h) => Some(Cmd::Use(i, h)),
+            (Some(i), Some(u)) if i < BEAST && u.foe() => Some(Cmd::No(why(f, i, u))),
             (Some(i), _) => Some(Cmd::Aim(i)),
             (None, Some(u)) if u.friend => f.units.iter().filter(|u| u.friend).position(|o| o.id() == u.id()).map(|j| Cmd::Aim(BEAST + j)),
             (None, Some(_)) if foes.contains(&h) => Some(Cmd::Use(0, h)),
             (None, None) if f.sleeper() == Some(h) => Some(if foes.contains(&h) { Cmd::Use(0, h) } else { Cmd::No("Let it sleep, or come closer.") }),
-            (None, Some(u)) => Some(Cmd::No(match () {
-                _ if !f.ready(0) => "Not enough flames.",
-                _ if u.at.dist(f.at) > f.skills()[0].range() => "Out of reach.",
-                _ if u.at.dist(f.at) == 1 => "Too close. Step back first.",
-                _ => "Something is in the way.",
-            })),
+            (None, Some(u)) => Some(Cmd::No(if f.ready(0) { why(f, 0, u) } else { "Not enough flames." })),
             _ if reach.iter().any(|r| r.0 == h) => Some(Cmd::Walk(h)),
             _ if h == f.at || matches!(f.board.tile(h), Tile::Rock | Tile::Water | Tile::Pit) => None,
             _ => Some(Cmd::No(if f.route(h).is_none() { "No way there." } else { "Too far for this turn." })),
@@ -607,8 +629,8 @@ fn ward(p: &mut Canvas, at: Vec2, block: i32, pulse: f32) {
     p.glow(at.x, at.y - 40., 220. * k, TEAL, 0.24);
 }
 /// Nothing gets through to a great one that has not done its deed yet: gold light closes round it.
-fn shell(p: &mut Canvas, a: &Actor, h: f32, t: f32) {
-    let c = a.at - vec2(0., h * 0.33 + a.lift);
+fn shell(p: &mut Canvas, at: Vec2, h: f32, t: f32) {
+    let c = at - vec2(0., h * 0.33);
     let w = h * if h > 300. { 0.86 } else { 0.98 };
     p.glow(c.x, c.y, w * 1.25, 0xffd873, 0.1);
     p.shine("gen/wave", c, w, w * 0.92, 0., 0xffd873, 0.42 + 0.1 * (t * 2.6).sin());
@@ -947,6 +969,8 @@ struct Tag {
     /// Your shield, or the pride of a great one.
     block: i32,
     you: Option<usize>,
+    /// Over its owner's head, for when there is no room at the feet.
+    top: Option<Vec2>,
     big: f32,
 }
 impl Tag {
@@ -998,10 +1022,10 @@ fn part(all: &mut [Tag], bodies: &[(Vec2, f32, f32)]) {
         for (t, h) in all.iter_mut().zip(&home) { t.at.x = t.at.x.clamp(h.x - 52., h.x + 52.).clamp(t.wide() * 0.5 + 10., 1590. - t.wide() * 0.5) }
     }
 }
-/// A trait as a thing you can hold, without a box.
+/// A trait, as it looks on every page.
 pub fn sign(p: &mut Canvas, g: Gift, x: f32, y: f32, s: f32, a: f32) {
-    let x0 = g as usize as f32 * 384.;
-    p.stamp("ui/parts", Some(Rect::new(x0 + 2., 2., x0 + 382., 382.)), x, y, s * 1.12, s * 1.12, 0., WHITE, a);
+    p.pic("gen/glow", x, y, s * 1.7, s * 1.5, 0x05090d, 0.55 * a);
+    p.pic(&format!("icons/{}", gift_icon(g)), x, y, s * 1.14, s * 1.14, WHITE, a);
 }
 /// One number at everybody's feet, and over the heads only what helps you to choose: who takes double, who takes nothing, and what the wood learns from a death.
 #[expect(clippy::too_many_arguments)]
@@ -1010,23 +1034,24 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
     let then = plan.map_or(f, |p| &p.after);
     let foot = |at: Vec2| far(at + vec2(0., 47.)).0;
     let you = Some(f.hero.class as usize);
-    let place = |a: &Actor| if now && swapped(then, f, a.who) { spot(then.unit(a.id()).map_or(f.at, |u| u.at)) } else { a.at };
+    let place = |a: &Actor| if now && swapped(then, f, a.who) { spot(then.unit(a.id()).map_or(f.at, |u| u.at)) } else { a.at + vec2(apart(s, a), 0.) };
+    let dies = |id: u32| omen.dies.iter().any(|d| d.0 == id);
     let mut tags = vec![];
     if let Some(n) = next {
         for u in n.units.iter().filter(|u| u.up()) {
-            tags.push(Tag { at: foot(spot(u.at)), hp: u.hp, to: u.hp, rim: if u.crowned { GOLD } else if u.friend { TEAL } else { 0xc8402a }, loss: GOLD, gifts: vec![], sick: u.poison > 0, block: untouchable(n, u) as i32, you: None, big: 1. });
+            tags.push(Tag { at: foot(spot(u.at)), hp: u.hp, to: u.hp, rim: if u.crowned { GOLD } else if u.friend { TEAL } else { 0xc8402a }, loss: GOLD, gifts: vec![], sick: u.poison > 0, block: untouchable(n, u) as i32, you: None, top: None, big: 1. });
         }
-        tags.push(Tag { at: foot(spot(n.at)), hp: n.hero.hp, to: n.hero.hp, rim: TEAL, loss: CORAL, gifts: vec![], sick: n.poison > 0, block: 0, you, big: 1.08 });
+        tags.push(Tag { at: foot(spot(n.at)), hp: n.hero.hp, to: n.hero.hp, rim: TEAL, loss: CORAL, gifts: vec![], sick: n.poison > 0, block: 0, you, top: None, big: 1.08 });
         part(&mut tags, &[]);
         return tags.iter().for_each(|t| t.draw(p));
     }
     for a in s.units.iter().filter(|a| a.gone.is_none() && !a.down() && !s.aside(a)) {
         let (u, here) = (then.unit(a.id()), f.unit(a.id()));
         tags.push(Tag {
-            at: foot(place(a)), hp: a.hp, to: if now { (u.map_or(0, |u| u.hp) - omen.hurt.get(&a.id()).copied().unwrap_or(0)).max(0) } else { a.hp },
+            at: foot(place(a)), hp: a.hp, to: if !now { a.hp } else if dies(a.id()) { 0 } else { (u.map_or(0, |u| u.hp) - omen.hurt.get(&a.id()).copied().unwrap_or(0)).max(0) },
             rim: if a.crowned { GOLD } else if a.friend { TEAL } else { 0xc8402a }, loss: if a.friend { CORAL } else { GOLD },
-            gifts: a.hunter.iter().flat_map(|h| h.gifts().skip(1)).filter(|_| !a.friend).collect(), sick: here.is_some_and(|u| u.poison > 0),
-            block: here.is_some_and(|u| untouchable(f, u)) as i32, you: None, big: if a.heavy() { 1.22 } else { 1. },
+            gifts: a.hunter.iter().flat_map(|h| h.learned()).filter(|_| !a.friend).collect(), sick: here.is_some_and(|u| u.poison > 0),
+            block: here.is_some_and(|u| untouchable(f, u)) as i32, you: None, top: Some(head(p, a) - vec2(0., 18.)), big: if a.heavy() { 1.22 } else { 1. },
         });
         if a.dazed {
             let c = head(p, a);
@@ -1034,14 +1059,19 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
             p.glyph(Icon::Sleep, c.x, c.y - 14. + (g.now * 3.).sin() * 2., 32., 32., 0xe8d8ff, 1.);
         }
     }
-    let hero = plan.filter(|p| p.after.at != f.at).map_or(s.hero.at, |p| spot(p.after.at));
+    let hero = plan.filter(|p| p.after.at != f.at).map_or(s.hero.at + vec2(apart(s, &s.hero), 0.), |p| spot(p.after.at));
     let kept = if !now { s.hero.hp } else if omen.dead { 0 } else { s.hero.hp - omen.loss };
     if !s.hero.down() && !s.aside(&s.hero) {
         let block = if now { then.block } else { s.block };
-        tags.push(Tag { at: foot(hero), hp: s.hero.hp, to: kept.min(s.hero.max_hp), rim: TEAL, loss: CORAL, gifts: vec![], sick: s.dusk < 0.5 && f.poison > 0, block, you, big: 1.08 });
+        tags.push(Tag { at: foot(hero), hp: s.hero.hp, to: kept.min(s.hero.max_hp), rim: TEAL, loss: CORAL, gifts: vec![], sick: s.dusk < 0.5 && f.poison > 0, block, you, top: None, big: 1.08 });
     }
     let bodies: Vec<(Vec2, f32, f32)> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).map(|a| { let (at, k) = far(place(a)); (at, tall(a, p.art) * 0.24 * k, tall(a, p.art) * 0.5 * k) }).chain([(far(hero).0, 30., 180. * far(hero).1)]).collect();
     part(&mut tags, &bodies);
+    // Nobody's number lies on you.
+    let (you, k) = far(hero);
+    for t in tags.iter_mut().filter(|t| t.you.is_none() && !s.hero.down()) {
+        if (t.at.x - you.x).abs() < t.wide() * 0.5 + 24. * k && (you.y - 165. * k..you.y + 8.).contains(&t.at.y) && let Some(top) = t.top { t.at = top }
+    }
     // Yours last, so that nothing lies on it.
     for t in &tags { t.draw(p) }
     if !now { return }
@@ -1061,17 +1091,24 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
             p.glyph(Icon::Shield, c.x - 86., c.y, 34., 34., GOLD, 1.);
             p.cap(c.x + 16., c.y - 1., 21., BONE, "Nothing hurts it");
         } else {
-            pill(p, c, 82., 40., 0x8b979b);
-            crate::night::emblem(p, w, c.x - 20., c.y, 38., 0.6);
-            p.glyph(Icon::Shield, c.x + 21., c.y, 34., 34., 0xc3ccce, 1.);
+            // It holds off the blow. But perhaps the fire on it does something, and perhaps nothing does.
+            let fire = w != Way::Fire && f.skills()[slot.unwrap()].has(Gift::Ember) && f.unit(id).is_some_and(|u| u.hunter.takes(Way::Fire) > 0 && !f.burning(u.at));
+            let end = |f: &Fight, o: &Omen| f.unit(id).map(|u| (u.hp - o.hurt.get(&id).copied().unwrap_or(0), u.at, u.dazed, o.dies.iter().any(|d| d.0 == id)));
+            let idle = plan.is_some_and(|p| end(&p.after, &p.omen) == end(f, &g.omen));
+            let half = if idle { 92. } else if fire { 64. } else { 41. };
+            pill(p, c, half * 2., 40., 0x8b979b);
+            crate::night::emblem(p, w, c.x - half + 21., c.y, 38., 0.6);
+            p.glyph(Icon::Shield, c.x - half + 62., c.y, 34., 34., 0xc3ccce, 1.);
+            if idle { p.cap(c.x + 38., c.y - 1., 21., BONE, "No effect") } else if fire { crate::night::emblem(p, Way::Fire, c.x + half - 21., c.y, 38., 1.) }
         }
     }
     // Every death is a lesson: how it dies, and what its place will be born with.
-    let by_you = then.dead.iter().skip(f.dead.len()).map(|d| (d.0.id, d.1));
-    for (id, w) in by_you.chain(omen.dies.iter().copied()) {
-        let Some(a) = actor(id) else { continue };
+    let by_you: Vec<_> = then.dead.iter().skip(f.dead.len()).map(|d| (d.0.id, d.1)).collect();
+    // Many deaths at once are skulls at their feet, and the cursor asks for the lesson.
+    let few = omen.dies.len() < 3;
+    for (id, w, told) in by_you.into_iter().map(|d| (d.0, d.1, true)).chain(omen.dies.iter().map(|d| (d.0, d.1, false))) {
+        let Some(a) = actor(id).filter(|a| told || few || over == Some(a.hex)) else { continue };
         // What your click does is said in words.
-        let told = slot.is_some() || over == Some(a.hex);
         let c = head(p, a) + far(place(a)).0 - far(a.at).0 - vec2(0., if slot.is_some() { 68. } else { 24. });
         let (c, half) = (vec2(c.x, c.y.max(60.)), if told { 88. } else { 52. });
         pill(p, c, half * 2. + 4., 44., 0xc79a50);

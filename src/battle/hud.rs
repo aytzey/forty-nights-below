@@ -70,15 +70,22 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
     if !f.coming.is_empty() && s.over.is_none() {
         let x = if s.turn <= f.night { 66. + f.night as f32 * 30. } else { 404. };
         // Quiet as long as there is time, and loud when you can see where they come.
-        let (n, now) = (f.coming.len(), WAVE <= f.turn);
-        let c = if now { 0xffc478 } else { MILK };
-        if now { pill(p, vec2(x + 144., 83.), 326., 36., 0xffb45a) }
+        let (n, wait) = (f.tracks.len(), f.coming.len());
+        let c = if n > 0 { 0xffc478 } else { MILK };
+        if n > 0 { pill(p, vec2(x + 144., 83.), 326., 36., 0xffb45a) }
         p.glyph(Icon::Claw, x, 82., 28., 24., c, 0.9);
-        p.left(x + 22., 82., 21., c, match WAVE - f.turn { 1 => format!("{n} more in 1 turn"), t if t > 0 => format!("{n} more in {t} turns"), _ => format!("{n} more when this turn ends") });
+        p.left(x + 22., 82., 21., c, match WAVE - f.turn {
+            _ if n > 0 => format!("{n} more when this turn ends"),
+            1 => "More come in 1 turn".into(),
+            t if t > 0 => format!("More come in {t} turns"),
+            _ => format!("{wait} still in the wood"),
+        });
         if p.inside(x + 144., 82., 326., 36.) {
             // Then you see them all.
-            if now { p.lie = Lie::Ground; for (&h, who) in f.tracks.iter().zip(f.coming.iter().rev()) { comer(p, who, h, 0.85, s) } p.lie = Lie::Page }
-            p.tip = Some(("Still in the wood".into(), if now { "They step out on their tracks." } else { "They come out all at once. The turn before, you see their tracks." }.into()));
+            p.lie = Lie::Ground;
+            for (&h, who) in f.tracks.iter().zip(f.coming.iter().rev()) { comer(p, who, h, 0.85, s) }
+            p.lie = Lie::Page;
+            p.tip = Some(("Still in the wood".into(), format!("{}. They step out when there is room, never more than {CROWD} at once. The turn before, you see their tracks.", crate::night::count(wait))));
         }
     }
     p.small(1552., 42., Icon::Menu, Cmd::Open(Menu::Pause), "Menu");
@@ -111,13 +118,20 @@ fn you(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         x += 34.;
     }
     let part = |n: i32| n.max(0) as f32 / max as f32;
-    p.bar(260., 864., 252., 14., part(hp.max(kept)), if play { part(hp) } else { s.hero.lag / max as f32 }, 0xd8483c);
+    p.bar(260., 864., 252., 14., part(hp), if play { part(hp) } else { s.hero.lag / max as f32 }, 0xd8483c);
     if kept < hp {
         // What the turn will take is still yours, but dark.
         let (from, to) = (134. + 252. * part(kept), 134. + 252. * part(hp));
         p.rect((from + to) * 0.5, 864., to - from, 14., 0x5c1714, 1.);
         let mut x = from + 5.;
         while x < to - 2. { p.line(vec2(x - 3., 870.), vec2(x + 3., 858.), 2.5, 0xb03a30, 0.9); x += 9. }
+    }
+    if kept > hp {
+        // What the turn will give is not yours yet.
+        let (from, to) = (134. + 252. * part(hp), 134. + 252. * part(kept));
+        p.rect((from + to) * 0.5, 864., to - from, 14., 0x1d3f1c, 1.);
+        let mut x = from + 5.;
+        while x < to - 2. { p.line(vec2(x - 3., 870.), vec2(x + 3., 858.), 2.5, 0x7fc96a, 0.9); x += 9. }
     }
     // How far the next level is.
     let (need, burst) = (hero.need() as f32, (1. - s.ripe / 0.8).max(0.));
@@ -165,6 +179,8 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         let over = play && p.hit(x, Y, w + 8., w + 8., Cmd::Aim(i));
         let beast = beast(f, i).filter(|_| !tool);
         let ready = match beast {
+            // While they strike, nothing is yours to use.
+            _ if !play && !s.mine() => false,
             _ if tool => play,
             Some(u) => !u.sent && !u.dazed && s.ap >= f.call(),
             None => s.rest.get(i).copied().unwrap_or(0) == 0 && f.cost(i) <= s.ap,
@@ -188,7 +204,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             let (sheet, size) = wear(&u.hunter, p.art);
             let fig = Puppet { sheet, x, y: y + w * 0.36, h: size * w * 0.0066, face: 1., grey: if ready { 0. } else { 0.8 }, tint: if ready { WHITE } else { 0x7a858c }, t: g.now + x, breath: (g.now * 2.2 + x).sin() * 0.025, ..default() };
             dressed(p, &fig, &u.hunter, false);
-            tip = (format!("{}, your {}", u.hunter.name, u.hunter.body.name().to_lowercase()), "For one flame it goes where you point and marks its best blow for the end of the turn. It never aims at you.".into());
+            tip = (format!("{}, your {}", u.hunter.name, u.hunter.body.name().to_lowercase()), format!("{} HP, bites for {}, {}.\n{} where you point and marks its best blow for the end of the turn. It never aims at you.", u.hp, u.hunter.bite(), crate::village::steps(&u.hunter), if f.call() > 0 { "For one flame it goes" } else { "It goes" }));
         } else {
             p.pic(&format!("icons/{}", skill_icon(skills[i].skill)), x, y, w - 4., w - 4., dim, 1.);
             tip = (skills[i].skill.name().into(), describe(f, i));
@@ -196,7 +212,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         p.pic("ui/slot", x, y, w * 1.18, w * 1.18, slot, 1.);
         let k = w / 74.;
         if !tool {
-            let cost = if beast.is_some() { 1 } else { f.cost(i) };
+            let cost = if beast.is_some() { f.call() } else { f.cost(i) };
             for c in 0..cost { p.pic("ui/gem", x + (c as f32 - (cost - 1) as f32 * 0.5) * 20. * k, y + 38. * k, 24. * k, 24. * k, if ready { WHITE } else { 0x8a8a8a }, 1.) }
         }
         if !tool && beast.is_none() {
@@ -330,9 +346,9 @@ fn victims(then: &Fight, id: u32) -> (Option<String>, Option<String>, bool) {
 fn intent(f: &Fight, then: &Fight, omen: &Omen, u: &Unit) -> (String, u32) {
     if f.unit(u.id()).is_none() { return ("It steps out of the wood here when this turn ends.".into(), 0xffb45a) }
     if then.unit(u.id()).is_none_or(|u| u.hp <= 0) { return ("This brings it down.".into(), GOLD) }
-    if !u.dazed && then.unit(u.id()).is_some_and(|t| t.dazed) { return ("This stuns it. It does nothing tonight.".into(), GOLD) }
+    if !u.dazed && then.unit(u.id()).is_some_and(|t| t.dazed) { return ("This stuns it. It does nothing this turn.".into(), GOLD) }
     let Some(b) = u.blow.filter(|_| !u.dazed) else {
-        return (if u.dazed { "Stunned. It does nothing tonight." } else { "It only watches tonight." }.into(), GRAY);
+        return (if u.dazed { "Stunned. It does nothing this turn." } else { "It only watches this turn." }.into(), GRAY);
     };
     let n = f.force(u, b);
     let what = match b.skill {
@@ -341,7 +357,7 @@ fn intent(f: &Fight, then: &Fight, omen: &Omen, u: &Unit) -> (String, u32) {
         None => format!("Bites for {n}"),
         Some(Skill::Pounce) => format!("Leaps and lands for {n}"),
         Some(Skill::Quake) => format!("Shakes the ground around it for {n}"),
-        Some(Skill::Dust) => "Blows dust, and whoever it hits is stunned".into(),
+        Some(Skill::Dust) => "Blows dust. A beast is stunned, you lose a flame".into(),
         Some(Skill::Charge) => format!("Charges down the line for {n}"),
         Some(Skill::Tongue) => "Drags somebody in with its tongue".into(),
         Some(Skill::Blaze) => format!("Sets the line on fire for {n}"),
@@ -350,7 +366,7 @@ fn intent(f: &Fight, then: &Fight, omen: &Omen, u: &Unit) -> (String, u32) {
     match (omen.blows.get(&u.id()), victims(then, u.id())) {
         (Some(0), _) if !u.friend => (format!("{what}. {} takes it.", guard(then)), TEAL),
         (Some(n), _) if !u.friend => (format!("{what}. You lose {n} HP."), CORAL),
-        _ if omen.dies.iter().any(|d| d.0 == u.id()) => ("It falls before the night is over.".into(), GOLD),
+        _ if omen.dies.iter().any(|d| d.0 == u.id()) => ("It falls before the turn is over.".into(), GOLD),
         (_, (Some(friend), ..)) if !u.friend => (format!("{what}. It hits {friend}."), CORAL),
         (_, (_, Some(kin), _)) => (format!("{what}. It hits {kin}."), GOLD),
         (_, (.., true)) => (format!("{what}. It breaks the stone."), GOLD),
@@ -404,7 +420,7 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
     for (i, l) in does.iter().enumerate() { p.left(left, y + 25. + 25. * i as f32, 20., c, l) }
 }
 /// A dark ribbon across the page with soft edges, for words that count.
-pub(super) fn band(p: &mut Canvas, y: f32, h: f32, a: f32) {
+pub fn band(p: &mut Canvas, y: f32, h: f32, a: f32) {
     // Twice, because one soft shade leaves too much of the picture.
     for _ in 0..2 { p.pic("gen/glow", 800., y, 6000., h * 3.6, INK, a) }
 }

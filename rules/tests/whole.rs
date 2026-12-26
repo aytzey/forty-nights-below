@@ -136,8 +136,8 @@ fn answers(all: &[Trip], c: Class, g: Gift) -> f32 {
 fn the_wood_answers() {
     let human = many(96, Bot::Human, Rules::default(), HUNTS, None);
     let still = many(48, Bot::Human, Rules { still: true, ..Default::default() }, HUNTS, None);
-    let open = many(36, Bot::Think, Rules { rash: true, ..Default::default() }, 12, None);
-    let habit = many(36, Bot::Habit, Rules::default(), 12, None);
+    let open = many(144, Bot::Think, Rules { rash: true, ..Default::default() }, 12, None);
+    let habit = many(144, Bot::Habit, Rules::default(), 12, None);
     for c in CLASSES {
         let won = |all: &[Trip]| 100 * of(all, c).filter(|t| t.won).count() / of(all, c).count();
         let own = Known::plain(c.kit()[0]).way().gift();

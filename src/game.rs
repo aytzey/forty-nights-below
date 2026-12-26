@@ -522,7 +522,13 @@ impl Game {
                 }
                 let spots = f.targets(i);
                 match s {
-                    _ if spots.is_empty() => self.refuse(if s == Skill::Heave { "Nobody beside you has room behind you." } else { "Nobody in reach." }),
+                    _ if spots.is_empty() => {
+                        // Somebody is near enough, but something else is wrong.
+                        let k = f.skills()[i];
+                        let near = f.units.iter().filter(|u| u.up() && (u.foe() || s == Skill::Heave) && u.at.dist(f.at) <= k.range()).min_by_key(|u| (u.hunter.has(Gift::Shell), u.at.dist(f.at) == 1 && s != Skill::Heave));
+                        let why = near.map_or(if k.range() == 1 { "Nobody is beside you." } else { "Nobody in reach." }, |u| battle::why(f, i, u));
+                        self.refuse(why)
+                    }
                     Skill::Quake => self.act(Act::Use(i, spots[0])),
                     _ => self.aim = toggle,
                 }
@@ -718,7 +724,7 @@ impl Game {
 fn cast(run: &Run, art: &Art) -> Vec<String> {
     let all: Vec<&Hunter> = match &run.stage {
         Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.coming).chain(&f.cub).collect(),
-        Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).chain(run.beasts.iter().map(|b| &b.0)).collect(),
+        Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).chain(&run.killer).chain(run.beasts.iter().map(|b| &b.0)).collect(),
         _ => run.wood.iter().chain(run.beasts.iter().map(|b| &b.0)).chain(&run.camp.den).collect(),
     };
     // Those who are in no pack any more.
@@ -895,7 +901,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         g.early = (t < 0.4).then_some((p, end, t + dt));
         if g.idle() && (end || p.distance(at) < 12. && hot.is_some()) {
             // A turn that hurts ends only when you have seen it.
-            click = click.or(if end { (g.omen.loss < 1 && !g.omen.dead).then_some(Cmd::End) } else { hot.filter(|c| matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::Aim(_))) });
+            click = click.or(if end { (g.omen.loss < 1 && !g.omen.dead).then_some(Cmd::End) } else { hot.filter(|c| matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::Aim(_)) || *c == Cmd::End && g.omen.loss < 1 && !g.omen.dead) });
             g.early = None;
         }
     }

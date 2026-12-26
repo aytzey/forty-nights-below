@@ -31,7 +31,7 @@ fn trunk(b: Body) -> f32 {
 /// What it has learned that its painted sheet does not show. The White Hart stays white: its page and its card tell.
 fn hidden(sheet: &str, h: &Hunter) -> impl Iterator<Item = Gift> {
     let sheet = sheet.to_string();
-    h.gifts().skip(1).filter(|_| h.body != Body::Hart).filter(move |&g| !sheet.ends_with(gift_icon(g)))
+    h.learned().filter(|_| h.body != Body::Hart).filter(move |&g| !sheet.ends_with(gift_icon(g)))
 }
 fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
     let (from, to, share, along, up, size, turn, behind) = pin(b, g);
@@ -54,7 +54,7 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, h: &Hunter, crowned: bool) {
     for x in parts.iter().filter(|x| !x.1) { p.puppet(&x.0) }
     // The Hart wears its lessons in its antlers, small as fruit, and they turn with its head.
     if h.body == Body::Hart && let Some([neck, nose]) = p.joints(f, [NECK, NOSE]) {
-        let (side, lessons) = (if f.face < 0. { -1. } else { 1. }, h.gifts().skip(1).collect::<Vec<_>>());
+        let (side, lessons) = (if f.face < 0. { -1. } else { 1. }, h.learned().collect::<Vec<_>>());
         let brow = ((nose - neck) * vec2(side, 1.)).normalize_or(Vec2::X);
         for (i, at) in [(-0.3, 0.2), (-0.36, 0.05), (-0.26, -0.07), (-0.14, -0.13), (-0.01, -0.17), (0.09, -0.13)].into_iter().enumerate() {
             let Some(&g) = lessons.get(i * lessons.len() / 6) else { break };

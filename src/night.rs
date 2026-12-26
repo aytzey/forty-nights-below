@@ -123,7 +123,7 @@ fn answer(g: Gift, born: &[&Birth]) -> String {
 /// What the answer means for you, and what a single child has from its mother.
 fn known(g: Gift, born: &[&Birth]) -> String {
     let [b] = born else { return g.text().into() };
-    let hers = b.cub.gifts().skip(1).find(|&q| q != g).filter(|_| b.mother.is_some());
+    let hers = b.cub.learned().find(|&q| q != g).filter(|_| b.mother.is_some());
     let hers = hers.map_or(String::new(), |q| format!("It has her {} too. ", ["swift legs", "shell", "wings", "tusks", "venom", "fire"][q as usize]));
     hers + if g == b.cub.body.gift() && b.mother.is_some() { "It knew that before it was born, so it comes grown." } else { g.text() }
 }
@@ -408,7 +408,7 @@ fn learn(p: &mut Canvas, g: &Game, w: Way, born: &[&Birth], t: f32, say: &mut Wo
         }
         // Its name, the new answer, and hers, which comes over from her plate.
         let (new, a) = (w.gift(), span(t, STAND, 0.15));
-        let hers = cub.gifts().skip(1).find(|&q| q != new).filter(|_| mum.is_some());
+        let hers = cub.learned().find(|&q| q != new).filter(|_| mum.is_some());
         let (pop, fly) = (span(t, STAND, 0.12) + 0.8 * (span(t, STAND, 0.1) - span(t, STAND + 0.1, 0.2)), ease((t - STAND - 0.1) / 0.4));
         let mut s = Plate { at: p.place(to.x, to.y + 28.).min(vec2(9999., 728.)), c: BONE, a, name: cub.name.clone(), gifts: vec![(new, pop)] };
         if let Some(q) = hers {
@@ -601,7 +601,7 @@ fn grow(p: &mut Canvas, g: &Game, them: &[&(Hunter, Hunter)], t: f32) {
 /// You lie there, and whoever did it stands over you and grows.
 fn fell(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32, say: &mut Words) {
     let at = vec2(1010., 664.);
-    if let Some((was, now)) = run.killer.as_ref().and_then(|k| d.grown.iter().find(|x| x.0.id == k.id)) {
+    if let Some((was, now)) = run.killer.as_ref().and_then(|k| Some((k, &d.grown.iter().find(|x| x.0.id == k.id)?.1))) {
         let bloom = t - BLOOM;
         let whole = deep(at.y) * BIG * 1.4;
         let [old, new] = [was, now].map(|h| wear(h, p.art)).map(|(s, h)| (s, h * whole));

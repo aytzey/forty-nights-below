@@ -125,6 +125,7 @@ impl Skill {
     pub fn rest(self) -> i32 {
         match self {
             Skill::Shoot | Skill::Hammer | Skill::Heave | Skill::Moonfire | Skill::Switch => 0,
+            Skill::Tumble => 1,
             Skill::Quake | Skill::Dust => 3,
             _ => 2,
         }
@@ -161,13 +162,13 @@ impl Skill {
     pub fn text(self) -> &'static str {
         [
             "Pushes 1 hex. Not at whoever is beside you.",
-            "Leap 2 hexes. Your knife hits whoever you leap over.",
+            "Leap. Your knife hits whoever you leap over.",
             "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
             "Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too.",
             "Trade places with a beast. It lands with a slam.",
             "Leap over a beast and strike it.",
-            "Hits and pushes everyone around you.",
+            "Hits and pushes everyone in reach.",
             "Stuns a beast: it loses its blow.",
             "Rush a straight line and push 2 hexes.",
             "Drag a beast to your side. It loses its blow.",

@@ -56,8 +56,13 @@ fn amber(p: &mut Canvas, x: f32, y: f32, s: f32, c: u32, n: impl ToString) {
 }
 /// How much amber you have.
 fn purse(p: &mut Canvas, run: &Run) {
-    p.pic("gen/glow", 104., 44., 300., 130., 0x04090d, 0.85);
+    p.pic("gen/glow", 150., 44., 480., 130., 0x04090d, 0.85);
     amber(p, 66., 44., 28., BONE, run.camp.amber);
+    // How you are. What you buy, and where you go, hangs on it.
+    let (hp, max) = (run.hero.hp, run.hero.max_hp);
+    p.pic("ui/heart", 170., 44., 30., 27., WHITE, 1.);
+    say(p, 192., 43., 28., if hp * 3 <= max { CORAL } else { BONE }, -1, hp);
+    say(p, 192. + if hp > 9 { 38. } else { 22. }, 46., 18., MILK, -1, format!("of {max}"));
 }
 /// Plain words that stay sharp on a painting.
 fn say(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, align: i8, v: impl ToString) {
@@ -301,8 +306,10 @@ pub fn roads(p: &mut Canvas, g: &Game) {
     p.backdrop("fields/wood", 0., 0xd4dae6);
     p.vignette(0.55);
     trail(p, run, 34.);
+    purse(p, run);
     let mut marked = None;
     if let [r] = &run.roads[..] { single(p, g, run, r) } else {
+        band(p, 86., 34., 0.55);
         p.whisper(800., 86., 38., BONE, 1., format!("Night {}. Where will you hunt?", run.night()));
         for (i, r) in run.roads.iter().enumerate() {
             let x = 800. + (i as f32 - (run.roads.len() - 1) as f32 * 0.5) * 508.;
@@ -366,7 +373,7 @@ fn card(p: &mut Canvas, g: &Game, run: &Run, r: &Road, i: usize, x: f32) -> bool
     let (name, text) = worth(run, prize);
     say(p, words, foot + 92., 21., GOLD, -1, name);
     if let Prize::Cub(h) = prize { gives(p, run, lends(h), words + 14., foot + 121., 26.); say(p, words + 74., foot + 121., 16., MILK, -1, lends(h).graft()) }
-    else { say(p, words, foot + 119., 16., MILK, -1, &text) }
+    else if text.len() < 46 { say(p, words, foot + 119., 16., MILK, -1, &text) } else { tell(p, words, foot + 114., 16., MILK, -1, 44, &text); }
     p.key(x + W * 0.5 - 20., foot + 126., &(i + 1).to_string());
     over
 }
@@ -466,7 +473,12 @@ pub fn drift(run: &Run, pack: &[&Hunter]) -> Option<Drift> {
     // Who does it: a skill of yours, the fire on it, or whoever walks with you.
     let own = |w: Way| bar.iter().find(|k| k.way() == w && (k.damage() > 0 || w == Way::Slam)).map(|k| format!("Your {}", k.skill.name())).or_else(|| (w == Way::Fire && bar.iter().any(|k| k.has(Gift::Ember))).then(|| "Your fire".into()));
     let of = |w: Way, much: i32| pack.iter().filter(|h| h.takes(w) == much).count();
-    let hard = WAYS.into_iter().filter_map(|w| Some((of(w, 0), w, own(w)?))).filter(|x| x.0 > 0).max_by_key(|x| (x.0, Reverse(x.1))).map(|(k, w, who)| (w, format!("{who} can't hurt {}", some(k, "any of them"))));
+    // The worst first: whom nothing of yours hurts. Then your own attack, and then whatever fails most often.
+    let (first, bite) = (bar[0].way(), beast.map(|_| Way::Kin));
+    let lost = pack.iter().filter(|h| WAYS.into_iter().filter(|&w| own(w).is_some() || bite == Some(w)).all(|w| h.takes(w) == 0)).count();
+    let hard = if lost > 0 { Some((first, format!("Nothing of yours hurts {}", some(lost, "any of them")))) } else {
+        WAYS.into_iter().filter_map(|w| Some((of(w, 0), w, own(w)?))).filter(|x| x.0 > 0).max_by_key(|x| (x.1 == first, x.0, Reverse(x.1))).map(|(k, w, who)| (w, format!("{who} can't hurt {}", some(k, "any of them"))))
+    };
     let soft = WAYS.into_iter().filter_map(|w| {
         // Whoever your push moves can meet a rock, and your beast can always bite.
         let (much, who) = match (own(w), beast) {
@@ -552,6 +564,7 @@ pub fn den(p: &mut Canvas, g: &Game) {
     p.hour = Some(Light { room: vec3(1., 0.97, 0.94), lamps: vec![(vec2(350., 215.), 1100., 0.7, 0xffb45a), (vec2(1366., 215.), 800., 0.5, 0xffb45a)], sky: -999., ..default() });
     p.vignette(0.4);
     p.glyph(Icon::ShadeBottom, 800., 730., 5000., 380., 0x0a0c0c, 0.92);
+    band(p, 66., 34., 0.55);
     p.whisper(800., 66., 40., BONE, 1., "Who walks with you tonight?");
     ground_shadow(p, 236., 684., 200., 1.);
     p.puppet(&figure(hero_sheet(run.hero.class), 236., 692., 440., 1., g.now));
@@ -582,6 +595,8 @@ pub fn den(p: &mut Canvas, g: &Game) {
     for (i, h) in run.camp.den.iter().enumerate() { beast(p, g, run, h, left + (i as f32 + 0.5) * room, 690. - (i % 2) as f32 * 26., room, false) }
     back(p);
 }
+/// How far it goes in a turn.
+pub fn steps(h: &Hunter) -> String { match h.speed() { 1 => "1 step".into(), n => format!("{n} steps") } }
 /// One of yours, and what your attack gets from it. A click on it is a hand on its head.
 #[expect(clippy::too_many_arguments)]
 fn beast(p: &mut Canvas, g: &Game, run: &Run, h: &Hunter, x: f32, y: f32, room: f32, mine: bool) {
@@ -605,15 +620,16 @@ fn beast(p: &mut Canvas, g: &Game, run: &Run, h: &Hunter, x: f32, y: f32, room: 
     }
     if over { say(p, 800., 116., 21., GOLD, 0, format!("{}, {}.{}", h.name, title(h).to_lowercase(), if h.minas() { " It was Mina's." } else { "" })) }
     let (attack, gift) = (run.hero.class.kit()[0], lends(h));
-    say(p, x, 732., 23., if mine { TEAL } else { BONE }, 0, &h.name);
+    say(p, x, 726., 23., if mine { TEAL } else { BONE }, 0, &h.name);
+    say(p, x, 749., 16., MILK, 0, format!("{} HP, bites for {}, {}", h.max_hp(), h.bite(), steps(h)));
     // Your attack with its trait on it.
-    gives(p, run, gift, x - 32., 772., 45.);
+    gives(p, run, gift, x - 30., 782., 42.);
     let (text, c) = match gift {
         g if run.hero.worn[Slot::Hand as usize].is_some_and(|i| i.gift == g) => ("Your gloves do that already".to_string(), GRAY),
         Gift::Shell if attack.push() == 0 => (format!("Nothing. {} pushes nobody", attack.name()), GRAY),
         g => (g.graft().into(), GOLD),
     };
-    tell(p, x, 812., 17., c, 0, (room / 8.4) as usize, &text);
+    tell(p, x, 817., 17., c, 0, (room / 8.4) as usize, &text);
     if !mine { p.button(x, 868., room.min(190.) - 6., 46., "Take along", Cmd::Take(h.id), true); }
 }
 
@@ -712,8 +728,8 @@ pub fn forge(p: &mut Canvas, g: &Game) {
         }
     }
     // You, with everything you wear.
-    ground_shadow(p, 1402., 624., 190., 1.);
-    p.puppet(&figure(hero_sheet(run.hero.class), 1396., 632., 460., 1., g.now));
+    ground_shadow(p, 1402., 690., 240., 1.);
+    p.puppet(&figure(hero_sheet(run.hero.class), 1396., 698., 470., 1., g.now));
     for s in 0..3 {
         let (x, y) = (1524., all(s));
         let new = made.filter(|m| m.0.slot as usize == s && m.1 < LANDS_AT);
@@ -805,10 +821,10 @@ mod tests {
         assert_eq!((d.gift, d.now.as_str()), (Gift::Swift, "All three are swift"));
         assert_eq!(d.soft.unwrap(), (Way::Strike, "Your Hammer hurts two of them double".to_string()));
         assert_eq!(d.hard.unwrap(), (Way::Strike, "Your Hammer can't hurt one of them".to_string()));
-        // Her bow is useless here, but not the knife she leaps with.
+        // Her knife still helps against two of them, and nothing of hers against the third.
         run.hero = Hero::new(Class::Lal);
         let d = drift(&run, &[&a, &b, &c]).unwrap();
-        assert_eq!((d.hard.unwrap().1.as_str(), d.soft.unwrap().1.as_str()), ("Your Shoot can't hurt any of them", "Your Tumble hurts two of them double"));
+        assert_eq!((d.hard.unwrap().1.as_str(), d.soft.unwrap().1.as_str()), ("Nothing of yours hurts one of them", "Your Tumble hurts two of them double"));
         assert!(drift(&run, &[]).is_none());
     }
 }

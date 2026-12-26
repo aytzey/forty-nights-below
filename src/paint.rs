@@ -708,7 +708,9 @@ impl<'a> Canvas<'a> {
         let fall = if lamp == Lamp::default() { vec2(-0.62, 0.2) } else {
             // From the front it hardly shows, and it never jumps when two lamps change places.
             let way = lamp.from + vec2(0.05, -0.04);
-            way / way.length().max(0.01) * vec2(-0.82, -0.36) * (0.3 + 0.7 * (lamp.from.length() / 0.4).min(1.))
+            let f = way / way.length().max(0.01) * vec2(-0.82, -0.36) * (0.3 + 0.7 * (lamp.from.length() / 0.4).min(1.));
+            // A lamp level with a body would press its shadow into a hair.
+            vec2(f.x, if f.y < 0. { f.y.min(-0.1) } else { f.y.max(0.1) })
         };
         Body {
             coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None,
@@ -989,6 +991,13 @@ impl<'a> Canvas<'a> {
             self.text(x + 1.5, y + 2.5, px, INK, a * 0.85, 2, 0, &v);
             self.text(x, y, px, c, a, 2, 0, v);
         }
+    }
+    /// A quieter line under a heading, in letters that stay sharp when they are small.
+    pub fn murmur(&mut self, x: f32, y: f32, px: f32, c: u32, a: f32, v: impl ToString) {
+        if a <= 0.01 { return }
+        let v = v.to_string();
+        for (dx, dy) in [(-1., 1.), (1.5, 2.)] { self.text(x + dx, y + dy, px, INK, a * 0.85, 1, 0, &v) }
+        self.text(x, y, px, c, a, 1, 0, v);
     }
     /// Lines of at most `wide` letters. Returns how many there were.
     #[expect(clippy::too_many_arguments)]

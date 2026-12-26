@@ -249,7 +249,7 @@ pub fn weak(f: &Fight) -> Option<(&Unit, String)> {
 /// The small things, each when it is about to count.
 fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     if Key::More.new(g) && let Some(&h) = f.tracks.first() {
-        return go(Key::More, true, h, "Tracks. Everybody still in the wood comes out here when your turn ends.");
+        return go(Key::More, true, h, "Tracks. More of them come out here when your turn ends.");
     }
     if Key::Dark.new(g) && f.turn == f.night {
         return note(Key::Dark, true, None, "The last moon. From the next turn on the dark hurts you every turn.");
