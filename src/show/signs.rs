@@ -246,10 +246,6 @@ fn ailing(p: &mut Canvas, a: &Actor) {
     p.lie = Lie::Foot(a.at);
     if burning {
         p.glow(at.x, at.y - 30., 200., 0xff8a3c, 0.35);
-        for (i, x) in [-34f32, 4., 32.].into_iter().enumerate() {
-            let flick = 1. + 0.12 * (t * 11. + i as f32 * 2.1).sin();
-            p.puppet(&Puppet { sheet: "props/flame".into(), x: at.x + x, y: at.y + 22. - 10. * (i == 1) as i32 as f32, h: [34., 46., 30.][i] * flick, sway: (t * 8. + i as f32).sin() * 0.2, ..default() });
-        }
         p.embers(at, 4, t);
     }
     if sick {

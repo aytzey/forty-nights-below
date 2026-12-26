@@ -97,7 +97,7 @@ impl Actor {
             stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), marks: vec![], fear: u.fear, runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None,
         }
     }
-    pub(super) fn ails(&self) -> Ails {
+    pub fn ails(&self) -> Ails {
         self.ails
     }
     pub fn man(&self) -> bool {

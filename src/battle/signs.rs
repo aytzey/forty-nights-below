@@ -63,7 +63,8 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
     let coming: Vec<Intent> = if f.dark || s.busy() { vec![] } else { then.units.iter().filter_map(|u| then.intent(u.id)).collect() };
     let threat = |id: u32| coming.iter().filter(|n| n.on == id).map(|n| n.most).sum::<i32>();
     let mut all: Vec<(&Actor, Vec2, f32, Vec<String>)> = s.units.iter().filter(|a| a.stands()).map(|a| {
-        let mut icons: Vec<String> = a.marks.iter().filter(|n| a.man() || !n.ends_with("asleep")).cloned().collect();
+        // The arrow and the mark can be seen on the body.
+        let mut icons: Vec<String> = a.marks.iter().filter(|n| !n.ends_with("pinned") && !n.ends_with("marked") && (a.man() || !n.ends_with("asleep"))).cloned().collect();
         // Whoever will lose the last HP if everybody does what the signs say.
         if a.hp > 0 && threat(a.id) >= a.hp { icons.insert(0, "ui/heart-broken".into()) }
         let half = if a.heavy() { 58. } else { 40. };
@@ -135,8 +136,8 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     p.stamp("gen/fade", None, at.x, at.y - h * 0.25, w, h * 0.5, 0., WHITE, 0.22);
     if u.is_some_and(|u| card::half(u).is_some()) { for y in [-0.5, 0.5] { p.rect(at.x, at.y + y * (h + 6.), 2., 5., BONE, 1.) } }
     if edge { p.loud(at.x, at.y - 1., 18., blend(CORAL, BONE, 0.4 + 0.6 * beat), 1., "Edge") } else { p.loud(at.x, at.y - 1., if a.heavy() { 23. } else { 20. }, WHITE, 1., hp) }
-    if !a.man() { return }
     let fear = a.fear;
+    if !a.man() || fear == 0 { return }
     p.rect(at.x, at.y + h * 0.5 + 6.5, w + 8., 9., 0x04090d, 0.95);
     for i in 0..TERROR {
         let step = w / TERROR as f32;

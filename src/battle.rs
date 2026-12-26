@@ -117,8 +117,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let mouse = near(p.mouse);
 
     // ---- whom the cursor is on: a painted body counts as its hex, head and tail too, and a portrait as its body
-    // The very middle of a free hex stays ground, whatever hangs over it.
-    let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && s.units.iter().all(|a| !a.stands() || a.hex != h));
+    // The very middle of a free hex one could stand on stays ground, whatever hangs over it.
+    let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && !matches!(f.board.tile(h), Tile::Pit | Tile::Water | Tile::Rock) && s.units.iter().all(|a| !a.stands() || a.hex != h));
     let body = s.units.iter().filter(|a| a.stands() && !open).filter_map(|a| {
         let (at, k) = far(a.at + vec2(apart(s, a), 0.));
         let (h, d) = (tall(a, p.art), (p.mouse - at) / k);
@@ -219,11 +219,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Ok(a) => {
                 let mut fig = puppet(a, g, p.art);
                 let gone = deep(a.at);
-                (fig.light, fig.lamp) = (light.at(a.at, 0.95.lerp(0.16, gone)) * s.glare(a), light.lamp(a.at));
+                (fig.light, fig.lamp) = (light.at(a.at, if a.man() { 0.95 } else { 0.84 }.lerp(0.16, gone)) * s.glare(a), light.lamp(a.at));
                 p.lie = Lie::Foot(a.at);
                 p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade);
                 if a.stands() {
-                    if a.man() { fig.glow = if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { fig.glow = (0xffd873, 1. - gone) }
+                    // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
+                    fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1. - gone) } else { (0x14060a, 1.) };
                     if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
                     if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
                     p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, mid, stays)| {
@@ -232,6 +233,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                         (p.place(at.x, at.y + 24. - h * mid), vec2(h * 0.3, h * 0.34) * k, stays)
                     }).collect();
                     p.lie = Lie::Foot(a.at);
+                }
+                // It burns behind them, low, and never over a face.
+                if a.stands() && !s.flames.contains(&a.hex) && a.ails()[0] {
+                    let high = if a.man() { 66. } else { 82. } * (1. + 0.05 * (g.now * 10. + a.id as f32).sin());
+                    p.puppet(&Puppet { sheet: "props/flame".into(), x: fig.x, y: a.at.y + 16., h: high, sway: (g.now * 8. + a.id as f32).sin() * 0.16, ..default() });
                 }
                 dressed(p, &fig, &a.kind);
                 p.holes.clear();
