@@ -3,7 +3,7 @@ use crate::{game::*, kit::*, paint::*};
 
 pub const STORY: [(&str, &str); 3] = [
     ("story-1", "Our village stands on the antlers of the White Hart. It sleeps through every winter, and so do we."),
-    ("story-3", "This winter it sinks a little every night. In forty nights the dark is at our doors."),
+    ("story-3", "This winter it sinks a little every night. Forty more like that, and the dark is at our doors."),
     ("story-4", "The wood below pulls it down, and one beast leads the wood. We call it the Elder. So we send three."),
 ];
 /// Big soft flakes and small sharp ones.
@@ -29,5 +29,6 @@ pub fn draw(p: &mut Canvas, g: &Game, i: usize) {
     // A sentence a line.
     for (k, l) in text.split_inclusive(". ").enumerate() { p.whisper(800., 712. + k as f32 * 44., 30., BONE, span(g.t, 0.5 + 1.1 * k as f32, 0.7), l.trim()) }
     for k in 0..STORY.len() { p.glyph(Icon::Dot, 800. + (k as f32 - 1.) * 22., 858., 9., 9., if k == i { GOLD } else { 0x5b6871 }, 1.) }
-    p.button(1490., 850., 140., 52., "Skip", Cmd::Skip, false);
+    if i + 1 < STORY.len() { p.button(110., 850., 140., 52., "Skip", Cmd::Skip, false); }
+    p.button(1490., 850., 140., 52., "Go on", Cmd::Next, true);
 }

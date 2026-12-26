@@ -9,7 +9,7 @@ pub type Word = (String, &'static str, String);
 pub fn called(k: &Kind, role: Role) -> String {
     match k {
         Kind::Person(q) => q.name().into(),
-        Kind::Beast(b) if b.named() || role != Role::Plain => b.name(),
+        Kind::Beast(b) if b.named() || b.elder || role != Role::Plain => b.name(),
         Kind::Beast(b) => b.kind(),
     }
 }
@@ -98,7 +98,7 @@ fn full(p: &mut Canvas, f: Option<&Fight>, u: &Figure, x: f32) {
             // A beast that has run or changed won't do it again.
             if f.is_some() && !u.asked && b.wild != Some(Wild::Golden) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
             let age = ["Young", "Grown", "Old"][b.stage()];
-            let what = if b.named() { b.kind() } else { age.into() };
+            let what = if b.named() || b.elder { b.kind() } else { age.into() };
             match (u.role, story(b)) {
                 (Role::Plain, s) if s.is_empty() => what,
                 (Role::Plain, s) => format!("{what}\n{s}"),

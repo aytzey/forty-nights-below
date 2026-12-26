@@ -83,11 +83,13 @@ pub fn draw(p: &mut Canvas, n: Note, who: &str, at: Vec2, t: f32) {
 }
 /// The whole list, for "How to play".
 pub fn all(p: &mut Canvas) {
-    for (i, (_, icon, text)) in NOTES.into_iter().enumerate() {
-        let y = 208. + 57. * i as f32;
-        p.badge(icon, 380., y, 50., WHITE);
-        p.left(430., y, 22., MILK, text);
+    let mut rows = NOTES.map(|n| (n.1, n.2)).to_vec();
+    rows.insert(4, ("lore", "Arrows, blows, pushes, fire, poison: the wood finds an answer to each."));
+    rows.insert(3, ("mark", "Critical hits do double. A friend beside the target makes them likelier."));
+    for (i, (icon, text)) in rows.into_iter().enumerate() {
+        let y = 202. + 49. * i as f32;
+        p.badge(icon, 366., y, 40., WHITE);
+        p.left(406., y, 21., MILK, text);
     }
-    p.center(800., 660., 20., MILK, "Critical hits do double. A friend beside the target makes them likelier.");
-    p.center(800., 692., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes back.");
+    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes back.");
 }

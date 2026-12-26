@@ -28,12 +28,17 @@ pub fn title(p: &mut Canvas, g: &Game) {
     let run = g.run();
     p.whisper_left(116., 342., 27., GOLD, 1., run.map_or("The wood learns how you hunt.".into(), crate::road::below));
     let mut y = 452.;
+    if run.is_none() && g.save.lost {
+        y = 504.;
+        p.left(116., 384., 18., CORAL, "Your last expedition could not be read.");
+        p.left(116., 408., 18., CORAL, "It was kept beside the save.");
+    }
     if let Some(r) = run {
         // Whoever waits for you.
         for (i, q) in r.alive().enumerate() { face(p, q, 162. + 100. * i as f32, 432., 88.) }
         y = 546.;
         p.button(292., y, 360., 84., "Continue", Cmd::Resume, true);
-        p.left(490., y, 20., MILK, match &r.stage { Stage::Party => format!("Expedition {}, before the stairs", r.trip), Stage::Night(_) | Stage::End(_) => format!("Expedition {}", r.trip), _ => format!("Expedition {}, step {}", r.trip, r.layer.min(LAYERS - 1) + 1) });
+        p.left(490., y, 20., MILK, match &r.stage { Stage::Party => format!("Expedition {}, before the stairs", r.trip), Stage::Night(_) | Stage::End(_) => format!("Expedition {}", r.trip), Stage::Camp => format!("Expedition {}, at the fire", r.trip), _ => format!("Expedition {}, room {}", r.trip, room(r.layer.min(LAYERS - 1))) });
         y += 96.;
     }
     p.button(292., y, 360., if run.is_some() { 66. } else { 84. }, "New wood", Cmd::New, run.is_none());
@@ -83,6 +88,10 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.button(800., 752., 260., 66., "Good", Cmd::Close, true);
         }
     }
+}
+/// The number of a room, counted from 1. The camp is no room.
+pub fn room(layer: usize) -> usize {
+    layer + 1 - (layer > CAMP) as usize
 }
 /// "a", "a and b", "a, b and c".
 pub fn list(all: &[String]) -> String {

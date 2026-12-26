@@ -1,5 +1,5 @@
 //! How an expedition ends: what became of everybody, what is down there because of it, and who goes next.
-use crate::{card::card, dress::*, game::*, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow}, paint::*, show::Cue, sound::{Mood, voice}};
+use crate::{card::card, dress::*, game::*, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, room}, paint::*, show::Cue, sound::{Mood, voice}};
 use nights_rules::*;
 
 /// The Elder of this expedition as it is now, and whoever struck it down, if somebody did.
@@ -223,9 +223,8 @@ fn told(p: &mut Canvas, run: &Run, q: &Person, x: f32, line: &str, a: f32) {
     for (i, l) in even(line).iter().enumerate() { p.murmur(x, 620. + 23. * i as f32, 18., MILK, a, l) }
     let n = killed(q, run);
     let kills = if n == 0 { "killed nobody".into() } else { format!("{n} killed") };
-    let room = run.feats.iter().rev().find_map(|f| if let Feat::Fell(l, _) = f.1 && f.0 == q.id { Some(l) } else { None });
-    // The camp is no room.
-    let hp = match room { Some(l) => format!("fell in room {}", l + 1 - (l > CAMP) as usize), None => format!("{} of {} HP left", q.hp, q.max_hp()) };
+    let fell = run.feats.iter().rev().find_map(|f| if let Feat::Fell(l, _) = f.1 && f.0 == q.id { Some(l) } else { None });
+    let hp = match fell { Some(l) => format!("fell in room {}", room(l)), None => format!("{} of {} HP left", q.hp, q.max_hp()) };
     p.murmur(x, 672., 16., GRAY, a, format!("{kills}, {hp}"));
     if q.dead || a < 0.5 { return }
     let new = grown(q, run);

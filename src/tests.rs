@@ -143,7 +143,7 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
                 // Out to the title and in again, from the disk.
                 let (page, state) = (t.page(), t.state());
                 // The night plays its five moments first.
-                t.wait(if page == "night" { 16. } else { 5. });
+                t.wait(if page == "night" { 25. } else { 5. });
                 assert!(!t.g.words.is_empty(), "nothing to read on {page}");
                 assert!(t.smudges().is_empty(), "{page}, seed {seed}: {:#?}", t.smudges());
                 assert!(t.state() == state, "{page} goes on by itself");
@@ -273,6 +273,42 @@ fn no_key_spends_a_turn_you_have_not_begun() {
     t.look(&press(KeyCode::Space));
     assert!(me(&t) != was, "with a hex chosen Space goes there");
 }
+/// A skill that can't be used says why, and one without a target is used by pressing its key twice.
+#[test]
+fn a_click_that_does_nothing_says_why() {
+    let mut t = between("why");
+    t.rest();
+    let me = t.g.me().unwrap().id;
+    let f = t.board();
+    f.board.tiles.fill(Tile::Ground);
+    let friend = f.units.iter().find(|u| u.man() && u.id != me).unwrap().id;
+    let beast = f.units.iter().find(|u| !u.man()).unwrap().id;
+    // Three are left, and whoever acts can't walk.
+    for u in f.units.iter_mut() { (u.up, u.at) = ([me, friend, beast].contains(&u.id), Hex(7, 4 * u.man() as i32)) }
+    let put = |t: &mut Table, id: u32, at: Hex| t.board().units.iter_mut().find(|u| u.id == id).unwrap().at = at;
+    put(&mut t, me, Hex(1, 2));
+    let u = t.board().units.iter_mut().find(|u| u.id == me).unwrap();
+    u.pinned = true;
+    let Kind::Person(p) = &mut u.kind else { unreachable!() };
+    p.skills = [Skill::Shoot, Skill::Brace, Skill::Mirror, Skill::Blaze];
+    u.rest = [0; 4];
+    let rock = Hex(2, 2);
+    for (slot, who, at, why) in [(0, friend, Hex(3, 2), "Not at a friend."), (0, beast, Hex(2, 2), "Too near for that."), (0, beast, Hex(7, 2), "Out of reach."), (2, beast, Hex(3, 2), "Only for a friend."), (1, beast, Hex(3, 2), "That needs no target. Click the skill again.")] {
+        put(&mut t, who, at);
+        t.g.slot = slot;
+        assert_eq!(t.g.click(at, None), Cmd::No(why));
+        put(&mut t, who, Hex(7, 4 * (who == friend) as i32));
+    }
+    t.board().board.tiles[rock.idx()] = Tile::Rock;
+    put(&mut t, beast, Hex(3, 2));
+    t.g.slot = 0;
+    assert_eq!(t.g.click(Hex(3, 2), None), Cmd::No("Something is in the way."));
+    for n in 0..2 {
+        assert_eq!(t.g.me().map(|u| u.id), Some(me), "after {n}");
+        t.look(&press(KeyCode::Digit2));
+    }
+    assert!(!t.g.idle(), "the second press is the order");
+}
 /// A walk through fire that takes the last HP asks once.
 #[test]
 fn a_deadly_walk_asks_first() {
@@ -309,6 +345,8 @@ fn an_expedition_survives_the_disk_and_nothing_is_written_over() {
     std::fs::write(&path, &bad).unwrap();
     let g = Game::open(path.clone());
     assert_eq!((g.run().is_none(), g.save.sound, std::fs::read(kept(5)).unwrap()), (true, false, bad));
+    // It is said once, on the first page.
+    assert!(g.save.lost && !Game::open(path).save.lost);
 }
 #[test]
 fn older_versions_hand_on_their_settings_and_stay_as_they_are() {

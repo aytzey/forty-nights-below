@@ -2,7 +2,7 @@
 use crate::{battle, dress::*, end, field, kit::*, night, notes, pages, paint::*, road, show::Show, story};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
-use std::{io::ErrorKind, path::{Path, PathBuf}};
+use std::{fs::{File, TryLockError}, io::ErrorKind, path::{Path, PathBuf}};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cmd {
@@ -73,10 +73,15 @@ pub struct Save {
     /// What you have been taught, a bit each.
     pub learnt: u64,
     pub run: Option<Run>,
+    /// Land and view of the last fight: what lies there lies on the same ground.
+    pub ground: Option<(usize, usize)>,
+    /// What was here before could not be read.
+    #[serde(skip)]
+    pub lost: bool,
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, lost: false }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -102,7 +107,8 @@ impl Save {
             s.run = serde_json::from_value(run).ok();
             serde_json::Result::Ok((lost && s.run.is_none() || s.version != VERSION, s))
         };
-        let (bad, s) = parse().ok().filter(|s| s.1.version == VERSION).unwrap_or((true, Self::default()));
+        let (bad, mut s) = parse().ok().filter(|s| s.1.version == VERSION).unwrap_or((true, Self::default()));
+        s.lost = bad;
         if bad {
             // Never write over something we could not read. Settings and signs stay when only the descent is broken.
             let aside = (1..).map(|n| path.with_extension(format!("unread-{n}.json"))).find(|p| !p.exists()).unwrap();
@@ -135,6 +141,23 @@ impl Save {
     }
 }
 
+/// Takes the place of the only copy of the game. True when another one has it; where files can't be locked, nobody does.
+fn claim(path: &Path) -> (bool, Option<File>) {
+    let _ = std::fs::create_dir_all(path.parent().unwrap());
+    let file = File::create(path.with_extension("lock")).ok();
+    (file.as_ref().is_some_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock))), file)
+}
+
+#[test]
+fn the_second_copy_knows_it_and_the_first_lets_go() {
+    let path = std::env::temp_dir().join(format!("nights-claim-{}.json", std::process::id()));
+    let first = claim(&path);
+    assert!(!first.0 && claim(&path).0);
+    drop(first);
+    assert!(!claim(&path).0);
+    let _ = std::fs::remove_file(path.with_extension("lock"));
+}
+
 /// A click that came too early: where, on what, when, and whether it was the only one.
 struct Early {
     at: Vec2,
@@ -144,6 +167,22 @@ struct Early {
 }
 /// What the picture shows under the mouse: whom, as it is now. Beside the board, whose turn it is.
 type Under = (Option<Hex>, Option<(u32, Option<Wild>)>, Option<u32>);
+
+/// Why a skill that is ready can't be used on this one from anywhere.
+fn blocked(f: &Fight, u: &Figure, s: Skill, o: &Figure) -> &'static str {
+    let (least, most) = s.reach();
+    let map = f.reach(u.id);
+    let from = |least: i32| Hex::all().any(|h| map[h.idx()].is_some() && (least..=most).contains(&h.dist(o.at)));
+    match s.aim() {
+        Aim::Foe if o.man() => "Not at a friend.",
+        Aim::Friend if !o.man() => "Only for a friend.",
+        Aim::Me => "That needs no target. Click the skill again.",
+        Aim::Line => "That starts on a hex beside you.",
+        _ if from(least) => "Something is in the way.",
+        _ if from(0) => "Too near for that.",
+        _ => "Out of reach.",
+    }
+}
 
 /// What the order under your cursor leads to.
 pub struct Plan {
@@ -181,8 +220,6 @@ pub struct Game {
     /// The sign on the page, and how long you could read it. And whether you have learnt something this turn.
     pub noted: Option<(notes::Note, f32)>,
     pub taught: bool,
-    /// Land and view of the last fight: what lies there lies on the same ground.
-    pub ground: Option<(usize, usize)>,
     /// Seconds on this page or stage.
     pub t: f32,
     pub now: f32,
@@ -213,6 +250,10 @@ pub struct Game {
     fresh: bool,
     /// The last save did not reach the disk.
     pub unsaved: bool,
+    /// Another copy of the game is open, and the save is its own. This one only plays.
+    twice: bool,
+    /// Whoever holds this file is the first copy. It lets go when the program ends, however it ends.
+    _lock: Option<File>,
     /// You want to leave.
     pub quit: bool,
     /// The button was down in the last frame.
@@ -223,16 +264,18 @@ pub struct Game {
 }
 impl Game {
     pub fn load() -> Self {
-        Self::open(location())
+        let path = location();
+        let (twice, _lock) = claim(&path);
+        Self { twice, _lock, ..Self::open(path) }
     }
     pub fn open(path: PathBuf) -> Self {
         let (save, path) = match Save::load(&path) {
             Ok(s) => (s, path),
             // Play on, but beside the file that is in the way.
-            Err(_) => (Save::default(), path.with_extension("new.json")),
+            Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, noted: None, taught: false, ground: None, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
@@ -278,7 +321,8 @@ impl Game {
                 Some(Skill::Switch) if u.firm() => "You stand too firm to switch.",
                 Some(Skill::Heave | Skill::Drag | Skill::Switch) if o.firm() => "Nothing moves that one.",
                 Some(Skill::Dust) if !o.man() && o.role != Role::Plain => "That one never sleeps.",
-                _ => "Out of reach.",
+                Some(s) => blocked(f, u, s, o),
+                None => "Wait.",
             }),
             _ if far => Cmd::No("Too far."),
             _ if self.stand == Some(h) || f.again => Cmd::Order(Act::Do(h, None)),
@@ -300,7 +344,7 @@ impl Game {
     fn scene(&mut self) {
         (self.t, self.veil, self.fresh, self.held, self.told) = (0., 1., true, None, None);
         // What lies there after a fight lies on the ground of that fight.
-        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { self.ground = self.fight().map(|f| (f.board.place, f.board.view)) }
+        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { self.save.ground = self.fight().map(|f| (f.board.place, f.board.view)) }
         self.show = self.fight().map(Show::new);
         self.turn();
     }
@@ -338,7 +382,7 @@ impl Game {
         early.filter(|e| self.now - e.when < EARLY && (e.lone || self.mine) && e.at.distance(at) < 12. && e.on == self.under()).and(self.hot).filter(orders)
     }
     fn store(&mut self) {
-        self.unsaved = !self.save.store(&self.path);
+        self.unsaved = !self.twice && !self.save.store(&self.path);
     }
     fn refuse(&mut self, why: impl Into<String>) {
         self.refusal = Some((why.into(), 0.));
@@ -539,11 +583,17 @@ impl Game {
         // Growing is looked at first, also where the page has no button for it.
         if self.waits().is_some() { return go.then_some(Cmd::Next) }
         match &run.stage {
-            Stage::Fight(_) => {
+            Stage::Fight(f) => {
                 let u = self.me().filter(|_| self.idle())?;
                 let wait = hit(KeyE).then_some(Cmd::Order(Act::Wait));
+                let skill = |d: usize| match u.person().map(|q| q.skills[d].aim()) {
+                    _ if u.rest[d] > 0 => Cmd::No("Not ready yet."),
+                    // As with the mouse: what needs no target happens at the second press.
+                    Some(Aim::Me) if self.slot == d => { let from = self.stand.unwrap_or(u.at); Cmd::Order(Act::Do(from, Some((d, from)))) }
+                    _ => Cmd::Aim(d),
+                };
                 // Space hurries the others, so it never spends a turn that you haven't begun.
-                digit.filter(|&d| d < 4).map(|d| if u.rest[d] == 0 { Cmd::Aim(d) } else { Cmd::No("Not ready yet.") }).or(wait).or(self.stand.filter(|_| go).map(|h| Cmd::Order(Act::Do(h, None))))
+                digit.filter(|&d| d < 4 && !f.again).map(skill).or(wait).or(self.stand.filter(|_| go).map(|h| Cmd::Order(Act::Do(h, None))))
             }
             Stage::Path => digit.filter(|&d| d < run.doors().len()).map(Cmd::Door),
             Stage::Camp => digit.and_then(|d| RESTS.get(d)).map(|&r| Cmd::Rest(r)),
@@ -661,9 +711,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         page.loud(800., y, 26., MILK, a, why);
     }
     page.tooltip();
-    if g.unsaved {
+    if g.unsaved || g.twice {
         page.rect(800., 884., 620., 30., INK, 0.9);
-        page.cap(800., 884., 18., CORAL, "Your progress can't be saved. Is the disk full?");
+        page.cap(800., 884., 18., CORAL, if g.twice { "The game is already open. This second copy saves nothing." } else { "Your progress can't be saved. Is the disk full?" });
     }
     page.rect(800., 450., 5000., 3000., INK, ease(g.veil));
     // After everything this page needs itself.
@@ -673,7 +723,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
 
     // A part can be carried to somebody and let go there.
     let drop = hot.filter(|c| g.grip && !hands.left && matches!(c, Cmd::Sew(_)));
-    g.grip = hands.left;
+    // Space counts as a held button, but it carries nothing.
+    g.grip = hands.left && (g.grip || hands.left_hit);
     let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit).or(drop) };
     if matches!(click, Some(Cmd::Order(_))) { g.pressed = (at, g.now) }
     if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && g.menu.is_none() && let Some(s) = &mut g.show {

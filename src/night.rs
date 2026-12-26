@@ -21,7 +21,7 @@ pub enum Beat<'a> {
     Wood,
 }
 /// The longest a night plays by itself. When more happens, it is told faster.
-const ALL: f32 = 13.;
+const ALL: f32 = 22.;
 /// When somebody who comes in stands, when it turns into somebody else, and when it shows what it can do now.
 const IN: f32 = 0.6;
 const BLOOM: f32 = 1.3;
@@ -29,8 +29,9 @@ const SHOW: f32 = 1.95;
 /// When a child stands between its parents.
 const BORN: f32 = 1.05;
 
+/// Long enough to read its last line, which comes about two seconds in. A click leads on at once.
 fn long(b: &Beat) -> f32 {
-    match b { Beat::Learns(_) => 3.3, Beat::Others(_) => 2.8, Beat::Left(_) => 2.4, Beat::Child(_) => 3.2, Beat::Litter(_) => 2.5, Beat::Came(_) => 1.7, Beat::Wood => 0. }
+    match b { Beat::Learns(_) => 4.4, Beat::Others(_) => 4., Beat::Left(_) => 4.2, Beat::Child(_) => 3.8, Beat::Litter(_) => 3.6, Beat::Came(_) => 2.6, Beat::Wood => 0. }
 }
 pub fn beats(d: &Dusk) -> Vec<Beat<'_>> {
     let (away, left): (Vec<_>, Vec<_>) = d.grown.iter().partition(|g| g.0.today == Today::Away);
@@ -106,7 +107,7 @@ const IS: [&str; 6] = ["is swift", "has a shell", "has wings", "has tusks", "is 
 const ARE: [&str; 6] = ["are swift", "have shells", "have wings", "have tusks", "are venomous", "burn"];
 /// The same as a thing you can have from your mother.
 const THING: [&str; 6] = ["Swift legs", "A shell", "Wings", "Tusks", "Venom", "Fire"];
-const ODD: [&str; 8] = ["Two heads", "Huge", "Golden", "Swollen", "Two hearts", "Thirsty", "Clear as glass", "Moonmad"];
+const ODD: [&str; 8] = ["Two heads", "Giant", "Golden", "Swollen", "Two hearts", "Leeching", "Made of glass", "Moonmad"];
 
 /// What somebody is called when you talk about it: by its name, if you know each other.
 pub fn called(b: &Beast) -> String {
@@ -122,9 +123,9 @@ fn lesson(was: &Beast, now: &Beast) -> (String, String, String) {
     let Some(w) = was.sore() else { return (format!("{} got away unhurt", was.name()), "it only grew".into(), "It saw how you fight.".into()) };
     let why = format!("{} hurt {}", w.name(), was.name());
     let g = w.answer();
-    if was.has(g) { return (why, format!("it {} already", IS[g as usize]), "They hurt it half. That is why it is still alive.".into()) }
+    if was.has(g) { return (why, format!("it {} already", IS[g as usize]), "That hurts it half as much. It is why it is still alive.".into()) }
     let lost = was.gift.filter(|_| now.gift != was.gift).map_or(String::new(), |g| format!(" It gave up its {} for that.", ["swift legs", "shell", "wings", "tusks", "venom", "fire"][g as usize]));
-    (why, format!("now it {}", IS[g as usize]), format!("{}.{lost}", g.text()))
+    (why, format!("now it {}", IS[g as usize]), format!("{}: {}.{lost}", g.name(), crate::card::low(g.text())))
 }
 /// Something a child was born with, and which of the two has it: true is the mother.
 struct Trait {
@@ -167,10 +168,10 @@ fn yours(run: &Run, w: Way) -> Option<String> {
 }
 /// What it means for you that most of them have this.
 fn means(run: &Run, g: Gift) -> String {
-    let half = |w: Way, or: &str| yours(run, w).map_or(or.into(), |y| format!("{y} will hurt them half"));
+    let half = |w: Way, or: &str| yours(run, w).map_or(or.into(), |y| format!("{y} will hurt them half as much"));
     match g {
         Gift::Swift => half(Way::Arrow, "they will be there before you are"),
-        Gift::Shell => half(Way::Blow, "blows will hurt them half"),
+        Gift::Shell => half(Way::Blow, "blows will hurt them half as much"),
         Gift::Ember => half(Way::Fire, "whoever they bite burns"),
         Gift::Wings => "nobody can push them any more".into(),
         Gift::Tusks => "they hit harder, and they push".into(),
@@ -326,7 +327,7 @@ fn words(p: &mut Canvas, run: &Run, d: &Dusk, b: &Beat, t: f32) {
             // What of yours it takes the edge off.
             let way = WAYS.iter().copied().find(|w| w.answer() == g && *w != Way::Poison && yours(run, *w).is_some()).map(|w| hung(Some(w)));
             chain(p, 756., Some(&sign(g)), &format!("{} of {} {} now", count(n), count(all).to_lowercase(), if n == 1 { IS } else { ARE }[g as usize]), span(t, 0.3, 0.3), way.as_ref().map(|w| w as _), &means(run, g), span(t, STEP + 0.4, 0.3));
-            let was = if had < n { format!("Before this night it was {}. ", count(had).to_lowercase()) } else { String::new() };
+            let was = if had == 0 { "Before this night there were none. ".into() } else if had < n { format!("Before this night it was {}. ", count(had).to_lowercase()) } else { String::new() };
             p.whisper(800., 807., 23., MILK, span(t, STEP + 0.9, 0.3), was + &soft(run, g).unwrap_or_default());
             p.button(800., 859., 270., 58., "Go on", Cmd::Next, true);
         }
@@ -831,7 +832,7 @@ pub mod tests {
             }
         }
     }
-    /// Whatever happened in it: a night plays 14 seconds at most, clicks alone lead through every moment, and every sentence fits.
+    /// Whatever happened in it: a night plays 23 seconds at most, clicks alone lead through every moment, and every sentence fits.
     #[test]
     fn a_night_is_short_and_every_click_leads_on() {
         let mut nights = 0;
@@ -840,7 +841,7 @@ pub mod tests {
             nights += 1;
             let (mut t, mut clicks) = (0.6, 1);
             while let Some(to) = next(d, t) { t = if to > t { to } else { t + 0.6 }; clicks += 1; assert!(clicks < 20) }
-            assert!(t < 14.5 && clicks >= beats(d).len(), "{t} {clicks}");
+            assert!(t < ALL + 1.5 && clicks >= beats(d).len(), "{t} {clicks}");
             for (at, c) in cues(d) { assert!(at < ALL + 4. && sounds(c.0), "{at} {}", c.0) }
             for b in &d.grown { let l = lesson(&b.0, &b.1); assert!(l.2.len() < 100, "{}", l.2) }
             for b in &d.born { let l = has_from(b); assert!(!l.is_empty() && l.len() < 70, "{l}") }
