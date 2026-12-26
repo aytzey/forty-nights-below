@@ -65,7 +65,7 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
                 if d.y.abs() < 30. && d.x.abs() < need { all[i].1.x += (need - d.x.abs()) * 0.5 * if d.x < 0. { -1. } else { 1. } }
             }
         }
-        for (t, h) in all.iter_mut().zip(&home) { t.1.x = t.1.x.clamp(h - 46., h + 46.) }
+        for (t, h) in all.iter_mut().zip(&home) { let far = if t.0.heavy() { 74. } else { 46. }; t.1.x = t.1.x.clamp(h - far, h + far) }
     }
     all.sort_by_key(|t| look == Some(t.0.id));
     let places = all.iter().map(|t| (t.1, t.2)).collect();
@@ -207,7 +207,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
         None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "Then the Edge" } else { "Perhaps the Edge" }.into())),
         None => if let Some(what) = card::half(u) {
             let half = |n: i32| (u.hp - n) * 2 <= u.max || what == "Runs";
-            if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, "Perhaps to half".into())) }
+            if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, match what { "Leaves" => "May leave", "Changes" => "May change", "Runs or changes" => "May run or change", _ => "May run" }.into())) }
         },
     }
     if aim && !sure && q.sight.critical > 0 { lines.push(if q.sight.critical >= 100 { (17., GOLD, "Critical".into()) } else { (15., MILK, format!("{}% critical", q.sight.critical)) }) }

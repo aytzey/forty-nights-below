@@ -256,7 +256,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // ---- your click
     if play && let Some(h) = over {
         let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
-        p.hot = Some(g.click_from(h, beside(p, h, high)));
+        p.hot = Some(g.click(h, beside(p, h, high)));
     }
     if since > 0.4 && g.refusal.is_none() && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, &row, look) }

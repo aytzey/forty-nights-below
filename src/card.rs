@@ -70,11 +70,6 @@ struct Row {
 const WIDE: f32 = 340.;
 /// How high a card is at most, if it can be helped: above the skills.
 const LOW: f32 = 660.;
-/// Lines of about the same length, so that no single word is left over.
-fn even(v: &str, wide: usize) -> Vec<String> {
-    let least = wrap(v, wide).len();
-    (wide / 2..=wide).map(|w| wrap(v, w)).find(|l| l.len() == least).unwrap()
-}
 /// `here`: how it stands in a fight. `x` is the middle of the card, 340 wide, from y 120 down.
 pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     let fresh = match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) };

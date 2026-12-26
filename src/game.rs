@@ -261,12 +261,8 @@ impl Game {
             _ => f.aims(slot),
         }
     }
-    /// What a click on this hex means.
-    pub fn click(&self, h: Hex) -> Cmd {
-        self.click_from(h, None)
-    }
-    /// The same, if you come from the side of `near`.
-    pub fn click_from(&self, h: Hex, near: Option<Hex>) -> Cmd {
+    /// What a click on this hex means, if you come from the side of `near`.
+    pub fn click(&self, h: Hex, near: Option<Hex>) -> Cmd {
         let (Some(f), Some(u)) = (self.fight(), self.me()) else { return Cmd::No("Wait.") };
         let stand = self.stand.unwrap_or(u.at);
         if !f.again && self.aims(self.slot).contains(&h) {

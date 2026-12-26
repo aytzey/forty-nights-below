@@ -1184,7 +1184,7 @@ impl<'a> Canvas<'a> {
     }
     pub fn tooltip(&mut self) {
         let Some((title, body)) = self.tip.take() else { return };
-        let lines = wrap(&body, 40);
+        let lines: Vec<String> = body.lines().flat_map(|l| even(l, 40)).collect();
         let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0).max(title.chars().count() + 3);
         let w = (longest as f32 * 8.7 + 44.).max(120.);
         let h = 42. + lines.len() as f32 * 23. + if lines.is_empty() { 0. } else { 6. };
@@ -1223,6 +1223,12 @@ pub fn wrap(v: &str, wide: usize) -> Vec<String> {
         lines.push(line);
     }
     lines
+}
+
+/// The same in lines of about the same length, so that no single word is left over.
+pub fn even(v: &str, wide: usize) -> Vec<String> {
+    let least = wrap(v, wide).len();
+    (wide / 2..=wide).map(|w| wrap(v, w)).find(|l| l.len() == least).unwrap()
 }
 
 const WHOLE: Rect = Rect { min: Vec2::ZERO, max: Vec2::ONE };
