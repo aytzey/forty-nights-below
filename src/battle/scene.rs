@@ -6,7 +6,6 @@ pub fn scene_icon(s: Scene) -> &'static str {
     ["icons/scene-wind", "icons/scene-herd", "icons/scene-sleeper"][s as usize]
 }
 const DRAUGHT: u32 = 0xd6ecff;
-const HOOVES: u32 = 0xffc878;
 
 /// What will happen here tonight, painted on the ground.
 pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
@@ -16,17 +15,17 @@ pub fn ground(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
         Scene::Herd if s.stage.herd.2 > HERD && !q.hexes.is_empty() => {
             for &h in &q.hexes {
                 let c = spot(h);
-                p.pic("gen/hex", c.x, c.y, HEX.x * 0.99, HEX.y * 0.99, HOOVES, 0.1);
+                p.pic("ui/danger", c.x, c.y, HEX.x, HEX.y, 0xff3d22, 0.55);
                 let k = (t * 1.3 + (salt(h, 6) % 100) as f32 * 0.11).fract();
                 let d = way(q.dir) * (k - 0.5) * 70.;
-                p.arrow(c.x + d.x, c.y + d.y + 24., 24., way(q.dir).to_angle(), HOOVES, 0.8 * (k * 5.).min(1.) * ((1. - k) * 4.).min(1.));
+                wedge(p, c + d, 34., way(q.dir), CORAL, 0.9 * (k * 5.).min(1.) * ((1. - k) * 4.).min(1.));
             }
-            outline(p, &q.hexes, HOOVES, 0.85);
+            outline(p, &q.hexes, 0xf02a12, 0.9);
         }
         Scene::Sleeper if q.awake => {
             let near = f.threatened();
-            for &h in &near { p.pic("gen/hex", spot(h).x, spot(h).y, HEX.x * 0.99, HEX.y * 0.99, 0xff4a2c, 0.2) }
-            outline(p, &near, 0xff4a2c, 0.95);
+            for &h in &near { p.pic("ui/danger", spot(h).x, spot(h).y, HEX.x, HEX.y, 0xff3d22, 0.8) }
+            outline(p, &near, 0xf02a12, 1.);
         }
         _ => {}
     }
@@ -64,7 +63,7 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
             for d in 0..6 {
                 let (from, to) = (spot(u.at), spot(u.at.step(d)));
                 let c = from.lerp(to, 0.55 + 0.1 * beat);
-                p.arrow(c.x, c.y, 40., (to - from).to_angle(), CORAL, 1.);
+                wedge(p, c, 44., to - from, CORAL, 1.);
             }
         }
     }
@@ -73,7 +72,7 @@ pub fn ghosts(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, ground: &str, light
 pub fn old(p: &mut Canvas, g: &Game, s: &Show, h: Hex, light: &Light) {
     let (c, awake, roar) = (spot(h), s.stage.play.as_ref().is_some_and(|q| q.awake), s.stage.roar);
     let now = if roar < 0.16 { 2 } else if roar < 0.9 { 3 } else { awake as u32 };
-    p.glyph(Icon::Dot, c.x, c.y + 20., 210., 62., 0x030608, 0.5);
+    p.pic("gen/glow", c.x, c.y + 20., 380., 120., 0x030608, 0.8);
     if awake { p.glow(c.x, c.y - 30., 380., CORAL, 0.3 + 0.1 * (g.now * 7.).sin()) }
     p.puppet(&Puppet {
         sheet: "props/sleeper".into(), now, was: now, x: c.x + if awake { (g.now * 60.).sin() * 1.2 } else { 0. }, y: c.y + 34., h: 214., face: if s.hero.at.x < c.x { -1. } else { 1. },
@@ -103,7 +102,7 @@ pub fn stags(s: &Show) -> Vec<(Vec2, u32, f32)> {
     vec![(from + vec2(-118. * face, -6.), 0, face), (from + vec2(-150. * face, 22.), 3, face)]
 }
 pub fn stag(p: &mut Canvas, g: &Game, at: Vec2, now: u32, face: f32, light: &Light) {
-    p.glyph(Icon::Dot, at.x, at.y + 22., 120., 30., 0x030608, 0.45);
+    p.pic("gen/glow", at.x, at.y + 22., 220., 58., 0x030608, 0.8);
     let still = now as f32 + at.y;
     p.puppet(&Puppet { sheet: "props/herd".into(), now, was: now, x: at.x, y: at.y + 26., h: 176., face, breath: (g.now * 4. + still).sin() * 0.02, light: light.at(at, 1.), lamp: light.lamp(at), ..default() });
 }
@@ -140,8 +139,7 @@ pub fn pull(p: &mut Canvas, g: &Game, s: &Show) {
     let d = way(q.dir);
     for a in s.units.iter().filter(|a| !a.down() && a.gone.is_none()).chain([&s.hero]) {
         let c = a.at + d * (58. + 7. * (g.now * 3.).sin());
-        p.arrow(c.x, c.y + 2., 50., d.to_angle(), 0x05090d, 0.8);
-        p.arrow(c.x, c.y, 42., d.to_angle(), DRAUGHT, 1.);
+        wedge(p, c, 44., d, DRAUGHT, 1.);
     }
 }
 /// The scene or the great moment of an Elder, up in the corner, as long as it counts.
@@ -152,13 +150,12 @@ pub fn chip(p: &mut Canvas, f: &Fight, s: &Show) {
         (_, Some(q)) => (scene_icon(q.scene).into(), q.scene.name(), q.scene.text()),
         _ => return,
     };
-    let w = 116. + text.chars().count().max(name.chars().count()) as f32 * 8.2 + 24.;
-    p.rect(w * 0.5, 110., w, 76., INK, 0.72);
-    p.rect(62., 110., 84., 64., 0x05090d, 1.);
-    p.rect(62., 110., 80., 60., if old.is_some() { CORAL } else { 0x8f7446 }, 1.);
-    if old.is_some() { p.pic(&pic, 62., 110., 56., 56., WHITE, 1.) } else { p.pic(&pic, 62., 110., 76., 56., WHITE, 1.) }
-    p.whisper_left(116., 96., 22., if old.is_some() { CORAL } else { GOLD }, 1., name);
-    p.whisper_left(116., 122., 17., MILK, 1., text);
+    let c = if old.is_some() { CORAL } else { GOLD };
+    p.pic("gen/glow", 200., 150., 1500., 260., INK, 1.);
+    p.pic(&pic, 62., 146., if old.is_some() { 60. } else { 78. }, 60., WHITE, 1.);
+    p.pic("ui/slot", 62., 146., if old.is_some() { 74. } else { 94. }, 74., if old.is_some() { 0xff9a80 } else { WHITE }, 1.);
+    p.left(118., 134., 23., c, name);
+    p.left(118., 161., 18., MILK, text);
 }
 /// An Elder rears: its name, what it does, and nothing else on the page.
 pub fn rear(p: &mut Canvas, f: &Fight, s: &Show) {
@@ -171,11 +168,11 @@ pub fn rear(p: &mut Canvas, f: &Fight, s: &Show) {
     p.whisper(800., 208., 23., BONE, a, text);
 }
 /// What a hex of the scene does, for whoever wonders.
-pub fn tip(f: &Fight, h: Hex) -> Option<String> {
+pub fn tip(f: &Fight, h: Hex) -> Option<(String, String)> {
     let q = f.play.as_ref().filter(|q| q.hexes.contains(&h))?;
-    Some(match q.scene {
+    Some((q.scene.name().into(), match q.scene {
         Scene::Herd => format!("The herd runs here when the turn ends: {TRAMPLE} HP, and it takes you along."),
         Scene::Sleeper => format!("Older than the Elders. Wake it, and it takes {ROAR} HP from everybody within 2 hexes."),
         _ => return None,
-    })
+    }))
 }

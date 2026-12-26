@@ -291,6 +291,8 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         "props/flame" => (1., 116. / 50., 0.96),
         "props/hare" => (4., 1., 0.94),
         "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
+        // What a second trait looks like, held by its middle: swift, shell, wings, tusks, venom, ember.
+        "ui/parts" => (6., 1., 0.5),
         s if s.ends_with("-figure") => (6., 560. / 512., 0.961),
         s if s.ends_with("-tree") => (1., 1. / 1.18, 0.96),
         s if s.ends_with("-tuft") => (1., 58. / 42., 0.96),
@@ -829,6 +831,15 @@ impl<'a> Canvas<'a> {
             body.scale = vec2(p.h * aspect * p.face.abs().max(0.12), p.h) * k;
         }
         self.lay(Layer::Figure, &p.sheet, body);
+    }
+    /// Where joints of a figure are right now, as places for `place`: whatever it wears hangs there. None for a figure without bones.
+    pub fn joints<const N: usize>(&self, p: &Puppet, which: [usize; N]) -> Option<[Vec2; N]> {
+        let (count, aspect, feet) = self.art.cut(&p.sheet);
+        let rig = self.art.rigs.get(&p.sheet).filter(|r| r.poses() as f32 == count)?;
+        let side = if p.face < 0. { -1. } else { 1. };
+        let (shown, bones) = rig.stand(p, side);
+        let size = vec2(p.h * aspect * p.face.abs().max(0.12) * side, p.h);
+        Some(which.map(|i| vec2(p.x, p.y) + (rig.joint(shown, &bones, i) / vec2(rig.wide, limb::CELL) - vec2(0.5, feet)) * size))
     }
     /// Bends the skin over the bones and puts it on the page.
     fn lay(&mut self, kind: Layer, sheet: &str, mut b: Body) {

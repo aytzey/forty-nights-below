@@ -4,7 +4,12 @@ use crate::kit::*;
 use nights_rules::*;
 mod air;
 use air::*;
+mod hud;
+pub use hud::{END, bar, portrait};
+use hud::*;
 pub mod scene;
+mod worn;
+pub use worn::dressed;
 
 /// The place, and the colour of what drifts through its air.
 fn place(f: &Fight) -> (&'static str, u32) {
@@ -48,10 +53,12 @@ pub fn title(h: &Hunter) -> String {
 }
 
 /// Below this the page belongs to your skills.
-const FLOOR: f32 = 806.;
+const FLOOR: f32 = 796.;
+/// Where you could go. Deep, because the ground is light.
+const DEEP: u32 = 0x0e979d;
 /// How big a hunter is painted. The leader towers over the rest.
 fn tall(a: &Actor, art: &Art) -> f32 {
-    a.hunter.as_ref().map_or(0., |h| wear(h, art).1) * if a.crowned { 1.24 } else { 1. }
+    a.hunter.as_ref().map_or(0., |h| wear(h, art).1) * if a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) { 1. } else if a.crowned { 1.12 } else { 0.94 }
 }
 fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let (sheet, h) = match &a.hunter {
@@ -90,7 +97,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
 fn shadow(p: &mut Canvas, a: &Actor, wide: f32) {
     let k = 1. - (a.lift / 200.).min(0.5);
     let fade = a.gone.map_or(1., |g| 1. - (g.1 / 0.5).min(1.));
-    p.glyph(Icon::Dot, a.at.x + a.lunge.x * 0.6, a.at.y + 22., wide * k, wide * 0.3 * k, 0x030608, 0.42 * fade);
+    p.pic("gen/glow", a.at.x + a.lunge.x * 0.6, a.at.y + 21., wide * 1.9 * k, wide * 0.62 * k, 0x030608, 0.8 * fade);
 }
 
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
@@ -108,15 +115,14 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // The night comes on turn by turn.
     let dark = (s.turn as f32 - 1. + s.since.min(1.)).max(0.) / f.night as f32;
     // Windows that are wider or taller see the same painting go on in the dark.
-    p.backdrop(&format!("kit/{ground}-plate"), 0., 0x3a4048);
-    p.ground(&format!("kit/{ground}-plate"));
+    let plate = format!("kit/{ground}-plate{}", ["", "2", "3"][if ground == "heart" { 0 } else { f.board.view % 3 }]);
+    p.backdrop(&plate, 0., 0x3a4048);
+    p.ground(&plate);
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);
-    for i in 0..3 {
-        let x = ((g.now * 0.011 + i as f32 * 0.37).fract() * 2600.) - 500.;
-        p.glyph(Icon::Dot, x, 330. + 150. * i as f32, 900., 330., 0x050b10, 0.1);
-    }
-    p.glow(s.hero.at.x, s.hero.at.y - 10., 620., 0xffd9a0, 0.1 + 0.12 * dark.min(1.) + 0.06 * s.dusk);
+    // The White Hart brings its own light.
+    let hart = s.units.iter().find(|a| shines(a));
+    if let Some(a) = hart { halo(p, a, g.now) }
 
     // ---- the ground
     let aim = g.aim.filter(|_| play);
@@ -126,7 +132,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let on = |a: &&Actor| {
         let (at, k) = far(a.at);
         let (h, d) = (tall(a, p.art) * crown(a.hunter.as_ref()), (p.mouse - at) / k);
-        d.x.abs() < 34. && (24. - h * 0.88..24.).contains(&d.y)
+        d.x.abs() < if a.crowned { 56. } else { 34. } && (24. - h * 0.88..24.).contains(&d.y)
     };
     let body = bodies.into_iter().find(on).map(|a| a.hex);
     let over = body.or_else(|| hex_at(mouse)).filter(|_| play && (120. ..FLOOR).contains(&p.mouse.y));
@@ -153,29 +159,34 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let reach = if next.is_some() { vec![] } else { reach };
     let looked = over.and_then(|h| f.unit_at(h)).map(Unit::id).filter(|id| marks.iter().any(|m| m.0 == *id));
     let shaken = plan.is_some_and(|p| matches!(p.act, Act::Use(i, _) if f.skills()[i].skill == Skill::Quake));
-    let light = ground_layer(p, g, f, s, ground, dark.min(1.), &marks, &reach);
+    // Until the title has gone the board keeps quiet.
+    let intro = s.over.is_none() && s.turn == 1 && s.since < 3. && g.t < TITLE;
+    // Nor does it speak when all is over.
+    let quiet = intro || s.over.is_some();
+    let light = ground_layer(p, g, f, s, ground, dark.min(1.));
+    let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
+    if !quiet { borders(p, &reach.iter().map(|r| r.0).collect::<Vec<_>>(), &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..])) }
     scene::ground(p, g, f, s);
+    if let Some(h) = f.track.filter(|_| s.dusk < 0.5 && next.is_none()) { tracks(p, h, g.now) }
     for h in Hex::all() {
         let c = spot(h);
         let hex = |p: &mut Canvas, name: &str, k: f32, col: u32, a: f32| p.pic(name, c.x, c.y, HEX.x * k, HEX.y * k, col, a);
         if f.board.tile(h) == Tile::Rock {
             continue;
         }
-        if h.dist(f.at) <= reached {
-            hex(p, "gen/hex", 0.97, TEAL, 0.05);
+        if h.dist(f.at) <= reached && !targets.contains(&h) {
+            hex(p, "gen/hex", 0.97, DEEP, 0.07);
         }
         if targets.contains(&h) {
-            hex(p, "gen/hex", 0.97, GOLD, 0.1 + 0.08 * pulse);
-            hex(p, "gen/ring", 0.98, GOLD, 0.95);
+            hex(p, "gen/hex", 1., 0xf0a818, 0.34 + 0.12 * pulse);
         }
         if shaken && (1..=quake).contains(&h.dist(f.at)) {
-            hex(p, "gen/ring", 0.97, GOLD, 0.6);
+            hex(p, "gen/ring", 0.97, GOLD, 0.8);
         }
-        for m in marks.iter().filter(|m| m.1.contains(&h)) {
-            let k = ease(m.2 / 0.25);
-            // Brighter for the hunter you look at.
-            let lit = if looked.is_some_and(|id| id != m.0) { 0.4 } else { 1. } * k;
-            p.glyph(Icon::Claw, c.x, c.y, 46., 38., if side(then, m.0) == CORAL { 0xffa184 } else { TEAL }, 0.8 * lit);
+        // Where your own beasts strike.
+        if marks.iter().any(|m| m.1.contains(&h) && side(then, m.0) == TEAL) {
+            hex(p, "gen/hex", 0.97, GOLD, 0.14);
+            p.glyph(Icon::Claw, c.x, c.y, 46., 38., GOLD, 0.9);
         }
         if s.spouts.contains(&h) {
             let k = (g.now * 0.9 + salt(h, 2) as f32 * 0.13).fract();
@@ -190,12 +201,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             p.lie = Lie::Ground;
         }
     }
+    outline(p, &targets, 0xf0a818, 1.);
     if let Some(h) = over
         && f.board.tile(h) != Tile::Rock
     {
         let c = spot(h);
         let can = reach.iter().any(|r| r.0 == h) || targets.contains(&h) || foes.contains(&h);
-        p.pic("gen/ring", c.x, c.y, HEX.x, HEX.y, if can { GOLD } else { FAINT }, if can { 0.9 } else { 0.6 });
+        p.pic("gen/ring", c.x, c.y, HEX.x, HEX.y, if can { GOLD } else { INK }, if can { 1. } else { 0.45 });
         if f.unit_at(h).is_some() {
         } else if aim.is_none() && reach.iter().any(|r| r.0 == h) {
             let path = f.route(h).unwrap().1;
@@ -203,7 +215,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let (a, b) = (spot(w[0]), spot(w[1]));
                 for k in [0.35, 0.7, 1.] {
                     let d = a.lerp(b, k);
-                    p.glyph(Icon::Dot, d.x, d.y, 9., 7., GOLD, 0.9);
+                    p.glyph(Icon::Dot, d.x, d.y + 1., 17., 13., INK, 0.8);
+                    p.glyph(Icon::Dot, d.x, d.y, 13., 10., GOLD, 1.);
                 }
             }
         }
@@ -253,7 +266,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
                 let up = s.stage.grown(h);
                 let q = c + s.jolt.1 * 10. * hit + vec2(0., (1. - up) * 60.);
-                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 46. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up, light.lamp(c), sway(kind, c));
+                p.lit(&format!("kit/{ground}-{kind}"), q.x, q.y + 40. - w * tall * 0.5, w, w * tall, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62) * up, light.lamp(c), sway(kind, c));
             }
             Stand::Bush(h, n) => {
                 let (c, k) = (spot(h), salt(h, 11 + n as u64));
@@ -264,43 +277,27 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Stand::Stag(at, now, face) => scene::stag(p, g, at, now, face, &light),
             Stand::Site(i) => site(p, g, f, s, i, pulse),
             Stand::Actor(a) => {
-                // Yours stand on teal.
-                if a.hero() || a.friend && a.gone.is_none() {
-                    let k = if a.hero() { 0.9 } else { 0.76 };
-                    p.lie = Lie::Ground;
-                    p.pic("gen/ring", a.at.x, a.at.y, HEX.x * k, HEX.y * k, TEAL, if a.hero() { 0.85 } else { 0.7 });
-                    p.lie = Lie::Foot(a.at);
-                }
-                if a.crowned && a.gone.is_none() {
-                    p.glow(a.at.x, a.at.y, 190., GOLD, 0.3);
+                if a.crowned && a.gone.is_none() && !shines(a) {
+                    p.glow(a.at.x, a.at.y, 260., GOLD, 0.4);
                 }
                 let mut fig = puppet(a, g, p.art);
-                (fig.light, fig.lamp) = (light.at(a.at, 0.92), light.lamp(a.at));
-                let wide = fig.h * if a.hero() { 0.5 } else { 0.68 };
-                shadow(p, a, wide);
-                if a.hero() {
-                    if s.block > 0 {
-                        p.shine("gen/wave", vec2(a.at.x, a.at.y - 54. - a.lift), 158., 212., 0., TEAL, 0.6 * (0.55 + 0.2 * pulse));
-                        p.glow(a.at.x, a.at.y - 34. - a.lift, 190., TEAL, 0.22);
-                    }
-                } else if a.gone.is_none() {
-                    // You stay in sight behind the big ones.
-                    let (you, top) = (s.hero.at, fig.y - fig.h * crown(a.hunter.as_ref()));
-                    if a.at.y > you.y + 10. && top < you.y - 40. && (a.at.x - you.x).abs() < 95. {
-                        covered = true;
-                    }
-                    let aimed = targets.contains(&a.hex) || foes.contains(&a.hex);
-                    if a.friend {
-                        fig.glow = (TEAL, 0.75);
-                    }
-                    if over == Some(a.hex) && aimed && !a.down() {
-                        fig.glow = (GOLD, 1.);
-                    } else if play && omen.blows.contains_key(&a.id()) {
-                        fig.glow = (CORAL, 0.5 + 0.25 * pulse);
-                    }
+                (fig.light, fig.lamp) = (light.at(a.at, 0.95), light.lamp(a.at));
+                shadow(p, a, fig.h * if a.hero() { 0.5 } else { 0.68 });
+                if a.hero() && s.block > 0 {
+                    p.shine("gen/wave", vec2(a.at.x, a.at.y - 54. - a.lift), 158., 212., 0., TEAL, 0.6 * (0.55 + 0.2 * pulse));
+                    p.glow(a.at.x, a.at.y - 34. - a.lift, 190., TEAL, 0.22);
                 }
-                p.puppet(&fig);
-                
+                let Some(h) = a.hunter.as_ref() else { p.puppet(&fig); continue };
+                if a.gone.is_none() {
+                    // You stay in sight behind the big ones.
+                    let (you, top) = (s.hero.at, fig.y - fig.h * crown(Some(h)));
+                    covered |= a.at.y > you.y + 10. && top < you.y - 40. && (a.at.x - you.x).abs() < 95.;
+                    // Only yours and the one under the cursor have an outline.
+                    if a.friend { fig.glow = (TEAL, 0.8) }
+                    if shines(a) { fig.glow = (0xffd873, 1.) }
+                    if over == Some(a.hex) && !a.down() { fig.glow = (if a.friend { TEAL } else if targets.contains(&a.hex) || foes.contains(&a.hex) { GOLD } else { BONE }, 1.) }
+                }
+                dressed(p, &fig, h, a.crowned && a.gone.is_none());
             }
         }
     }
@@ -308,12 +305,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if covered {
         let you = puppet(&s.hero, g, p.art);
         p.lie = Lie::Foot(s.hero.at);
-        p.puppet(&Puppet { fade: 0.42, glow: (TEAL, 1.), ..you });
+        p.puppet(&Puppet { fade: 0.4, ..you });
     }
     p.lie = Lie::Ground;
     // Bodies hide red hexes. The line shows through them.
-    let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
-    outline(p, &red, 0xff4a2c, 0.38);
+    if !quiet { outline(p, &red, 0xff4a2c, 0.16) }
     if next.is_none() {
         scene::ghosts(p, g, then, s, ground, &light);
         if play { scene::pull(p, g, s) }
@@ -327,7 +323,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             let mut ghost = Puppet { x: to.x, y: to.y + 24., fade: 0.4 * peek, light: Vec3::ONE, glow: (if u.friend { TEAL } else { BONE }, 0.8), ..puppet(a, g, p.art) };
             ghost.face = if u.blow.is_some_and(|b| spot(u.at.step(b.dir)).x > to.x) { 1. } else { -1. };
             p.lie = Lie::Foot(to);
-            p.puppet(&ghost);
+            dressed(p, &ghost, &u.hunter, false);
         }
         if n.at != f.at {
             let to = spot(n.at);
@@ -335,8 +331,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             p.puppet(&Puppet { x: to.x, y: to.y + 24., fade: 0.4 * peek, glow: (TEAL, 0.8), ..puppet(&s.hero, g, p.art) });
         }
         p.lie = Lie::Page;
-        p.rect(800., 128., 250., 40., INK, 0.75 * peek);
-        p.loud(800., 128., 25., BONE, peek, "Your next turn");
+        band(p, 232., 90., 0.7 * peek);
+        p.whisper(800., 230., 34., BONE, peek, "Your next turn");
         p.lie = Lie::Ground;
     }
     // A moth aims at somebody, and its shot follows.
@@ -350,7 +346,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
     }
     // Whose blow it is.
-    let now = play && next.is_none();
+    let now = play && next.is_none() && !quiet;
     for (id, hexes, age) in marks.iter().filter(|_| now) {
         let Some((u, b)) = then.unit(*id).and_then(|u| Some((u, u.blow?))) else { continue };
         let col = side(then, *id);
@@ -365,13 +361,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     let k = i as f32 / 10.;
                     let d = from.lerp(spot(to), k);
                     p.lie = Lie::Foot(d);
-                    p.glyph(Icon::Dot, d.x, d.y - (k * 3.14).sin() * 46., 9., 8., col, a);
+                    p.glyph(Icon::Dot, d.x, d.y - (k * 3.14).sin() * 46., 13., 12., col, a);
                 }
                 p.lie = Lie::Ground;
             }
             _ => {
                 let d = from.lerp(next, 0.5);
-                p.arrow(d.x, d.y, 34., (next - from).to_angle(), col, a);
+                wedge(p, d, 50., next - from, if u.friend { GOLD } else { col }, a.max(0.4));
             }
         }
     }
@@ -382,15 +378,16 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             let (a, b) = (spot(a), spot(b));
             p.pic("gen/ring", b.x, b.y, HEX.x, HEX.y, GOLD, 0.95);
             p.line(a, b, 5., GOLD, 0.7);
-            p.arrow(b.x, b.y, 36., (b - a).to_angle(), GOLD, 1.);
+            wedge(p, b, 44., b - a, GOLD, 1.);
         }
     }
+    if let (Some(plan), true) = (plan, now) { after(p, g, f, s, plan) }
     // Where the end of the turn will drag or push you.
     if now && let Some(h) = omen.at.filter(|_| !omen.dead) {
         let (a, b) = (spot(then.at), spot(h));
         p.pic("gen/ring", b.x, b.y, HEX.x * 0.9, HEX.y * 0.9, CORAL, 0.7 + 0.3 * pulse);
         p.line(a, b, 5., CORAL, 0.6);
-        p.arrow(b.x, b.y, 36., (b - a).to_angle(), CORAL, 1.);
+        wedge(p, b, 44., b - a, CORAL, 1.);
     }
     for &h in omen.breaks.iter().filter(|_| now) {
         let c = spot(h);
@@ -407,37 +404,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     {
         let c = spot(h);
         p.lie = Lie::Foot(c);
-        p.arrow(c.x, c.y - 142. + pulse * 9., 44., std::f32::consts::FRAC_PI_2, GOLD, 1.);
+        wedge(p, c - vec2(0., 146. - pulse * 9.), 46., Vec2::Y, GOLD, 1.);
     }
-    // Back to front, each clear of the ones before it.
-    let mut names: Vec<&Actor> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).collect();
-    names.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
-    let mut placed: Vec<Rect> = vec![];
-    let clash = |placed: &[Rect], r: Rect| placed.iter().any(|o| !o.intersect(r).is_empty());
-    for a in names {
-        let at = a.at + vec2(0., 45.);
-        let gifts = a.hunter.iter().flat_map(|h| h.gift.iter().chain(&h.second)).count() as f32;
-        let numbers = now as i32 as f32 * (omen.hurt.contains_key(&a.id()) as i32 as f32 * 31. + (then.unit(a.id()).map_or(0, |u| u.hp) < a.hp) as i32 as f32 * 32.);
-        let r = Rect::new(at.x - 48., at.y - 9. - numbers, at.x + 52. + (gifts * 27. - 13.).max(0.), at.y + 9.);
-        placed.push(r);
-        p.lie = Lie::Foot(a.at);
-        plate(p, g, s, a, at, plan, now, over == Some(a.hex));
-    }
-    if now {
-        // What the night will take, over whoever it takes it from.
-        let mut c = spot(then.at) - vec2(0., 192.);
-        p.lie = Lie::Foot(spot(then.at));
-        while p.place(c.x, c.y).y > 160. && clash(&placed, Rect::from_center_size(c, vec2(74., 28.))) {
-            c.y -= 4.;
-        }
-        match omen.loss {
-            _ if omen.dead => p.loud(c.x, c.y, 28., CORAL, 1., "Death"),
-            0 if matches!(plan.map(|p| p.act), Some(Act::Walk(_))) => p.loud(c.x, c.y, 25., TEAL, 1., "Safe"),
-            0 => {}
-            n if n < 0 => p.loud(c.x, c.y, 25., 0xa7e58a, 1., format!("+{}", -n)),
-            n => tonight(p, c.x, c.y, n, CORAL),
-        }
-    }
+    if !quiet { numbers(p, g, f, s, plan, omen, now, over) }
     p.lie = Lie::Page;
     weather(p, g, ground, air, dark);
     p.lie = Lie::Ground;
@@ -446,7 +415,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lie = Lie::Page;
     p.off = Vec2::ZERO;
     p.lens.1 = 1.;
-    p.vignette(0.62);
+    p.vignette(0.25);
 
     // ---- what a click does
     if let Some(h) = over {
@@ -468,67 +437,120 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         };
     }
     // What the ground does, for whoever wonders.
-    if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && g.refusal.is_none()) {
-        let line = match f.board.tile(h) {
-            _ if let Some(l) = scene::tip(f, h) => l,
-            Tile::Thorn => format!("Brambles take {THORN} HP from whoever enters."),
-            Tile::Water => format!("Deep water: a hunter pushed in loses {WATER} HP and its blow."),
-            Tile::Rock => format!("Stops steps and shots. A hunter pushed into it loses {SLAM} HP."),
-            Tile::Ice => "Ice: whoever is pushed here slides on.".into(),
-            Tile::Pit => "A pit: a hunter pushed in is beaten.".into(),
-            Tile::Ground if f.burning(h) => format!("Fire takes {FLAME} HP from whoever enters or stays."),
-            Tile::Ground if f.spouts.contains(&h) => format!("A spring bursts here when the turn ends: {WATER} HP, and a hunter loses its blow."),
-            Tile::Ground if f.stone(h).is_some() => "Only the blow of a beast breaks this stone, yours too.".into(),
-            Tile::Ground if f.board.goal == Goal::Cage && f.board.sites.contains(&h) && let Some(c) = &f.cub => {
-                format!("{}, {}. Step here to let it out.", c.name, title(c).to_lowercase())
-            }
-            Tile::Ground => String::new(),
+    if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && aim.is_none() && g.refusal.is_none()) {
+        let next = f.track.filter(|&t| t == h).and(f.coming.last());
+        p.tip = match f.board.tile(h) {
+            _ if let Some(t) = scene::tip(f, h) => Some(t),
+            _ if let Some(n) = next => Some(("Tracks".into(), format!("{} comes out of the wood here when the turn ends: {}.", n.name, title(n).to_lowercase()))),
+            Tile::Thorn => Some(("Brambles".into(), format!("They take {THORN} HP from whoever enters."))),
+            Tile::Water => Some(("Deep water".into(), format!("Whoever is pushed in loses {WATER} HP and its blow."))),
+            Tile::Rock => Some(("Rock".into(), format!("Stops steps and shots. Whoever is pushed into it loses {SLAM} HP."))),
+            Tile::Ice => Some(("Ice".into(), "Whoever is pushed here slides on.".into())),
+            Tile::Pit => Some(("A pit".into(), "Whoever is pushed in is beaten.".into())),
+            Tile::Ground if f.burning(h) => Some(("Fire".into(), format!("It takes {FLAME} HP from whoever enters or stays."))),
+            Tile::Ground if f.spouts.contains(&h) => Some(("A spring".into(), format!("It bursts when the turn ends: {WATER} HP, and a beast loses its blow."))),
+            Tile::Ground if f.stone(h).is_some() => Some(("Standing stone".into(), "Only the blow of a beast breaks it. Yours can do it too.".into())),
+            Tile::Ground if f.board.goal == Goal::Cage && !f.opened && f.board.sites.contains(&h) && let Some(c) = &f.cub => Some((c.name.clone(), format!("{}. Step here to let it out.", title(c)))),
+            Tile::Ground => None,
         };
-        p.loud(800., 738., 19., MILK, 0.9, line);
     }
-    hud(p, g, f, s, play);
-    if s.over.is_none() && !(s.turn == 1 && g.t < TITLE) { scene::chip(p, f, s) }
+    if !quiet {
+        hud(p, g, f, s, play);
+        scene::chip(p, f, s);
+    }
     scene::rear(p, f, s);
-    if let Some(u) = over.and_then(|h| f.unit_at(h)) {
-        card(p, g, f, u);
-    }
-    if let Some((o, t)) = s.over {
-        verdict(p, g, f, o, t);
-    } else if s.turn == 1 && g.t < TITLE && s.since < 3. {
-        let a = span(g.t, 0.2, 0.4) * (1. - span(g.t, 1.8, 0.5));
-        p.rect(800., 424., 5000., 150. * a, INK, 0.72 * a);
-        let old = f.units.iter().find(|u| u.crowned && f.board.goal == Goal::Elder);
-        p.whisper(800., 398., 54., BONE, a, old.map_or(f.board.goal.name().to_string(), |u| format!("{}, the Elder", u.hunter.name)));
-        let oldest = f.units.iter().filter(|u| u.foe()).map(|u| &u.hunter).max_by_key(|h| (h.felled, h.age));
-        let line = match oldest {
-            _ if f.play.is_some() => f.play.as_ref().unwrap().scene.text().to_string(),
-            Some(h) if h.felled => format!("{} is here, who brought you down", h.name),
-            Some(h) if h.age > 0 => format!("{} is back, and has grown", h.name),
-            _ => f.board.goal.text().into(),
-        };
-        p.whisper(800., 452., 22., GOLD, a, line);
+    if let Some(u) = over.and_then(|h| f.unit_at(h)) { card(p, f, then, omen, u) }
+    match s.over {
+        Some((o, t)) => verdict(p, f, o, t),
+        None if intro => opening(p, f, g.t),
+        None => {}
     }
 }
-/// What stands on a rock hex: a picture, how wide it is, and its height over its width.
+/// The White Hart itself.
+fn shines(a: &Actor) -> bool { a.crowned && a.gone.is_none() && a.hunter.as_ref().is_some_and(|h| h.body == Body::Hart) }
+/// A solid arrow with a dark edge, for the ground.
+fn wedge(p: &mut Canvas, at: Vec2, s: f32, d: Vec2, c: u32, a: f32) {
+    p.stamp("ui/blow", None, at.x, at.y, s, s, d.to_angle(), c, a);
+}
+/// The light round the Hart: a pale sun behind it, and slow rays.
+fn halo(p: &mut Canvas, a: &Actor, t: f32) {
+    p.lie = Lie::Foot(a.at);
+    let at = a.at - vec2(0., 150.);
+    p.glow(at.x, at.y, 980. + 24. * (t * 1.3).sin(), 0xffe6a8, 0.62);
+    for i in 0..9 {
+        let turn = i as f32 * 0.698 + t * 0.05;
+        let d = Vec2::from_angle(turn);
+        p.stamp("gen/glow", None, at.x + d.x * 230., at.y + d.y * 190., 560., 56., turn, 0xfff3cf, 0.3 + 0.1 * (t * 0.9 + i as f32 * 2.1).sin());
+    }
+    p.lie = Lie::Ground;
+}
+/// Footprints that come out of the wood and stop on this hex.
+fn tracks(p: &mut Canvas, h: Hex, t: f32) {
+    let c = spot(h);
+    let from = if h.0 > 5 { vec2(1., -0.12) } else if h.1 == 0 { vec2(0.25, -1.) } else if h.1 == ROWS - 1 { vec2(0.25, 1.) } else { vec2(1., 0.) }.normalize();
+    let corner = vec2(Icon::Claw as u32 as f32 % 8., (Icon::Claw as u32 / 8) as f32) * 128.;
+    let step = (t * 1.6) % 5.;
+    for i in 0..4 {
+        let (k, side) = (i as f32, if i % 2 == 0 { 1. } else { -1. });
+        let at = c + from * (62. - 34. * k) + from.perp() * side * 13.;
+        let fresh = (1. - (step - k).abs()).max(0.);
+        // The toes of the picture point up.
+        p.stamp("art/damga", Some(Rect::from_corners(corner + 1.5, corner + 126.5)), at.x, at.y, 46., 44., (-from).to_angle() + std::f32::consts::FRAC_PI_2, 0x141a28, 0.8 + 0.2 * fresh);
+    }
+    p.pic("gen/ring", c.x, c.y, HEX.x * 0.86, HEX.y * 0.86, 0x1d2433, 0.4);
+}
+/// Where you can go, thin and deep, and what will be hit, hatched. `looked` belongs to the one under the cursor.
+fn borders(p: &mut Canvas, reach: &[Hex], red: &[Hex], looked: Option<&[Hex]>) {
+    let full = |p: &mut Canvas, name: &str, h: Hex, k: f32, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, c, a);
+    for &h in reach { full(p, "gen/hex", h, 1., DEEP, 0.11) }
+    outline(p, reach, DEEP, 1.);
+    // When nearly everything is red, the pattern would be all you see.
+    let thin = if red.len() > 16 { 0.42 } else { 1. };
+    for h in Hex::all().filter(|h| red.contains(h)) {
+        full(p, "ui/danger", h, 1., 0xff3d22, thin * if looked.is_some_and(|l| !l.contains(&h)) { 0.4 } else { 1. });
+        for d in (0..6).filter(|&d| !red.contains(&h.step(d))) { full(p, &format!("gen/bank{d}"), h, 1., 0xff2a10, 0.4) }
+    }
+    outline(p, red, 0xf02a12, 1.);
+}
+/// Whoever your plan moves, as a ghost at the place where it ends.
+fn after(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: &Plan) {
+    for u in &plan.after.units {
+        let Some(a) = s.units.iter().find(|a| a.id() == u.id() && !a.down()).filter(|_| f.unit(u.id()).is_some_and(|o| o.at != u.at)) else { continue };
+        let to = spot(u.at);
+        p.lie = Lie::Foot(to);
+        dressed(p, &Puppet { x: to.x, y: to.y + 24., fade: 0.5, light: Vec3::ONE, ..puppet(a, g, p.art) }, &u.hunter, false);
+    }
+    if plan.after.at != f.at {
+        let to = spot(plan.after.at);
+        p.lie = Lie::Foot(to);
+        p.puppet(&Puppet { x: to.x, y: to.y + 24., fade: 0.6, ..puppet(&s.hero, g, p.art) });
+    }
+    p.lie = Lie::Ground;
+}
+/// What stands on a rock hex: a picture, how wide it is, and its height over its width. None is so high that it hides who stands behind it.
 fn block(place: &str, k: usize) -> (&'static str, f32, f32) {
-    match place {
-        "hollow" | "heart" => [("rock", 164., 0.9), ("stone", 160., 0.967), ("tree", 170., 1.098), ("knot", 162., 0.986), ("stones", 156., 1.024), ("rock", 158., 0.9)][k % 6],
-        "grotto" => [("rock", 164., 0.962), ("stone", 156., 1.014), ("tree", 162., 1.014)][k % 3],
-        "brink" => [("rock", 164., 0.964), ("stone", 156., 1.048), ("tree", 164., 0.907)][k % 3],
-        _ => [("rock", 164., 0.95), ("stone", 158., 1.036), ("tree", 166., 0.933)][k % 3],
-    }
+    let (kind, tall) = match place {
+        "hollow" | "heart" => [("rock", 0.9), ("stone", 0.967), ("tree", 1.098), ("knot", 0.986), ("stones", 1.024), ("rock", 0.9)][k % 6],
+        "grotto" => [("rock", 0.962), ("stone", 1.014), ("tree", 1.014)][k % 3],
+        "brink" => [("rock", 0.964), ("stone", 1.048), ("tree", 0.907)][k % 3],
+        _ => [("rock", 0.95), ("stone", 1.036), ("tree", 0.933)][k % 3],
+    };
+    (kind, HIGH / tall, tall)
 }
+/// Pixels, before the valley makes it smaller or larger.
+const HIGH: f32 = 116.;
 /// The hour and every lamp of this valley.
 fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
+    // The floors are painted light. Day leaves them as they are, night only cools them.
     let (day, night) = match place {
-        "frost" => (vec3(1.05, 1.1, 1.22), vec3(0.17, 0.27, 0.48)),
-        "grotto" => (vec3(1.1, 1.3, 1.3), vec3(0.17, 0.3, 0.44)),
-        "brink" => (vec3(1.35, 1.25, 1.45), vec3(0.26, 0.25, 0.5)),
-        "heart" => (vec3(1.42, 1.3, 1.1), vec3(0.4, 0.34, 0.36)),
-        _ => (vec3(1.62, 1.46, 1.2), vec3(0.17, 0.27, 0.48)),
+        "frost" => (vec3(1.17, 1.19, 1.24), vec3(0.8, 0.92, 1.26)),
+        "grotto" => (vec3(1.2, 1.26, 1.24), vec3(0.88, 1.04, 1.26)),
+        "brink" => (vec3(1.2, 1.17, 1.2), vec3(0.88, 0.92, 1.24)),
+        "heart" => (vec3(1.08, 1.08, 1.14), vec3(0.74, 0.86, 1.22)),
+        _ => (vec3(1.23, 1.21, 1.17), vec3(0.94, 1., 1.24)),
     };
     // While the pack acts the ground goes dark and the figures stay lit.
-    let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.15 * s.dusk));
+    let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.2 * s.dusk));
     // Sun by day, moon by night, each land through its own leaves.
     let day_beam = match place {
         "grotto" => vec3(0.5, 1.5, 1.6),
@@ -537,19 +559,20 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         _ => vec3(2.1, 1.25, 0.42),
     };
     let mut l = Light {
-        room: day.lerp(night, dark), sun: 1. - dark, lamps: vec![], sky: 330., grade: 1.,
-        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: (1. - 1.7 * dark).max(0.75 * dark),
+        room: day.lerp(night, dark), sun: 0.36 * (1. - dark), lamps: vec![], sky: 330., grade: 0.4,
+        beam: day_beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.7 * (1. - 1.7 * dark).max(dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
-    l.lamps.push((s.hero.at, 330., 0.35 + 1.5 * dark, 0xffc890));
+    l.lamps.push((s.hero.at, 330., 0.1 + 0.55 * dark, 0xffd9a8));
     for (i, &h) in f.board.sites.iter().enumerate() {
         let (r, c) = match f.board.goal {
             Goal::Lanterns if !s.lit.get(i).copied().unwrap_or(false) => continue,
             Goal::Lanterns => (420. * flick, 0xff9a40),
             _ => (300., 0xffd890),
         };
-        l.lamps.push((spot(h), r, 0.4 + 2.6 * dark, c));
+        l.lamps.push((spot(h), r, 0.25 + 1.2 * dark, c));
     }
+    l.lamps.extend(s.units.iter().filter(|a| shines(a)).map(|a| (a.at - vec2(0., 40.), 620., 0.25 + 0.75 * dark, 0xffe9b8)));
     // Whatever flies or bursts lights up what is around it.
     l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), r.col)));
     l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
@@ -557,25 +580,15 @@ fn lamps(g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
         (b.from.lerp(b.to, (b.age / b.life).min(1.)) + vec2(0., 40.), r, k, c)
     }));
     l.lamps.extend(s.puffs.iter().filter(|x| x.age >= 0.).filter_map(|x| Some((x.at + vec2(0., 40.), x.size.1 * 2.6, 1.8 * (1. - x.age / x.life).max(0.), burns(x.cell)?))));
-    l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.6 + 1.6 * dark, 0xff7a30)));
+    l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.3 + 0.9 * dark, 0xff9a50)));
     l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
     l
 }
-#[expect(clippy::too_many_arguments)]
-/// Everything the light falls on: grooves, small finds, holes and shadows. Then the light, then what you can do and what will hurt.
-fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark: f32, marks: &[(u32, Vec<Hex>, f32)], reach: &[(Hex, i32)]) -> Light {
+/// Everything the light falls on: the lines of the board, holes and shadows. Then the light.
+fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark: f32) -> Light {
     let l = lamps(g, f, s, place, dark);
     let full = |p: &mut Canvas, name: &str, h: Hex, k: f32, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, c, a);
-    for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground) {
-        let k = salt(h, 7);
-        full(p, "gen/hex", h, 1.02, if k % 3 == 0 { 0x0c2a26 } else { 0 }, [0.16, 0.1, 0., 0.2, 0., 0.06, 0.14][k % 7]);
-        let n = salt(h, 5);
-        if n % 100 < 34 && !f.board.sites.contains(&h) {
-            let c = spot(h) + vec2((n / 7 % 36) as f32 - 18., (n / 11 % 20) as f32 - 10.);
-            p.pic(&format!("kit/{place}-lie{}", 1 + n / 100 % 4), c.x, c.y, 110., 46., 0xd8d8cc, 0.92);
-        }
-        full(p, "gen/groove", h, 1.012, 0x081310, 0.5);
-    }
+    for h in Hex::all().filter(|&h| f.board.tile(h) == Tile::Ground) { full(p, "gen/groove", h, 1.012, 0x16303a, 0.34) }
     let kind = |h: Hex| if f.spouts.contains(&h) && f.board.tile(h) == Tile::Ground { None } else { Some(f.board.tile(h)) };
     let pools: Vec<Vec2> = Hex::all().filter(|&h| matches!(f.board.tile(h), Tile::Water | Tile::Ice)).map(spot).collect();
     // First what fills the holes, then what stands on the shore, upside down, then the shore over both.
@@ -609,7 +622,7 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
             let (c, k) = (spot(h), salt(h, 3));
             let (kind, w, tall) = block(place, k);
             p.lie = Lie::Foot(c);
-            p.mirror_of(&format!("kit/{place}-{kind}"), k / 7 % 2 == 0 && kind != "stone", c.x, c.y + 39., w, w * tall, l.at(c, 0.62), &pools);
+            p.mirror_of(&format!("kit/{place}-{kind}"), k / 7 % 2 == 0 && kind != "stone", c.x, c.y + 34., w, w * tall, l.at(c, 0.62), &pools);
         }
         for a in s.units.iter().chain([&s.hero]).filter(|a| a.gone.is_none()) {
             let fig = puppet(a, g, p.art);
@@ -624,7 +637,7 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         match f.board.tile(h) {
             Tile::Rock => {
                 let (kind, w, tall) = block(place, k);
-                p.cast(&format!("kit/{place}-{kind}"), 1., 0, k / 7 % 2 == 0 && kind != "stone", 0.985, c.x, c.y + 39., w, w * tall, 0.8, l.lamp(c));
+                p.cast(&format!("kit/{place}-{kind}"), 1., 0, k / 7 % 2 == 0 && kind != "stone", 0.985, c.x, c.y + 34., w, w * tall, 0.8, l.lamp(c));
             }
             Tile::Thorn => p.cast(&format!("kit/{place}-thorn2"), 1., 0, false, 0.985, c.x, c.y + 29., 168., 92., 0.7, l.lamp(c)),
             _ => {}
@@ -646,18 +659,6 @@ fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, place: &str, dark
         p.shine("gen/wave", r.at, w, w * 0.6, 0., r.col, 0.75 * (1. - k).powf(1.4));
         p.shine("gen/glow", r.at, w * 1.3, w * 0.8, 0., r.col, 0.5 * (1. - k).powi(2));
     }
-    // One border round everything you can reach, one round everything that will be hit.
-    let reach: Vec<Hex> = reach.iter().map(|r| r.0).collect();
-    let red: Vec<Hex> = marks.iter().filter(|m| f.unit(m.0).is_none_or(|u| !u.friend)).flat_map(|m| m.1.iter().copied()).collect();
-    for (area, c, wash, line, soft) in [(&reach, TEAL, 0.012, 0.8, 0.13), (&red, 0xff3a1c, 0.045, 1., 0.3 + 0.07 * (g.now * 2.6).sin())] {
-        for h in Hex::all().filter(|h| area.contains(h)) {
-            full(p, "gen/hex", h, 0.995, c, wash);
-            for d in (0..6).filter(|&d| !area.contains(&h.step(d))) {
-                full(p, &format!("gen/bank{d}"), h, 1., c, soft);
-            }
-        }
-        outline(p, area, c, line);
-    }
     l
 }
 /// One line round a whole area.
@@ -674,12 +675,6 @@ fn side(f: &Fight, id: u32) -> u32 {
 }
 /// Seconds the name of the goal stays up.
 pub const TITLE: f32 = 2.4;
-/// HP that somebody loses when the turn ends.
-fn tonight(p: &mut Canvas, x: f32, y: f32, n: i32, c: u32) {
-    p.rect(x, y, 70., 30., INK, 0.62);
-    p.pic("ui/moon", x - 21., y, 23., 23., WHITE, 1.);
-    p.loud(x + 11., y, 25., c, 1., format!("-{n}"));
-}
 /// A thread of dots that runs from one place to another, each so high over the ground.
 fn dots(p: &mut Canvas, (from, low): (Vec2, f32), (to, high): (Vec2, f32), c: u32, a: f32, t: f32) {
     let len = from.distance(to);
@@ -742,296 +737,96 @@ fn site(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, i: usize, pulse: f32) {
     }
 }
 
-/// Where the HP bar of a hunter goes: over its head, clear of the moons.
+/// The place on the page over somebody's head.
 fn head(p: &Canvas, a: &Actor) -> Vec2 {
-    let h = a.hunter.as_ref().unwrap();
-    let y = a.at.y + 24. - tall(a, p.art) * crown(Some(h)) - 13. - a.lift - if h.body == Body::Moth { 14. } else { 0. };
-    vec2(a.at.x + a.lunge.x * 0.5, y)
+    let (at, k) = far(a.at);
+    at + vec2(a.lunge.x * 0.5, 24. - tall(a, p.art) * crown(a.hunter.as_ref()) - a.lift - if a.crowned { 30. } else { 0. }) * k
 }
-/// HP, level and gift over a hunter's head, then what your action and the night would take.
+/// Whom this place of the bar hurts twice as much, and whom not at all, and by which way. It plays every blow on a copy, so it is never wrong.
+fn answers(f: &Fight, i: usize, only: Option<Hex>) -> Vec<(u32, Way, bool)> {
+    let Some(known) = f.skills().get(i).copied() else { return vec![] };
+    let mut all = vec![];
+    for h in f.targets(i).into_iter().filter(|&h| only.is_none_or(|o| o == h)) {
+        let mut then = f.clone();
+        let Ok(events) = then.act(Act::Use(i, h)) else { continue };
+        let hp = |f: &Fight, id: u32| f.unit(id).map(|u| u.hp);
+        for e in events {
+            let hit = match e {
+                Event::Weak(id) => f.unit(id).and_then(|u| [known.way(), Way::Slam].into_iter().chain(WAYS).find(|&w| u.hunter.takes(w) == 2)).map(|w| (id, w, true)),
+                Event::Glance(id, w) if hp(f, id) == hp(&then, id) => Some((id, w, false)),
+                _ => None,
+            };
+            // Without a target in mind only the one you would aim at counts.
+            all.extend(hit.filter(|x| only.is_some() || known.skill == Skill::Quake || f.unit(x.0).is_some_and(|u| u.at == h)));
+        }
+    }
+    all.sort_by_key(|x| (x.0, !x.2));
+    all.dedup_by_key(|x| x.0);
+    all
+}
+/// One number at everybody's feet, and over the heads only what helps you to choose: who takes double, who takes nothing, and what the wood learns from a death.
 #[expect(clippy::too_many_arguments)]
-fn plate(p: &mut Canvas, g: &Game, s: &Show, a: &Actor, at: Vec2, plan: Option<&Plan>, play: bool, seen: bool) {
-    let Some(h) = &a.hunter else { return };
-    let Vec2 { x, y } = at;
-    let max = a.max_hp as f32;
-    let left = plan.map_or(a.hp, |p| p.after.unit(a.id()).map_or(0, |u| u.hp));
-    let night = if play { plan.map_or(&g.omen, |p| &p.omen).hurt.get(&a.id()).copied().unwrap_or(0) } else { 0 };
-    // Nothing has happened to it and nothing is about to: only its age and its gifts.
-    let calm = a.hp == a.max_hp && a.lag > max - 0.5 && left == a.hp && night == 0 && !seen;
-    let x = if calm { x + 36. - (h.gift.iter().chain(&h.second).count() as f32) * 13. } else { x };
-    if !calm {
-        p.rect(x + 2., y, 100., 16., INK, 0.5);
-        p.bar(x + 6., y, 68., 8., left as f32 / max, if play { a.hp as f32 } else { a.lag } / max, if a.friend { 0x46b8a8 } else { 0xe2574a });
-        if night > 0 {
-            let (from, w) = ((left - night).max(0) as f32 / max * 68., night.min(left) as f32 / max * 68.);
-            p.rect(x + 6. - 34. + from + w * 0.5, y, w, 8., NIGHTFALL, 1.);
+fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, omen: &Omen, now: bool, over: Option<Hex>) {
+    p.lie = Lie::Page;
+    let then = plan.map_or(f, |p| &p.after);
+    let mut all: Vec<&Actor> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).collect();
+    all.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
+    for a in all {
+        let u = then.unit(a.id());
+        let left = if now { (u.map_or(0, |u| u.hp) - omen.hurt.get(&a.id()).copied().unwrap_or(0)).max(0) } else { a.hp };
+        let at = far(a.at + vec2(0., 49.)).0;
+        let rim = if a.crowned { GOLD } else if a.friend { TEAL } else { 0xb3402e };
+        life(p, at, if a.crowned { 1.2 } else { 1. }, a.hp, left, rim, if a.friend { CORAL } else { GOLD });
+        if f.unit(a.id()).is_some_and(|u| u.poison > 0) { p.badge("venom", at.x - if left == a.hp { 34. } else { 66. }, at.y, 22., WHITE) }
+        if a.dazed {
+            let c = head(p, a);
+            pill(p, c - vec2(0., 14.), 38., 38., 0xa58ad0);
+            p.glyph(Icon::Sleep, c.x, c.y - 14. + (g.now * 3.).sin() * 2., 32., 32., 0xe8d8ff, 1.);
         }
     }
-    p.glyph(Icon::Dot, x - 36., y, 25., 25., 0x05090d, 1.);
-    p.cap(x - 36., y - 0.5, 14., MILK, a.hp);
-    for (i, gift) in h.gift.into_iter().chain(h.second).enumerate() {
-        p.badge(gift_icon(gift), x + if calm { -9. } else { 55. } + i as f32 * 27., y, 22., WHITE);
-    }
-    let x = at.x;
-    // Forecasts and the crown stay over the head, the rest lies in the lip of the hex.
-    let up = head(p, a).y;
-    let mut top = up.min(y - 25.) - if a.crowned { 36. } else { 0. };
-    // A number that has just landed says enough.
-    let landed = s.floats.iter().any(|f| f.age < 0.7 && (f.at.x - x).abs() < 70. && (f.at.y - y).abs() < 90.);
-    if play && !landed {
-        if night > 0 {
-            tonight(p, x, top, night, if a.friend { CORAL } else { NIGHTFALL });
-            if night >= left {
-                p.glyph(Icon::Skull, x + 50., top, 24., 24., BONE, 1.);
-            }
-            top -= 31.;
-        }
-        if left < a.hp {
-            p.loud(x, top, 32., BONE, 1., format!("-{}", a.hp - left));
-            if left == 0 {
-                p.glyph(Icon::Skull, x + 42., top, 26., 26., BONE, 1.);
-            }
-            top -= 32.;
+    let hero = plan.filter(|p| p.after.at != f.at).map_or(s.hero.at, |p| spot(p.after.at));
+    let kept = if !now { s.hero.hp } else if omen.dead { 0 } else { s.hero.hp - omen.loss };
+    if !s.hero.down() { life(p, far(hero + vec2(0., 49.)).0, 1.12, s.hero.hp, kept.min(s.hero.max_hp), TEAL, CORAL) }
+    if !now { return }
+    let actor = |id: u32| s.units.iter().find(|a| a.id() == id);
+    // The skill you hold, the one under the cursor, or your attack when it is on somebody.
+    let held = g.aim.or_else(|| bar(f).into_iter().find(|b| p.inside(b.1, 850., b.2, b.2)).map(|b| b.0));
+    let (slot, on) = match plan.map(|p| p.act) { Some(Act::Use(i, h)) => (Some(i), Some(h)), _ => (held.filter(|&i| i < BEAST), None) };
+    for (id, w, double) in slot.map(|i| answers(f, i, on)).unwrap_or_default() {
+        let Some(c) = actor(id).map(|a| head(p, a) - vec2(0., 22.)) else { continue };
+        if double {
+            pill(p, c, 96., 38., GOLD);
+            crate::night::emblem(p, w, c.x - 25., c.y, 40., 1.);
+            p.cap(c.x + 20., c.y - 1., 27., GOLD, "x2");
+        } else {
+            pill(p, c, 84., 38., 0x8b979b);
+            crate::night::emblem(p, w, c.x - 20., c.y, 36., 0.6);
+            p.glyph(Icon::Shield, c.x + 21., c.y, 32., 32., 0xc3ccce, 1.);
         }
     }
-    if a.dazed {
-        p.glyph(Icon::Sleep, x, top + (g.now * 3.).sin() * 3., 28., 28., 0xcdb0ff, 1.);
-    }
-    if a.crowned {
-        p.pic("props/crown", a.at.x, up - 4., 52., 35., WHITE, 1.);
+    // Every death is a lesson: how it dies, and what its place will be born with.
+    let by_you = then.dead.iter().skip(f.dead.len()).map(|d| (d.0.id, d.1));
+    for (id, w) in by_you.chain(omen.dies.iter().copied()) {
+        let Some(a) = actor(id) else { continue };
+        let up = if slot.is_some() { 66. } else { 24. };
+        let c = head(p, a) - vec2(0., up);
+        let c = vec2(c.x, c.y.max(60.));
+        let dim = if over == Some(a.hex) || plan.is_none() { 1. } else { 0.9 };
+        pill(p, c, 130., 42., 0xb48d4c);
+        crate::night::emblem(p, w, c.x - 41., c.y, 46., dim);
+        p.arrow(c.x, c.y, 24., 0., GOLD, 1.);
+        p.badge(gift_icon(w.gift()), c.x + 38., c.y, 34., WHITE);
     }
 }
-/// What hunters lose to each other. Good news, so it is not coral.
-const NIGHTFALL: u32 = 0xffb35c;
-
-fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
-    // Goal and night.
-    let name = match f.board.goal {
-        Goal::Stones => format!("Break the stones  {}/3", s.lit.iter().filter(|l| **l).count()),
-        Goal::Lanterns => format!("Light the lanterns  {}/3", s.lit.iter().filter(|l| **l).count()),
-        goal => goal.name().to_string(),
-    };
-    p.plate(800., 40., 430., 62., false, WHITE);
-    p.cap(800., 39., 23., MILK, name);
-    if p.inside(800., 40., 430., 62.) {
-        p.tip = Some((f.board.goal.name().into(), f.board.goal.text().into()));
+/// HP at somebody's feet. When something is about to change it, you see what it comes to.
+fn life(p: &mut Canvas, at: Vec2, k: f32, hp: i32, to: i32, rim: u32, loss: u32) {
+    if to == hp {
+        pill(p, at, 40. * k, 34. * k, rim);
+        return p.cap(at.x, at.y - 1., 23. * k, BONE, hp);
     }
-    if s.turn <= f.night || s.over.is_some() {
-        for i in 0..f.night {
-            let x = 800. + (i as f32 - (f.night - 1) as f32 * 0.5) * 31.;
-            let now = i + 1 == s.turn;
-            p.pic(if i + 1 >= s.turn { "ui/moon" } else { "ui/moon-off" }, x, 93., if now { 31. } else { 25. }, if now { 31. } else { 25. }, WHITE, 1.);
-        }
-    } else {
-        p.loud(800., 94., 24., CORAL, 1., format!("The dark takes {} HP this turn", 2 * (s.turn - f.night)));
-    }
-    let now = g.run().map_or(1, |r| r.night());
-    p.pic("ui/moon", 44., 40., 30., 30., WHITE, 1.);
-    p.left(68., 39., 21., MILK, format!("Night {now} of {NIGHTS}"));
-    if p.inside(120., 40., 190., 40.) {
-        p.tip = Some((format!("Night {now}"), "An Elder waits at the end of each land. The White Hart comes on night 39, ready or not.".into()));
-    }
-    p.small(1552., 42., Icon::Menu, Cmd::Open(Menu::Pause), "Menu");
-
-    // You.
-    let hero = &f.hero;
-    portrait(p, hero.class as usize, 90., 812., 170.);
-    let hp = s.hero.hp;
-    let next = g.plan.as_ref().map_or(&g.omen, |p| &p.omen);
-    let kept = if play { hp - next.loss } else { hp };
-    p.bar(306., 797., 260., 24., kept as f32 / s.hero.max_hp as f32, (if play { hp as f32 } else { s.hero.lag }) / s.hero.max_hp as f32, 0xd8483c);
-    p.left(180., 766., 32., if hp * 3 <= s.hero.max_hp { CORAL } else { BONE }, hp);
-    p.left(if hp > 99 { 240. } else if hp > 9 { 222. } else { 204. }, 771., 18., GRAY, format!("of {}", s.hero.max_hp));
-    if s.block > 0 {
-        p.glyph(Icon::Shield, 460., 797., 34., 34., TEAL, 1.);
-        p.cap(488., 797., 20., TEAL, s.block);
-    }
-    let need = hero.need() as f32;
-    let burst = (1. - s.ripe / 0.8).max(0.);
-    p.bar(306., 821., 260., 7. + 7. * burst, (s.purse / need).min(1.), (s.xp as f32 / need).min(1.), if burst > 0. { blend(GOLD, WHITE, burst) } else { GOLD });
-    p.glow(306., 821., 420., GOLD, burst * 0.9);
-    let grown = s.purse >= need;
-    p.left(176., 842., 16., if grown { GOLD } else { GRAY }, if grown { format!("Level {} after this hunt", hero.level + 1) } else { format!("Level {}", hero.level) });
-    if p.inside(306., 821., 264., 18.) {
-        p.tip = Some((format!("Level {}", hero.level), format!("{} of {} XP. A level brings a card after the hunt.", s.xp, hero.need())));
-    }
-    let mut x = 270.;
-    for (on, icon, name, text) in [
-        (f.poison > 0, "venom", "Venom", format!("You lose 1 HP a turn, {} more.", f.poison)),
-        (f.drain > 0, "dust", "Dust", format!("{} AP less next turn.", f.drain)),
-    ] {
-        if on {
-            p.badge(icon, x, 844., 25., WHITE);
-            if p.inside(x, 844., 28., 28.) {
-                p.tip = Some((name.into(), text));
-            }
-            x += 34.;
-        }
-    }
-    for (i, &r) in hero.relics.iter().enumerate() {
-        let gap = (330. / hero.relics.len() as f32).min(36.);
-        let x = 190. + i as f32 * gap;
-        let used = f.used.contains(&r);
-        let k = s.pulse.filter(|q| q.0 == r).map_or(0., |q| 1. - q.1 / 0.9);
-        p.glow(x, 875., 120., GOLD, k);
-        p.badge(relic_icon(r), x, 875., (gap.min(32.) - 3.) * (1. + 0.7 * k * k), if used && k == 0. { 0x59636b } else { WHITE });
-        if p.inside(x, 875., gap, 32.) {
-            p.tip = Some((r.name().into(), format!("{}\n{}{}", r.text().0, r.text().1, if used { "\nUsed in this valley." } else { "" })));
-        }
-    }
-
-    // What you can do.
-    let skills = f.skills();
-    let spend = g.plan.as_ref().filter(|_| play).map_or(0, |p| f.ap - p.after.ap);
-    let n = s.ap.max(hero.ap);
-    for i in 0..n {
-        let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 34.;
-        let going = i >= s.ap - spend && i < s.ap;
-        let c = if going { blend(0x7d6a4a, WHITE, (g.now * 6.).sin() * 0.5 + 0.5) } else { WHITE };
-        p.pic(if i < s.ap { "ui/gem" } else { "ui/gem-off" }, x, 774., 33., 33., c, 1.);
-    }
-    if p.inside(800., 774., n as f32 * 34., 30.) {
-        p.tip = Some(("Action points".into(), "A step costs 1. Every kill gives 1 back.".into()));
-    }
-    let mine: Vec<&Unit> = f.units.iter().filter(|u| u.friend).collect();
-    let places = (skills.len() + mine.len()) as f32 + 0.3 * !mine.is_empty() as i32 as f32;
-    let first = 800. - (places - 1.) * 52.;
-    for (i, &known) in skills.iter().enumerate() {
-        let (k, cost) = (known.skill, f.cost(i));
-        let x = first + i as f32 * 104.;
-        let y = 838.;
-        let rest = s.rest.get(i).copied().unwrap_or(0);
-        let ready = rest == 0 && cost <= s.ap;
-        let on = g.aim == Some(i);
-        let over = play && p.hit(x, y, 84., 84., Cmd::Aim(i));
-        let lift = if on || over && ready { 4. } else { 0. };
-        if on {
-            p.glow(x, y, 170., GOLD, 0.6);
-        }
-        p.rect(x, y - lift, 72., 72., INK, 1.);
-        p.pic(&format!("icons/{}", skill_icon(k)), x, y - lift, 72., 72., if ready { WHITE } else { 0x57636c }, 1.);
-        p.pic("ui/slot", x, y - lift, 90., 90., if on { WHITE } else if ready { 0xe8dcc4 } else { 0x7f7a70 }, 1.);
-        if rest > 0 {
-            p.loud(x, y - lift, 36., MILK, 1., rest);
-        }
-        for c in 0..cost {
-            p.pic("ui/gem", x + (c as f32 - (cost - 1) as f32 * 0.5) * 18., y + 39. - lift, 21., 21., if ready { WHITE } else { 0x8a8a8a }, 1.);
-        }
-        p.key(x - 36., y - 36. - lift, &(i + 1).to_string());
-        let n = f.dealt(i);
-        if n > 0 && rest == 0 {
-            p.loud(x + 24., y - 24. - lift, 24., if ready { BONE } else { 0x8a949a }, 1., n);
-        }
-        for (j, g) in known.gifts.into_iter().flatten().enumerate() {
-            p.badge(gift_icon(g), x + [31., -31., 0.][j.min(2)], y + 12. - lift, 27., if ready { WHITE } else { 0x7a858c });
-        }
-        if p.inside(x, y, 84., 84.) {
-            p.tip = Some((k.name().into(), describe(f, i)));
-        }
-    }
-    // Your beasts stand beside the skills.
-    for (j, u) in mine.into_iter().enumerate() {
-        let (i, x, y) = (BEAST + j, first + (skills.len() as f32 + 0.3 + j as f32) * 104., 838.);
-        let ready = !u.sent && !u.dazed && s.ap > 0;
-        let on = g.aim == Some(i);
-        let over = play && p.hit(x, y, 84., 84., Cmd::Aim(i));
-        let lift = if on || over && ready { 4. } else { 0. };
-        if on {
-            p.glow(x, y, 170., TEAL, 0.6);
-        }
-        p.rect(x, y - lift, 72., 72., 0x16323a, 1.);
-        let (sheet, size) = wear(&u.hunter, p.art);
-        p.puppet(&Puppet { sheet, x, y: y + 27. - lift, h: size * 0.54, face: 1., grey: if ready { 0. } else { 0.8 }, tint: if ready { WHITE } else { 0x7a858c }, t: g.now + x, breath: (g.now * 2.2 + x).sin() * 0.025, ..default() });
-        p.pic("ui/slot", x, y - lift, 90., 90., if on { WHITE } else if ready { 0xbfeee6 } else { 0x7f7a70 }, 1.);
-        p.pic("ui/gem", x, y + 39. - lift, 21., 21., if ready { WHITE } else { 0x8a8a8a }, 1.);
-        p.key(x - 36., y - 36. - lift, &(skills.len() + j + 1).to_string());
-        if p.inside(x, y, 84., 84.) {
-            let text = "For 1 AP it goes where you point and marks its best blow for the end of the turn. It never aims at you.";
-            p.tip = Some((format!("{}, your {}", u.hunter.name, u.hunter.body.name().to_lowercase()), text.into()));
-        }
-    }
-
-    // What is in your pockets.
-    for (j, &t) in hero.tools.iter().enumerate() {
-        let (i, x, y) = (TOOL + j, 1222., 788. + j as f32 * 47.);
-        let on = g.aim == Some(i);
-        let over = play && p.hit(x, y, 46., 46., Cmd::Aim(i));
-        if on || over { p.glow(x, y, 110., GOLD, if on { 0.7 } else { 0.4 }) }
-        p.rect(x, y, 44., 44., 0x05090d, 1.);
-        p.rect(x, y, 42., 42., if on { GOLD } else { 0x8f7446 }, 1.);
-        p.pic(&crate::village::tool_pic(t), x, y, 39., 39., if play { WHITE } else { 0xb0b0b0 }, 1.);
-        if p.inside(x, y, 46., 46.) { p.tip = Some((format!("{}  [{}]", t.name(), ["Z", "X", "C"][j.min(2)]), format!("{} Used up, costs no AP.", t.text()))) }
-    }
-
-    // The end of the turn, and its price.
-    let quiet = !play;
-    let lit = p.button(1420., 838., 290., 80., "End turn", if quiet { Cmd::No("Wait.") } else { Cmd::End }, true);
-    if quiet {
-        p.hot = p.hot.filter(|c| *c != Cmd::No("Wait."));
-        p.rect(1420., 836., 280., 70., INK, 0.45);
-    } else {
-        let next = if lit { &g.omen } else { next };
-        let (text, c) = match next.loss {
-            _ if next.dead => ("You would fall".to_string(), CORAL),
-            _ if next.done => ("The goal would be reached".to_string(), GOLD),
-            0 => ("You take no harm".to_string(), TEAL),
-            n if n < 0 => (format!("HP {hp} to {}", hp - n), 0xa7e58a),
-            n => (format!("HP {hp} to {}", hp - n), CORAL),
-        };
-        p.loud(1420., 776., 25., c, 1., text);
-        if next.drain > 0 { p.loud(1420., 746., 20., 0xcdb0ff, 1., format!("-{} AP next turn", next.drain)) }
-    }
-    // Home, whenever you like.
-    if f.leaves() && s.over.is_none() {
-        let won = f.quest == Quest::Won;
-        p.button(1420., 700., if won { 240. } else { 170. }, 56., if won { "Go home" } else { "Give up" }, if quiet { Cmd::No("Wait.") } else { Cmd::Leave }, won);
-    }
-}
-/// One line of numbers and one line of words.
-pub fn describe(f: &Fight, i: usize) -> String {
-    let known = f.skills()[i];
-    let (k, n) = (known.skill, f.dealt(i));
-    let mut v = format!("{} AP. ", f.cost(i));
-    if n > 0 { v += &format!("{n} damage. ") }
-    if known.range() > 2 { v += &format!("Reaches {} hexes. ", known.range()) }
-    v += k.text();
-    for g in known.gifts.into_iter().flatten() { v += &format!("\n{}: {}", g.name(), g.graft()) }
-    match f.hero.rest(k) { 0 => {} 1 => v += "\nReady again next turn.", n => v += &format!("\nReady again after {n} turns.") }
-    v
-}
-pub fn portrait(p: &mut Canvas, class: usize, x: f32, y: f32, s: f32) {
-    p.glyph(Icon::Dot, x, y, s * 0.86, s * 0.86, 0x12313c, 1.);
-    let c = vec2(256. + 512. * class as f32, 246.);
-    p.stamp("art/lineages", Some(Rect::from_center_size(c, Vec2::splat(400.))), x, y - s * 0.01, s * 0.66, s * 0.66, 0., WHITE, 1.);
-    p.pic("ui/ring", x, y, s, s, WHITE, 1.);
-}
-
-/// The beast under the cursor: what it has learned, what hurts it, what it will do.
-fn card(p: &mut Canvas, _g: &Game, f: &Fight, u: &Unit) {
-    let h = &u.hunter;
-    let x = if spot(u.at).x > 800. { 192. } else { 1408. };
-    let gifts: Vec<Gift> = h.gifts().collect();
-    let tall = 150. + 92. * gifts.len() as f32;
-    p.slab(x, 160. + tall * 0.5, 350., tall);
-    p.left(x - 150., 196., 26., BONE, &h.name);
-    p.left(x - 150., 226., 18., GRAY, format!("{}   HP {} of {}   Bite {}", title(h), u.hp, u.max_hp, h.bite()));
-    let mut y = 268.;
-    for g in gifts {
-        p.badge(gift_icon(g), x - 138., y + 8., 34., WHITE);
-        for (i, l) in wrap(g.text(), 34).into_iter().chain(wrap(g.flaw(), 34)).enumerate() { p.left(x - 112., y - 4. + 20. * i as f32, 16., if i > 1 { GOLD } else { MILK }, l) }
-        y += 92.;
-    }
-    let _ = f;
-}
-/// How the hunt ended.
-fn verdict(p: &mut Canvas, _g: &Game, f: &Fight, o: Outcome, t: f32) {
-    let a = span(t, 0.2, 0.4);
-    p.rect(800., 424., 5000., 150. * a, INK, 0.72 * a);
-    let (word, line) = match o {
-        Outcome::Goal => ("Well hunted", format!("{} killed. The wood will remember how.", f.dead.len())),
-        Outcome::Failed => ("You turn back", "Whoever lives tonight is older tomorrow.".into()),
-        Outcome::Dead => ("You fall", "They carry you up the stairs.".into()),
-    };
-    p.whisper(800., 398., 54., BONE, a, word);
-    p.whisper(800., 452., 22., GOLD, a, line);
+    let c = if to > hp { 0xa7e58a } else { loss };
+    pill(p, at, 98. * k, 34. * k, c);
+    p.cap(at.x - 29. * k, at.y - 1., 19. * k, MILK, hp);
+    p.arrow(at.x - 3. * k, at.y, 17. * k, 0., c, 1.);
+    if to == 0 { p.glyph(Icon::Skull, at.x + 27. * k, at.y, 30. * k, 30. * k, c, 1.) } else { p.cap(at.x + 26. * k, at.y - 1., 25. * k, c, to) }
 }

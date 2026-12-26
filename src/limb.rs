@@ -294,6 +294,14 @@ impl Rig {
         }
     }
 
+    /// Where a joint of a painted pose has gone. One that the painting hides counts as the hip.
+    pub fn joint(&self, frame: u32, bones: &Bones, i: usize) -> Vec2 {
+        let at = &self.frames[frame as usize].at;
+        let i = if at[i].is_nan() { HIP } else { i };
+        let bone = [BEAST, MOTH, HERO][self.kind as usize].iter().position(|b| b.0 == i || b.1 == i).unwrap_or(0);
+        let q = at[i].extend(1.).extend(0.);
+        vec2(bones[bone * 2].dot(q), bones[bone * 2 + 1].dot(q))
+    }
     pub fn skin(&self, frame: u32) -> &Skin {
         &self.frames[frame as usize].skin
     }
