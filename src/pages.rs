@@ -152,7 +152,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
         p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { format!("{} is broken until the camp: {}", q.name(), q.nature.broken().to_lowercase()) } else { "At ten they break, or they rise".into() }));
     }
 }
-/// The lantern around `at`, and its flames one by one, with those that would come.
+/// The lantern around `at`, and its flames one by one. `more` of them would come or go.
 pub fn lantern(p: &mut Canvas, run: &Run, at: Vec2, h: f32, more: i32) {
     let w = h * 223. / 238.;
     let flick = 1. + 0.05 * (p.now * 8.3).sin() + 0.04 * (p.now * 13.1).sin();
@@ -160,10 +160,10 @@ pub fn lantern(p: &mut Canvas, run: &Run, at: Vec2, h: f32, more: i32) {
     p.pic("gen/glow", at.x, at.y, h * 2.6, h * 2.6, 0x07141a, if run.dark() { 0.95 } else { 0.4 });
     p.stamp(if run.dark() { "props/lantern" } else { "props/lantern-lit" }, Some(Rect::new(1., 1., 222., 238.)), at.x, at.y, w, h, 0.02 * (p.now * 1.1).sin(), WHITE, 1.);
     if !run.dark() { p.shine("gen/glow", at + vec2(0., h * 0.12), h * 2.1 * flick, h * 2.1 * flick, 0., 0xffb45a, 0.25) }
-    let (all, y) = ((run.light + more).max(LIGHT), at.y + h * 0.5 + 22.);
+    let (all, y) = (run.light.max(run.light + more).max(LIGHT), at.y + h * 0.5 + 22.);
     for i in 0..all {
         let on = i < run.light;
-        let new = !on && i < run.light + more;
+        let new = on != (i < run.light + more);
         p.piece(fx::EMBER, at.x + 28. * (i as f32 - (all - 1) as f32 * 0.5), y, 42., 42., 0.3, if on || new { WHITE } else { 0x1c2a33 }, if new { 0.6 + 0.35 * (p.now * 5.).sin() } else { 1. });
     }
     if p.inside(at.x, at.y + 18., h, h + 60.) {

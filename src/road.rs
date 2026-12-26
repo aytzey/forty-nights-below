@@ -141,10 +141,11 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
         }
         p.button(x, 742., 230., 62., "This way", Cmd::Door(i), true);
     }
-    lantern(p, run, vec2(806., 88.), 150., 0);
-    p.title(800., 240., 46., BONE, "Which way?");
-    p.whisper(800., 284., 22., GOLD, 1., "Whoever you leave here grows.");
-    steps(p, run, 800., 340.);
+    lantern(p, run, vec2(806., 84.), 146., if on.is_some() { -1 } else { 0 });
+    cost(p, run, vec2(806., 206.));
+    p.title(800., 256., 46., BONE, "Which way?");
+    p.whisper(800., 299., 22., GOLD, 1., "Whoever you leave here grows.");
+    steps(p, run, 800., 352.);
     ours(p, g, run, vec2(800., 742.), on.map_or(0., |i| [-1., 1.][i]), &mut look);
     p.button(1470., 858., 200., 54., "Turn round", Cmd::Back, false);
     about(p, look);
@@ -208,7 +209,8 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     let elder = all.iter().find(|b| b.id == run.elder).copied();
     let on = p.hit(1080., 440., 900., 560., Cmd::Door(0));
     let mut look = pack(p, g, run, &all, vec2(1080., 566.), 1.45, 960., on, false);
-    lantern(p, run, vec2(408., 268.), 170., 0);
+    lantern(p, run, vec2(408., 268.), 170., if on { -1 } else { 0 });
+    cost(p, run, vec2(408., 402.));
     p.title(1080., 70., 46., BONE, "The bottom of the stairs");
     p.whisper(1080., 114., 22., GOLD, 1., elder.map_or("They are waiting.".into(), |b| format!("{} is here. It won't run this time.", b.name())));
     steps(p, run, 1080., 172.);
@@ -216,6 +218,10 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     ours(p, g, run, vec2(330., 742.), 1., &mut look);
     p.button(1470., 858., 200., 54., "Turn round", Cmd::Back, false);
     about(p, look);
+}
+/// What the next room does to the lantern, or what the dark does to you.
+fn cost(p: &mut Canvas, run: &Run, at: Vec2) {
+    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear for each of you") }
 }
 /// The hour of the way: warm while the lantern burns.
 fn lit(run: &Run) -> Light {
@@ -285,7 +291,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
     // Those who got away, at the edge of the light. They have turned round once more.
     for (i, b) in away.iter().enumerate() {
         let (side, k) = (if i % 2 == 0 { 1. } else { -1. }, span(g.t, 0.2 + 0.25 * i as f32, 1.6));
-        let at = vec2(800. + side * (430. + 205. * k + 24. * (i / 2) as f32), edge + 62. + 74. * (i / 2) as f32);
+        let at = vec2(800. + side * (430. + 205. * k + 40. * (i / 2) as f32), edge + 62. + 106. * (i / 2) as f32);
         let on = stand(p, g, &Kind::Beast(*b), at, 0.62, if k < 1. { side } else { -side }, |f| {
             if k < 1. { walk(f, Some(b.body), k * 2.2) }
             f.light = vec3(0.6, 0.66, 0.8);
@@ -293,7 +299,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         if on { look = Some(Kind::Beast(*b)) }
         p.murmur(at.x, at.y + 18., 18., CORAL, k, b.name());
     }
-    if chest { prop(p, "chest-open", vec2(800., 330.), 230., 0.85) }
+    if chest { prop(p, "chest-open", vec2(800., 326.), 190., 0.85) }
     heading(p, match (parts.is_empty(), chest) { (true, _) => "They all got away", (_, true) => "Somebody's chest", _ => "What is left of them" }, &line);
     let y = 366.;
     for (i, w) in parts.iter().enumerate() {
@@ -321,17 +327,17 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
             bloom(f, k);
         });
         if over && held.is_none() { look = Some(Kind::Person(**q)) }
-        state(p, q, at.x, 784., 150., 0, 0);
+        state(p, q, at.x, 779., 150., 0, 0);
         let lost = held.filter(|_| on).and_then(|w| q.parts[w.1 as usize].map(|b| Part(b, w.1)));
         let has: Vec<Part> = q.worn().collect();
         for (k, w) in has.iter().enumerate() {
-            let spot = vec2(at.x + 46. * (k as f32 - (has.len() - 1) as f32 * 0.5), 856.);
-            worn(p, *w, spot, 44.);
+            let spot = vec2(at.x + 47. * (k as f32 - (has.len() - 1) as f32 * 0.5), 858.);
+            worn(p, *w, spot, 40.);
             if lost == Some(*w) { p.glyph(Icon::Cross, spot.x, spot.y, 40., 40., CORAL, 1.) }
         }
         if let Some(w) = held.filter(|_| on) {
             let (c, t) = match lost { Some(l) if l == w => (GRAY, format!("Has {} already", l.name())), Some(l) => (CORAL, format!("Loses {}", l.name())), None => (TEAL, format!("{} was free", w.1.name())) };
-            p.murmur(at.x, if has.is_empty() { 856. } else { 886. }, 18., c, 1., t);
+            p.murmur(at.x, if has.is_empty() { 858. } else { 889. }, 18., c, 1., t);
         }
     }
     p.button(1490., 850., 170., 54., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
@@ -361,9 +367,9 @@ fn after(q: &Person, all: &[Deal]) -> Person {
 fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
     let none = ("", "");
     let (c, text, tip) = match d {
-        Deal::Grows(w) => (GOLD, q.parts[w.1 as usize].map_or(format!("Grows {}", w.name()), |b| format!("{} for {}", w.name(), Part(b, w.1).name())), (w.name(), w.text())),
+        Deal::Grows(w) => (GOLD, match q.parts[w.1 as usize] { None => format!("Grows {}", w.name()), Some(b) if b == w.0 => format!("Grows {} again", w.name()), Some(b) => format!("Grows {}, loses {}", w.name(), Part(b, w.1).name()) }, (w.name(), w.text())),
         Deal::Learns(s, slot) => (GOLD, format!("Learns {}, forgets {}", s.name(), q.skills[*slot].name()), (s.name(), s.text())),
-        Deal::Sheds(k) => (GOLD, format!("{} for {}", k.name(), q.flaw.name()), (k.name(), k.text())),
+        Deal::Sheds(k) => (GOLD, format!("Gets {}, loses {}", k.name(), q.flaw.name()), (k.name(), k.text())),
         Deal::Wakes => (CORAL, "Wakes one beast more".into(), ("The bell is loud", "One beast more in the next fight")),
         Deal::Heals(_) => (TEAL, d.text(), none),
         Deal::Fear(n) | Deal::All(n) if *n < 0 => (TEAL, d.text(), none),
@@ -418,7 +424,7 @@ pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
             None => p.murmur(at.x, 742., 20., GRAY, 1., format!("{} won't go near it.", q.name())),
         }
     }
-    p.button(1490., 858., 170., 54., "Leave it", Cmd::Pass, false);
+    p.button(mid, 748., 200., 54., "Leave it", Cmd::Pass, false);
     about(p, look);
 }
 /// It has happened: who touched it, changed, and what they got.
