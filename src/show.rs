@@ -1740,6 +1740,8 @@ impl Show {
             Event::Over(o) => {
                 self.over = Some((o, 0.));
                 self.marks.clear();
+                // The last words of the hunt have the page to themselves.
+                if let Some(k) = &mut self.streak { k.2 = k.2.max(0.9) }
                 match o {
                     Outcome::Goal => {
                         self.cue(if matches!(f.board.goal, Goal::Elder | Goal::Hart) { "triumph" } else { "zafer" }, 0.5, 1.);
