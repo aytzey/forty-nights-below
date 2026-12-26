@@ -515,7 +515,7 @@ impl Run {
                 }
             }
         }
-        // Each ruse once a fight, as it was called out.
+        // Each ruse once a fight, however often it was done in it.
         for (k, &(r, by)) in f.ruses.iter().enumerate() {
             if f.ruses[..k].iter().any(|x| x.0 == r) { continue }
             match self.ruses.iter_mut().find(|x| x.0 == r) { Some(x) => x.1 = x.1.saturating_add(1), None => self.ruses.push((r, 1, by)) }
