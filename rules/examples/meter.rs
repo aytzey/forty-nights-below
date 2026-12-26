@@ -1,5 +1,5 @@
 //! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] and any of
-//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`; `winter` with careful, clumsy, planner.
+//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`; `houses`, `winter` with careful, clumsy, planner.
 use nights_rules::{bot::*, *};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -92,6 +92,7 @@ fn main() {
     if on("trios") { trios(n, seed) }
     if on("worth") { worth(n, seed) }
     if on("four") { four(n, seed) }
+    if on("houses") { houses(n, seed) }
     if on("winter") { for (name, bot) in [("careful", CAREFUL), ("clumsy", CLUMSY), ("planner", PLANNER)] { if on(name) { winter(name, bot, n, seed) } } }
     println!("({:.0} s)", clock.elapsed().as_secs_f32());
 }
@@ -319,6 +320,48 @@ fn winter(name: &str, bot: Bot, n: u64, seed: u64) {
             100. * of(&|l, _| l.won as i32 as f32), 100. * of(&|l, _| (l.room < LAYERS - 1) as i32 as f32), mean(fights.iter().map(|f| f.1 as f32)), of(&|l, _| l.fights.iter().map(|f| f.2 as f32).sum()), of(&|l, _| l.fights.iter().map(|f| f.4 as f32).sum()), of(&|_, r| r.people.len() as f32),
             of(&|_, r| mean(r.people.iter().map(|p| p.worn().count() as f32))), of(&|_, r| r.people.iter().filter(|p| p.wound.is_some()).count() as f32), of(&|_, r| r.people.iter().filter(|p| p.mark.is_some()).count() as f32), of(&|_, r| r.people.iter().filter(|p| p.second().is_some()).count() as f32), of(&|_, r| r.houses.len() as f32), 100. * of(&|_, r| ways(r)));
     }
+}
+/// What each house is worth: winters in which it stands all the time, against winters without any. A Tower is worth something only to a hand that looks:
+/// one that tries out room one and the doors with every three, against one that tries the same three on rooms it made up.
+fn houses(n: u64, seed: u64) {
+    let keep = |r: &mut Run, h: Option<House>| {
+        let Some(h) = h else { (r.houses, r.mend) = (vec![], 0); return };
+        if !r.stands(h) { r.mend = 1; r.mend(h); }
+        // Twice, so that one is left when a lost expedition takes one.
+        (r.houses, r.mend) = (vec![h, h], 0);
+    };
+    let tries = |r: &mut Run, dice: &mut Dice, sees: bool| {
+        let mut known = r.clone();
+        if !sees {
+            let other = Run::new(dice.draw());
+            let mut ids: Vec<u32> = r.herd.iter().filter(|b| b.id != r.elder).map(|b| b.id).collect();
+            dice.shuffle(&mut ids);
+            known.rooms = other.rooms;
+            for (d, pack) in known.rooms.iter_mut().flatten().filter(|d| d.board.is_some()).zip(ids.chunks(PACK)) { d.room = Room::Beasts(pack.to_vec()) }
+        }
+        let who: Vec<u32> = r.people.iter().map(|p| p.id).collect();
+        let hand = Bot { places: 0, ..CAREFUL };
+        let mut best = (-1., vec![]);
+        for bits in (0u32..1 << who.len()).filter(|b| b.count_ones() == 3) {
+            let party: Vec<u32> = (0..who.len()).filter(|k| bits >> k & 1 == 1).map(|k| who[k]).collect();
+            let hp = mean((0..2).map(|_| {
+                let mut g = known.clone();
+                (g.party, g.dice) = (party.clone(), Dice(dice.draw()));
+                while g.layer < CAMP && hand.goes_on(&mut g, dice, |_, _| {}).is_none() {}
+                g.trio().map(|p| if p.dead { 0. } else { p.hp as f32 / p.max_hp() as f32 }).sum::<f32>() - 0.3 * g.fled as f32
+            }));
+            if hp > best.0 { best = (hp, party) }
+        }
+        r.party = best.1;
+    };
+    let line = |name: &str, all: Vec<(Vec<(Log, Run)>, Run)>| {
+        let w = |k: usize| won(all.iter().map(|w| &w.0[k].0)).0;
+        println!("  {name:16} {:4.1}% of all expeditions, by expedition {}", (0..8).map(w).sum::<f32>() / 8., (0..8).map(|k| format!("{:.0}", w(k))).collect::<Vec<_>>().join(" "));
+    };
+    line("no house", winters(CAREFUL, n, seed, |r, _| keep(r, None)));
+    for h in [House::Den, House::Market, House::Forge] { line(h.name(), winters(CAREFUL, n, seed, |r, _| keep(r, Some(h)))) }
+    line("tries, blind", winters(CAREFUL, n, seed, |r, d| { keep(r, None); tries(r, d, false) }));
+    line("Tower, tries", winters(CAREFUL, n, seed, |r, d| { keep(r, Some(House::Tower)); tries(r, d, true) }));
 }
 /// What a part is worth on each class. Hands that take any part and sew it onto anybody are an honest trial: every part they took is weighed against all others they took in the same room.
 fn worth(n: u64, seed: u64) {

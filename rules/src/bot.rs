@@ -264,47 +264,50 @@ impl Bot {
     }
     /// Plays everything up to the end of this expedition. False when it was lost.
     pub fn expedition(&self, run: &mut Run, dice: &mut Dice, mut see: impl FnMut(&Run, &[Event])) -> bool {
-        loop {
-            see(run, &[]);
-            match &run.stage {
-                Stage::Home => { self.home(run, dice); let ev = run.go(); see(run, &ev) }
-                Stage::Path => {
-                    // The weaker pack, or no pack at all when hurt.
-                    let hp: f32 = run.trio().map(|p| p.hp as f32 / p.max_hp() as f32).sum::<f32>() / 3.;
-                    let hard = |r: &Room| match r {
-                        Room::Beasts(_) => run.pack(r).iter().map(|b| 1. + 0.5 * b.stage() as f32 + 0.5 * b.wild.is_some() as i32 as f32).sum::<f32>(),
-                        _ => if hp > 0.7 { 9. } else { 0. },
-                    };
-                    let all: Vec<f32> = run.doors().iter().map(|d| hard(&d.room)).collect();
-                    let k = (0..all.len()).min_by(|&a, &b| all[a].total_cmp(&all[b])).unwrap();
-                    let ev = run.enter(k);
-                    see(run, &ev);
-                }
-                Stage::Fight(_) => {
-                    let Stage::Fight(f) = &mut run.stage else { unreachable!() };
-                    let ev = match f.next() {
-                        Next::Over(_) => { run.leave(); vec![] }
-                        Next::Other(_) => f.step(),
-                        Next::Place => { self.settle(f, dice); f.open() }
-                        Next::You(_) => { let (id, a) = self.order(f, dice); f.pick(id); f.act(a).expect("a bot only gives orders that can be given") }
-                    };
-                    see(run, &ev);
-                }
-                Stage::Spoils { parts, .. } => {
-                    let trio: Vec<Person> = run.trio().copied().collect();
-                    match self.part(&trio, parts, dice) { Some((i, p)) => { run.sew(i, p); } None => run.pass() }
-                    see(run, &[]);
-                }
-                Stage::Strange(_) => {
-                    let who = run.trio().map(|p| p.id).filter(|&id| run.deal(id).is_some()).nth(0);
-                    match who { Some(id) => { run.touch(id); } None => run.pass() }
-                }
-                Stage::Camp => { let (id, two) = run.offers[dice.pick(run.offers.len())]; run.learn(id, two[dice.pick(2)]); }
-                Stage::Night(_) => run.wake(),
-                Stage::End(f) => return *f == Fate::Won,
-                Stage::Spring(won) => return *won,
+        loop { if let Some(won) = self.goes_on(run, dice, &mut see) { return won } }
+    }
+    /// One page or one turn of it. At the end: whether it was won.
+    pub fn goes_on(&self, run: &mut Run, dice: &mut Dice, mut see: impl FnMut(&Run, &[Event])) -> Option<bool> {
+        see(run, &[]);
+        match &run.stage {
+            Stage::Home => { self.home(run, dice); let ev = run.go(); see(run, &ev) }
+            Stage::Path => {
+                // The weaker pack, or no pack at all when hurt.
+                let hp: f32 = run.trio().map(|p| p.hp as f32 / p.max_hp() as f32).sum::<f32>() / 3.;
+                let hard = |r: &Room| match r {
+                    Room::Beasts(_) => run.pack(r).iter().map(|b| 1. + 0.5 * b.stage() as f32 + 0.5 * b.wild.is_some() as i32 as f32).sum::<f32>(),
+                    _ => if hp > 0.7 { 9. } else { 0. },
+                };
+                let all: Vec<f32> = run.doors().iter().map(|d| hard(&d.room)).collect();
+                let k = (0..all.len()).min_by(|&a, &b| all[a].total_cmp(&all[b])).unwrap();
+                let ev = run.enter(k);
+                see(run, &ev);
             }
+            Stage::Fight(_) => {
+                let Stage::Fight(f) = &mut run.stage else { unreachable!() };
+                let ev = match f.next() {
+                    Next::Over(_) => { run.leave(); vec![] }
+                    Next::Other(_) => f.step(),
+                    Next::Place => { self.settle(f, dice); f.open() }
+                    Next::You(_) => { let (id, a) = self.order(f, dice); f.pick(id); f.act(a).expect("a bot only gives orders that can be given") }
+                };
+                see(run, &ev);
+            }
+            Stage::Spoils { parts, .. } => {
+                let trio: Vec<Person> = run.trio().copied().collect();
+                match self.part(&trio, parts, dice) { Some((i, p)) => { run.sew(i, p); } None => run.pass() }
+                see(run, &[]);
+            }
+            Stage::Strange(_) => {
+                let who = run.trio().map(|p| p.id).filter(|&id| run.deal(id).is_some()).nth(0);
+                match who { Some(id) => { run.touch(id); } None => run.pass() }
+            }
+            Stage::Camp => { let (id, two) = run.offers[dice.pick(run.offers.len())]; run.learn(id, two[dice.pick(2)]); }
+            Stage::Night(_) => run.wake(),
+            Stage::End(f) => return Some(*f == Fate::Won),
+            Stage::Spring(won) => return Some(*won),
         }
+        None
     }
 }
 /// Whether anything among these people does what this part waits for.
