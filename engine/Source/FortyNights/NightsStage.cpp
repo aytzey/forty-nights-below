@@ -158,7 +158,7 @@ NightsInput ANightsStage::Hands(float Dt) const
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); I++)
 		if (Keys[I].IsValid() && Who->WasInputKeyJustPressed(Keys[I])) In.Hit |= 1u << I;
 	In.Look = Who->IsInputKeyDown(EKeys::Tab) || Who->IsInputKeyDown(EKeys::LeftShift) || Who->IsInputKeyDown(EKeys::RightShift);
-	In.Left = Who->IsInputKeyDown(EKeys::LeftMouseButton);
+	In.Left = Who->IsInputKeyDown(EKeys::LeftMouseButton) || Who->IsInputKeyDown(EKeys::SpaceBar);
 	In.LeftHit = Who->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	In.RightHit = Who->WasInputKeyJustPressed(EKeys::RightMouseButton);
 	In.Focused = FSlateApplication::Get().IsActive();
