@@ -619,7 +619,7 @@ impl Game {
         self.veil = (self.veil - dt * 2.4).max(0.);
         if let Some(r) = &mut self.refusal {
             r.1 += dt;
-            if r.1 > 1.6 {
+            if r.1 > 1.6 + r.0.len() as f32 * 0.02 {
                 self.refusal = None;
             }
         }
@@ -868,7 +868,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         // Said in the place of the tooltip, so neither hides the other.
         page.tip = None;
         let (y, a) = (728. - 14. * ease(t * 4.), 1. - span(*t, 1.1 + why.len() as f32 * 0.02, 0.5));
-        page.glyph(Icon::Dot, 800., y, why.len() as f32 * 15. + 160., 90., INK, 0.75 * a);
+        for _ in 0..2 { page.pic("gen/glow", 800., y, why.len() as f32 * 18. + 260., 170., INK, 0.8 * a) }
         page.loud(800., y, 26., MILK, a, why);
     }
     page.tooltip();

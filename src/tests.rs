@@ -199,6 +199,39 @@ fn nobody_ends_a_winter_by_accident() {
     assert_ne!(turn(&g), Some((1, None)), "whoever means it can");
     std::fs::remove_dir_all(dir).unwrap();
 }
+/// Space pressed while your last move still plays is remembered, but only if ending there costs you nothing. And whoever holds it sees the night faster.
+#[test]
+fn an_early_space_never_hurts() {
+    for safe in [true, false] {
+        let dir = folder(&format!("early-{safe}"));
+        let (mut g, mut art) = (Game::open(dir.join("nights-14.json")), art());
+        g.save.run = Some(Run::new(Class::Boran, 3));
+        g.command(Cmd::Skip);
+        rest(&mut g);
+        let f = g.fight().unwrap();
+        let all = f.reach().into_iter().map(|r| Cmd::Walk(r.0)).chain(f.targets(0).into_iter().map(|h| Cmd::Use(0, h)));
+        let c = all.into_iter().find(|&c| (price(f, Some(meant(f, c))) == 0) == safe).unwrap();
+        g.command(c);
+        let mut look = |g: &mut Game, h: &Input| { crate::game::frame(g, &mut art, h); };
+        look(&mut g, &press(KeyCode::Space));
+        for _ in 0..40 { look(&mut g, &hands([20., 500.])) }
+        assert_eq!(g.fight().unwrap().turn, 1 + safe as i32);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    let time = |held: bool| {
+        let dir = folder(&format!("held-{held}"));
+        let (mut g, mut art) = (Game::open(dir.join("nights-14.json")), art());
+        g.save.run = Some(Run::new(Class::Boran, 3));
+        g.command(Cmd::Skip);
+        rest(&mut g);
+        g.command(Cmd::End);
+        let frames = (0..400).take_while(|_| { crate::game::frame(&mut g, &mut art, &Input { left: held, ..hands([20., 500.]) }); !g.idle() }).count();
+        std::fs::remove_dir_all(dir).unwrap();
+        frames
+    };
+    let (fast, slow) = (time(true), time(false));
+    assert!(fast * 3 < slow * 2, "{fast} and {slow} frames");
+}
 /// What Mina writes about somebody is what the rules do to it, all winter long.
 #[test]
 fn the_notebook_tells_the_truth() {
