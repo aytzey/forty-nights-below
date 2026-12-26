@@ -66,6 +66,7 @@ pub struct Figure {
     /// Loses its turns until something hurts it, two at most.
     pub asleep: bool,
     /// Fell into the water: loses its next turn and climbs out.
+    #[serde(default)]
     pub wet: bool,
     pub pinned: bool,
     pub burning: bool,
@@ -81,6 +82,7 @@ pub struct Figure {
     pub watch: bool,
     pub brace: bool,
     /// Was braced until now and hits harder this turn.
+    #[serde(default)]
     pub braced: bool,
     pub mirror: bool,
     /// Who shouted at it.
@@ -92,7 +94,9 @@ pub struct Figure {
     // What has happened already.
     pub asked: bool,
     /// Turns it still sleeps and burns.
+    #[serde(default)]
     nap: i32,
+    #[serde(default)]
     embers: i32,
     beat: bool,
     fresh: bool,
@@ -104,13 +108,16 @@ pub struct Figure {
     /// It walked two hexes at most in its last turn.
     pub(crate) still: bool,
     /// Bites for half in its next turn.
+    #[serde(default)]
     pub weak: bool,
     /// Has hit somebody in this fight.
+    #[serde(default)]
     struck: bool,
     /// Hexes walked this turn, and whether in one line.
     walked: (i32, bool),
     /// Has pushed somebody, so it acts first next round and hits harder then.
     pushed: bool,
+    #[serde(default)]
     rush: bool,
     pub hurt_by: Option<u32>,
     /// What has fired this turn, by number of the part.
@@ -358,6 +365,7 @@ pub struct Fight {
     /// Has killed and may walk once more.
     pub again: bool,
     /// Has killed and may do everything once more.
+    #[serde(default)]
     pub more: bool,
     /// Wild things seen this winter, a bit each.
     pub seen: u16,

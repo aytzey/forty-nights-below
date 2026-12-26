@@ -155,3 +155,12 @@ fn every_text_fits_its_card() {
         assert!(lines <= 2 && t.len() <= 60 && !t.contains('—'), "{t}");
     }
 }
+/// A game stored in the middle of a fight by the first 15.0 opens: what is new since then needs a default.
+#[test]
+fn an_older_fight_still_opens() {
+    let mut old = None;
+    moments(1, 1, |r, _, _| { old.get_or_insert_with(|| serde_json::to_value(r).unwrap()); });
+    let mut old = old.unwrap();
+    for u in old["stage"]["Fight"]["units"].as_array_mut().unwrap() { for k in ["braced", "rush"] { u.as_object_mut().unwrap().remove(k).unwrap(); } }
+    serde_json::from_value::<Run>(old).unwrap();
+}
