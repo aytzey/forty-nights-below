@@ -357,7 +357,7 @@ pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
     let (word, line, c) = match o {
         Outcome::Goal => ("Well hunted", if n > 0 { "The wood remembers how they died" } else { "And nobody had to die" }, GOLD),
         Outcome::Failed => ("You turn back", "Whoever lives tonight is older tomorrow", MILK),
-        Outcome::Dead => ("You fall", "They carry you up the stairs", CORAL),
+        Outcome::Dead => ("You fall", "The village carries you home", CORAL),
     };
     let ways: Vec<(Way, usize)> = WAYS.into_iter().map(|w| (w, f.dead.iter().filter(|d| d.1 == w).count())).filter(|w| w.1 > 0).collect();
     let row = !ways.is_empty() && o != Outcome::Dead;

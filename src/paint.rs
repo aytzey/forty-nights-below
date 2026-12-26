@@ -289,7 +289,6 @@ fn cut(sheet: &str) -> (f32, f32, f32) {
         "units/hart" => (7., 1., 0.98),
         // Trees, tufts and flames bend in the wind like everybody else.
         "props/flame" => (1., 116. / 50., 0.96),
-        "props/hare" => (4., 1., 0.94),
         "props/sleeper" | "props/herd" => (4., 1.25, 0.961),
         // What a second trait looks like, held by its middle: swift, shell, wings, tusks, venom, ember.
         "ui/parts" => (6., 1., 0.5),

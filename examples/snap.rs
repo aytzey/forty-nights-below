@@ -1,5 +1,6 @@
 //! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
 //! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
+//!   live=1 (from here on a second takes a second, and every painting that came too late is named with the frames it was missing in)
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
 //! The save is $XDG_DATA_HOME/dipkok/nights-14.json, as in the game.
@@ -95,6 +96,9 @@ struct Stage {
     snaps: u32,
     /// Milliseconds the game thought about the last frame, without the painting here.
     took: f32,
+    live: bool,
+    /// Paintings the page wanted before they had been read, and for how many frames.
+    late: HashMap<u32, u32>,
 }
 impl Stage {
     fn tick(&mut self) {
@@ -103,11 +107,13 @@ impl Stage {
         self.hands.dt = 1. / 60.;
         self.tape.extend(bytes(self.hands));
         self.tick_on();
+        if self.live { self.miss() }
     }
     fn tick_on(&mut self) {
         let t = std::time::Instant::now();
         unsafe { nights_frame(self.n, &self.hands, &mut self.page) };
         self.took = t.elapsed().as_secs_f32() * 1000.;
+        if self.live { std::thread::sleep(std::time::Duration::from_micros(16667).saturating_sub(t.elapsed())) }
         (self.hands.hit, self.hands.left_hit, self.hands.right_hit) = (0, false, false);
         let mut p = Picture { what: What::Gone, id: 0, name: std::ptr::null(), x: 0, y: 0, w: 0, h: 0, copies: 0, bytes: std::ptr::null() };
         while unsafe { nights_picture(self.n, &mut p) } {
@@ -118,6 +124,7 @@ impl Stage {
                     let (mut w, mut h, mut at, mut copies) = (p.w as usize, p.h as usize, 0, vec![]);
                     for _ in 0..p.copies { copies.push((w, h, read(w * h * 4, at).to_vec())); at += w * h * 4; (w, h) = (w / 2, h / 2) }
                     self.tex.insert(p.id, Tex { copies });
+                    if let Some(n) = self.late.remove(&p.id) { println!("late: {} for {n} frames", unsafe { std::ffi::CStr::from_ptr(p.name) }.to_string_lossy()) }
                 }
                 What::Patch => {
                     let (w, _, to) = &mut self.tex.get_mut(&p.id).expect("a patch for a sheet that is there").copies[0];
@@ -128,6 +135,14 @@ impl Stage {
                 }
             }
         }
+    }
+    /// Counts what the page shows without having it.
+    fn miss(&mut self) {
+        let pieces = unsafe { std::slice::from_raw_parts(self.page.pieces, self.page.piece_count as usize) };
+        let mut ids: Vec<u32> = pieces.iter().map(|p| p.image).filter(|i| !self.tex.contains_key(i)).collect();
+        ids.sort();
+        ids.dedup();
+        for i in ids { *self.late.entry(i).or_default() += 1 }
     }
     fn snap(&mut self, name: &str) {
         // Whatever is still being read belongs in the picture.
@@ -204,7 +219,7 @@ fn main() {
     use KeyCode::*;
     let mut a = std::env::args().skip(1);
     let folder = a.next().expect("a folder for the pictures");
-    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, tape: vec![], snaps: 0, took: 0. };
+    let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, tape: vec![], snaps: 0, took: 0., live: false, late: HashMap::new() };
     for step in a {
         let (what, v) = step.split_once('=').unwrap_or((&step, ""));
         let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7)].into_iter().find(|k| k.0 == what);
@@ -216,6 +231,7 @@ fn main() {
             "click" => s.hands.left_hit = true,
             "rclick" => s.hands.right_hit = true,
             "hold" => { s.hands.left = true; s.run(v.parse().unwrap()); s.hands.left = false }
+            "live" => { s.live = v == "1"; continue }
             "look" => s.hands.look = v == "1",
             "monkey" => {
                 let (seed, seconds) = v.split_once(',').unwrap();

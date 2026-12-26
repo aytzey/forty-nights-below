@@ -13,6 +13,8 @@ mod pages;
 pub mod paint;
 mod show;
 mod sound;
+#[cfg(test)]
+mod tests;
 mod town;
 mod village;
 

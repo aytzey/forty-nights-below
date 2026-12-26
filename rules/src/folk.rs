@@ -36,7 +36,7 @@ pub const PAGES: [(&str, &str, &str); 8] = [
 /// How it all begins: a painting, its name and what happened.
 pub const STORY: [(&str, &str, &str); 4] = [
     ("story-1", "Home", "This is home. Our village stands on the antlers of the White Hart. It sleeps through every winter."),
-    ("story-2", "Mina", "Mina rings the bell for it every evening, so that it doesn't forget us."),
+    ("story-2", "Mina", "Every evening Mina rings the bell for it, so that it doesn't forget who lives up here."),
     ("story-3", "The silent bell", "Then one evening the bell made no sound. Mina went down to see why, and she hasn't come back."),
     ("story-4", "Forty nights", "Since then the Hart sinks deeper every night. In forty nights the dark reaches our doors. Somebody has to go after her."),
 ];
@@ -45,7 +45,7 @@ pub const FAREWELL: [(Folk, &str, &str); 4] = [
     (Folk::Edda, "looks after the bell tower", "Mina left her notebook on my table. She wrote down how they hunt. Take it with you, and bring her home."),
     (Folk::Orrin, "the smith", "Bring me what you find down there. I'll hammer it into something that keeps you alive."),
     (Folk::Tamsin, "buys and sells", "Amber buys most things up here. And you can turn round and come home whenever you like. Do."),
-    (Folk::Bly, "minds the beasts", "The wood learns from every one you kill. And the ones you leave alone grow up. Mina always said so."),
+    (Folk::Bly, "minds the beasts", "Mina's own beast is going with you. I told it to look after you, and it looked at me as if it knew."),
 ];
 
 /// Mina's own beast. It wears her scarf, and it looks after you until you find her.
@@ -83,7 +83,7 @@ const LINES: &[Say] = &[
     (E, 6, |r| r.until() == 0 && r.hunt < HUNTS, "Something old is climbing. I feel it in the floorboards."),
     (E, 5, |r| r.until() == 1 && r.hunt < HUNTS, "My tea has rings in it. Something heavy walks below."),
     (E, 5, |r| won(r, Goal::Lanterns), "Lanterns below? I thought my eyes were coming back."),
-    (E, 5, |r| most(r, Gift::Swift), "Quick little feet down there. They've learned to dodge you."),
+    (E, 5, |r| most(r, Gift::Swift), "Quick little feet down there. That comes of shooting at them."),
     (E, 5, |r| most(r, Gift::Shell), "They step so heavily now. You can't push a thing like that."),
     (E, 9, |r| r.hunt == HUNTS, "It's at the door. If you see Mina, she's to wear a hat."),
     (E, 4, |r| r.hunt > 12, "{left} nights. I've had soups that took longer."),
@@ -98,9 +98,9 @@ const LINES: &[Say] = &[
     (O, 8, |r| fell(r) && r.killer.is_some(), "{killer} did that? Show me the dent. No, turn round."),
     (O, 7, fell, "On your feet again? Good iron bends."),
     (O, 9, |r| won(r, Goal::Elder), "The nails shivered when it fell. All four thousand of them."),
-    (O, 7, |r| GIFTS.iter().any(|&g| r.camp.parts[g as usize] >= PIECE), "Three {ready}s. I can hear them rubbing. Bring them here."),
+    (O, 7, |r| GIFTS.iter().any(|&g| r.camp.parts[g as usize] >= PIECE), "Three {ready}s! Come in, that's something to wear."),
     (O, 6, |r| r.hunt > 2 && r.hero.worn.iter().all(Option::is_none), "You go down there in that? A shirt and good intentions?"),
-    (O, 5, |r| most(r, Gift::Tusks), "They grow spines against blades now. So don't use a blade. Use a wall."),
+    (O, 5, |r| most(r, Gift::Tusks), "They grow spines against blades now. So don't use a blade. Use a torch."),
     (O, 5, |r| most(r, Gift::Ember), "Burn them, and their young drink fire. A good hard hit still puts them out."),
     (O, 4, |r| r.hunt < 6, "Want tusks? Then kill with a blade, and wait. The wood grows what you ask for."),
     (O, 3, |r| r.hero.worn.iter().flatten().count() > 1, "It fits you. Don't thank me, thank whoever grew it."),
@@ -125,11 +125,11 @@ const LINES: &[Say] = &[
     (B, 8, |r| !r.spoils.kin.is_empty(), "{kin} is sleeping under my bed. Is that allowed? It's too late anyway."),
     (B, 7, |r| r.beasts.iter().any(|b| b.1), "{beast} limps. I'll sit up with it. It snores."),
     (B, 9, |r| won(r, Goal::Elder), "Was it very old? Did it say anything?"),
-    (B, 7, |r| matches!(oldest(r), Some(h) if h.stage() == 2), "{old} is still out there, and it's old now. It has children everywhere."),
-    (B, 5, |r| oldest(r).is_some_and(|h| h.stage() == 1), "{old} got away again? They grow up when you leave them."),
+    (B, 7, |r| matches!(oldest(r), Some(h) if h.stage() == 2), "{old} is still out there, and it's old now. The oldest always has the next child."),
+    (B, 5, |r| r.hunt > 2 && oldest(r).is_some_and(|h| h.stage() == 1), "{old} is all grown up. They do that when you let them."),
     (B, 5, |r| !r.camp.den.is_empty(), "Yours went out and came back with something. I got half a biscuit."),
     (B, 4, |r| r.beasts.iter().any(|b| b.0.minas()), "{beast} still smells of Mina. I checked."),
-    (B, 3, |r| r.hunt > 2, "The new ones always know how the last one died. Mina told me that."),
+    (B, 3, |r| r.hunt > 2, "I drew all of them on my wall. I need a bigger wall."),
     (B, 1, |_| true, "This isn't my coat. It's Jory's. I'm growing into it for him."),
     (B, 1, |_| true, "You hold out your hand, low, and you look at the floor. Then you wait."),
     (B, 1, |_| true, "I had a snail. It left. Not very fast."),

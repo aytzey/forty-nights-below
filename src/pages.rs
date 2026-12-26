@@ -70,7 +70,7 @@ fn lesson(p: &mut Canvas, g: &Game) {
     let (down, turn) = (span(t, 0.3, 0.16), span(bloom, -0.1, 0.25));
     let hit = ((t - 0.44) / 0.3).clamp(0., 1.);
     let over = vec2(at.x + 14., at.y - 262.);
-    if t > 0.44 && hit < 1. { p.piece(fx::STAR, over.x, over.y, 170. + 90. * hit, 170. + 90. * hit, 0., WHITE, 1. - hit) }
+    if t > 0.44 && hit < 1. { p.piece(fx::BLOOM, over.x, over.y, 170. + 90. * hit, 170. + 90. * hit, 0., WHITE, 1. - hit) }
     emblem(p, way, over.x, over.y, 84. * (2.4 - 1.4 * down), down * (1. - turn) * a);
     if turn > 0. && a > 0.5 { p.badge(gift_icon(way.gift()), over.x, over.y, 68. * turn, WHITE) }
 }
