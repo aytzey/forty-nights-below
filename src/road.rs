@@ -494,9 +494,47 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
         for (k, q) in all.iter().enumerate() {
             let x = x + 128. * (k as f32 - (all.len() - 1) as f32 * 0.5);
             bust(p, &Kind::Person(**q), x - 32., 852., 44., 1.);
-            p.left(x - 5., 852., 19., TEAL, format!("+{}", run.heals(q, r)));
-            if r == Rest::Talk && q.fear > 0 { p.left(x + 30., 852., 19., 0x8fd0ff, format!("-{}", q.fear.min(4))) }
+            let (hp, calm) = (run.heals(q, r), if r == Rest::Talk { q.fear.min(4) } else { 0 });
+            let mut x = x - 5.;
+            if hp > 0 || calm == 0 { p.left(x, 852., 19., if hp > 0 { TEAL } else { GRAY }, format!("+{hp}")); x += 35. }
+            if calm > 0 { p.left(x, 852., 19., 0x8fd0ff, format!("-{calm}")) }
         }
     }
     about(p, look);
+}
+
+/// What has just grown is seen before the page goes on, by itself after the last part and at a click after a strange thing; nobody turns round by mistake.
+#[test]
+fn the_page_waits_until_it_was_seen() {
+    let path = std::env::temp_dir().join(format!("nights-road-{}.json", std::process::id()));
+    let mut g = Game::open(path.clone());
+    let mut run = Run::new(3);
+    let who = run.people[0].id;
+    let part = Part(Body::Fox, Place::Head);
+    run.stage = Stage::Spoils { parts: vec![part, Part(Body::Moth, Place::Back)], take: 2, away: vec![] };
+    g.save.run = Some(run);
+    g.command(Cmd::Resume);
+    g.command(Cmd::Take(0));
+    g.command(Cmd::Sew(who));
+    assert!(g.told.is_some() && g.waits().is_none(), "one more lies there");
+    g.command(Cmd::Take(0));
+    g.command(Cmd::Sew(who));
+    assert!(g.waits().is_some_and(|t| matches!(t.was.as_ref().unwrap().stage, Stage::Spoils { .. })));
+    g.command(Cmd::Next);
+    assert!(g.told.is_none() && !matches!(g.run().unwrap().stage, Stage::Spoils { .. }));
+
+    let run = g.save.run.as_mut().unwrap();
+    run.stage = Stage::Strange(Thing::Ring);
+    let who = run.alive().find(|q| run.deal(q.id).is_some()).unwrap().id;
+    g.command(Cmd::Touch(who));
+    assert!(g.waits().is_some_and(|t| t.who == who && !t.all.is_empty()));
+    g.command(Cmd::Next);
+    assert!(g.waits().is_none());
+
+    g.save.run.as_mut().unwrap().stage = Stage::Path;
+    g.command(Cmd::Back);
+    assert!(matches!(g.run().unwrap().stage, Stage::Path));
+    g.command(Cmd::Back);
+    assert!(matches!(g.run().unwrap().stage, Stage::End(_)));
+    let _ = std::fs::remove_file(path);
 }
