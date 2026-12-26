@@ -318,7 +318,7 @@ impl Skill {
     }
     /// Turns until it can be used again.
     pub fn rest(self) -> i32 {
-        [0, 2, 3, 2, 2, 2, 0, 2, 3, 3, 2, 2, 0, 3, 3, 2, 2, 3][self as usize]
+        [0, 2, 3, 2, 2, 2, 0, 2, 3, 3, 2, 2, 0, 3, 2, 2, 2, 3][self as usize]
     }
     pub fn aim(self) -> Aim {
         use Skill::*;
@@ -351,11 +351,12 @@ impl Skill {
         use Skill::*;
         let (a, b) = match self {
             Shoot | Hammer | Moonfire | FireArrow => (lo, hi),
-            Pin | Volley | Stomp => (lo, hi - 1),
+            Stomp => (lo, hi - 1),
+            Volley => (lo + 1, hi + 1),
             Watch => (lo + 2, hi + 2),
             Heave => (SLAM, SLAM),
             Blaze => (lo + 2, lo + 2),
-            Frost => (lo - 1, hi - 1),
+            Pin | Frost => (lo - 1, hi - 1),
             RopeArrow => (lo - 1, lo),
             Drag => (lo - 1, lo - 1),
             _ => return None,

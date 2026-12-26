@@ -116,7 +116,7 @@ mod skills {
         let mut x = field(".A...b", "Ab");
         x.wants('b', 'A').does('A', Skill::Pin, 'b');
         x.step('b');
-        assert_eq!((x.hp('b'), x.at('b'), x.hp('A')), (26, (5, 0), 30));
+        assert_eq!((x.hp('b'), x.at('b'), x.hp('A')), (27, (5, 0), 30));
         x.walks('A', 1, 0);
         x.step('b');
         assert_eq!(x.hp('A'), 27);
@@ -139,7 +139,7 @@ mod skills {
         // Volley: it and whoever is beside it.
         let mut x = field("A..bs..n", "Absn");
         x.does('A', Skill::Volley, 'b');
-        assert_eq!((x.hp('b'), x.hp('s'), x.hp('n')), (26, 26, 30));
+        assert_eq!((x.hp('b'), x.hp('s'), x.hp('n')), (25, 25, 30));
         // Fire Arrow: it burns once, when its turn begins.
         let mut x = field("A..b", "Ab");
         x.does('A', Skill::FireArrow, 'b');
@@ -292,7 +292,7 @@ fn wild_things() {
     let mut x = bites(Glass);
     assert_eq!(x.hp('A'), 24);
     x.does('A', Skill::Pin, 's');
-    assert_eq!(x.hp('s'), 30 - 8);
+    assert_eq!(x.hp('s'), 30 - 6);
     // Moonmad: whoever is nearest, a friend too.
     let mut x = field(".A.sb", "sAb");
     x.b('s').wild = Some(Moonmad);
@@ -832,6 +832,10 @@ mod ruses {
         assert!(!x.u('b').burning);
         x.does('W', Skill::Hammer, 'b');
         assert!(x.u('b').burning && x.named(Ruse::Pyre) == Some('W'));
+        // With less than eight left its sign says so, and nobody has to hit it.
+        let mut y = Field(x.0.clone());
+        y.u('b').hp = SLAM;
+        assert_eq!(y.0.signs()[0].does, Does::Falls);
         x.step('b');
         assert_eq!(x.hp('b'), 30 - 4 - SLAM);
     }
@@ -841,10 +845,10 @@ mod ruses {
         let mut x = field("Wb~..A ....H", "WAHb");
         x.does('W', Skill::Hammer, 'b');
         x.does('A', Skill::Shoot, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8, None));
+        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8, Some('A')));
         assert_eq!(x.0.signs()[0].does, Does::Skips);
         x.does('H', Skill::Moonfire, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8 - 8, Some('H')));
+        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8 - 8, Some('A')));
     }
     #[test]
     fn sleepwalk() {

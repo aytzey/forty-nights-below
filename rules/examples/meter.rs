@@ -1,6 +1,5 @@
 //! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] [band] [signs] [ruses] [kits] [folk] [worth] [trips] [k0=10 ...]
 use nights_rules::{bot::*, *};
-use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 
 /// What one expedition was like.
@@ -85,6 +84,13 @@ fn main() {
         for (name, bot, part) in [("careful", CAREFUL, 1), ("clumsy", CLUMSY, 1), ("planner", PLANNER, 1), ("first", Bot { style: Style::First, ..CAREFUL }, 1), ("random", Bot { picks: Picks::Random, ..CAREFUL }, 1), ("none", Bot { picks: Picks::None, ..CAREFUL }, 1)] { if on(name) { band(name, bot, n / part, seed, set, on("rooms")) } }
     }
     if on("signs") { signs(n, seed) }
+    if on("possible") { possible(n, seed) }
+    if on("lost") { lost(n, seed) }
+    if on("best") { best(n, seed) }
+    if on("folk") { folk(n, seed) }
+    if on("trios") { trios(n, seed) }
+    if on("worth") { worth(n, seed) }
+    if on("trips") { trips(n, seed) }
     println!("({:.0} s)", clock.elapsed().as_secs_f32());
 }
 fn band(name: &str, bot: Bot, n: u64, seed: u64, set: fn(&mut Run), rooms: bool) {
@@ -130,7 +136,7 @@ fn signs(n: u64, seed: u64) {
                         let own = matches!(&s.does, Does::Hits { hits, .. } if hits.iter().any(|&h| h < FOLK));
                         let right = match &s.does {
                             Does::Hits { hits, deed: d, .. } => deed == Some(*d) && if own { hits.iter().filter(|&&h| h < FOLK).all(|h| hit.contains(h) || matches!(d, Deed::Trick(Trick::Dust))) } else { hits.first().is_none_or(|h| hit.contains(h) || matches!(d, Deed::Trick(Trick::Dust))) },
-                            Does::Comes | Does::Runs | Does::Skips => cast.is_none(),
+                            Does::Comes | Does::Runs | Does::Skips | Does::Falls => cast.is_none(),
                             Does::Half => true,
                         };
                         let aims = matches!(s.does, Does::Hits { .. });
@@ -145,5 +151,166 @@ fn signs(n: u64, seed: u64) {
     });
     let t = rows.iter().fold([0u32; 6], |mut a, c| { for i in 0..6 { a[i] += c[i] } a });
     println!("signs {}: true {:.1}%.  That hit somebody {}: true {:.1}%.  On its own kind {} ({:.0}%): true {:.1}%", t[0], 100. * t[1] as f32 / t[0] as f32, t[2], 100. * t[3] as f32 / t[2] as f32, t[4], 100. * t[4] as f32 / t[2] as f32, 100. * t[5] as f32 / t[4].max(1) as f32);
-    let _ = BTreeMap::<u32, u32>::new();
+}
+
+/// Whether somebody among them can do their part of it. What the beasts do themselves needs nobody.
+fn fit(r: Ruse, f: &Fight) -> bool {
+    use Skill::*;
+    let has = |all: &[Skill]| f.units.iter().filter_map(|u| u.person()).any(|p| p.skills.iter().flatten().any(|s| all.contains(s)));
+    let moves = has(&[Hammer, Heave, Stomp, Drag, RopeArrow, Switch]);
+    match r {
+        Ruse::Landslide | Ruse::Undertow => moves,
+        Ruse::Domino => has(&[Hammer, Heave, Stomp]),
+        Ruse::Pyre => moves && has(&[Blaze, FireArrow]),
+        Ruse::Sleepwalk => moves && has(&[Dust]),
+        Ruse::SittingDuck => has(&[Pin]),
+        Ruse::Ambush => has(&[Watch]),
+        _ => true,
+    }
+}
+/// Plays one fight to its end. How good the end is: nothing if lost, else half for winning and half for the HP that are left.
+fn fight(bot: Bot, f: &Fight, seed: u64, stop: Option<Ruse>) -> (Fight, f32) {
+    let (mut f, mut dice) = (f.clone(), Dice(seed));
+    f.reseed(seed ^ 0xd1ce);
+    loop {
+        match f.next() {
+            Next::Over(won) => {
+                let (n, hp) = f.units.iter().filter(|u| u.man()).fold((0., 0.), |a, u| (a.0 + 1., a.1 + if u.up { u.hp as f32 / u.max as f32 } else { 0. }));
+                return (f, if won { 0.5 + 0.5 * hp / n } else { 0. });
+            }
+            Next::Place => { bot.settle(&mut f, &mut dice); f.open(); }
+            Next::Other(_) => { f.step(); }
+            Next::You(_) => { let (id, a) = bot.order(&f, &mut dice); f.pick(id); f.act(a).unwrap(); }
+        }
+        if stop.is_some_and(|r| f.ruses.iter().any(|x| x.0 == r)) { return (f, 0.) }
+    }
+}
+/// One fight out of an expedition of a careful hand, from this layer on, as it was before anybody was placed. Every other one with people who can do other things.
+fn some_fight(seed: u64, from: usize) -> Option<Fight> {
+    let mut run = Run::new(seed);
+    if seed % 2 == 0 { dealt(&mut run) }
+    let mut all: Vec<Fight> = vec![];
+    CAREFUL.expedition(&mut run, &mut Dice(seed ^ 0x5eed), |r, _| if let Stage::Fight(f) = &r.stage && f.next() == Next::Place && r.layer >= from { all.push((**f).clone()) });
+    if all.is_empty() { return None }
+    Some(all.swap_remove(Dice(seed ^ 3).pick(all.len())))
+}
+/// One that knows a trick, and may lose so much for it.
+fn hunter(r: Ruse, much: f32) -> Bot { Bot { hunts: Some((r, much)), ..CAREFUL } }
+/// In how many of a hundred fights somebody who goes for it does it, and how often it happens to a hand that thinks a round ahead and doesn't know the name.
+fn possible(n: u64, seed: u64) {
+    let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 0).map(|f| {
+        let did = |f: &Fight, r: Ruse| f.ruses.iter().any(|x| x.0 == r);
+        let plain = fight(CAREFUL, &f, i, None).0;
+        let plan = fight(PLANNER, &f, i, None).0;
+        RUSES.iter().map(|&r| fit(r, &f).then(|| { let g = fight(hunter(r, 8.), &f, i, Some(r)).0; (did(&g, r) && g.round <= 2, did(&g, r), did(&plan, r), did(&plain, r)) })).collect::<Vec<_>>()
+    })).into_iter().flatten().collect::<Vec<_>>();
+    println!("{} fights.      with the right people: done within 2 rounds, done at all; used by the planner, by the best click", rows.len());
+    for (k, r) in RUSES.iter().enumerate() {
+        let v: Vec<_> = rows.iter().filter_map(|x| x[k]).collect();
+        let m = |g: &dyn Fn(&(bool, bool, bool, bool)) -> bool| 100. * v.iter().filter(|x| g(x)).count() as f32 / v.len().max(1) as f32;
+        println!("{:12} {:4} fights   {:5.1}% {:5.1}%   {:5.1}% {:5.1}%", r.name(), v.len(), m(&|x| x.0), m(&|x| x.1), m(&|x| x.2), m(&|x| x.3));
+    }
+}
+/// The same fight with stronger beasts, until the best click has lost it twice.
+fn lost_one(f: &Fight) -> Option<Fight> {
+    let mut f = f.clone();
+    for _ in 0..12 {
+        if (0..2).all(|k| fight(CAREFUL, &f, k + 50, None).1 == 0.) { return Some(f) }
+        for u in f.units.iter_mut().filter(|u| !u.man()) { (u.hp, u.max) = (u.hp + 6, u.max + 6) }
+    }
+    None
+}
+/// Fights that the best click has lost twice, played again with other dice: by the same hand, by a planner, and, where it can be done, by one that knows one trick.
+fn lost(n: u64, seed: u64) {
+    const TRIES: u64 = 4;
+    let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 1).and_then(|f| lost_one(&f)).map(|f| {
+        let wins = |b: Bot| (0..TRIES).filter(|k| fight(b, &f, k + 10, None).1 > 0.).count() as f32 / TRIES as f32;
+        (wins(CAREFUL), wins(PLANNER), RUSES.iter().map(|&r| (fit(r, &f) && fight(hunter(r, 8.), &f, i + 99, Some(r)).0.ruses.iter().any(|x| x.0 == r)).then(|| wins(hunter(r, 0.)))).collect::<Vec<_>>())
+    })).into_iter().flatten().collect::<Vec<_>>();
+    let mean = |v: &[f32]| 100. * v.iter().sum::<f32>() / v.len().max(1) as f32;
+    let base = |v: &dyn Fn(&(f32, f32, Vec<Option<f32>>)) -> f32| mean(&rows.iter().map(v).collect::<Vec<_>>());
+    println!("{} fights lost twice by the best click. Again: {:.1}% won, by the planner {:.1}%", rows.len(), base(&|x| x.0), base(&|x| x.1));
+    for (k, r) in RUSES.iter().enumerate() {
+        let v: Vec<_> = rows.iter().filter_map(|x| x.2[k].map(|y| (y, x.0))).collect();
+        let d: Vec<f32> = v.iter().map(|x| x.0 - x.1).collect();
+        let (m, k2) = (mean(&d), d.len().max(1) as f32);
+        let sd = (d.iter().map(|x| (100. * x - m).powi(2)).sum::<f32>() / k2).sqrt() / k2.sqrt();
+        println!("{:12} {:4} where it can be done: best click wins {:5.1}%, with it {:5.1}%: {m:+5.1} ±{sd:.1}", r.name(), v.len(), mean(&v.iter().map(|x| x.1).collect::<Vec<_>>()), mean(&v.iter().map(|x| x.0).collect::<Vec<_>>()));
+    }
+}
+/// Who does best in a fight, among those who know one trick each and one who knows none.
+fn best(n: u64, seed: u64) {
+    let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 0).map(|f| {
+        let score = |b: Bot| (0..3).map(|k| fight(b, &f, k + 10, None).1).sum::<f32>();
+        let mut all = vec![score(CAREFUL)];
+        all.extend(RUSES.iter().map(|&r| if fit(r, &f) { score(hunter(r, 0.)) } else { 0. }));
+        all
+    })).into_iter().flatten().collect::<Vec<_>>();
+    let mut top = [0f32; 13];
+    for x in &rows { let m = x.iter().copied().fold(0., f32::max); let t: Vec<usize> = (0..13).filter(|&k| x[k] >= m - 0.001).collect(); for k in &t { top[*k] += 1. / t.len() as f32 } }
+    println!("{} fights, the best end: no trick {:.0}%, {}", rows.len(), 100. * top[0] / rows.len() as f32, RUSES.iter().zip(&top[1..]).map(|(r, t)| format!("{} {:.0}", r.name(), 100. * t / rows.len() as f32)).collect::<Vec<_>>().join(", "));
+    println!("   mean score {}", (0..13).map(|k| format!("{:.2}", rows.iter().map(|x| x[k]).sum::<f32>() / 3. / rows.len() as f32)).collect::<Vec<_>>().join(" "));
+}
+/// What somebody was born with or can do: how much more often a party wins that has it.
+fn folk(n: u64, seed: u64) {
+    let all = firsts(CAREFUL, n, seed, |r| { dealt(r); let mut d = Dice(r.dice.0 ^ 5); for p in &mut r.people { if d.pick(3) == 0 { p.mark = Some(QUIRKS[d.pick(6)]) } } });
+    println!("{:.1}% won", won(&all).0);
+    let row = |name: &str, f: &dyn Fn(&Person) -> bool| {
+        let (a, k) = won(all.iter().filter(|l| l.start.iter().any(f)));
+        let (b, m) = won(all.iter().filter(|l| !l.start.iter().any(f)));
+        (a - b, name.to_string(), 50. * (1. / k.max(1) as f32 + 1. / m.max(1) as f32).sqrt())
+    };
+    for mut t in [SKILLS.iter().map(|&s| row(s.name(), &|p| p.skills.contains(&Some(s)))).collect::<Vec<_>>(), NATURES.iter().map(|&s| row(s.name(), &|p| p.nature == s)).collect(), QUIRKS.iter().map(|&s| row(s.name(), &|p| p.is(s))).collect()] {
+        t.retain(|x| x.0.is_finite() && x.2 < 20.);
+        t.sort_by(|a, b| b.0.total_cmp(&a.0));
+        println!("  {}", t.iter().map(|x| format!("{} {:+.1} ±{:.1}", x.1, x.0, x.2)).collect::<Vec<_>>().join(", "));
+    }
+}
+/// Every three of the classes, with skills dealt at random.
+fn trios(n: u64, seed: u64) {
+    for a in 0..3 { for b in a..3 { for c in b..3 {
+        let all = firsts(CAREFUL, n, seed, |r| {
+            let mut dice = Dice(r.dice.0 ^ 77);
+            for (p, k) in r.people.iter_mut().zip([a, b, c]) { let (nature, flaw) = (p.nature, p.flaw); *p = Person { nature, flaw, ..Person::new(p.id, p.name, CLASSES[k], p.look, &mut dice) }; p.hp = p.max_hp() }
+        });
+        println!("  {:24} won {:4.1}%", [a, b, c].map(|k| CLASSES[k].name()).join(" "), won(&all).0);
+    } } }
+}
+/// Expeditions one after the other in the same wood.
+fn trips(n: u64, seed: u64) {
+    let all = par(n, |i| {
+        let seed = seed * 1_000_003 + i;
+        let (mut run, mut dice) = (Run::new(seed), Dice(seed ^ 0x5eed));
+        (0..8).map(|_| {
+            let log = play(CAREFUL, &mut run, &mut dice);
+            while !matches!(run.stage, Stage::Party) { run.wake() }
+            log
+        }).collect::<Vec<_>>()
+    });
+    for k in 0..8 {
+        let after = |w: bool| won(all.iter().filter(|v| k > 0 && v[k - 1].won == w).map(|v| &v[k])).0;
+        println!("expedition {}: won {:4.1}%   after a won one {:4.1}%, after a lost one {:4.1}%   parts at the start {:.1}", k + 1, won(all.iter().map(|v| &v[k])).0, after(true), after(false), all.iter().map(|v| v[k].start.iter().map(|p| p.worn().count()).sum::<usize>()).sum::<usize>() as f32 / n as f32);
+    }
+}
+/// What a part is worth on each class. Hands that take any part and sew it onto anybody are an honest trial: every part they took is weighed against all others they took in the same room.
+fn worth(n: u64, seed: u64) {
+    let all = firsts(Bot { picks: Picks::Random, ..CAREFUL }, n, seed, |_| {});
+    let good = |l: &Log| if l.won { 0.75 + 0.25 * l.left } else { 0. };
+    let mut mean = [(0f32, 0f32); LAYERS];
+    for l in &all { for p in l.picks.iter().filter(|p| p.got.is_some()) { mean[p.room].0 += good(l); mean[p.room].1 += 1. } }
+    let mut sum = [[(0f32, 0f32); 36]; 3];
+    let mut fed = [[(0f32, 0f32); 2]; 36];
+    for l in &all { for p in &l.picks { if let Some((q, who)) = p.got { for s in [&mut sum[who.class as usize][q.number()], &mut fed[q.number()][p.fed as usize]] { s.0 += good(l) - mean[p.room].0 / mean[p.room].1; s.1 += 1. } } } }
+    println!("{:15} {:>7} {:>7} {:>7}   {:>7} {:>7}   (points of winning, about {:.1} either way)", "", "Archer", "Warden", "Witch", "alone", "fed", 100. * 0.42 / sum[0][0].1.max(1.).sqrt());
+    let of = |x: (f32, f32)| if x.1 < 60. { "      -".into() } else { format!("{:+7.1}", 100. * x.0 / x.1) };
+    for q in Part::all() { println!("{:15} {}   {}   {}", q.name(), [0, 1, 2].map(|c| of(sum[c][q.number()])).join(" "), fed[q.number()].map(of).join(" "), q.text()) }
+    // How much more the parts of one kind are worth when they are fed: the difference in each, weighed by what is known about it.
+    let more: Vec<f32> = TIES.iter().map(|t| {
+        let (sum, all) = Part::all().filter(|q| q.wants() == Some(*t)).map(|q| fed[q.number()]).filter(|f| f[0].1 > 0. && f[1].1 > 0.).map(|[(a, n), (b, m)]| { let w = n * m / (n + m); ((b / m - a / n) * w, w) }).fold((0., 0.), |a, x| (a.0 + x.0, a.1 + x.1));
+        if all > 0. { 100. * sum / all } else { 0. }
+    }).collect();
+    println!("pub const FED: [f32; {}] = [{}];", TIES.len(), more.iter().map(|m| format!("{m:.1}")).collect::<Vec<_>>().join(", "));
+    println!("pub const PARTS: [[f32; 36]; 3] = [");
+    for c in 0..3 { println!("    [{}],", Part::all().map(|p| (p.number(), p)).map(|(q, p)| format!("{:.1}", 100. * sum[c][q].0 / sum[c][q].1.max(1.) - p.wants().map_or(0., |t| more[t as usize] * fed[q][1].1 / (fed[q][0].1 + fed[q][1].1).max(1.)))).collect::<Vec<_>>().join(", ")) }
+    println!("];");
 }

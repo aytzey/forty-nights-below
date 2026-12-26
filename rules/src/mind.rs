@@ -122,12 +122,12 @@ impl Fight {
     pub fn forecast(&self) -> (Vec<Sign>, Self) {
         let mut f = Self { luck: Luck::Set(2), again: false, more: false, ev: vec![], ..self.clone() };
         if f.round == 0 { f.queue = f.order() }
-        f.queue.retain(|s| self.find(s.id).is_some_and(|u| !u.man()));
+        f.queue.retain(|s| self.find(s.id).is_some_and(|u| u.up && !u.man()));
         let mut all = vec![];
         while f.over.is_none() && let Some(&Slot { id, second }) = f.queue.first() {
             let does = match f.no(id) {
-                None => Does::Skips,
-                Some(i) if !f.begin(i, second) => if f.units[i].away { Does::Runs } else { Does::Skips },
+                None => Does::Falls,
+                Some(i) if !f.begin(i, second) => if f.units[i].away { Does::Runs } else if !f.units[i].up { Does::Falls } else { Does::Skips },
                 Some(i) if f.units[i].torn() => Does::Half,
                 Some(i) => f.beast(i),
             };
@@ -183,7 +183,7 @@ impl Fight {
         let mut all = vec![near];
         match trick {
             Some(Trick::Quake) => all.extend(self.beside(from).into_iter().filter(|&o| o != p.on)),
-            Some(Trick::Dust) => all.extend(self.beside(at).into_iter().filter(|&o| o != i && !self.units[o].man())),
+            Some(Trick::Dust) => all.extend(self.side(u.man()).into_iter().filter(|&o| o != i && o != p.on && self.units[o].at.dist(at) <= 2)),
             Some(Trick::Tongue) => all = vec![from.line(at).find_map(|h| self.who(h).filter(|&o| o != i)).unwrap_or(p.on)],
             Some(Trick::Blaze) => {
                 let d = from.closest(at);

@@ -335,6 +335,8 @@ pub enum Does {
     Comes,
     /// Loses its turn, or falls before it has one.
     Skips,
+    /// Fire or poison finishes it before its turn: nobody has to hit it.
+    Falls,
     Runs,
     /// At half its HP: it runs or changes, nobody knows which.
     Half,
@@ -779,7 +781,7 @@ impl Fight {
         if a.man() && foes && b.held() {
             if b.lulled { self.ruse(Ruse::Lullaby, a.id) }
             self.units[t].stung += !b.asleep as u8;
-            if b.wet && b.stung == 1 { self.ruse(Ruse::Undertow, a.id) } else if b.pinned && b.stung == 1 { self.ruse(Ruse::SittingDuck, a.id) }
+            if b.wet { self.ruse(Ruse::Undertow, a.id) } else if b.pinned && b.stung == 1 { self.ruse(Ruse::SittingDuck, a.id) }
         }
         if crit {
             if b.man() { self.dread(t, 2) } else { self.calm(s, 1) }
@@ -1065,7 +1067,7 @@ impl Fight {
         let sharp = !was.flies() && over.iter().any(|&h| self.board.tile(h) == Tile::Thorn);
         if crash == Crash::Pit { self.ruse(Ruse::Landslide, by) }
         if hot { self.ruse(Ruse::Pyre, by) }
-        if (was.asleep || was.woken) && (hot || sharp || crash != Crash::Free) { self.ruse(Ruse::Sleepwalk, by) }
+        if (was.asleep || was.woken) && (hot || sharp || matches!(crash, Crash::Water | Crash::Pit)) { self.ruse(Ruse::Sleepwalk, by) }
     }
     fn douse(&mut self, t: usize) {
         (self.units[t].burning, self.units[t].wet) = (false, true);
@@ -1509,6 +1511,8 @@ impl Fight {
         let Next::You(id) = self.next() else { return None };
         let i = self.no(id)?;
         let Act::Do(to, skill) = a;
+        self.reach(id).get(to.idx()).copied().flatten().filter(|_| to.valid())?;
+        if let Some((slot, at)) = skill && (self.again || !self.can(i, slot, to, at)) { return None }
         let mut f = Self { luck: Luck::Set(thirds), again: false, ..self.clone() };
         f.go(i, to);
         if let Some((slot, at)) = skill && f.units[i].up && f.units[i].at == to { f.cast(i, slot, at) }

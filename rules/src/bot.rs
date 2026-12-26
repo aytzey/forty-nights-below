@@ -9,8 +9,8 @@ pub struct Bot {
     pub style: Style,
     /// Thinks the orders of all three through before it gives the first. Otherwise it takes the best click there is now.
     pub plans: bool,
-    /// Knows this one and does it whenever it is no worse than its best click.
-    pub hunts: Option<Ruse>,
+    /// Knows this one and does it whenever the round ends no more than so much worse than by its best clicks.
+    pub hunts: Option<(Ruse, f32)>,
     /// So many ways to stand at the start it looks at. None: it takes the places as they are dealt.
     pub places: usize,
 }
@@ -92,8 +92,8 @@ struct Line {
     done: bool,
 }
 impl Bot {
-    /// Everything this one could do now, few hexes for each target: the safest.
-    fn acts(&self, f: &Fight, id: u32) -> Vec<Act> {
+    /// Everything this one could do now, `few` hexes for each target: the safest.
+    fn acts(&self, f: &Fight, id: u32, few: usize) -> Vec<Act> {
         let map = f.reach(id);
         let u = *f.find(id).unwrap();
         let i = f.units.iter().position(|o| o.id == id).unwrap();
@@ -107,21 +107,21 @@ impl Bot {
             if self.style == Style::First && slot > 0 { continue }
             if s.aim() == Aim::Me { all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, h)).map(|&h| Act::Do(h, Some((slot, h))))); continue }
             for at in Hex::all().filter(|&h| s.aim() == Aim::Line || f.on(h).is_some()) {
-                all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, at)).take(6).map(|&h| Act::Do(h, Some((slot, at)))));
+                all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, at)).take(few).map(|&h| Act::Do(h, Some((slot, at)))));
             }
         }
         all
     }
     /// The orders of whoever can act that look best at first sight, `wide` of each, two hexes for each idea at most and the walks apart. And the field after each.
-    fn ideas(&self, f: &Fight, wide: usize) -> Vec<(u32, Act, Fight)> {
+    fn ideas(&self, f: &Fight, wide: usize, few: usize) -> Vec<(u32, Act, Fight)> {
         let mut out = vec![];
         for id in f.hands() {
             let mut g = f.clone();
             g.pick(id);
             let had = f.ruses.len();
-            let mut all: Vec<(f32, Act, Fight)> = self.acts(&g, id).into_iter().filter_map(|a| {
+            let mut all: Vec<(f32, Act, Fight)> = self.acts(&g, id, few).into_iter().filter_map(|a| {
                 let h = g.after(a, 2)?;
-                let new = self.hunts.is_some_and(|r| h.ruses[had..].iter().any(|x| x.0 == r));
+                let new = self.hunts.is_some_and(|(r, _)| h.ruses[had..].iter().any(|x| x.0 == r));
                 Some((worth(&h) + if new { 30. } else { 0. }, a, h))
             }).collect();
             all.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -141,7 +141,10 @@ impl Bot {
     }
     /// The best things to do now, whoever does them, the best first, and how good each looks.
     pub fn clicks(&self, f: &Fight) -> Vec<(f32, u32, Act)> {
-        let mut all: Vec<(f32, u32, Act)> = self.ideas(f, 14).into_iter().map(|(id, a, g)| (look(&g).0, id, a)).collect();
+        self.glance(f, 14, 6)
+    }
+    fn glance(&self, f: &Fight, wide: usize, few: usize) -> Vec<(f32, u32, Act)> {
+        let mut all: Vec<(f32, u32, Act)> = self.ideas(f, wide, few).into_iter().map(|(id, a, g)| (look(&g).0, id, a)).collect();
         all.sort_by(|a, b| b.0.total_cmp(&a.0));
         all
     }
@@ -153,15 +156,16 @@ impl Bot {
         let hands = f.hands().len();
         let judge = |h: Fight, first: (u32, Act)| {
             let (v, g) = look(&h);
-            let new = self.hunts.is_some_and(|r| g.ruses[had..].iter().any(|x| x.0 == r));
+            // What a Moth has put to sleep is hit in the round after.
+            let new = self.hunts.is_some_and(|(r, _)| g.ruses[had..].iter().any(|x| x.0 == r) || r == Ruse::Lullaby && g.units.iter().any(|u| u.up && !u.man() && u.asleep && u.lulled));
             Line { first, done: h.hands().is_empty(), f: h, v: v + if new { 30. } else { 0. } }
         };
         for depth in 0..hands.max(1) {
             let mut next: Vec<Line> = vec![];
             if depth == 0 {
-                next.extend(self.ideas(f, 14).into_iter().map(|(id, a, h)| judge(h, (id, a))));
+                next.extend(self.ideas(f, 14, 6).into_iter().map(|(id, a, h)| judge(h, (id, a))));
             } else {
-                for l in &open { next.extend(self.ideas(&l.f, 6).into_iter().map(|(_, _, h)| judge(h, l.first))) }
+                for l in &open { next.extend(self.ideas(&l.f, 6, 4).into_iter().map(|(_, _, h)| judge(h, l.first))) }
             }
             next.sort_by(|a, b| b.v.total_cmp(&a.v));
             // The best few after every first order, so that a plan which begins with a poor one lives.
@@ -175,6 +179,12 @@ impl Bot {
             }
         }
         done.extend(open);
+        // The best few are played on: the next round as the best click would play it.
+        if self.plans && knob::of(2, 6) > 0 {
+            done.sort_by(|a, b| b.v.total_cmp(&a.v));
+            done.truncate(knob::of(2, 6) as usize);
+            for l in &mut done { l.v += Bot::quick(&look(&l.f).1) }
+        }
         done.into_iter().max_by(|a, b| a.v.total_cmp(&b.v)).map(|l| (l.v, l.first.0, l.first.1))
     }
     /// What it does now, and who does it.
@@ -182,25 +192,33 @@ impl Bot {
         let stay = || { let id = f.hands()[0]; (id, Act::Do(f.find(id).unwrap().at, None)) };
         if self.plans { return self.round(f).map_or_else(stay, |x| (x.1, x.2)) }
         let all = self.clicks(f);
-        if self.hunts.is_some() && let Some((v, id, a)) = self.round(f) && v > 30. + all.first().map_or(f32::MIN, |x| x.0) { return (id, a) }
+        if let Some((_, much)) = self.hunts && let Some((v, id, a)) = self.round(f) {
+            // The rest of the round by best clicks, to compare it with.
+            let mut g = f.clone();
+            while !g.hands().is_empty() && let Some(&(_, id, a)) = CAREFUL.clicks(&g).first() { g.pick(id); g = g.after(a, 2).unwrap() }
+            if v - 30. >= look(&g).0 - much { return (id, a) }
+        }
         let k = if (dice.pick(100) as i32) < self.slips { 1 + dice.pick(6) } else { 0 };
         all.get(k.min(all.len().saturating_sub(1))).map_or_else(stay, |t| (t.1, t.2))
+    }
+    /// How good the coming round ends for the best click, at a glance.
+    fn quick(f: &Fight) -> f32 {
+        let mut f = f.clone();
+        f.quiet();
+        while !f.hands().is_empty() && let Some(&(_, id, a)) = CAREFUL.glance(&f, 5, 2).first() { f.pick(id); f = f.after(a, 2).unwrap() }
+        look(&f).0
     }
     /// Where the three stand at the start: the best of some ways, each judged by a careful first round.
     pub fn settle(&self, f: &mut Fight, dice: &mut Dice) {
         let men: Vec<u32> = f.units.iter().filter(|u| u.man()).map(|u| u.id).collect();
         let spots: Vec<Hex> = Hex::all().filter(|h| h.0 <= 2 && f.board.tile(*h) == Tile::Ground).collect();
-        let judge = |f: &Fight| {
-            let mut f = f.clone();
-            f.quiet();
-            while let Some((_, id, a)) = CAREFUL.clicks(&f).first().copied().filter(|_| !f.hands().is_empty()) { f.pick(id); f = f.after(a, 2).unwrap() }
-            look(&f).0
-        };
         let mut best: Option<(f32, Fight)> = None;
         for k in 0..self.places {
             let mut g = f.clone();
             if k > 0 { let mut at = spots.clone(); dice.shuffle(&mut at); for (&id, h) in men.iter().zip(at) { g.place(id, h); } }
-            let v = judge(&g);
+            // Thorns where they are of use, if there are any to set.
+            if k > 0 && g.stakes > 0 { let all: Vec<Hex> = Hex::all().filter(|h| (1..5).contains(&h.0) && g.free(*h)).collect(); g.stake(all[dice.pick(all.len())]); }
+            let v = Bot::quick(&g);
             if best.as_ref().is_none_or(|b| v > b.0) { best = Some((v, g)) }
         }
         if let Some((_, g)) = best { *f = g }
@@ -271,10 +289,10 @@ pub fn fed(people: &[Person], who: &Person, part: Part) -> bool {
     part.wants().is_some_and(|t| goes(people, who, part).iter().any(|g| match g.1 { Perk::Skill(s) => s.makes().contains(&t), Perk::Part(q) => q.makes() == Some(t), _ => false }))
 }
 /// How much more a part is worth when something feeds what it waits for, in the order of `TIES`.
-pub const FED: [f32; 8] = [0.7, 5.0, 5.5, 1.6, 3.1, 0.0, 0.8, 0.0];
+pub const FED: [f32; 8] = [0.0, 6.6, 0.0, 0.3, 2.6, 3.1, 1.4, 0.0];
 /// What each part alone has been worth on an archer, a warden and a witch, in the order of `Part::number`. Measured by `meter`.
 pub const PARTS: [[f32; 36]; 3] = [
-    [4.5, 4.4, 3.5, 4.7, 3.2, 4.2, 2.3, 3.8, 3.1, 2.4, 3.4, 2.8, 2.1, 2.2, 2.9, 3.0, 4.2, -0.9, 3.0, 2.6, 1.8, -0.5, 2.7, -0.4, 2.0, -1.1, 3.4, -0.8, -2.1, 0.3, 2.6, 0.7, 1.3, 1.3, 1.4, 3.6],
-    [6.6, 6.1, 5.4, 6.0, 4.4, 5.3, 3.7, 5.2, 3.7, 3.5, 3.6, 3.5, 4.5, 4.2, 5.8, 6.2, 3.9, -0.6, 2.5, 3.9, 2.9, 1.0, 3.2, 2.2, 2.2, -0.2, 4.1, 1.8, -1.1, 1.1, 3.2, 2.3, 3.9, 2.6, 3.3, 5.7],
-    [4.3, 2.5, 2.7, 2.9, 2.4, 2.6, 2.2, 3.4, 2.9, 2.3, 3.0, 2.1, 1.3, 2.7, 3.0, 1.6, 1.7, -3.6, 2.5, 2.2, 1.2, -0.7, 2.6, -1.0, 2.5, -1.7, 2.2, -2.1, -1.7, -1.7, 1.6, 0.5, -0.0, 0.6, 1.2, 2.1],
+    [4.2, 8.4, 3.3, 4.9, 2.2, 6.9, 4.7, 5.6, 4.3, 4.4, 4.2, 2.2, 3.1, 8.0, 5.9, 2.4, 2.6, 6.0, 6.4, 6.2, 2.8, 2.0, 7.3, 2.8, 5.6, 0.1, 6.0, 1.6, 1.4, 3.7, 7.9, 2.1, 3.1, 9.1, 4.4, 3.8],
+    [5.7, 7.7, 3.6, 4.4, 0.7, 6.0, 3.4, 7.0, 5.4, 5.1, 3.9, 3.7, 3.8, 8.1, 7.2, 4.5, 1.7, 6.0, 4.5, 5.2, 2.1, 3.8, 3.8, 1.6, 5.7, 1.1, 7.9, 0.9, 1.5, 1.9, 9.2, 2.9, 4.1, 9.5, 5.6, 3.1],
+    [4.7, 7.5, 3.6, 3.4, 2.0, 7.0, 2.6, 5.5, 5.0, 6.3, 2.1, 3.9, 3.6, 8.5, 6.7, 3.3, 2.3, 7.2, 6.9, 5.3, 2.5, 2.0, 5.4, 0.5, 4.5, 1.5, 7.6, 1.2, 0.8, 4.1, 9.7, 2.2, 2.9, 8.2, 5.2, 2.7],
 ];
