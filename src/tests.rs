@@ -89,8 +89,8 @@ impl Table {
         let still = self.page() != "fight";
         for (i, (r, w)) in words.iter().enumerate().filter(|w| !w.1.1.trim().is_empty()) {
             if r.min.x < 4. || r.max.x > 1596. || r.min.y < 2. || r.max.y > 898. { bad.push(format!("{w:?} leaves the page")) }
-            // The smallest card it lies on. A card that came later lies over the word.
-            let card = self.g.cards.iter().filter(|c| c.0 <= i && c.1.contains(r.center())).map(|c| c.1).min_by(|a, b| a.size().element_product().total_cmp(&b.size().element_product()));
+            // The smallest card it lies on. A card that came later lies over the word. The low ones are signs on the board, and a slip may lie over those.
+            let card = self.g.cards.iter().filter(|c| c.1.height() > 45. && c.0 <= i && c.1.contains(r.center())).map(|c| c.1).min_by(|a, b| a.size().element_product().total_cmp(&b.size().element_product()));
             if card.is_some_and(|c| r.min.x < c.min.x + 6. || r.max.x > c.max.x - 6.) { bad.push(format!("{w:?} is wider than its card")) }
             for (o, v) in &words[i + 1..] {
                 let both = r.intersect(*o);
@@ -435,4 +435,32 @@ fn older_versions_hand_on_their_settings_and_stay_as_they_are() {
     assert_eq!((t.g.save.sound, t.g.save.music, t.g.save.still, t.g.save.learnt, t.g.run().is_none()), (false, true, true, 0, true));
     t.g.command(Cmd::Music);
     for (n, text) in old { assert_eq!(std::fs::read(t.dir.join(n)).unwrap(), text) }
+}
+
+/// On a board at rest no sign covers another, and none covers a number that was there before.
+#[test]
+fn every_number_on_a_full_board_can_be_read() {
+    let (mut t, mut boards) = (Table::new("full"), vec![]);
+    for seed in 0..24 {
+        let (mut run, mut dice) = (Run::new(seed), Dice(seed));
+        let _ = bot::CAREFUL.expedition(&mut run, &mut dice, |r, _| {
+            if r.fight().is_some_and(|f| matches!(f.next(), Next::You(_)) && f.units.iter().filter(|u| u.up && !u.man()).count() > 3) { boards.push(r.clone()) }
+        });
+    }
+    for run in boards.into_iter().step_by(9) {
+        let at = run.fight().map(|f| format!("expedition {}, room {}, round {}", run.trip, run.layer, f.round));
+        t.g.command(Cmd::Home);
+        t.g.save.run = Some(run);
+        t.g.command(Cmd::Resume);
+        t.rest();
+        t.look(&hands());
+        let signs: Vec<&(usize, Rect)> = t.g.cards.iter().filter(|c| c.1.height() < 45. && c.1.min.y > 100. && c.1.max.y < 790.).collect();
+        assert!(signs.len() > 3, "{at:?}: {signs:?}");
+        for (i, &&(before, r)) in signs.iter().enumerate() {
+            let lies = |o: &Rect| { let both = r.intersect(*o); both.width() > 3. && both.height() > 3. };
+            assert!(!signs[i + 1..].iter().any(|o| lies(&o.1)), "{at:?}: a sign lies on a sign");
+            let hidden: Vec<_> = t.g.words[..before].iter().filter(|w| w.1.contains(char::is_numeric) && lies(&w.0)).collect();
+            assert!(hidden.is_empty(), "{at:?}: a sign lies on {hidden:?}");
+        }
+    }
 }

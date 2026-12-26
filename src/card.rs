@@ -87,7 +87,8 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
     now.into_iter().for_each(&mut say);
     let under = match k {
         Kind::Beast(b) => {
-            let next = f.map_or(String::new(), |(f, signs)| crate::battle::wish(f, signs, u.id));
+            // Asleep or in the water: that stands over it already.
+            let next = f.filter(|_| !u.asleep && !u.wet).map_or(String::new(), |(f, signs)| crate::battle::wish(f, signs, u.id));
             let (pic, wants) = if u.runs.is_some() { ("icons/runs", "On its way out") } else if b.wild == Some(Wild::Moonmad) { ("icons/focus", "Wants whoever is nearest") } else { ("icons/focus", b.body.wants()) };
             add(Mark::Pic(pic.into()), wants, &next);
             if u.role == Role::Boss { add(Mark::Pic("icons/elder".into()), "Acts twice", "It never runs, and nothing moves it") }

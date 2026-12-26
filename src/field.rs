@@ -241,6 +241,7 @@ pub fn band(p: &mut Canvas, y: f32, h: f32, a: f32) {
 }
 /// A dark shape with round ends and a coloured rim, for a number that has to be read.
 pub fn pill(p: &mut Canvas, at: Vec2, w: f32, h: f32, rim: u32, fill: u32) {
+    if cfg!(test) { p.cards.push((p.words.len(), Rect::from_center_size(at, vec2(w + 9., h + 9.)))) }
     for (grow, c) in [(9., 0x04090d), (5., rim), (0., fill)] {
         let h = h + grow;
         let half = (w + grow - h).max(0.) * 0.5;

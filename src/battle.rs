@@ -260,10 +260,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lie = Lie::Ground;
     if let Some(q) = plan { after(p, g, f, s, q) }
     p.lie = Lie::Page;
+    if told { red(p, g, f, plan, look) }
     let places = if shown && s.night < 0.4 { plates(p, g, f, s, plan, look) } else { vec![] };
     air_layer(p, s);
     p.lie = Lie::Page;
-    if told { signs(p, g, f, s, plan, look, &places) }
+    if told { signs(p, g, f, s, plan, &places) }
     // Whose turn it is.
     if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none()) {
         let (at, k) = head(s, a, p.art);

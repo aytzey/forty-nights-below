@@ -107,6 +107,27 @@ pub(super) fn yarn(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, loo
         rope(p, t.from, t.to, (44., 58.), (6., 0.05 * t.from.distance(t.to)), (w, w), c, if t.says == Says::Yours { 0.95 } else { 0.6 } * k);
     }
 }
+/// What the cursor would make of this sign isn't what it was, the first or the second of the same beast.
+fn turned(g: &Game, n: &Sign, nth: usize) -> bool {
+    !g.signs.iter().filter(|o| o.id == n.id).nth(nth).is_some_and(|o| same(o, n))
+}
+/// The red threads to their own kind, over the bodies but under everything that is written.
+pub(super) fn red(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, look: Option<u32>) {
+    let all = plan.map_or(&g.signs, |q| &q.signs);
+    let memory = g.memory.borrow();
+    for t in memory.threads.iter().filter(|t| t.says == Says::Kin) {
+        let k = if g.look || plan.is_some() || look.is_none_or(|l| f.find(l).is_none_or(|u| t.key.0 == l || spot(u.at).distance(t.to) < 40.)) { 1. } else { 0.4 };
+        // The moment it turns on its own kind.
+        let since = all.iter().zip(&memory.signs).filter(|n| n.0.id == t.key.0).nth(t.key.1).filter(|(n, _)| plan.is_some() && turned(g, n, t.key.1)).map_or(1., |(_, m)| ((g.now - m.1) / 0.5).min(1.));
+        if since < 1. {
+            p.lie = Lie::Ground;
+            let w = 120. + 260. * ease(since);
+            p.shine("gen/wave", t.to, w, w * 0.76, 0., BLOOD, 1. - since);
+            p.lie = Lie::Page;
+        }
+        rope(p, t.from, t.to, (20., 44.), (44., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
+    }
+}
 /// A thread with a dark edge that thickens on its way from one place on the board to another. It keeps so far from both, hangs so high over the ground and bends upward by so much.
 #[expect(clippy::too_many_arguments)]
 fn rope(p: &mut Canvas, from: Vec2, to: Vec2, gap: (f32, f32), (high, arch): (f32, f32), (thin, thick): (f32, f32), c: u32, a: f32) {
@@ -133,8 +154,7 @@ pub fn wish(f: &Fight, signs: &[Sign], id: u32) -> String {
     let name = |id: u32| f.find(id).map_or(String::new(), |u| match u.beast() { Some(b) if !b.named() && u.role == Role::Plain => format!("the {}", b.body.name()), _ => card::called(&u.kind, u.role) });
     let Some(u) = f.find(id).filter(|u| !u.man()) else { return String::new() };
     let all: Vec<String> = signs.iter().filter(|n| n.id == id).map(|n| match &n.does {
-        Does::Skips if u.wet => "In the water. It loses its turn.".into(),
-        Does::Skips => "Asleep. It loses its turn.".into(),
+        Does::Skips => "It loses its turn.".into(),
         Does::Falls => "Falls before its turn.".into(),
         Does::Half => "Half dead by then. It runs, or it changes.".into(),
         Does::Runs if u.pinned || u.wet => "Held. It can't run next turn.".into(),
@@ -259,30 +279,18 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
         p.rect(at.x - w * 0.5 + step * (i as f32 + 0.5), at.y + h * 0.5 + 6., step - 1.6, 5., c, 1.);
     }
 }
-/// What everybody is up to, over their heads, and the red threads. On top of it what your click does to them.
-pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>, plates: &[(u32, Vec2, Rect)]) {
+/// What everybody is up to, over their heads. On top of it what your click does to them.
+pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, plates: &[(u32, Vec2, Rect)]) {
     // With the cursor on something you could do, the signs already show what comes of it.
     let (then, all) = plan.map_or((f, &g.signs), |q| (&q.then, &q.signs));
     let memory = g.memory.borrow();
-    let new = |n: &Sign, nth: usize| plan.is_some() && !g.signs.iter().filter(|o| o.id == n.id).nth(nth).is_some_and(|o| same(o, n));
-    for t in memory.threads.iter().filter(|t| t.says == Says::Kin) {
-        let k = if g.look || plan.is_some() || look.is_none_or(|l| f.find(l).is_none_or(|u| t.key.0 == l || spot(u.at).distance(t.to) < 40.)) { 1. } else { 0.4 };
-        // The moment it turns on its own kind.
-        let turned = all.iter().zip(&memory.signs).filter(|n| n.0.id == t.key.0).nth(t.key.1).filter(|(n, _)| new(n, t.key.1)).map_or(1., |(_, m)| ((g.now - m.1) / 0.5).min(1.));
-        if turned < 1. {
-            p.lie = Lie::Ground;
-            let w = 120. + 260. * ease(turned);
-            p.shine("gen/wave", t.to, w, w * 0.76, 0., BLOOD, 1. - turned);
-            p.lie = Lie::Page;
-        }
-        rope(p, t.from, t.to, (20., 44.), (44., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
-    }
+    let new = |n: &Sign, nth: usize| plan.is_some() && turned(g, n, nth);
     // What will hit it stands on whoever is hit, right over its HP.
     let mut boxes: Vec<Rect> = plates.iter().map(|q| q.2).collect();
     let mut on: Vec<u32> = vec![];
     for (id, n, much) in kin(then, all) {
         let Some(&(_, at, _)) = plates.iter().find(|q| q.0 == id) else { continue };
-        let c = at - vec2(0., 29. + 36. * on.iter().filter(|&&o| o == id).count() as f32);
+        let c = at - vec2(0., 32. + 37. * on.iter().filter(|&&o| o == id).count() as f32);
         on.push(id);
         let v = if much > 0 { much.to_string() } else { String::new() };
         let w = 30. + if much > 0 { 4. + 15. * v.len() as f32 } else { 0. };
@@ -291,7 +299,9 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         if much > 0 { p.cap(c.x + 14., c.y - 1., 26., WHITE, v) }
         boxes.push(Rect::from_center_size(c, vec2(w + 9., 37.)));
     }
-    let faces: Vec<Rect> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); Rect::from_center_size(at + vec2(if a.man() { 0. } else { 26. * a.face * k }, 24. * k), if a.man() { vec2(42., 44.) } else { vec2(70., 48.) } * k) }).collect();
+    // What no sign should lie on: faces, and where the red threads end.
+    let mut clear: Vec<Rect> = memory.threads.iter().filter(|t| t.says == Says::Kin).map(|t| { let (at, k) = far(t.to - (t.to - t.from).normalize_or_zero() * 44.); Rect::from_center_size(at - vec2(0., 44. * k), Vec2::splat(22.)) }).collect();
+    clear.extend(s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); Rect::from_center_size(at + vec2(if a.man() { 0. } else { 26. * a.face * k }, 24. * k), if a.man() { vec2(42., 44.) } else { vec2(70., 48.) } * k) }));
     // The nearest first: it has the least room to give.
     let mut who: Vec<&Actor> = s.units.iter().filter(|a| a.stands() && all.iter().any(|n| n.id == a.id)).collect();
     who.sort_by(|a, b| b.at.y.total_cmp(&a.at.y).then(a.id.cmp(&b.id)));
@@ -303,9 +313,9 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         let cost = |d: Vec2| {
             let r = Rect::from_center_size(home + d, size);
             let lies = |all: &[Rect]| all.iter().map(|o| r.intersect(*o)).filter(|b| !b.is_empty()).map(|b| b.size().element_product()).sum::<f32>();
-            lies(&boxes) * 10. + lies(&faces) * 2. + d.length() * 6. + (8. - r.min.x).max(r.max.x - 1592.).max(0.) * 999.
+            lies(&boxes) * 25. + lies(&clear) * 3. + d.length_squared() * 0.5 + (8. - r.min.x).max(r.max.x - 1592.).max(0.) * 999.
         };
-        let d = (0..13 * 7).map(|i| vec2([0., 15., -15., 30., -30., 45., -45., 60., -60., 75., -75., 90., -90.][i % 13], [0., -10., -20., -30., -40., 10., 20.][i / 13])).min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap();
+        let d = (0..13 * 10).map(|i| vec2([0., 15., -15., 30., -30., 45., -45., 60., -60., 75., -75., 90., -90.][i % 13], [0., -10., -20., -30., -40., 10., 20., 40., -60., -80.][i / 13])).min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap();
         boxes.push(Rect::from_center_size(home + d, size));
         for (i, (n, v, new, since)) in mine.into_iter().enumerate() {
             let c = home + d + vec2(0., 43. * i as f32 - size.y * 0.5 + 21.5);
