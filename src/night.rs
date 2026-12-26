@@ -805,6 +805,7 @@ pub mod tests {
                         if p.dead { run.graves.push((*p, run.trip)); run.feats.push((id, Feat::Fell(dice.pick(3), by))) }
                         for f in [Feat::Edge, Feat::Edge, Feat::Broke, Feat::Rose] { if dice.pick(4) == 0 { run.feats.push((id, f)) } }
                     }
+                    run.layer = if fate == Fate::Back { dice.pick(LAYERS + 1) } else { LAYERS };
                     run.stage = Stage::End(fate);
                     look(&run);
                     run.wake();

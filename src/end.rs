@@ -117,6 +117,8 @@ fn heads(run: &Run, fate: Fate) -> (&'static str, String) {
         (Fate::Won, None) => ("The Elder is dead", "The wood is quiet. Not for long.".into()),
         (Fate::Lost, Some(_)) => ("Nobody came back", format!("Nor did {}. They took it along.", e.name())),
         (Fate::Lost, None) => ("Nobody came back", format!("{} stands where they fell. That makes {} graves.", e.name(), count(run.graves.len()).to_lowercase())),
+        // The last fight can end without an end.
+        (Fate::Back, _) if run.layer >= LAYERS => ("It is still alive", format!("So are you. {} remembers both.", e.name())),
         (Fate::Back, _) => ("You turned round", format!("{} heard you leave. It has all night.", e.name())),
     }
 }
