@@ -186,9 +186,13 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
     // What lands on you takes nothing: then the hex under you is only half as red.
     let spared = play && omen.loss <= 0 && omen.blows.values().any(|&n| n == 0);
+    // Your plan does not change how the board is read, only what is on it.
+    let base = next.unwrap_or(f);
+    let hit: Vec<Hex> = base.units.iter().filter(|u| u.foe() && u.blow.is_some()).flat_map(|u| struck(base, u.id(), base.marks(u))).collect();
+    let turned = Hex::all().filter(|h| hit.contains(h)).count() >= MOST;
     if !quiet {
         let stands: Vec<Hex> = reach.iter().map(|r| r.0).collect();
-        borders(p, f, &stands, &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..]), Some(then.at).filter(|_| spared), pulse);
+        borders(p, f, &stands, &red, turned, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..]), Some(then.at).filter(|_| spared), pulse);
     }
     // A great one stands on gold.
     for a in s.units.iter().filter(|a| a.heavy() && !a.friend && a.gone.is_none() && !a.down()) {
@@ -307,6 +311,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 if next.is_some_and(|n| if a.hero() { n.at != f.at } else { n.unit(a.id()).is_none_or(|u| u.at != a.hex) }) { fig.fade *= 1. - 0.88 * peek }
                 // Two that change places are seen where they land.
                 if swapped(then, f, a.who) { fig.fade *= 0.15 }
+                if a.hero() && behind(then, f) { fig.fade *= 0.35 }
                 shadow(p, a, &fig);
                 if a.hero() && s.block > 0 { ward(p, a.at - vec2(0., a.lift), s.block, pulse) }
                 p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y).map(|&(at, h)| {
@@ -334,7 +339,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     p.lie = Lie::Ground;
     // Bodies hide red hexes. The line shows through them.
-    if !quiet && red.len() < MOST { outline(p, &red, 0xff4a2c, 0.16) }
+    if !quiet && !turned { outline(p, &red, 0xff4a2c, 0.16) }
     if next.is_none() {
         scene::ghosts(p, g, then, s, ground, &light);
         if play { scene::pull(p, g, s) }
@@ -589,9 +594,9 @@ fn shell(p: &mut Canvas, a: &Actor, h: f32, t: f32) {
 /// From so many red hexes on it is easier to show where nothing hits.
 const MOST: usize = 16;
 /// Where you can go, and what will be hit. `looked` belongs to the one under the cursor, and `pale` is a red hex on which nothing hurts you.
-fn borders(p: &mut Canvas, f: &Fight, reach: &[Hex], red: &[Hex], looked: Option<&[Hex]>, pale: Option<Hex>, pulse: f32) {
+#[expect(clippy::too_many_arguments)]
+fn borders(p: &mut Canvas, f: &Fight, reach: &[Hex], red: &[Hex], turned: bool, looked: Option<&[Hex]>, pale: Option<Hex>, pulse: f32) {
     let full = |p: &mut Canvas, name: &str, h: Hex, k: f32, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, c, a);
-    let turned = red.len() >= MOST;
     for h in Hex::all().filter(|h| red.contains(h)) {
         let hole = !f.board.tile(h).stands();
         if turned {
@@ -617,6 +622,11 @@ fn borders(p: &mut Canvas, f: &Fight, reach: &[Hex], red: &[Hex], looked: Option
     outline(p, reach, DEEP, 1.);
     outline(p, red, 0xf02a12, 1.);
 }
+/// Whether your walk ends behind your own back, so that you would hide where you go.
+fn behind(then: &Fight, f: &Fight) -> bool {
+    let way = spot(then.at) - spot(f.at);
+    way.y < -9. && way.y > -HEX.y * 1.6 && way.x.abs() < HEX.x * 0.6
+}
 /// Whether your plan puts you on the hex of a beast, and the beast on yours.
 fn swapped(then: &Fight, f: &Fight, who: Who) -> bool {
     then.at != f.at && f.unit_at(then.at).is_some_and(|u| who == Who::Hero || who == Who::Unit(u.id()))
@@ -636,7 +646,7 @@ fn after(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: &Plan, flown: &[(W
         p.lie = Lie::Foot(to);
         // The shield of a walk grows before your eyes.
         if plan.after.block > 0 { ward(p, to, plan.after.block, 0.5) }
-        p.puppet(&Puppet { x: to.x, y: to.y + 24., fade: if swapped(&plan.after, f, Who::Hero) { 0.95 } else { 0.6 }, glow: (TEAL, 0.8), ..puppet(&s.hero, g, p.art) });
+        p.puppet(&Puppet { x: to.x, y: to.y + 24., fade: if swapped(&plan.after, f, Who::Hero) || behind(&plan.after, f) { 0.95 } else { 0.6 }, glow: (TEAL, 0.8), ..puppet(&s.hero, g, p.art) });
     }
     p.lie = Lie::Ground;
 }
@@ -921,13 +931,13 @@ impl Tag {
         if self.to == 0 { p.glyph(Icon::Skull, x + 69. * k, y, 31. * k, 31. * k, c, 1.) } else { p.cap(x + 69. * k, y - 1., 27. * k, c, self.to) }
     }
 }
-/// Tags that touch each other or lie on somebody move apart sideways, but stay by their owner. `bodies` are the ones in front: the middle and half the width.
-fn part(all: &mut [Tag], bodies: &[(Vec2, f32)]) {
+/// Tags that touch each other or lie on somebody move apart sideways, but stay by their owner. `bodies` are the ones in front: the middle, half the width and how high they reach.
+fn part(all: &mut [Tag], bodies: &[(Vec2, f32, f32)]) {
     let home: Vec<Vec2> = all.iter().map(|t| t.at).collect();
     for _ in 0..8 {
         for i in 0..all.len() {
             let w = all[i].wide() * 0.5;
-            for &(c, half) in bodies.iter().filter(|b| b.0.y > home[i].y + 20. && b.0.y - home[i].y < 110.) {
+            for &(c, half, _) in bodies.iter().filter(|b| b.0.y > home[i].y + 20. && b.0.y - home[i].y < b.2) {
                 let d = all[i].at.x - c.x;
                 if d.abs() < w + half { all[i].at.x += if d < 0. { -4. } else { 4. } }
             }
@@ -984,7 +994,7 @@ fn numbers(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, o
         let block = if now { then.block } else { s.block };
         tags.push(Tag { at: foot(hero), hp: s.hero.hp, to: kept.min(s.hero.max_hp), rim: TEAL, loss: CORAL, gifts: vec![], sick: s.dusk < 0.5 && f.poison > 0, block, you, big: 1.08 });
     }
-    let bodies: Vec<(Vec2, f32)> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).map(|a| { let (at, k) = far(place(a)); (at, tall(a, p.art) * 0.24 * k) }).chain([(far(hero).0, 30.)]).collect();
+    let bodies: Vec<(Vec2, f32, f32)> = s.units.iter().filter(|a| a.gone.is_none() && !a.down()).map(|a| { let (at, k) = far(place(a)); (at, tall(a, p.art) * 0.24 * k, tall(a, p.art) * 0.5 * k) }).chain([(far(hero).0, 30., 180. * far(hero).1)]).collect();
     part(&mut tags, &bodies);
     // Yours last, so that nothing lies on it.
     for t in &tags { t.draw(p) }

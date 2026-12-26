@@ -226,13 +226,14 @@ fn ways_out(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         };
         let change = !next.dead && !next.done && next.loss != 0;
         let w = if change { 150. } else { 40. + text.len() as f32 * 11.5 };
-        pill(p, vec2(1475., 808.), w, 36., c);
+        let x = 1475_f32.min(1586. - w * 0.5);
+        pill(p, vec2(x, 808.), w, 36., c);
         if change {
             p.pic("ui/heart", 1475. - 50., 808., 24., 24., WHITE, 1.);
             p.cap(1475. - 19., 807., 24., MILK, hp);
             p.arrow(1475. + 10., 808., 19., 0., MILK, 0.9);
             p.cap(1475. + 42., 807., 26., c, text);
-        } else { p.cap(1475., 807., 21., c, text) }
+        } else { p.cap(x, 807., 21., c, text) }
         if next.drain > 0 { p.loud(1475., 774., 21., 0xcdb0ff, 1., format!("{} AP less next turn", next.drain)) }
     } else {
         p.hot = p.hot.filter(|c| *c != Cmd::No("Wait."));
@@ -290,7 +291,7 @@ fn deeds(p: &mut Canvas, hero: &Hero) {
     let coat = hero.worn[Slot::Coat as usize].map(|c| (format!("gear/{}-coat", ["fox", "shell", "moth", "boar", "toad", "newt"][c.gift as usize]), c.name(), c.text()));
     let icon = |b: Boon| format!("icons/{}", ["stride", "boon-second-wind", "boon-bulwark", "boon-landslide", "boon-daze", "boon-sleepwalk", "boon-domino", "boon-goad", "boon-rot", "boon-plague", "boon-wildfire", "boon-pyre"][b as usize]);
     let all: Vec<_> = hero.boons.iter().map(|&b| (icon(b), b.name().to_string(), b.text().to_string())).chain(coat).collect();
-    let (row, w) = (46., 640.);
+    let (row, w) = (46., 700.);
     let tall = 58. + row * all.len().max(1) as f32;
     let top = 780. - tall;
     p.slab(16. + w * 0.5, top + tall * 0.5, w, tall);
@@ -300,7 +301,7 @@ fn deeds(p: &mut Canvas, hero: &Hero) {
         let y = top + 74. + row * i as f32;
         p.pic(pic, 56., y, 38., 38., WHITE, 1.);
         p.left(86., y, 20., GOLD, name);
-        p.left(228., y, 18., MILK, text);
+        p.left(228., y, 20., MILK, text);
     }
 }
 
@@ -310,7 +311,7 @@ fn victims(then: &Fight, id: u32) -> (Option<String>, Option<String>, bool) {
     for e in then.night_of(false).events {
         match e {
             Event::Strike(Who::Unit(i), ..) | Event::Cast(Who::Unit(i), ..) | Event::Great(i, _) => mine = i == id,
-            Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Pop(_) | Event::Gust(_) | Event::Herd(..) | Event::Roar(_) => mine = false,
+            Event::Poison(_) | Event::Dark(_) | Event::Burst(_) | Event::Pop(_) | Event::Gust(_) | Event::Herd(..) | Event::Turf(..) | Event::Roar(_) => mine = false,
             Event::Break(_) if mine => out.2 = true,
             Event::Hurt(Who::Unit(o), _) | Event::Daze(o) if mine && o != id => if let Some(u) = then.unit(o) { *(if u.friend { &mut out.0 } else { &mut out.1 }) = Some(u.hunter.name.clone()) },
             _ => {}
@@ -360,10 +361,10 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
     let pride = if !proud(f, u) { vec![] } else if untouchable(f, u) { wrap("Nothing hurts it until it has done its great deed.", 38) } else { wrap(&format!("Nothing takes it below {} HP before it has done its great deed.", u.max_hp / 2), 38) };
     // What stands after the first full stop is what the two rows above already say.
     let mut tells: Vec<(Gift, String)> = h.gifts().map(|g| (g, g.text().split_once(". ").map_or(g.text(), |t| t.0).trim_end_matches('.').to_string())).collect();
-    if h.has(Gift::Venom) && let Some(t) = tells.iter_mut().find(|t| t.0 == Gift::Venom) { t.1 = "Spits far and poisons. Bursts when it dies: 2 to everyone beside it".into() }
-    let tells: Vec<_> = tells.into_iter().map(|(g, t)| (g, wrap(&t, 35))).collect();
+    if h.has(Gift::Venom) && let Some(t) = tells.iter_mut().find(|t| t.0 == Gift::Venom) { t.1 = "Spits far and poisons. When it dies, 2 to everyone beside it".into() }
+    let tells: Vec<_> = tells.into_iter().map(|(g, t)| (g, wrap(&t, 33))).collect();
     let rows = [("Can't hurt it", &not), ("Hurts it double", &twice)];
-    let deep = |t: &(Gift, Vec<String>)| 34. + 22. * t.1.len() as f32;
+    let deep = |t: &(Gift, Vec<String>)| 34. + 24. * t.1.len() as f32;
     let tall = 92. + 25. * pride.len() as f32 + if pride.is_empty() { 0. } else { 14. } + 54. * rows.iter().filter(|r| !r.1.is_empty()).count() as f32 + 14. + tells.iter().map(deep).sum::<f32>() + 22. + 25. * does.len() as f32;
     let x = if far(spot(u.at)).0.x > 1100. { W * 0.5 + 18. } else { 1582. - W * 0.5 };
     let (top, left) = (if x < 800. { 112. } else { 78. }, x - W * 0.5 + 20.);
@@ -388,7 +389,7 @@ pub(super) fn card(p: &mut Canvas, f: &Fight, then: &Fight, omen: &Omen, u: &Uni
     for t in &tells {
         sign(p, t.0, left + 20., y + deep(t) * 0.5 - 4., 44., 1.);
         p.left(left + 54., y + 12., 21., GOLD, t.0.name());
-        for (i, l) in t.1.iter().enumerate() { p.left(left + 54., y + 36. + 22. * i as f32, 18., MILK, l) }
+        for (i, l) in t.1.iter().enumerate() { p.left(left + 54., y + 37. + 24. * i as f32, 20., MILK, l) }
         y += deep(t);
     }
     p.rect(x, y + 4., W - 40., 1.5, 0x3b5058, 1.);
@@ -426,16 +427,43 @@ pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
     };
     let ways: Vec<(Way, usize)> = WAYS.into_iter().map(|w| (w, f.dead.iter().filter(|d| d.1 == w).count())).filter(|w| w.1 > 0).collect();
     let row = !ways.is_empty() && o != Outcome::Dead;
-    band(p, if row { 216. } else { 176. }, if row { 210. } else { 150. }, 0.95 * a);
-    p.whisper(800., 150., 68., c, a, word);
-    p.whisper(800., 218., 27., BONE, a, line);
+    band(p, if row { 176. } else { 156. }, if row { 220. } else { 150. }, 0.95 * a);
+    p.whisper(800., 112., 68., c, a, word);
+    p.whisper(800., 180., 27., BONE, a, line);
     if !row { return }
     for (i, (w, n)) in ways.iter().enumerate() {
         let k = span(t, 0.5 + 0.18 * i as f32, 0.25);
         let x = 800. + (i as f32 - (ways.len() - 1) as f32 * 0.5) * 230.;
-        if k > 0. { p.loud(x - 84., 296., 34., BONE, k, format!("{n}")) }
-        emblem(p, *w, x - 36., 296., 64. * (1.4 - 0.4 * k), k);
-        p.arrow(x + 14., 296., 26., 0., GOLD, k);
-        if k > 0. { sign(p, w.gift(), x + 60., 296., 60. * k, 1.) }
+        if k > 0. { p.loud(x - 84., 250., 34., BONE, k, format!("{n}")) }
+        emblem(p, *w, x - 36., 250., 64. * (1.4 - 0.4 * k), k);
+        p.arrow(x + 14., 250., 26., 0., GOLD, k);
+        if k > 0. { sign(p, w.gift(), x + 60., 250., 60. * k, 1.) }
     }
+}
+
+/// Gold is good news. A blow that costs your own beast HP is none.
+#[test]
+fn a_card_never_cheers_when_your_beast_is_hit() {
+    let blood = |f: &Fight| f.forecast().after.units.iter().filter(|u| u.friend).map(|u| u.hp).sum::<i32>();
+    let mut cheers = 0;
+    for seed in 0..90 {
+        let mut run = Run::new(CLASSES[seed as usize % 3], seed);
+        for turn in 0..6 {
+            // You step aside, and they hit whoever is behind you.
+            let ways = run.fight().map_or(vec![], |f| f.reach());
+            if let Some(w) = ways.get(turn * 5 % ways.len().max(1)) { run.act(Act::Walk(w.0)).unwrap(); }
+            let Some(f) = run.fight().filter(|f| f.over.is_none()) else { break };
+            let omen = Omen::read(f);
+            for (i, u) in f.units.iter().enumerate().filter(|(_, u)| !u.friend && u.up()) {
+                let (line, c) = intent(f, f, &omen, u);
+                if c != GOLD || !line.contains("It hits") { continue }
+                let mut calm = f.clone();
+                calm.units[i].blow = None;
+                cheers += 1;
+                assert!(blood(&calm) <= blood(f), "seed {seed}: {line}");
+            }
+            run.act(Act::End).unwrap();
+        }
+    }
+    assert!(cheers > 20, "only {cheers}");
 }
