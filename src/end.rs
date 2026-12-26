@@ -1,5 +1,5 @@
 //! How an expedition ends: what became of everybody, what is down there because of it, and who goes next.
-use crate::{card::card, dress::*, game::*, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, room}, paint::*, show::Cue, sound::{Mood, voice}};
+use crate::{card::card, dress::*, game::*, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, list, room}, paint::*, show::Cue, sound::{Mood, voice}};
 use nights_rules::*;
 
 /// The Elder of this expedition as it is now, and whoever struck it down, if somebody did.
@@ -14,10 +14,6 @@ fn below(run: &Run) -> Vec<Beast> {
 }
 fn name_of(run: &Run, id: u32) -> Option<&'static str> {
     run.people.iter().find(|p| p.id == id).map(|p| p.name())
-}
-/// "Pip, Moss and Fern".
-fn listed(all: &[String]) -> String {
-    match all { [] => String::new(), [one] => one.clone(), [more @ .., last] => format!("{} and {last}", more.join(", ")) }
 }
 
 // ---- what became of everybody
@@ -64,7 +60,7 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
         Nature::Stubborn => "Sat down in the middle of it. Got up later.",
         Nature::Brave => "Was afraid once. Says it was the dark.",
     }.into());
-    say(edge > 0, "Had 0 HP. Walked home with that.".into());
+    say(edge > 0, "Stood at 0 HP. Walked home all the same.".into());
     say(rose > 0, "Was afraid enough for three. Then not at all.".into());
     say(new.len() > 2, "Has trouble with doors now.".into());
     say(kills > 4, format!("Killed {}. Cleaned the {} for an hour.", count(kills).to_lowercase(), ["bow", "hammer", "staff"][p.class as usize]));
@@ -107,17 +103,22 @@ fn epilogue(run: &Run) -> Vec<String> {
     }
     said
 }
-fn heads(run: &Run, fate: Fate) -> (&'static str, String) {
-    let Some((e, by)) = elder(run) else { return ("Home again", String::new()) };
+fn heads(run: &Run, fate: Fate) -> (String, String) {
+    let Some((e, by)) = elder(run) else { return ("Home again".into(), String::new()) };
     let what = e.kind().to_lowercase();
     match (fate, by) {
-        (Fate::Won, Some(by)) => ("The Elder is dead", format!("{}, a {what}. {} struck it down.", e.name(), name_of(run, by).unwrap_or("The wood"))),
-        (Fate::Won, None) => ("The Elder is dead", "The wood is quiet. Not for long.".into()),
-        (Fate::Lost, Some(_)) => ("Nobody came back", format!("Nor did {}. They took it along.", e.name())),
-        (Fate::Lost, None) => ("Nobody came back", format!("{} stands where they fell. That makes {} graves.", e.name(), count(run.graves.len()).to_lowercase())),
+        (Fate::Won, Some(by)) => ("The Elder is dead".into(), format!("{}, a {what}. {} struck it down.", e.name(), name_of(run, by).unwrap_or("The wood"))),
+        (Fate::Won, None) => ("The Elder is dead".into(), "The wood is quiet. Not for long.".into()),
+        (Fate::Lost, _) => {
+            // Whoever fell last let the others go.
+            let last = run.people.iter().find(|p| p.dead).map_or("Nobody", |p| p.name());
+            let up: Vec<String> = run.alive().map(|p| p.name().into()).collect();
+            let so = if by.is_some() { "is dead too" } else { "is still down there" };
+            (format!("{last} stayed behind"), format!("{last} held the stairs until {} were up. {} {so}.", list(&up), e.name()))
+        }
         // The last fight can end without an end.
-        (Fate::Back, _) if run.layer >= LAYERS => ("It is still alive", format!("So are you. {} remembers both.", e.name())),
-        (Fate::Back, _) => ("You turned back", format!("{} heard you leave. It has all night.", e.name())),
+        (Fate::Back, _) if run.layer >= LAYERS => ("It is still alive".into(), format!("So are you. {} remembers both.", e.name())),
+        (Fate::Back, _) => ("You turned back".into(), format!("{} heard you leave. It has all night.", e.name())),
     }
 }
 
@@ -172,7 +173,7 @@ pub fn draw(p: &mut Canvas, g: &Game, run: &Run, fate: Fate) {
     let mut look = run.people.iter().zip(SPOTS).filter(|(q, x)| !q.dead && p.inside(*x, 420., 200., 280.)).map(|(q, x)| (Kind::Person(*q), x)).next();
     if let Some((e, _)) = elder(run) && p.inside(LAIR.x, 430., 420., 300.) { look = Some((Kind::Beast(e), LAIR.x)) }
     look = still_there(p, run, &then, fate, span(t, ROAR + 0.3, 0.4)).or(look);
-    look = go(p, g, &then, run, fate, span(t, ROAR + 0.6, 0.4)).or(look);
+    look = go(p, g, &then, run, span(t, ROAR + 0.6, 0.4)).or(look);
     // The card opens beside whoever is under the cursor.
     if let Some((k, x)) = look { card(p, &k, None, if x < 800. { x + 330. } else { x - 400. }) }
 }
@@ -326,12 +327,11 @@ fn still_there(p: &mut Canvas, run: &Run, then: &Run, fate: Fate, a: f32) -> Opt
     look
 }
 /// Who goes next, and the way there.
-fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, fate: Fate, a: f32) -> Option<(Kind, f32)> {
+fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, a: f32) -> Option<(Kind, f32)> {
     let new: Vec<String> = then.people.iter().filter(|q| run.people.iter().all(|o| o.id != q.id)).map(|q| q.name().to_string()).collect();
-    let text = match (fate, &new[..]) {
-        (Fate::Lost, all) => format!("{} have packed already", listed(all)),
-        (_, []) => "All three want to know what grew".into(),
-        (_, all) => format!("{} {} along next time", listed(all), if all.len() == 1 { "comes" } else { "come" }),
+    let text = match &new[..] {
+        [] => "All three want to know what grew".into(),
+        all => format!("{} {} along next time", list(all), if all.len() == 1 { "comes" } else { "come" }),
     };
     let mut look = None;
     if a > 0.05 {
@@ -348,7 +348,7 @@ fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, fate: Fate, a: f32) -> Op
     // It breathes, a little.
     let pulse = 0.5 + 0.5 * (g.now * 2.2).sin();
     p.glow(1362., 822., 520., GOLD, 0.16 * a * pulse);
-    p.button(1362., 822., 340., 86., if fate == Fate::Lost { "Send three more" } else { "Go down again" }, Cmd::Next, true);
+    p.button(1362., 822., 340., 86., "Go down again", Cmd::Next, true);
     look
 }
 
