@@ -5,6 +5,7 @@ mod air;
 use air::*;
 mod hud;
 use hud::*;
+pub use hud::TITLE;
 mod signs;
 pub use signs::wish;
 use signs::*;
@@ -34,7 +35,7 @@ fn apart(s: &Show, a: &Actor) -> f32 {
     }).sum::<f32>().clamp(-50., 50.)
 }
 /// The place on the page over somebody's head, and how large things are there.
-fn head(s: &Show, a: &Actor, art: &Art) -> (Vec2, f32) {
+pub fn head(s: &Show, a: &Actor, art: &Art) -> (Vec2, f32) {
     let (at, k) = far(a.at + vec2(apart(s, a), 0.));
     (at + vec2(a.lunge.x * 0.5, 24. - tall(a, art) * crown(&a.kind) - a.lift) * k, k)
 }

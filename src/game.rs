@@ -1,5 +1,5 @@
 //! The page you are on, the expedition you are in, and what your clicks mean.
-use crate::{battle, dress::*, end, kit::*, night, pages, paint::*, road, show::Show};
+use crate::{battle, dress::*, end, field, kit::*, night, notes, pages, paint::*, road, show::Show, story};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
 use std::{io::ErrorKind, path::{Path, PathBuf}};
@@ -28,6 +28,8 @@ pub enum Cmd {
     No(&'static str),
     /// Down the stairs, on after the night, down once more.
     Next,
+    /// Past the pictures of the story.
+    Skip,
     Door(usize),
     /// Turn round and go home.
     Back,
@@ -51,10 +53,14 @@ pub enum Menu {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Title,
+    /// How it begins, one picture at a time.
+    Story(usize),
     Run,
 }
 
 const VERSION: u32 = 15;
+/// The bit of `learnt` for the story. The ones before it belong to the signs.
+const STORY: u64 = 1 << 32;
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Save {
@@ -172,6 +178,9 @@ pub struct Game {
     /// The part in your hand.
     pub held: Option<usize>,
     pub told: Option<Told>,
+    /// The sign on the page, and how long you could read it. And whether you have learnt something this turn.
+    pub noted: Option<(notes::Note, f32)>,
+    pub taught: bool,
     /// Land and view of the last fight: what lies there lies on the same ground.
     pub ground: Option<(usize, usize)>,
     /// Seconds on this page or stage.
@@ -223,7 +232,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, noted: None, taught: false, ground: None, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false,
             quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
@@ -295,7 +304,7 @@ impl Game {
     }
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
-        (self.slot, self.stand, self.plan, self.warned) = (0, None, None, false);
+        (self.slot, self.stand, self.plan, self.warned, self.noted, self.taught) = (0, None, None, false, None, false);
     }
     /// The walk of this order alone could kill whoever takes it. Asked once.
     fn doom(&self, a: Act) -> Option<String> {
@@ -366,7 +375,9 @@ impl Game {
         self.told.as_ref().filter(|t| t.was.is_some())
     }
     pub fn command(&mut self, c: Cmd) {
+        notes::learn(self, c);
         self.sounds.extend(match c {
+            Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
             Cmd::Order(_) | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
             Cmd::Open(Menu::Help) => Some("paper"),
@@ -379,8 +390,15 @@ impl Game {
                 let seed = std::env::var("NIGHTS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64));
                 self.save.run = Some(Run::new(seed));
                 self.store();
-                self.go(Page::Run);
+                self.go(if self.save.learnt & STORY == 0 { Page::Story(0) } else { Page::Run });
             }
+            Cmd::Next if let Page::Story(i) = self.page && i + 1 < story::STORY.len() => self.go(Page::Story(i + 1)),
+            Cmd::Next | Cmd::Skip if self.page != Page::Run => {
+                self.save.learnt |= STORY;
+                self.store();
+                self.go(Page::Run)
+            }
+            Cmd::Skip => {}
             Cmd::Resume => self.go(Page::Run),
             Cmd::Home => {
                 self.store();
@@ -493,6 +511,7 @@ impl Game {
     /// One step back: what a right click does, and Escape before it opens the menu.
     fn back(&self) -> Option<Cmd> {
         if self.menu.is_some() { return Some(Cmd::Close) }
+        if matches!(self.page, Page::Story(_)) { return Some(Cmd::Skip) }
         (self.held.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
     }
     /// What a key does here.
@@ -503,6 +522,7 @@ impl Game {
         let go = hit(Enter) || hit(NumpadEnter) || hit(Space);
         if hit(F11) { return Some(Cmd::Full) }
         if hit(Escape) && let Some(c) = self.back() { return Some(c) }
+        if matches!(self.page, Page::Story(_)) { return go.then_some(Cmd::Next) }
         if let ([c], true, true) = (&self.gold[..], go, self.menu.is_some() || self.show.is_none()) { return Some(*c) }
         let run = self.run().filter(|_| self.menu.is_none() && self.page == Page::Run)?;
         if hit(Escape) { return Some(Cmd::Open(Menu::Pause)) }
@@ -526,6 +546,37 @@ impl Game {
 /// The figures of a stage, by their sheets.
 fn cast(run: &Run, art: &Art) -> Vec<String> {
     run.people.iter().map(|p| Kind::Person(*p)).chain(run.herd.iter().map(|b| Kind::Beast(*b))).map(|k| wear(&k, art).0).collect()
+}
+
+/// The paintings the page after this one needs. They are read while you look at this one.
+fn ahead(g: &Game, art: &Art) -> Vec<String> {
+    let fields = |all: &[&str]| all.iter().map(|n| format!("fields/{n}")).collect::<Vec<_>>();
+    let props = |all: &[&str]| all.iter().map(|n| format!("props/{n}")).collect::<Vec<_>>();
+    // How the ground will lie is only decided at the door.
+    let grounds = |layer: usize| (0..3).map(|view| field::lies(PLACE[layer.min(LAYERS - 1)], view).plate.to_string()).collect::<Vec<_>>();
+    let looks = || ["lal", "boran", "saye"].iter().flat_map(|n| ["", "-b", "-c"].map(|l| format!("units/{n}{l}"))).collect::<Vec<_>>();
+    let Some(run) = g.run() else {
+        return [story::STORY.map(|s| format!("fields/{}", s.0)).to_vec(), fields(&["rim"]), looks()].concat();
+    };
+    let door = if run.layer + 2 >= LAYERS { "down" } else { "fork" };
+    let here = match &run.stage {
+        Stage::Party => fields(&["rim"]),
+        Stage::Path => [fields(&["fork", "down"]), props(&["lantern-lit"])].concat(),
+        Stage::Fight(f) => vec![field::place(&f.board).plate.to_string()],
+        Stage::Spoils { .. } | Stage::Strange(_) => grounds(run.layer),
+        Stage::Camp => fields(&["fire"]),
+        Stage::Night(_) => fields(&["wood"]),
+        Stage::End(_) => fields(&["end-dawn", "end-dark"]),
+    };
+    if g.page != Page::Run { return [here, cast(run, art)].concat() }
+    match &run.stage {
+        Stage::Party => grounds(0),
+        Stage::Path => [grounds(run.layer + 1), props(&["fruit", "grave", "ring", "water", "rope", "chest-open"])].concat(),
+        Stage::Fight(_) | Stage::Spoils { .. } | Stage::Strange(_) => [fields(&[door, "fire"]), props(&["lantern-lit", "lantern", "chest-shut"])].concat(),
+        Stage::Camp => [fields(&["wood", door]), props(&["things", "arrow"])].concat(),
+        Stage::Night(_) => fields(&[door, "end-dawn", "end-dark"]),
+        Stage::End(_) => [fields(&["rim"]), looks()].concat(),
+    }
 }
 
 /// One frame: what you did, what it leads to, and the page as it looks now.
@@ -580,7 +631,15 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
             Stage::Night(d) => night::draw(&mut page, g, d),
             Stage::End(f) => end::draw(&mut page, g, run, *f),
         },
+        (Page::Story(i), _) => story::draw(&mut page, g, i),
         _ => pages::title(&mut page, g),
+    }
+    let note = notes::now(g, page.art);
+    if let Some((n, at)) = note {
+        let t = g.noted.filter(|o| o.0 == n).map_or(0., |o| o.1);
+        let who = g.me().and_then(|u| u.person()).map_or("", |q| q.name());
+        notes::draw(&mut page, n, who, at, t);
+        g.noted = Some((n, t + dt));
     }
     if let Some(m) = g.menu { pages::menu(&mut page, g, m) }
     let hot = page.hot.filter(|_| hands.focused);
@@ -597,6 +656,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         page.cap(800., 884., 18., CORAL, "Your progress can't be saved. Is the disk full?");
     }
     page.rect(800., 450., 5000., 3000., INK, ease(g.veil));
+    // After everything this page needs itself.
+    if fresh { for name in ahead(g, page.art) { page.art.get(&name); } }
     let Canvas { sheet, spots, gold, over, words, cards, .. } = page;
     (g.hot, g.spots, g.gold, g.over, g.words, g.cards) = (hot, spots, gold, over, words, cards);
 

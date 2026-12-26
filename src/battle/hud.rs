@@ -190,7 +190,7 @@ fn tells(u: &Figure, k: Skill, rest: i32) -> String {
 }
 
 /// Seconds the names of the beasts stay up.
-const TITLE: f32 = 2.6;
+pub const TITLE: f32 = 2.6;
 /// Who waits in this room, as it opens.
 pub(super) fn opening(p: &mut Canvas, f: &Fight, s: &Show, t: f32) {
     if f.round > 1 || s.round > 1 { return }

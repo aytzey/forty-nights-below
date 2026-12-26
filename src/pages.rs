@@ -79,17 +79,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
         Menu::Help => {
             p.card(800., 450., 1000., 760., true);
             p.title(800., 142., 44., BONE, "How to play");
-            for (i, (pic, t)) in [
-                ("icons/hammer", "Click a beast. Whoever's turn it is walks there and strikes."),
-                ("icons/mark", "Over every beast stands whom it goes for, and how hard."),
-                ("icons/runs", "Half dead, a beast runs, or something grows on it."),
-                ("icons/young", "Whatever gets away comes back older, and has learnt from you."),
-                ("", "Dead beasts leave parts. Sew them onto your people."),
-            ].into_iter().enumerate() {
-                let y = 232. + 100. * i as f32;
-                if pic.is_empty() { p.badge("blank", 410., y, 78., WHITE); crate::dress::part_pic(p, Part(Body::Fox, Place::Tail), 410., y, 74.) } else { p.badge(&pic[6..], 410., y, 78., WHITE) }
-                p.left(480., y, 24., MILK, t);
-            }
+            crate::notes::all(p);
             p.button(800., 752., 260., 66., "Good", Cmd::Close, true);
         }
     }

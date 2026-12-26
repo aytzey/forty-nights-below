@@ -14,11 +14,13 @@ pub mod kit;
 mod letters;
 mod limb;
 mod night;
+mod notes;
 mod pages;
 pub mod paint;
 mod road;
 mod show;
 mod sound;
+mod story;
 mod talk;
 #[cfg(test)]
 mod tests;

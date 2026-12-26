@@ -1,5 +1,5 @@
 //! Whole expeditions through the pages, as somebody at the mouse would play them.
-use crate::{field::{far, spot}, game::*, hand::Hand, kit::*, paint::Art, sound};
+use crate::{field::{far, spot}, game::*, hand::Hand, notes::Note, kit::*, paint::Art, sound};
 use nights_rules::*;
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -161,6 +161,35 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
         all.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
     assert_eq!(seen.len(), 8, "some page was never seen: {seen:?}");
+}
+/// The first evening of somebody who reads everything: the title, three pictures, the stairs, and every sign once.
+#[test]
+fn the_first_evening() {
+    let mut t = Table::new("first");
+    t.wait(1.);
+    t.look(&press(KeyCode::Enter));
+    for i in 0..3 {
+        assert_eq!(t.g.page, Page::Story(i));
+        t.wait(2.);
+        assert!(t.g.words.len() > 2 && t.smudges().is_empty(), "{:?}", t.smudges());
+        t.look(&press(KeyCode::Space));
+    }
+    assert_eq!(t.page(), "party");
+    t.g.save.run = Some(Run::new(6));
+    let (mut hand, mut h, mut told) = (Hand::new(2), hands(), vec![]);
+    while t.g.run().unwrap().trip < 2 {
+        if t.g.t > 2.8 && t.g.noted.is_none_or(|n| n.1 > 1.5) { hand.play(&t.g, &mut h); } else { h = hands() }
+        t.look(&h);
+        let Some((n, _)) = t.g.noted.filter(|n| told.last() != Some(&n.0)) else { continue };
+        assert!(!told.contains(&n), "{n:?} twice: {told:?}");
+        told.push(n);
+    }
+    assert_eq!((told[0], told.len()), (Note::Strike, 8), "{told:?}");
+    // Whoever knows the story goes straight to the stairs.
+    t.g.command(Cmd::Home);
+    t.g.command(Cmd::New);
+    t.g.command(Cmd::New);
+    assert_eq!(t.page(), "party");
 }
 /// Hands without a head: they click anywhere and press anything.
 #[test]
