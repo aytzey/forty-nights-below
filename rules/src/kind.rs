@@ -137,7 +137,7 @@ impl Class {
     }
     /// HP, damage from and to, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32) {
-        [(20, 3, 5, 3, 4), (37, 3, 6, 3, 1), (29, 3, 5, 3, 4)][self as usize]
+        [(20, 3, 5, 3, 4), (37, 3, 6, 3, 1), (31, 4, 6, 3, 4)][self as usize]
     }
     pub fn skills(self) -> &'static [Skill] {
         &SKILLS[self as usize * 6..][..6]
@@ -318,7 +318,7 @@ impl Skill {
     }
     /// Turns until it can be used again.
     pub fn rest(self) -> i32 {
-        [0, 2, 3, 2, 2, 2, 0, 2, 3, 3, 2, 2, 0, 3, 2, 2, 2, 3][self as usize]
+        [0, 3, 3, 2, 2, 2, 0, 2, 3, 3, 2, 2, 0, 2, 2, 2, 2, 3][self as usize]
     }
     pub fn aim(self) -> Aim {
         use Skill::*;
@@ -332,7 +332,7 @@ impl Skill {
     /// How near and how far.
     pub fn reach(self) -> (i32, i32) {
         [
-            (2, 4), (1, 3), (0, 0), (2, 4), (2, 4), (2, 4),
+            (2, 4), (2, 3), (0, 0), (2, 4), (2, 4), (2, 4),
             (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (2, 3),
             (1, 4), (1, 1), (1, 3), (1, 4), (1, 4), (1, 4),
         ][self as usize]
@@ -350,11 +350,11 @@ impl Skill {
     pub fn harm(self, lo: i32, hi: i32) -> Option<(i32, i32)> {
         use Skill::*;
         let (a, b) = match self {
-            Shoot | Hammer | Moonfire | FireArrow => (lo, hi),
+            Shoot | Watch | Hammer | Moonfire => (lo, hi),
             Stomp => (lo, hi - 1),
-            Volley | Watch => (lo + 1, hi + 1),
+            Volley | FireArrow => (lo + 2, hi + 2),
             Heave => (FIST, FIST),
-            Blaze => (lo + 2, lo + 2),
+            Blaze => (lo + 3, lo + 3),
             Pin | Frost => (lo - 1, hi - 1),
             RopeArrow => (lo - 1, lo),
             Drag => (lo - 1, lo - 1),

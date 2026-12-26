@@ -124,7 +124,7 @@ mod skills {
         let mut x = field("A......b .......s", "Abs");
         x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
         x.step('b');
-        assert_eq!((x.hp('b'), x.at('b').0 >= 4, x.u('A').watch), (30 - 15, true, false));
+        assert_eq!((x.hp('b'), x.at('b').0 >= 4, x.u('A').watch), (30 - 12, true, false));
         x.step('s');
         assert_eq!(x.hp('s'), 30);
         // It lost one turn, not two.
@@ -135,15 +135,15 @@ mod skills {
         x.b('f').age = 1;
         x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
         x.step('f');
-        assert_eq!((x.hp('f'), x.hp('A')), (30 - 8, 26));
+        assert_eq!((x.hp('f'), x.hp('A')), (30 - 6, 26));
         // Volley: it and whoever is beside it.
         let mut x = field("A..bs..n", "Absn");
         x.does('A', Skill::Volley, 'b');
-        assert_eq!((x.hp('b'), x.hp('s'), x.hp('n')), (25, 25, 30));
+        assert_eq!((x.hp('b'), x.hp('s'), x.hp('n')), (24, 24, 30));
         // Fire Arrow: it burns once, when its turn begins.
         let mut x = field("A..b", "Ab");
         x.does('A', Skill::FireArrow, 'b');
-        assert_eq!((x.hp('b'), x.u('b').burning), (30 - 4 - SLAM, false));
+        assert_eq!((x.hp('b'), x.u('b').burning), (30 - 6 - SLAM, false));
         // Rope Arrow.
         let mut x = field("A...b", "Ab");
         x.does('A', Skill::RopeArrow, 'b');
@@ -197,7 +197,7 @@ mod skills {
         // Blaze: three hexes in a line.
         let mut x = field("H.b.s", "Hsb");
         x.on('H', Skill::Blaze, Hex(1, 0)).unwrap();
-        assert_eq!((x.hp('b'), x.hp('s'), x.u('b').burning), (24, 30, true));
+        assert_eq!((x.hp('b'), x.hp('s'), x.u('b').burning), (30 - 7, 30, true));
         assert!(x.0.fire[1] > 0 && x.0.fire[3] > 0 && x.0.fire[4] == 0);
         // Dust: two turns, or until something hurts it.
         let mut x = field(".H..b", "Hb");
@@ -291,7 +291,7 @@ fn wild_things() {
     // Glass: double, both ways.
     let mut x = bites(Glass);
     assert_eq!(x.hp('A'), 24);
-    x.does('A', Skill::Pin, 's');
+    x.does('A', Skill::Frost, 's');
     assert_eq!(x.hp('s'), 30 - 6);
     // Moonmad: whoever is nearest, a friend too.
     let mut x = field(".A.sb", "sAb");
@@ -306,7 +306,7 @@ fn wild_things() {
     // Swollen: 4 to everybody beside it.
     let mut x = field(".AbsW", "AbsW");
     (x.b('b').wild, x.u('b').hp) = (Some(Swollen), 1);
-    x.does('A', Skill::Pin, 'b');
+    x.does('A', Skill::Hammer, 'b');
     assert_eq!((x.hp('A'), x.hp('s'), x.hp('W')), (26, 26, 30));
     // Two hearts: once, with half its HP.
     let mut x = field("AAb", "AAAb");

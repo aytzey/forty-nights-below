@@ -1,5 +1,5 @@
 //! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] and any of
-//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `worth`, `trips`.
+//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`, `trips`.
 use nights_rules::{bot::*, *};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -90,6 +90,7 @@ fn main() {
     if on("folk") { folk(n, seed) }
     if on("trios") { trios(n, seed) }
     if on("worth") { worth(n, seed) }
+    if on("four") { four(n, seed) }
     if on("trips") { trips(n, seed) }
     println!("({:.0} s)", clock.elapsed().as_secs_f32());
 }
@@ -131,7 +132,7 @@ fn signs(n: u64, seed: u64) {
                         let s = said.remove(0);
                         let cast = ev.iter().position(|e| matches!(e, Event::Cast(x, ..) if *x == id));
                         let end = ev.iter().position(|e| matches!(e, Event::Turn(_) | Event::Round(_))).unwrap_or(ev.len());
-                        let hit: Vec<u32> = ev[..end].iter().filter_map(|e| match e { Event::Hurt { id: t, by: Some(b), .. } if *b == id => Some(*t), Event::Asleep(t) => Some(*t), _ => None }).collect();
+                        let hit: Vec<u32> = ev[..end].iter().filter_map(|e| match e { Event::Hurt { id: t, by: Some(b), .. } if *b == id => Some(*t), Event::Asleep(t) | Event::Shove(t, ..) => Some(*t), _ => None }).collect();
                         let deed = cast.map(|k| if let Event::Cast(_, d, _) = &ev[k] { *d } else { unreachable!() });
                         let own = matches!(&s.does, Does::Hits { hits, .. } if hits.iter().any(|&h| h < FOLK));
                         let right = match &s.does {
@@ -163,7 +164,7 @@ fn fit(r: Ruse, f: &Fight) -> bool {
         Ruse::Domino => has(&[Hammer, Heave, Stomp]),
         Ruse::Pyre => moves && has(&[Blaze, FireArrow]),
         Ruse::Sleepwalk => moves && has(&[Dust]),
-        Ruse::SittingDuck => has(&[Pin]),
+        Ruse::SittingDuck => has(&[Pin, Switch]),
         Ruse::Ambush => has(&[Watch]),
         _ => true,
     }
@@ -275,6 +276,22 @@ fn trios(n: u64, seed: u64) {
         });
         println!("  {:24} won {:4.1}%", [a, b, c].map(|k| CLASSES[k].name()).join(" "), won(&all).0);
     } } }
+}
+/// The four of the first evening, one of them left at home.
+fn four(n: u64, seed: u64) {
+    use Skill::*;
+    let four = [("Wren", [Shoot, Pin, RopeArrow]), ("Ansel", [Shoot, Watch, RopeArrow]), ("Bram", [Hammer, Heave, Stomp]), ("Hazel", [Moonfire, Blaze, Dust])];
+    for out in 0..4 {
+        let who: Vec<_> = (0..4).filter(|&k| k != out).map(|k| four[k]).collect();
+        let all = firsts(CAREFUL, n, seed, |r| for (p, w) in r.people.iter_mut().zip(&who) {
+            let mut dice = Dice(r.dice.0 ^ p.id as u64);
+            let (nature, flaw) = (p.nature, p.flaw);
+            *p = Person { nature, flaw, ..Person::new(p.id, p.name, w.1[0].class(), p.look, &mut dice) };
+            for (s, k) in p.skills.iter_mut().zip(w.1) { *s = Some(k) }
+            p.hp = p.max_hp();
+        });
+        println!("  {:24} won {:4.1}%", who.iter().map(|w| w.0).collect::<Vec<_>>().join(" "), won(&all).0);
+    }
 }
 /// Expeditions one after the other in the same wood.
 fn trips(n: u64, seed: u64) {
