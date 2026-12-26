@@ -18,7 +18,7 @@ struct Log {
 }
 /// One time that parts lay on the ground.
 #[derive(Clone)]
-struct Pick { room: usize, offered: Vec<Part>, got: Option<(Part, Person)>, goes: usize }
+struct Pick { room: usize, offered: Vec<Part>, got: Option<(Part, Person)>, fed: bool }
 
 fn play(bot: Bot, run: &mut Run, dice: &mut Dice) -> Log {
     let mut t = Log { start: run.people.clone(), ..Default::default() };
@@ -31,10 +31,10 @@ fn play(bot: Bot, run: &mut Run, dice: &mut Dice) -> Log {
             t.doors.push((r.layer, r.people.iter().map(|p| if p.dead { 0. } else { p.hp as f32 / p.max_hp() as f32 }).sum::<f32>() / 3.));
         }
         for (old, new) in people.iter().zip(&r.people) {
-            if let Some(q) = new.worn().find(|q| !old.has(*q)) && let Some(p) = t.picks.last_mut().filter(|p| p.got.is_none() && p.offered.contains(&q)) { (p.got, p.goes) = (Some((q, *old)), goes(&people, old, q).len()) }
+            if let Some(q) = new.worn().find(|q| !old.has(*q)) && let Some(p) = t.picks.last_mut().filter(|p| p.got.is_none() && p.offered.contains(&q)) { (p.got, p.fed) = (Some((q, *old)), fed(&people, old, q)) }
         }
         people = r.people.clone();
-        if let Stage::Spoils { parts, .. } = &r.stage && ev.is_empty() && t.picks.last().is_none_or(|p| p.got.is_some() || p.offered != *parts || p.room != r.layer) { t.picks.push(Pick { room: r.layer, offered: parts.clone(), got: None, goes: 0 }) }
+        if let Stage::Spoils { parts, .. } = &r.stage && ev.is_empty() && t.picks.last().is_none_or(|p| p.got.is_some() || p.offered != *parts || p.room != r.layer) { t.picks.push(Pick { room: r.layer, offered: parts.clone(), got: None, fed: false }) }
         for e in ev { match e {
             Event::Round(_) => t.rounds += 1,
             Event::Turn(id) => {
@@ -172,17 +172,20 @@ fn folk(n: u64, seed: u64) {
 /// How often each part is taken by a good chooser, and how a party does that has it.
 fn parts(n: u64, seed: u64) {
     let all = firsts(CAREFUL, n, seed, |_| {});
-    println!("{:15} {:>7} {:>6}   won with it in the end, without it, and the difference", "", "offered", "taken");
+    println!("{:15} {:>7} {:>6}   won with it at the last door, without it, and how much more that is than for the others", "", "offered", "taken");
+    let mut rows = vec![];
     for q in Part::all() {
         let offered = all.iter().flat_map(|l| &l.picks).filter(|p| p.offered.contains(&q)).count();
         let taken = all.iter().flat_map(|l| &l.picks).filter(|p| p.got.is_some_and(|g| g.0 == q)).count();
-        let has = |l: &&Log| l.picks.iter().any(|p| p.got.is_some_and(|g| g.0 == q));
+        let has = |l: &&Log| l.picks.iter().any(|p| p.room < 6 && p.got.is_some_and(|g| g.0 == q));
         // Only those that got as far as the last room: whoever dies early has few parts.
         let far = || all.iter().filter(|l| l.room >= 6);
         let (a, b) = (won(far().filter(has)).0, won(far().filter(|l| !has(l))).0);
         let share = 100. * taken as f32 / offered.max(1) as f32;
-        println!("{:15} {offered:7} {share:5.0}%   {a:4.1}% {b:4.1}% {:+5.1}  {}{}", q.name(), a - b, if !(10. ..=60.).contains(&share) { "TAKEN " } else { "" }, if (a - b).abs() > 8. { "WORTH" } else { "" });
+        rows.push((q, offered, share, a, b));
     }
+    let mean = rows.iter().map(|r| r.3 - r.4).sum::<f32>() / 36.;
+    for (q, offered, share, a, b) in rows { println!("{:15} {offered:7} {share:5.0}%   {a:4.1}% {b:4.1}% {:+5.1}  {}{}", q.name(), a - b - mean, if !(10. ..=60.).contains(&share) { "TAKEN " } else { "" }, if (a - b - mean).abs() > 8. { "WORTH" } else { "" }) }
 }
 /// What a part is worth on each class. Hands that take any part and sew it onto anybody are an honest trial: every part they took is weighed against all others they took in the same room.
 fn worth(n: u64, seed: u64) {
@@ -191,14 +194,18 @@ fn worth(n: u64, seed: u64) {
     let mut mean = [(0f32, 0f32); 8];
     for l in &all { for p in l.picks.iter().filter(|p| p.got.is_some()) { mean[p.room].0 += good(l); mean[p.room].1 += 1. } }
     let mut sum = [[(0f32, 0f32); 36]; 3];
-    let mut fed = [[(0f32, 0f32); 3]; 36];
-    for l in &all { for p in &l.picks { if let Some((q, who)) = p.got { for s in [&mut sum[who.class as usize][q.number()], &mut fed[q.number()][p.goes.min(2)]] { s.0 += good(l) - mean[p.room].0 / mean[p.room].1; s.1 += 1. } } } }
-    println!("{:15} {:>7} {:>7} {:>7}   {:>7} {:>7} {:>7}   (points of winning, about {:.1} either way)", "", "Archer", "Warden", "Witch", "alone", "goes", "more", 100. * 0.42 / sum[0][0].1.max(1.).sqrt());
+    let mut fed = [[(0f32, 0f32); 2]; 36];
+    for l in &all { for p in &l.picks { if let Some((q, who)) = p.got { for s in [&mut sum[who.class as usize][q.number()], &mut fed[q.number()][p.fed as usize]] { s.0 += good(l) - mean[p.room].0 / mean[p.room].1; s.1 += 1. } } } }
+    println!("{:15} {:>7} {:>7} {:>7}   {:>7} {:>7}   (points of winning, about {:.1} either way)", "", "Archer", "Warden", "Witch", "alone", "fed", 100. * 0.42 / sum[0][0].1.max(1.).sqrt());
     let of = |x: (f32, f32)| if x.1 < 60. { "      -".into() } else { format!("{:+7.1}", 100. * x.0 / x.1) };
     for q in Part::all() { println!("{:15} {}   {}   {}", q.name(), [0, 1, 2].map(|c| of(sum[c][q.number()])).join(" "), fed[q.number()].map(of).join(" "), q.text()) }
-    let all = (0..3).map(|k| of(fed.iter().fold((0., 0.), |a, f| (a.0 + f[k].0, a.1 + f[k].1)))).collect::<Vec<_>>();
-    println!("{:15} {:23}   {}", "all", "", all.join(" "));
+    // How much more the parts of one kind are worth when they are fed: the difference in each, weighed by what is known about it.
+    let more: Vec<f32> = TIES.iter().map(|t| {
+        let (sum, all) = Part::all().filter(|q| q.wants() == Some(*t)).map(|q| fed[q.number()]).filter(|f| f[0].1 > 0. && f[1].1 > 0.).map(|[(a, n), (b, m)]| { let w = n * m / (n + m); ((b / m - a / n) * w, w) }).fold((0., 0.), |a, x| (a.0 + x.0, a.1 + x.1));
+        if all > 0. { 100. * sum / all } else { 0. }
+    }).collect();
+    println!("pub const FED: [f32; {}] = [{}];", TIES.len(), more.iter().map(|m| format!("{m:.1}")).collect::<Vec<_>>().join(", "));
     println!("pub const PARTS: [[f32; 36]; 3] = [");
-    for c in 0..3 { println!("    [{}],", (0..36).map(|q| format!("{:.1}", 100. * sum[c][q].0 / sum[c][q].1.max(1.))).collect::<Vec<_>>().join(", ")) }
+    for c in 0..3 { println!("    [{}],", Part::all().map(|p| (p.number(), p)).map(|(q, p)| format!("{:.1}", 100. * sum[c][q].0 / sum[c][q].1.max(1.) - p.wants().map_or(0., |t| more[t as usize] * fed[q][1].1 / (fed[q][0].1 + fed[q][1].1).max(1.)))).collect::<Vec<_>>().join(", ")) }
     println!("];");
 }

@@ -122,7 +122,7 @@ impl Fight {
             Some(Trick::Tongue) => u.hi,
             Some(Trick::Blaze) => 3,
         };
-        Some(Intent { on: self.units[p.on].id, deed: trick.map_or(Deed::Bite, Deed::Trick), from: p.to, most: if most > 0 && u.weak { (most - 2).max(1) } else { most } * twice })
+        Some(Intent { on: self.units[p.on].id, deed: trick.map_or(Deed::Bite, Deed::Trick), from: p.to, most: if u.weak { (most * twice + 1) / 2 } else { most * twice } })
     }
     /// A beast's whole turn.
     pub(crate) fn beast(&mut self, i: usize) {

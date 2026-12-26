@@ -297,7 +297,7 @@ fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure) {
 fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {
     let burns = f.fire[h.idx()];
     let (name, text) = match f.board.tile(h) {
-        _ if burns > 0 => ("Fire", format!("{BURN} to whoever walks in, and {BURN} more at the start of their turn. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
+        _ if burns > 0 => ("Fire", format!("Whoever walks in burns: {BURN} at the start of their turn. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
         Tile::Thorn => ("Thorns", format!("{THORN} to whoever walks in or is pushed in.")),
         Tile::Water => ("Deep water", "Nobody walks in. Whoever is pushed in loses a turn.".into()),
         Tile::Pit => ("A pit", "A beast pushed in is dead. One of yours climbs out, on the Edge.".into()),

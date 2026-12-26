@@ -41,7 +41,7 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
         (u.broken, ("icons/fear".into(), "Broken", nature)),
         (u.asleep, (is("asleep"), "Asleep", "Loses the next turn. A hit wakes".into())),
         (u.wet, (is("frozen"), "In the water", "Loses the next turn".into())),
-        (u.weak, (is("hexed"), "Weak", "Bites 2 weaker next turn".into())),
+        (u.weak, (is("hexed"), "Weak", "Bites for half next turn".into())),
         (u.pinned, (is("pinned"), "Pinned", "Can't walk next turn".into())),
         (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
         (u.burning, (is("burning"), "Burning", format!("{BURN} a turn until it goes out"))),
@@ -50,7 +50,7 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
         // Only beside them, and not from the Edge, the guard takes anything.
         (u.guard.and_then(|g| f.find(g)).is_some_and(|g| g.at.dist(u.at) == 1 && !g.edge()), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),
         (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near".into())),
-        (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half. Nothing moves them".into())),
+        (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half, then hits 3 harder".into())),
         (u.mirror, (icon::skill(Skill::Mirror), "Mirror", "The next hit goes back".into())),
         (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Wants {}", name(u.roar)))),
         (u.risen && !u.broken, (icon::nature(Nature::Brave), "Risen", "2 more damage, no fear".into())),

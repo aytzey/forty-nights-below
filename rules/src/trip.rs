@@ -10,9 +10,11 @@ pub const PLACE: [usize; LAYERS] = [0, 0, 1, 1, 2, 3, 3];
 /// Flames of the lantern when you start. Every room takes one. Without any it is dark.
 pub const LIGHT: i32 = 4;
 pub const OIL: i32 = 3;
-pub const SLEEP: i32 = 8;
-pub const FIRE: i32 = 5;
+pub const SLEEP: i32 = 4;
+pub const FIRE: i32 = 11;
 
+/// How many parts one may take after a fight. One more when nobody got away, one more in the dark.
+const TAKE: usize = 2;
 /// Parts that somebody new wears already, at most: one for every expedition before.
 pub const NEW: usize = 3;
 /// Something strange. What it does depends on who touches it, and is written on them before.
@@ -100,7 +102,7 @@ impl Rest {
         ["Sleep", "Talk", "Feed the lantern"][self as usize]
     }
     pub fn text(self) -> &'static str {
-        ["Everybody heals 8 more", "Everybody has 4 fear less", "3 flames more"][self as usize]
+        ["Everybody heals 4 more", "Everybody has 6 fear less", "3 flames more"][self as usize]
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -193,11 +195,10 @@ impl Run {
         let boar = herd.iter().position(|b| b.body == Body::Boar && b.age > 0).unwrap();
         (herd[boar].wild, herd[boar].age, herd[boar].elder) = (Some(Wild::TwoHeaded), 2, true);
         let elder = herd[boar].id;
-        // And two of its wood: an old one that never runs, so that it has to change before your eyes, and a golden one that runs at the first scratch.
-        let of = |b: Body, grown: bool| herd.iter().position(|o| o.body == b && (o.age > 0) == grown).unwrap();
-        let (old, gold) = (of(Body::Shell, true), of(Body::Fox, true));
+        // And three of its wood: an old one that never runs, so that it has to change before your eyes, and two golden ones that run at the first scratch.
+        let [old, fox, moth] = [Body::Shell, Body::Fox, Body::Moth].map(|b| herd.iter().position(|o| o.body == b && o.age > 0).unwrap());
         (herd[old].wild, herd[old].age) = (None, OLD);
-        herd[gold].wild = Some(Wild::Golden);
+        for gold in [fox, moth] { (herd[gold].wild, herd[gold].gift) = (Some(Wild::Golden), Some(Gift::Swift)) }
         let mut run = Self {
             dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
             kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], gone: vec![], next, folk: FOLK, shape: SHAPES,
@@ -253,7 +254,8 @@ impl Run {
         lead.truncate(3);
         // The ones that stand with the Elder are not the ones you know, those have packs of their own.
         let old = others.iter().find(|b| self.trip == 1 && b.stage() == 2).map_or(u32::MAX, |b| b.id);
-        if self.trip == 1 { lead = others.iter().filter(|b| b.wild == Some(Wild::Golden)).map(|b| b.id).take(1).collect() }
+        // Behind both doors of the third room waits one that gets away.
+        if self.trip == 1 { lead = std::iter::once(u32::MAX).chain(others.iter().filter(|b| b.wild == Some(Wild::Golden)).map(|b| b.id)).collect() }
         let mut packs = deal(&others, &[&[old], &lead[..]].concat(), &[n - 1, n, n, n], &mut self.dice);
         packs[0].insert(0, self.elder);
         let mut packs = packs.into_iter().map(Room::Beasts);
@@ -402,13 +404,13 @@ impl Run {
             if let Some(g) = b.gift { add(g.body(), &mut all, &mut self.dice) }
         }
         for b in parts.iter().cycle().take(if parts.is_empty() { 0 } else { 12 }) {
-            if all.len() >= 3 { break }
+            if all.len() >= 5 { break }
             add(b.body, &mut all, &mut self.dice);
         }
         all.truncate(5);
         let greedy = clean && self.alive().any(|p| p.nature == Nature::Greedy);
         // Nobody counts in the dark.
-        let take = (1 + clean as usize + greedy as usize + f.dark as usize).min(all.len());
+        let take = (TAKE + clean as usize + greedy as usize + f.dark as usize).min(all.len());
         self.stage = Stage::Spoils { parts: all, take, away };
     }
     /// Sews part `i` of those on the ground onto somebody. What was there before is gone.
@@ -521,7 +523,7 @@ impl Run {
         for (p, n) in self.people.iter_mut().zip(heal) {
             p.hp += n;
             p.broken = false;
-            if r == Rest::Talk { p.fear = (p.fear - 4).max(0) }
+            if r == Rest::Talk { p.fear = (p.fear - 6).max(0) }
         }
         if r == Rest::Light { self.light += OIL }
         let room = self.room(true);

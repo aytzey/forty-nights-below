@@ -55,12 +55,12 @@ impl Body {
     /// HP, damage from and to, speed, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
         match self {
-            Body::Fox => (10, 2, 3, 8, 4, 1),
-            Body::Shell => (15, 3, 5, 1, 2, 1),
-            Body::Moth => (8, 1, 2, 6, 3, 3),
-            Body::Boar => (13, 2, 4, 4, 3, 1),
-            Body::Toad => (13, 1, 3, 2, 2, 3),
-            Body::Newt => (12, 2, 3, 5, 3, 1),
+            Body::Fox => (13, 2, 3, 8, 4, 1),
+            Body::Shell => (19, 3, 5, 1, 2, 1),
+            Body::Moth => (11, 1, 2, 6, 3, 3),
+            Body::Boar => (17, 2, 4, 4, 3, 1),
+            Body::Toad => (17, 1, 3, 2, 2, 3),
+            Body::Newt => (16, 2, 3, 5, 3, 1),
         }
     }
     pub fn way(self) -> Way {
@@ -130,7 +130,7 @@ impl Class {
     }
     /// HP, damage from and to, speed, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
-        [(18, 3, 5, 7, 3, 4), (28, 3, 6, 3, 3, 1), (20, 3, 4, 5, 3, 4)][self as usize]
+        [(21, 3, 5, 7, 3, 4), (36, 3, 6, 3, 3, 1), (28, 3, 5, 5, 3, 4)][self as usize]
     }
     pub fn skills(self) -> &'static [Skill] {
         &SKILLS[self as usize * 8..][..8]
@@ -208,18 +208,18 @@ impl Part {
     }
     pub fn text(self) -> &'static str {
         [
-            ["Act first each fight. That hit is critical", "Below half HP: 3 more damage", "After a kill, all heal 1 and lose 1 fear", "After a kill, act again", "After a kill, walk again. Your skills are ready", "Walk 2 hexes: your hit burns"],
-            ["The first hit each fight does nothing", "Didn't walk: 1 farther and 2 more damage", "Didn't walk: take half", "Whoever bites you is hit back for 2", "Nothing moves you", "When you are hit, 1 to all beside you"],
-            ["A friend is hit: you dodge the next one", "Your critical hits put to sleep", "Fly over everything", "Whoever you hit bites 2 weaker next turn", "When you are hit, flutter 1 hex away", "Pinned and sleeping ones take double"],
-            ["Your hits push 1", "3 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push loses 2, in a crash 2 more", "Walk 2 in a line: your hit pushes 2 more", "After a push, act first next round"],
-            ["Your hits pull 1", "Poisoned ones: 4 in 10 more critical", "Whoever bites you is poisoned", "Whatever you pull is poisoned", "When poison hurts, your skills rest less", "When poison hurts, heal 1"],
-            ["Your hits set on fire", "Burning ones take 3 more", "Fire heals you", "Hit a burning one: 2 to all beside it, and they burn", "You leave fire on your way", "Once: lose this, not your life"],
+            ["Your first hit each fight is critical", "Below half HP: 3 more damage", "After a kill, all heal 1 and lose 1 fear", "After a kill, act again", "After a kill, walk again. Your skills are ready", "Walk 2 hexes: your hit burns"],
+            ["The first hit each fight does only 1", "Walk 1 hex at most: 2 more damage, 1 farther", "Walk 2 at most: you and neighbours take half", "First bite each round: hit back for 2", "Nothing moves you", "First hit each round: 2 to all beside you"],
+            ["A friend is hit: the next hit on you does half", "Critical hits put it and all beside it to sleep", "Fly over everything, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Pinned or asleep: double from all of you"],
+            ["Your hits push 1", "4 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push or pull loses 3", "Walk 2 in a line: hit 2 harder and push 2 more", "After a push or pull, act first next round, 2 harder"],
+            ["Your hits pull 1", "Your hits on poisoned ones are critical", "Whoever bites you is poisoned", "Whoever you push or pull is poisoned", "When poison hurts, your skills are ready", "When poison hurts, everybody heals 1"],
+            ["Your hits do 1 more and set on fire", "Burning ones take double from all of you", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 within 2", "Beasts you walk past lose 2 and burn", "1 hex slower. Once: lose this, not your life"],
         ][self.0 as usize][self.1 as usize]
     }
 }
 
 kinds!(/// What one thing does and another waits for. Parts and skills go together by it.
-    Tie, TIES: Fire, Poison, Held, Critical, Push, Pull, Many, Pain, Still);
+    Tie, TIES: Fire, Poison, Held, Critical, Push, Many, Pain, Still);
 impl Tie {
     /// Lies on a beast, so that a friend can make use of it.
     pub fn shared(self) -> bool {
@@ -234,18 +234,18 @@ impl Part {
             [None; 6],
             [None, Some(Held), None, None, None, None],
             [Some(Push), None, Some(Push), None, Some(Push), None],
-            [Some(Pull), Some(Critical), Some(Poison), Some(Poison), None, None],
-            [Some(Fire), None, None, Some(Fire), Some(Fire), None],
+            [Some(Push), Some(Critical), Some(Poison), Some(Poison), None, None],
+            [Some(Fire), None, None, None, Some(Fire), None],
         ][self.0 as usize][self.1 as usize]
     }
     pub fn wants(self) -> Option<Tie> {
         use Tie::*;
         [
-            [None, Some(Pain), Some(Many), Some(Many), Some(Many), None],
+            [None, Some(Pain), None, None, None, None],
             [None, Some(Still), Some(Still), Some(Pain), None, Some(Pain)],
             [None, Some(Critical), None, Some(Many), None, Some(Held)],
             [None, Some(Pain), Some(Pain), Some(Push), None, Some(Push)],
-            [None, Some(Poison), Some(Pain), Some(Pull), Some(Poison), Some(Poison)],
+            [None, Some(Poison), Some(Pain), Some(Push), Some(Poison), Some(Poison)],
             [None, Some(Fire), Some(Fire), Some(Fire), None, None],
         ][self.0 as usize][self.1 as usize]
     }
@@ -283,37 +283,37 @@ impl Skill {
             "Leap over a neighbour and cut it",
             "The first beast to come near is shot and stops",
             "Hits it and everybody beside it",
-            "The next 2 hits on it are critical",
-            "It burns, and the ground under it",
+            "The next 3 hits on it are critical",
+            "It burns for 2 turns",
             "Pulls it 3 hexes to you",
             "Pushes 1",
             "Blows at your neighbours hit you, for half",
             "Throw a neighbour 2 hexes over your shoulder",
-            "Beasts within 3 want you",
+            "Beasts within 3 want you, for half",
             "Hits every beast beside you and pushes 1",
-            "You take half, and nothing moves you",
+            "Take half. Next turn you hit 3 harder",
             "Two or three hexes far, and pushes 1",
             "Pull somebody from 3 hexes to your side",
             "And 2 to everybody beside it",
             "Three hexes in a line burn",
             "It sleeps until it is hurt, 2 turns at most",
-            "Trade places with anybody",
+            "Trade places. A beast then can't walk",
             "The ground there turns to ice. It slips",
-            "It forgets everything it has grown",
-            "It takes 2 more from every hit, 2 rounds",
+            "It forgets the last thing it grew",
+            "Poison, and 2 more from every hit for 2 rounds",
             "The next hit on a friend goes back",
         ][self as usize]
     }
     pub fn makes(self) -> &'static [Tie] {
         use {Skill::*, Tie};
         match self {
-            Pin | Dust => &[Tie::Held],
+            Pin | Dust | Switch => &[Tie::Held],
             Volley | Moonfire => &[Tie::Many],
             Mark => &[Tie::Critical],
+            Hex => &[Tie::Poison],
             FireArrow => &[Tie::Fire],
             Blaze => &[Tie::Fire, Tie::Many],
-            RopeArrow | Drag => &[Tie::Pull],
-            Hammer | HammerThrow | Heave | Frost => &[Tie::Push],
+            Hammer | HammerThrow | Heave | Frost | RopeArrow | Drag => &[Tie::Push],
             Stomp => &[Tie::Push, Tie::Many],
             Shield | Roar | Brace => &[Tie::Pain],
             Watch => &[Tie::Still],
@@ -322,7 +322,7 @@ impl Skill {
     }
     /// Turns until it can be used again.
     pub fn rest(self) -> i32 {
-        [0, 2, 2, 2, 3, 3, 2, 2, 0, 1, 2, 3, 3, 2, 2, 2, 0, 3, 3, 2, 2, 3, 3, 3][self as usize]
+        [0, 2, 2, 2, 2, 3, 2, 2, 0, 1, 2, 3, 3, 2, 2, 2, 0, 3, 3, 2, 2, 3, 3, 2][self as usize]
     }
     pub fn aim(self) -> Aim {
         use Skill::*;
@@ -355,12 +355,13 @@ impl Skill {
     pub fn harm(self, lo: i32, hi: i32) -> Option<(i32, i32)> {
         use Skill::*;
         let (a, b) = match self {
-            Shoot | Hammer | Moonfire => (lo, hi),
-            Pin | HammerThrow => (lo, hi - 1),
+            Shoot | Hammer | Moonfire | FireArrow => (lo, hi),
+            Pin => (lo, hi - 1),
             Tumble | Watch => (lo + 2, hi + 2),
             Heave | Blaze => (lo + 2, lo + 2),
-            FireArrow | Frost | Unname => (lo - 1, hi - 1),
-            Volley | RopeArrow | Stomp => (lo - 1, lo),
+            Frost | HammerThrow => (lo - 1, hi - 1),
+            Volley | Stomp => (lo, hi - 1),
+            RopeArrow => (lo - 1, lo),
             Drag => (lo - 1, lo - 1),
             _ => return None,
         };

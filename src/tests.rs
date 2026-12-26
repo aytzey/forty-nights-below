@@ -175,7 +175,7 @@ fn the_first_evening() {
         t.look(&press(KeyCode::Space));
     }
     assert_eq!(t.page(), "party");
-    t.g.save.run = Some(Run::new(6));
+    t.g.save.run = Some(Run::new(3));
     let (mut hand, mut h, mut told) = (Hand::new(2), hands(), vec![]);
     while t.g.run().unwrap().trip < 2 {
         if t.g.t > 2.8 && t.g.noted.is_none_or(|n| n.1 > 1.5) { hand.play(&t.g, &mut h); } else { h = hands() }

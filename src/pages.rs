@@ -155,7 +155,7 @@ pub fn lantern(p: &mut Canvas, run: &Run, at: Vec2, h: f32, more: i32) {
         p.piece(fx::EMBER, at.x + 28. * (i as f32 - (all - 1) as f32 * 0.5), y, 42., 42., 0.3, if on || new { WHITE } else { 0x1c2a33 }, if new { 0.6 + 0.35 * (p.now * 5.).sin() } else { 1. });
     }
     if p.inside(at.x, at.y + 18., h, h + 60.) {
-        p.tip = Some((match run.light { 0 => "The lantern is out".into(), 1 => "One flame left".into(), n => format!("{n} flames left") }, "Every room burns one. In the dark you gain 2 fear in every fight, and beasts strike harder".into()));
+        p.tip = Some((match run.light { 0 => "The lantern is out".into(), 1 => "One flame left".into(), n => format!("{n} flames left") }, "Every room burns one. In the dark you gain 2 fear in every fight, and beasts strike harder. But one part more lies there".into()));
     }
 }
 /// The seven steps down: what you have done, where you are, the fire, the Elder.

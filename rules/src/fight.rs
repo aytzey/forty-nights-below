@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 pub const SLAM: i32 = 3;
 pub const THORN: i32 = 3;
 /// What fire takes at the start of a turn, and for how many turns it holds on.
-pub const BURN: i32 = 2;
-pub const EMBERS: i32 = 2;
+pub const BURN: i32 = 3;
+pub const EMBERS: i32 = 1;
 /// A bite that poisons, a part that poisons.
 pub const VENOM: i32 = 2;
 pub const BURST: i32 = 4;
@@ -80,6 +80,8 @@ pub struct Figure {
     pub guard: Option<u32>,
     pub watch: bool,
     pub brace: bool,
+    /// Was braced until now and hits harder this turn.
+    pub braced: bool,
     pub mirror: bool,
     /// Who shouted at it.
     pub roar: Option<u32>,
@@ -99,16 +101,17 @@ pub struct Figure {
     cap: bool,
     dodge: bool,
     pub waited: bool,
-    /// It didn't walk in its last turn.
+    /// It walked two hexes at most in its last turn.
     pub(crate) still: bool,
-    /// Bites weaker in its next turn.
+    /// Bites for half in its next turn.
     pub weak: bool,
     /// Has hit somebody in this fight.
     struck: bool,
     /// Hexes walked this turn, and whether in one line.
     walked: (i32, bool),
-    /// Has pushed somebody, so it acts first next round.
+    /// Has pushed somebody, so it acts first next round and hits harder then.
     pushed: bool,
+    rush: bool,
     pub hurt_by: Option<u32>,
     /// What has fired this turn, by number of the part.
     fired: u64,
@@ -118,7 +121,7 @@ pub struct Figure {
 impl Figure {
     pub fn of_person(p: &Person, at: Hex) -> Self {
         let (_, lo, hi, speed, steps, reach) = p.class.base();
-        let steps = (steps + (p.nature == Nature::Coward) as i32 - p.is(Quirk::WeakLungs) as i32).max(1);
+        let steps = (steps + p.has(Part(Body::Moth, Place::Back)) as i32 - p.has(Part(Body::Newt, Place::Tail)) as i32 + (p.nature == Nature::Coward) as i32 - p.is(Quirk::WeakLungs) as i32).max(1);
         Self {
             hp: p.hp, max: p.max_hp(), lo, hi, speed: speed - 3 * p.is(Quirk::BellDeaf) as i32, steps, reach, way: Skill::way(p.skills[0]), fear: p.fear, broken: p.broken,
             stub: if p.nature == Nature::Stubborn { 2 } else { 0 }, ..Self::blank(p.id, Kind::Person(*p), at)
@@ -127,14 +130,14 @@ impl Figure {
     pub fn of_beast(b: &Beast, role: Role, at: Hex) -> Self {
         let (hp, lo, hi, speed, steps, reach) = b.body.base();
         let s = b.stage() as i32;
-        let mut f = Self { max: hp + 3 * s, lo: lo + s, hi: hi + s, speed, steps, reach, way: b.body.way(), ..Self::blank(b.id, Kind::Beast(*b), at) };
+        let mut f = Self { max: hp + 5 * s, lo: lo + s, hi: hi + s, speed, steps, reach, way: b.body.way(), ..Self::blank(b.id, Kind::Beast(*b), at) };
         f.role = role;
         match b.gift {
             Some(Gift::Swift) => (f.steps, f.speed) = (f.steps + 2, f.speed + 3),
             Some(Gift::Tusks) => (f.lo, f.hi) = (f.lo + 1, f.hi + 1),
             _ => {}
         }
-        if role == Role::Boss { f.max += 8 }
+        if role == Role::Boss { f.max += 10 }
         f.grow(b.wild);
         f.hp = f.max;
         f
@@ -142,8 +145,8 @@ impl Figure {
     fn blank(id: u32, kind: Kind, at: Hex) -> Self {
         Self {
             id, kind, role: Role::Plain, at, hp: 0, max: 0, lo: 0, hi: 0, speed: 0, steps: 0, reach: 1, way: Way::Blow, up: true, away: false, rest: [0; 4], fear: 0, broken: false, risen: false,
-            asleep: false, wet: false, nap: 0, embers: 0, pinned: false, burning: false, poison: 0, marked: 0, hexed: 0, guard: None, watch: false, brace: false, mirror: false, roar: None, want: None, runs: None, asked: false,
-            beat: false, fresh: false, stub: 0, coin: false, cap: false, dodge: false, waited: false, still: false, weak: false, struck: false, walked: (0, false), pushed: false, hurt_by: None, fired: 0, hurt: [0; 5],
+            asleep: false, wet: false, nap: 0, embers: 0, pinned: false, burning: false, poison: 0, marked: 0, hexed: 0, guard: None, watch: false, brace: false, braced: false, mirror: false, roar: None, want: None, runs: None, asked: false,
+            beat: false, fresh: false, stub: 0, coin: false, cap: false, dodge: false, waited: false, still: true, weak: false, struck: false, walked: (0, false), pushed: false, rush: false, hurt_by: None, fired: 0, hurt: [0; 5],
         }
     }
     fn grow(&mut self, w: Option<Wild>) {
@@ -580,8 +583,9 @@ impl Fight {
         self.units[i].at = *path.last().unwrap();
         self.ev.push(Event::Walk(u.id, path.clone()));
         if self.units[i].has(Body::Newt, Place::Leg) {
-            self.fires(i, Perk::Part(Part(Body::Newt, Place::Leg)));
-            self.light(&path[..path.len() - 1], 2);
+            let near: Vec<usize> = self.side(false).into_iter().filter(|&o| !self.units[o].burning && !self.units[o].gift(Gift::Ember) && path[1..].iter().any(|h| h.dist(self.units[o].at) == 1)).collect();
+            if !near.is_empty() { self.fires(i, Perk::Part(Part(Body::Newt, Place::Leg))) }
+            for o in near { self.hurt(o, 2, Some(Way::Fire), Some(i), false, false); self.kindle(o) }
         }
         for &h in &path[1..] { self.tread(i, h) }
         self.shot(i, near.map(|n| n.1))
@@ -602,7 +606,8 @@ impl Fight {
     pub(crate) fn kindle(&mut self, i: usize) {
         let u = &mut self.units[i];
         if !u.up || u.gift(Gift::Ember) { return }
-        u.embers = EMBERS;
+        // People know that one can roll on the ground.
+        u.embers = EMBERS + !u.man() as i32;
         if std::mem::replace(&mut u.burning, true) { return }
         self.ev.push(Event::Alight(u.id));
     }
@@ -626,17 +631,17 @@ impl Fight {
     /// How many times in a hundred a hit of `s` on `t` is critical.
     pub fn odds(&self, s: u32, t: u32) -> i32 {
         let (Some(a), Some(b)) = (self.find(s), self.find(t)) else { return 0 };
-        if b.marked > 0 || a.has(Body::Fox, Place::Head) && !a.struck { return 100 }
+        if b.marked > 0 || a.has(Body::Toad, Place::Eyes) && b.poison > 0 || a.has(Body::Fox, Place::Head) && !a.struck { return 100 }
         if b.man() && self.gentle { return 0 }
         let pals = self.units.iter().filter(|o| o.up && o.id != s && o.man() == a.man() && o.id != t && o.at.dist(b.at) == 1).count() as i32;
-        CRITICAL * if self.dark && !a.man() { 2 } else { 1 } + PALS * pals + 10 * a.is(Quirk::LeftHanded) as i32 + 40 * (a.has(Body::Toad, Place::Eyes) && b.poison > 0) as i32
+        CRITICAL * if self.dark && !a.man() { 2 } else { 1 } + PALS * pals + 10 * a.is(Quirk::LeftHanded) as i32
     }
     /// One hit of `s` on `t`, with everything that hangs on it, and who took it in the end. Kills are settled by whoever calls.
     pub(crate) fn strike(&mut self, s: usize, t: usize, lo: i32, hi: i32, way: Way) -> Option<usize> {
         use Body::*;
         use Place::*;
         if !self.units[t].up || !self.units[s].up { return None }
-        let (mut t, mut half) = (t, false);
+        let (mut t, mut half, mut cap) = (t, false, false);
         let foes = self.units[s].man() != self.units[t].man();
         if way == Way::Blow && foes && let Some(g) = self.units[t].guard.and_then(|g| self.no(g)).filter(|&g| g != t && !self.units[g].edge() && self.units[g].at.dist(self.units[t].at) == 1) {
             self.fires(g, Perk::Skill(Skill::Shield));
@@ -657,15 +662,11 @@ impl Fight {
             }
             if self.units[t].dodge {
                 self.units[t].dodge = false;
-                self.fires(t, Perk::Part(Part(Moth, Head)));
-                self.ev.push(Event::Miss(self.units[t].id));
-                return None;
+                half |= self.part(t, Moth, Head);
             }
             if self.units[t].has(Shell, Head) && !self.units[t].cap {
-                self.units[t].cap = true;
+                (self.units[t].cap, cap) = (true, true);
                 self.fires(t, Perk::Part(Part(Shell, Head)));
-                self.ev.push(Event::Miss(self.units[t].id));
-                return None;
             }
         }
         let p = self.odds(self.units[s].id, self.units[t].id);
@@ -680,15 +681,17 @@ impl Fight {
         let more = [
             (a.risen, 2, None),
             (b.hexed > 0, 2, None),
+            (a.braced, 3, None),
             (a.is(Quirk::NightEyes) && self.dark, 2, Some(Perk::Quirk(Quirk::NightEyes))),
             (a.is(Quirk::LastOfNine) && down, 3, Some(Perk::Quirk(Quirk::LastOfNine))),
             (a.nature(Nature::Hothead) && near, 1, None),
             (b.is(Quirk::TooTall) && way == Way::Arrow, 1, None),
             (a.has(Fox, Eyes) && a.hp * 2 < a.max, 3, Some(Perk::Part(Part(Fox, Eyes)))),
-            (a.has(Boar, Eyes) && a.hurt_by == Some(b.id), 3, Some(Perk::Part(Part(Boar, Eyes)))),
-            (a.has(Newt, Eyes) && b.burning, 3, Some(Perk::Part(Part(Newt, Eyes)))),
-            (a.has(Shell, Eyes) && a.walked.0 == 0, 2, Some(Perk::Part(Part(Shell, Eyes)))),
-            (a.weak, -2, None),
+            (a.has(Boar, Eyes) && a.hurt_by == Some(b.id), 4, Some(Perk::Part(Part(Boar, Eyes)))),
+            (a.has(Newt, Head) && foes, 1, None),
+            (a.has(Shell, Eyes) && a.walked.0 <= 1, 2, Some(Perk::Part(Part(Shell, Eyes)))),
+            (a.has(Boar, Leg) && a.walked.0 >= 2 && a.walked.1, 2, None),
+            (a.rush, 2, Some(Perk::Part(Part(Boar, Tail)))),
         ];
         for (it, k, perk) in more {
             if it {
@@ -701,7 +704,6 @@ impl Fight {
             (b.wild(Wild::Glass), None),
             (a.is(Quirk::Grudge) && b.beast().is_some_and(|b| b.away > 0), Some(Perk::Quirk(Quirk::Grudge))),
             (a.is(Quirk::Poacher) && b.runs.is_some(), Some(Perk::Quirk(Quirk::Poacher))),
-            (a.has(Moth, Tail) && (b.asleep || b.pinned), Some(Perk::Part(Part(Moth, Tail)))),
         ];
         for (it, perk) in twice {
             if it {
@@ -709,8 +711,12 @@ impl Fight {
                 if let Some(p) = perk { self.fires(s, p) }
             }
         }
-        n = n.max(1);
-        half |= b.brace || b.still && b.has(Shell, Back) || match way {
+        if foes && b.man() && let Some(m) = self.behind_plate(b.at) { half |= self.part(m, Shell, Back) }
+        // What one of you wears and everybody has something of.
+        for (it, q) in [(b.burning, Part(Newt, Eyes)), (b.asleep || b.pinned, Part(Moth, Tail))] {
+            if it && a.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(q.0, q.1)) { n *= 2; self.fires(m, Perk::Part(q)) }
+        }
+        half |= a.weak || b.brace || match way {
             Way::Arrow => b.gift(Gift::Swift),
             Way::Blow => b.gift(Gift::Shell),
             Way::Fire => b.gift(Gift::Ember),
@@ -719,6 +725,7 @@ impl Fight {
         half &= !crit;
         if half { n = (n + 1) / 2 }
         if crit { n *= 2 }
+        if cap { n = 1 }
         self.hurt(t, n, Some(way), Some(s), crit, half);
         if crit {
             if b.man() { self.dread(t, 2) } else { self.calm(s, 1) }
@@ -731,13 +738,12 @@ impl Fight {
             if a.gift(Gift::Venom) { self.venom(t, VENOM) }
             if a.gift(Gift::Ember) { let h = self.units[t].at; self.light(&[h], 2); self.kindle(t) }
             if a.beast().is_some_and(|b| b.body == Moth) { self.dread(t, 1) }
-            if self.part(s, Newt, Head) || a.walked.0 >= 2 && self.once(s, Fox, Tail) { let h = self.units[t].at; self.light(&[h], 2); self.kindle(t) }
-            if crit && self.part(s, Moth, Eyes) { self.sleep(t) }
+            if self.part(s, Newt, Head) || a.walked.0 >= 2 && self.once(s, Fox, Tail) { self.kindle(t) }
             if a.man() && self.part(s, Moth, Arm) { self.units[t].weak = true }
         }
-        if b.burning && a.has(Newt, Arm) {
-            let next: Vec<usize> = self.beside(b.at).into_iter().filter(|&o| !self.units[o].man() && o != t).collect();
-            if !next.is_empty() && self.once(s, Newt, Arm) { for o in next { self.hurt(o, 2, Some(Way::Fire), Some(s), false, false); self.kindle(o) } }
+        if crit && self.units[s].has(Moth, Eyes) {
+            let all: Vec<usize> = std::iter::once(t).chain(self.beside(self.units[t].at)).filter(|&o| self.units[o].up && !self.units[o].man()).collect();
+            if !all.is_empty() && self.part(s, Moth, Eyes) { for o in all { self.sleep(o) } }
         }
         // What whoever was hit does about it.
         if self.units[t].man() {
@@ -746,12 +752,12 @@ impl Fight {
             }
             if near && way == Way::Blow {
                 if self.part(t, Toad, Back) { self.venom(s, 1) }
-                if self.part(t, Shell, Arm) { self.hurt(s, 2, Some(Way::Blow), Some(t), false, false) }
+                if self.once(t, Shell, Arm) { self.hurt(s, 2, Some(Way::Blow), Some(t), false, false) }
                 if self.part(t, Boar, Back) { let d = self.units[t].at.closest(self.units[s].at); self.push(s, d, 2, Some(t)) }
             }
             if self.units[t].has(Shell, Tail) {
                 let next: Vec<usize> = self.beside(self.units[t].at).into_iter().filter(|&o| !self.units[o].man()).collect();
-                if !next.is_empty() && self.part(t, Shell, Tail) { for o in next { self.hurt(o, 1, Some(Way::Blow), Some(t), false, false) } }
+                if !next.is_empty() && self.once(t, Shell, Tail) { for o in next { self.hurt(o, 2, Some(Way::Blow), Some(t), false, false) } }
             }
             if self.units[t].up && !self.units[t].firm() && self.units[t].has(Moth, Leg) {
                 let (here, from) = (self.units[t].at, self.units[s].at);
@@ -763,6 +769,10 @@ impl Fight {
             }
         }
         Some(t)
+    }
+    /// Whose Shell Plate covers this hex.
+    pub(crate) fn behind_plate(&self, h: Hex) -> Option<usize> {
+        self.side(true).into_iter().find(|&m| self.units[m].still && self.units[m].has(Body::Shell, Place::Back) && self.units[m].at.dist(h) <= 1)
     }
     /// The pulls and pushes that hang on every hit of somebody, after all its strikes.
     pub(crate) fn knock(&mut self, s: usize, struck: impl IntoIterator<Item = usize>, push: i32) {
@@ -782,7 +792,10 @@ impl Fight {
     fn hurt(&mut self, t: usize, n: i32, way: Option<Way>, by: Option<usize>, crit: bool, half: bool) {
         let f = self.units[t];
         if !f.up || n <= 0 { return }
-        if way == Some(Way::Fire) && self.part(t, Body::Newt, Place::Back) { return self.heal(t, n.min(BURN)) }
+        if way == Some(Way::Fire) && self.units[t].has(Body::Newt, Place::Back) {
+            self.once(t, Body::Newt, Place::Back);
+            return;
+        }
         let mine = by.is_none_or(|b| self.units[b].man());
         if let (false, true, Some(w)) = (f.man(), mine, way) { self.units[t].hurt[w as usize] += n.min(f.hp) }
         if by.is_some() { self.units[t].hurt_by = by.map(|b| self.units[b].id) }
@@ -800,7 +813,7 @@ impl Fight {
                     if f.has(Body::Newt, Place::Tail) {
                         self.fires(t, Perk::Part(Part(Body::Newt, Place::Tail)));
                         if let Kind::Person(p) = &mut self.units[t].kind { p.parts[Place::Tail as usize] = None }
-                        return self.heal(t, 6);
+                        return self.heal(t, 1);
                     }
                     self.ev.push(Event::Coin(f.id, false));
                     return self.fall(t, by);
@@ -845,7 +858,7 @@ impl Fight {
             if !f.stays() && self.chance(FLIGHT) { self.flee(t); continue }
             // It doesn't run, it changes.
             if f.beast().is_some_and(|b| b.wild.is_none()) {
-                let w = [Wild::TwoHeaded, Wild::Giant, Wild::Swollen, Wild::TwoHearted, Wild::Leeching, Wild::Glass][self.dice.pick(6)];
+                let w = [Wild::Giant, Wild::Swollen, Wild::TwoHearted, Wild::Leeching, Wild::TwoHeaded, Wild::Glass][self.dice.pick(if self.gentle { 4 } else { 6 })];
                 self.units[t].grow(Some(w));
                 let u = &mut self.units[t];
                 if let Kind::Beast(b) = &mut u.kind { b.wild = Some(w) }
@@ -865,6 +878,11 @@ impl Fight {
         self.units[t].up = false;
         self.ev.push(Event::Die(f.id));
         self.slain.push((f.id, by.map(|b| self.units[b].id)));
+        if f.burning && !f.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(Body::Newt, Place::Arm)) {
+            let next: Vec<usize> = self.side(false).into_iter().filter(|&o| self.units[o].at.dist(f.at) <= 2).collect();
+            if !next.is_empty() { self.fires(m, Perk::Part(Part(Body::Newt, Place::Arm))) }
+            for o in next { self.kindle(o); self.hurt(o, 2 * BURST, Some(Way::Fire), Some(m), false, false) }
+        }
         if f.man() {
             if let Some(b) = by && let Kind::Beast(b) = &mut self.units[b].kind { b.killed = f.person().map(|p| p.name) }
             for m in self.side(true) { self.dread(m, 3) }
@@ -900,11 +918,8 @@ impl Fight {
     fn push(&mut self, t: usize, dir: usize, n: i32, by: Option<usize>) {
         if !self.units[t].up || self.units[t].firm() || n <= 0 { return }
         let mut left = n;
-        let mut slam = SLAM;
         if let Some(b) = by {
             if self.units[b].is(Quirk::BigHands) { self.fires(b, Perk::Quirk(Quirk::BigHands)); left += 1 }
-            if self.units[b].has(Body::Boar, Place::Tail) && !self.units[b].pushed { self.units[b].pushed = true; self.fires(b, Perk::Part(Part(Body::Boar, Place::Tail))) }
-            if self.part(b, Body::Boar, Place::Arm) { slam += 2; self.hurt(t, 2, Some(Way::Push), by, false, false) }
         }
         let mut path = vec![self.units[t].at];
         let mut crash = Crash::Free;
@@ -921,7 +936,7 @@ impl Fight {
             left -= 1;
             if left == 0 && self.board.tile(h) == Tile::Ice { left = 1 }
         }
-        if self.units[t].up { self.land(t, path, crash, slam, by, false) }
+        self.land(t, path, crash, SLAM, by, false);
     }
     /// Pulls somebody up to `n` hexes towards a hex. It stops where something is in the way.
     pub(crate) fn pull(&mut self, t: usize, to: Hex, n: i32, by: usize) {
@@ -941,7 +956,6 @@ impl Fight {
             }
         }
         if path.len() > 1 { self.land(t, path, crash, 0, Some(by), true) }
-        if self.units[t].up && self.units[by].man() && !self.units[t].man() && self.part(by, Body::Toad, Place::Arm) { self.venom(t, VENOM + 1) }
     }
     fn land(&mut self, t: usize, path: Vec<Hex>, crash: Crash, slam: i32, by: Option<usize>, pulled: bool) {
         let id = self.units[t].id;
@@ -968,6 +982,12 @@ impl Fight {
                 self.fall(t, by);
             }
             Crash::Free => {}
+        }
+        // What hangs on every push and pull of somebody.
+        if let Some(b) = by.filter(|&b| self.units[b].man() && !self.units[t].man()) {
+            if self.units[t].up && self.part(b, Body::Boar, Place::Arm) { self.hurt(t, 3, Some(Way::Push), by, false, false) }
+            if self.units[t].up && !self.units[t].gift(Gift::Venom) && self.part(b, Body::Toad, Place::Arm) { self.venom(t, VENOM + 1) }
+            if self.units[b].has(Body::Boar, Place::Tail) && !self.units[b].pushed { self.units[b].pushed = true; self.fires(b, Perk::Part(Part(Body::Boar, Place::Tail))) }
         }
     }
     fn crush(&mut self, t: usize, slam: i32, by: Option<usize>) {
@@ -1058,13 +1078,13 @@ impl Fight {
             for i in self.side(false) { if self.units[i].role == Role::Plain && self.units[i].runs.is_none() { self.flee(i) } }
         }
         self.wants();
-        self.queue = self.order(self.round);
-        for u in &mut self.units { u.pushed = false }
+        self.queue = self.order();
+        for u in &mut self.units { u.rush = std::mem::take(&mut u.pushed) }
     }
     /// Everybody in the order of a round. Later rounds are as good a guess as you have.
-    pub fn order(&self, round: i32) -> Vec<Slot> {
+    pub fn order(&self) -> Vec<Slot> {
         let mut all: Vec<&Figure> = self.units.iter().filter(|u| u.up).collect();
-        all.sort_by_key(|u| (!(u.pushed || round == 1 && u.has(Body::Fox, Place::Head)), -u.speed, !u.man(), u.id));
+        all.sort_by_key(|u| (!u.pushed, -u.speed, !u.man(), u.id));
         let twice = all.iter().filter(|u| u.role == Role::Boss);
         all.iter().map(|u| Slot { id: u.id, second: false }).chain(twice.map(|u| Slot { id: u.id, second: true })).collect()
     }
@@ -1073,7 +1093,7 @@ impl Fight {
         loop {
             self.settle();
             if self.ends() { return }
-            if self.queue.is_empty() { self.begin_round(); if self.round == 1 { for i in self.side(true) { self.part(i, Body::Fox, Place::Head); } } }
+            if self.queue.is_empty() { self.begin_round(); }
             let Slot { id, second } = self.queue[0];
             let Some(i) = self.no(id) else { self.queue.remove(0); continue };
             self.ev.push(Event::Turn(id));
@@ -1085,8 +1105,8 @@ impl Fight {
     fn done(&mut self) {
         if let Some(i) = self.queue.first().and_then(|s| self.no(s.id)) {
             let u = &mut self.units[i];
-            (u.pinned, u.weak) = (false, false);
-            u.still = u.walked.0 == 0;
+            (u.pinned, u.weak, u.braced) = (false, false, false);
+            u.still = u.walked.0 <= 2;
         }
         (self.lost, self.again, self.more) = (false, false, false);
         if !self.queue.is_empty() { self.queue.remove(0); }
@@ -1108,7 +1128,7 @@ impl Fight {
             if u.roar == Some(id) { u.roar = None }
         }
         let u = &mut self.units[i];
-        (u.watch, u.brace, u.mirror) = (false, false, false);
+        (u.watch, u.braced, u.brace, u.mirror) = (false, u.brace, false, false);
         for r in &mut u.rest { *r = (*r - 1).max(0) }
         u.hexed = (u.hexed - 1).max(0);
         let u = *u;
@@ -1123,8 +1143,8 @@ impl Fight {
             self.hurt(i, u.poison, Some(Way::Poison), None, false, false);
             if !u.man() {
                 for m in self.side(true) {
-                    if self.part(m, Body::Toad, Place::Tail) { self.heal(m, 1) }
-                    if self.units[m].rest != [0; 4] && self.part(m, Body::Toad, Place::Leg) { for r in &mut self.units[m].rest { *r = (*r - 1).max(0) } }
+                    if self.part(m, Body::Toad, Place::Tail) { for o in self.side(true) { self.heal(o, 1) } }
+                    if self.units[m].rest != [0; 4] && self.part(m, Body::Toad, Place::Leg) { self.units[m].rest = [0; 4] }
                 }
             }
         }
@@ -1196,7 +1216,7 @@ impl Fight {
         let Some(&s) = u.person().and_then(|p| p.skills.get(slot)) else { return false };
         if u.rest[slot] > 0 { return false }
         let (least, mut most) = s.reach();
-        if most > 0 && from == u.at && u.walked.0 == 0 && u.has(Body::Shell, Place::Eyes) { most += 1 }
+        if most > 0 && from.dist(u.at) <= 1 && u.walked.0 == 0 && u.has(Body::Shell, Place::Eyes) { most += 1 }
         let d = from.dist(at);
         // Everybody but the one who walks stands where it stood.
         let there = self.on(at).filter(|o| o.id != u.id);
@@ -1315,7 +1335,7 @@ impl Fight {
             }
             Roar => {
                 for e in self.side(false) {
-                    if self.units[e].at.dist(me) <= 3 { self.units[e].roar = Some(u.id); self.ev.push(Event::Set(self.units[e].id, s)) }
+                    if self.units[e].at.dist(me) <= 3 { (self.units[e].roar, self.units[e].weak) = (Some(u.id), true); self.ev.push(Event::Set(self.units[e].id, s)) }
                 }
             }
             Stomp => {
@@ -1339,9 +1359,14 @@ impl Fight {
             _ => {
                 let Some(t) = self.who(at) else { return };
                 match s {
-                    Mark => { self.units[t].marked = 2; self.ev.push(Event::Marked(self.id(t))) }
-                    Hex => { self.units[t].hexed = 2; self.ev.push(Event::Hexed(self.id(t))) }
+                    Mark => { self.units[t].marked = 3; self.ev.push(Event::Marked(self.id(t))) }
                     Dust => self.sleep(t),
+                    Unname => self.forget(t),
+                    Hex => {
+                        self.units[t].hexed = 2;
+                        self.ev.push(Event::Hexed(self.id(t)));
+                        self.venom(t, VENOM + 1);
+                    }
                     Tumble => {
                         let Some(h) = self.behind(me, at, u.id) else { return };
                         self.leap(i, h);
@@ -1356,12 +1381,13 @@ impl Fight {
                     Moonfire => {
                         let near = self.beside(at);
                         let hit = self.strike(i, t, lo, hi, way);
+                        // The sparks are hits like any other, but not for friends.
+                        let mut all: Vec<usize> = hit.into_iter().collect();
                         for o in near {
                             if o == i { continue }
-                            let n = if self.units[o].gift(Gift::Ember) { 1 } else { 2 };
-                            self.hurt(o, n, Some(Way::Fire), Some(i), false, n == 1);
+                            if self.units[o].man() { self.hurt(o, 2, Some(way), Some(i), false, false) } else { all.extend(self.strike(i, o, 2, 2, way)) }
                         }
-                        self.knock(i, hit, 0);
+                        self.knock(i, all, 0);
                     }
                     Heave => {
                         let Some(h) = self.shoulder(me, at, u.id) else { return };
@@ -1382,6 +1408,7 @@ impl Fight {
                     Switch => {
                         (self.units[i].at, self.units[t].at) = (at, me);
                         self.ev.push(Event::Swap(u.id, self.units[t].id));
+                        if !self.units[t].man() { self.units[t].pinned = true; self.ev.push(Event::Pinned(self.id(t))) }
                         self.tread(t, me);
                         self.tread(i, at);
                     }
@@ -1390,8 +1417,7 @@ impl Fight {
                         if self.units[t].up {
                             match s {
                                 Pin => { self.units[t].pinned = true; self.ev.push(Event::Pinned(self.id(t))) }
-                                FireArrow => { let h = self.units[t].at; self.light(&[h], 2); self.kindle(t) }
-                                Unname => self.forget(t),
+                                FireArrow => self.kindle(t),
                                 _ => {}
                             }
                         }
@@ -1411,7 +1437,7 @@ impl Fight {
         let u = &mut self.units[t];
         let Kind::Beast(b) = &mut u.kind else { return };
         if b.gift.is_none() && b.wild.is_none() { return }
-        let plain = Beast { gift: None, wild: None, ..*b };
+        let plain = if b.wild.is_some() { Beast { wild: None, ..*b } } else { Beast { gift: None, ..*b } };
         let (max, hp, role) = (u.max, u.hp, u.role);
         *b = plain;
         let fresh = Figure::of_beast(&plain, role, u.at);

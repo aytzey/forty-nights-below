@@ -39,7 +39,9 @@ fn worth(f: &Fight, signs: bool) -> f32 {
         for b in f.units.iter().filter(|u| u.up && !u.man()) {
             if let Some(n) = f.intent(b.id) && let Some(m) = f.units.iter().position(|u| u.id == n.on).filter(|&m| m < 8) {
                 // Whoever has acted already comes again only next round.
-                coming[m] += if n.most == 0 { 3. } else { n.most as f32 * 0.8 } * if acts(b.id) { 1. } else { 0.6 };
+                let much = if n.most == 0 { 3. } else { n.most as f32 * 0.8 } * if acts(b.id) { 1. } else { 0.6 };
+                let shield = f.units[m].guard.filter(|_| b.way == Way::Blow).and_then(|g| f.units.iter().position(|u| u.id == g && u.hp > 0 && u.at.dist(f.units[m].at) == 1)).filter(|&g| g < 8 && g != m);
+                match shield { Some(g) => coming[g] += much * 0.5, None => coming[m] += much }
             }
         }
     }
@@ -51,25 +53,28 @@ fn worth(f: &Fight, signs: bool) -> f32 {
             let hp = u.hp as f32;
             sum += 12. + 14. * (hp / u.max as f32).max(0.).sqrt() + 0.25 * hp - if hp <= 0. { 10. } else { 0. };
             sum -= u.fear as f32 * 0.5 + if u.broken { 6. } else { 0. };
-            let mut c = if m < 8 { coming[m] } else { 0. } + BURN as f32 * 1.5 * u.burning as i32 as f32 + u.poison as f32 * 1.5;
-            if u.brace || u.still && u.has(Body::Shell, Place::Back) { c *= 0.5 }
-            if u.mirror { c -= 4. }
+            let mut c = if m < 8 { coming[m] } else { 0. } + BURN as f32 * u.burning as i32 as f32 + u.poison as f32 * 1.5;
+            if u.brace || f.behind_plate(u.at).is_some() { c *= 0.7 }
+            if u.mirror { c = c * 0.5 - 3. }
+            sum += 1.5 * u.brace as i32 as f32;
             sum -= c * if hp <= 0. { 2.2 } else if c >= hp { 1.3 } else { 0.55 };
-            sum += 1.2 * u.watch as i32 as f32 - 3. * (u.asleep || u.wet) as i32 as f32;
+            // What only the signs can show has to be thought of at all.
+            if !signs { sum += 2. * (u.watch || u.guard.is_some()) as i32 as f32 }
+            sum += 0.8 * u.watch as i32 as f32 - 3. * (u.asleep || u.wet) as i32 as f32;
             sum -= 0.12 * u.rest.iter().sum::<i32>() as f32;
             // Nobody hides in a corner.
             let near = f.units.iter().filter(|o| o.up && !o.man()).map(|o| o.at.dist(u.at)).min().unwrap_or(0);
             sum -= 0.15 * (near - u.reach).max(0) as f32;
         } else if u.up {
-            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - BURN as f32 * 1.5 * u.burning as i32 as f32).max(0.2);
+            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - BURN as f32 * 1.6 * u.burning as i32 as f32).max(0.2);
             let bite = (u.lo + u.hi) as f32 * 0.5 * if u.wild(Wild::TwoHeaded) { 1.8 } else { 1. } * if u.role == Role::Boss { 1.7 } else { 1. };
             let k = if u.runs.is_some() { 0.45 } else { 1. };
             sum -= k * (6. + bite * 1.5 + hp * 0.8);
             sum += (u.asleep || u.wet) as i32 as f32 * bite * 1.1 + u.pinned as i32 as f32 * if u.reach > 1 { 0.3 } else { bite * 0.4 };
             // What friends will make of it.
             let on = |x: bool| x as i32 as f32;
-            let more = u.marked as f32 * 3.5 + u.hexed as f32 * 2. + on(u.asleep || u.pinned) * doubles * 4. + on(u.burning) * (burns * 3. + jumps * 1.5) + on(u.poison > 0) * bleeds * 2.;
-            sum += (more * 0.6).min(hp * 0.7) * k + on(u.weak) * 1.5;
+            let more = u.marked as f32 * 3.5 + u.hexed as f32 * 2. + on(u.asleep || u.pinned) * doubles * 4. + on(u.burning) * (burns * 4. + jumps * 1.5) + on(u.poison > 0) * bleeds * 4.;
+            sum += (more * 0.6).min(hp * 0.7) * k + on(u.weak) * bite * 0.35;
         } else if u.away && u.role == Role::Plain {
             sum -= 6.;
         }
@@ -130,10 +135,16 @@ impl Bot {
         let k = if (dice.pick(100) as i32) < self.slips { 1 + dice.pick(6) } else { 0 };
         all.get(k.min(all.len().saturating_sub(1))).map_or(Act::Wait, |t| t.1)
     }
-    /// How much a part is worth on somebody.
-    pub fn likes(p: &Person, part: Part) -> f32 {
-        let own = p.parts[part.1 as usize].map_or(0., |b| PARTS[p.class as usize][Part(b, part.1).number()] + 1.);
-        PARTS[p.class as usize][part.number()] - own
+    /// How much a part is worth on somebody among these people: what all their parts are worth with it, less what they are worth now.
+    pub fn likes(people: &[Person], p: &Person, part: Part) -> f32 {
+        let all = |people: &[Person]| -> f32 {
+            people.iter().filter(|p| !p.dead).flat_map(|p| p.worn().map(move |q| (p, q))).map(|(p, q)| {
+                PARTS[p.class as usize][q.number()] + if fed(people, p, q) { FED[q.wants().unwrap() as usize] } else { 0. }
+            }).sum()
+        };
+        let mut then = people.to_vec();
+        if let Some(o) = then.iter_mut().find(|o| o.id == p.id) { o.parts[part.1 as usize] = Some(part.0) }
+        all(&then) - all(people)
     }
     /// Plays everything up to the end of this expedition. False when it was lost.
     pub fn expedition(&self, run: &mut Run, dice: &mut Dice, mut see: impl FnMut(&Run, &[Event])) -> bool {
@@ -162,7 +173,8 @@ impl Bot {
                     see(run, &ev);
                 }
                 Stage::Spoils { parts, .. } => {
-                    let mut all: Vec<(f32, usize, u32)> = parts.iter().enumerate().flat_map(|(i, &q)| run.alive().map(move |p| (Bot::likes(p, q), i, p.id))).collect();
+                    let people = &run.people;
+                    let mut all: Vec<(f32, usize, u32)> = parts.iter().enumerate().flat_map(|(i, &q)| people.iter().filter(|p| !p.dead).map(move |p| (Bot::likes(people, p, q), i, p.id))).collect();
                     match self.picks {
                         Picks::None => { run.pass(); continue }
                         Picks::Random => dice.shuffle(&mut all),
@@ -186,9 +198,15 @@ impl Bot {
         }
     }
 }
-/// What each part has been worth on an archer, a warden and a witch, in the order of `Part::number`. Measured by `meter`.
+/// Whether anything among these people does what this part waits for.
+pub fn fed(people: &[Person], who: &Person, part: Part) -> bool {
+    part.wants().is_some_and(|t| goes(people, who, part).iter().any(|g| match g.1 { Perk::Skill(s) => s.makes().contains(&t), Perk::Part(q) => q.makes() == Some(t), _ => false }))
+}
+/// How much more a part is worth when something feeds what it waits for, in the order of `TIES`.
+pub const FED: [f32; 8] = [0.0, 4.5, 4.0, 1.4, 3.3, 0.1, 1.3, 0.0];
+/// What each part alone has been worth on an archer, a warden and a witch, in the order of `Part::number`. Measured by `meter`.
 pub const PARTS: [[f32; 36]; 3] = [
-    [3.3, 4.5, 2.2, 3.0, 1.5, 2.7, 3.9, 2.1, 1.2, 6.9, 4.5, 4.3, 3.5, 1.1, 3.0, 2.3, 3.6, 2.6, 3.5, 3.2, 1.9, 2.5, 3.2, 1.9, 3.4, 1.4, 6.0, 2.7, 1.2, 1.2, 4.0, 1.9, 4.0, 1.6, -0.8, 6.5],
-    [4.0, 3.7, 5.0, 4.5, 2.0, 2.9, 5.1, 4.5, 1.1, 7.0, 3.6, 3.6, 6.2, 0.5, 4.3, 5.2, 4.2, 2.5, 2.7, 2.9, 2.2, 2.3, 2.1, 3.0, 1.2, 2.2, 7.0, 1.6, 2.5, 1.6, 4.1, 0.9, 7.5, 0.2, 0.6, 6.8],
-    [4.8, 3.7, 0.2, 1.7, 1.9, 3.0, 3.5, 4.2, 1.5, 3.8, 4.8, 3.5, 5.5, 3.1, 3.7, 2.5, 2.4, 2.9, 3.5, 1.9, 3.3, 1.6, 3.5, 0.9, 3.2, 2.2, 6.3, 1.9, 0.8, 3.3, 1.9, 1.2, 1.6, -0.1, -0.5, 4.7],
+    [5.2, 4.6, 4.3, 5.1, 2.6, 4.3, 2.2, 4.5, 2.4, 2.9, 3.6, 3.0, 2.0, 0.4, 4.0, 1.7, 2.6, -0.3, 3.5, 1.7, 1.6, -0.8, 2.9, -0.7, 1.0, -0.8, 2.6, -1.2, -1.6, 0.0, 2.8, 1.1, 2.7, 2.1, 1.2, 3.4],
+    [6.2, 7.3, 4.1, 6.6, 4.1, 4.4, 3.7, 4.2, 3.1, 3.8, 4.4, 3.8, 4.2, 4.2, 6.5, 4.4, 4.4, 0.5, 3.0, 3.9, 2.9, 0.9, 3.8, 1.0, 0.6, 1.1, 5.3, 0.7, 0.1, 0.0, 3.2, 1.9, 4.1, 1.2, 3.2, 5.7],
+    [4.3, 3.7, 2.6, 3.5, 2.7, 2.9, 2.6, 2.9, 3.7, 2.4, 3.6, 2.1, 1.6, 0.3, 2.6, 1.1, 2.3, -2.4, 2.1, 1.9, 1.2, -1.0, 2.1, -1.1, 2.3, -1.2, 2.0, -0.5, -3.6, -1.8, 1.8, 0.8, 0.1, 0.5, 1.2, 3.0],
 ];

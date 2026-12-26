@@ -25,7 +25,7 @@ impl Hand {
             Stage::Camp => Cmd::Rest(RESTS[self.dice.pick(RESTS.len())]),
             Stage::Strange(_) => run.alive().find(|p| run.deal(p.id).is_some()).map_or(Cmd::Pass, |p| Cmd::Touch(p.id)),
             Stage::Spoils { parts, .. } => {
-                let best = |i: usize| run.alive().map(|p| (Bot::likes(p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
+                let best = |i: usize| run.alive().map(|p| (Bot::likes(&run.people, p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
                 match g.held.and_then(best) {
                     Some((_, id)) => Cmd::Sew(id),
                     None => (0..parts.len()).filter_map(|i| Some((best(i)?.0, i))).filter(|k| k.0 > 0.).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(Cmd::Pass, |k| Cmd::Take(k.1)),

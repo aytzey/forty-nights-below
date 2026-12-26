@@ -31,6 +31,7 @@ fn main() {
         if only.is_some_and(|o| o != r.layer) { return }
         for e in ev { println!("      {e:?}") }
         match &r.stage {
+            Stage::Fight(_) if ev.is_empty() => {}
             Stage::Fight(f) => {
                 let Next::You(id) = f.next() else { return };
                 println!("\nroom {} round {}{}: {}, then {}", r.layer, f.round, if f.dark { " (dark)" } else { "" }, name(f, id), f.queue[1..].iter().map(|s| name(f, s.id)).collect::<Vec<_>>().join(", "));

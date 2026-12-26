@@ -54,7 +54,7 @@ pub fn lesson(u: &Figure) -> &'static str {
 }
 /// Every beast that acts before one of yours does.
 fn soon(f: &Fight) -> Vec<u32> {
-    f.queue.iter().copied().skip(1).chain(f.order(f.round + 1)).map(|q| q.id).take_while(|&id| f.find(id).is_some_and(|u| !u.man())).collect()
+    f.queue.iter().copied().skip(1).chain(f.order()).map(|q| q.id).take_while(|&id| f.find(id).is_some_and(|u| !u.man())).collect()
 }
 /// Everybody's HP at their feet, with what your click takes of it. Below it the fear of your people, beside it what is wrong with them.
 /// Says where they are and how wide to each side.

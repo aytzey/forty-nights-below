@@ -18,7 +18,7 @@ pub(super) fn row(f: &Fight, s: &Show) -> Vec<Seat> {
     let first = f.who_acts();
     // The picture is behind the rules: whoever it is at comes first.
     let now = s.turn.filter(|&id| s.busy() && first != Some(id)).map(|id| (id, false));
-    let mut all: Vec<(u32, bool)> = now.into_iter().chain(f.queue.iter().map(|q| (q.id, false))).chain(f.order(f.round + 1).iter().map(|q| (q.id, true))).collect();
+    let mut all: Vec<(u32, bool)> = now.into_iter().chain(f.queue.iter().map(|q| (q.id, false))).chain(f.order().iter().map(|q| (q.id, true))).collect();
     all.retain(|q| s.actor(q.0).is_some_and(|a| a.stands()));
     all.truncate(11);
     let size = |i: usize, next: bool| if i == 0 { 84. } else if next { 46. } else { 56. };

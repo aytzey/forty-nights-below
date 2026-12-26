@@ -295,7 +295,8 @@ impl Show {
                 // Its name breaks off and falls down.
                 let name = b.wild.map(Wild::name).or(b.gift.map(Gift::name)).unwrap_or("");
                 let less = if b.wild == Some(Wild::Giant) { GIANT } else { 0 };
-                (b.wild, b.gift) = (None, None);
+                // The last thing it grew.
+                if b.wild.is_some() { b.wild = None } else { b.gift = None }
                 (a.max_hp, a.flash, a.flash_col, a.spring) = (a.max_hp - less, 1.4, 0xe8dcff, -2.6);
                 a.hp = (a.hp - less).clamp(1, a.max_hp);
                 self.word(0., id, name, FEAR, 46., 0.9);
