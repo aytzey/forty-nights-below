@@ -3,11 +3,11 @@ use crate::{card, dress::*, field::*, game::*, icon, kit::*, paint::*, show::*};
 use nights_rules::*;
 mod air;
 use air::*;
-mod hud;
+pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::wish;
+pub use signs::{lesson, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.

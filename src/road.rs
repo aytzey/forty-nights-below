@@ -211,7 +211,7 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     p.button(1080., 788., 260., 66., "Go in", Cmd::Door(0), true);
     ours(p, g, run, vec2(330., 742.), 1., &mut look);
     p.button(1470., 858., 200., 54., "Turn round", Cmd::Back, false);
-    about(p, look);
+    if let Some(Kind::Beast(b)) = look && b.id == run.elder && p.tip.is_none() { card::boss(p, &b, if p.mouse.x > 800. { 190. } else { 1410. }) } else { about(p, look) }
 }
 /// What the next room does to the lantern, or what the dark does to you.
 fn cost(p: &mut Canvas, run: &Run, at: Vec2) {

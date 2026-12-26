@@ -128,7 +128,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
         p.glyph(Icon::Dot, at.x, at.y, 7., 7., c, 1.);
     }
     if p.inside(x, y + 47., w, 14.) {
-        p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { format!("{} is broken until the camp: {}", q.name(), q.nature.broken().to_lowercase()) } else { "At ten they break, or they rise".into() }));
+        p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { "Broken until the camp. At ten again they fall to the Edge" } else { "At ten they break, or they rise" }.into()));
     }
 }
 /// The lantern around `at`, and its flames one by one. `more` of them would come or go.

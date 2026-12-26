@@ -49,7 +49,7 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row
     p.stamp("gen/fade", None, 800., 806., 5000., 40., std::f32::consts::PI, 0x070f14, 0.82);
     p.rect(800., 1076., 5000., 500., 0x070f14, 0.82);
     let Some(a) = s.turn.filter(|_| !play).or(f.who_acts()).and_then(|id| s.actor(id)) else { return };
-    who(p, f, a);
+    who(p, a);
     let Some(u) = f.find(a.id) else { return };
     match f.next() {
         Next::You(id) if id == u.id => things(p, g, f, u, play, s.night > 0.4),
@@ -76,10 +76,12 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row: &[Seat]
         p.rect(r.x, y, r.s + 7., r.s + 7., rim, 1.);
         bust(p, &a.kind, r.x, y, r.s, if a.man() { 1. } else { -1. });
         if r.next && !on { p.rect(r.x, y, r.s, r.s, INK, 0.4) }
-        // What your click changes is here at once.
-        let Some(u) = plan.map_or(f, |q| &q.then).find(r.id) else { continue };
-        let mark = if !u.up { None } else if u.asleep { Some("icons/is-asleep") } else if u.runs.is_some() { Some("icons/runs") } else if u.edge() { Some("ui/heart-broken") } else if u.broken { Some("icons/fear") } else { None };
-        if !u.up && s.actor(r.id).is_some_and(|a| a.stands()) && plan.is_some() {
+        // What your click changes is here at once. Without one it is what the picture shows: the rules may be a blow ahead.
+        let then = plan.and_then(|q| q.then.find(r.id));
+        let falls = then.is_some_and(|u| !u.up);
+        let (asleep, runs, edge, broken) = then.map_or((a.asleep, a.runs, a.man() && a.hp <= 0, is_broken(a)), |u| (u.asleep, u.runs.is_some(), u.edge(), u.broken));
+        let mark = if falls { None } else if asleep { Some("icons/is-asleep") } else if runs { Some("icons/runs") } else if edge { Some("ui/heart-broken") } else if broken { Some("icons/fear") } else { None };
+        if falls {
             p.rect(r.x, y, r.s, r.s, INK, 0.6);
             p.glyph(Icon::Skull, r.x, y, r.s * 0.7, r.s * 0.7, GOLD, 1.);
         }
@@ -99,13 +101,16 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row: &[Seat]
     }
     let wide = if f.dark { 290. } else { 38. * n as f32 };
     if p.inside(20. + wide * 0.5, 42., wide, 50.) {
-        p.tip = Some(if f.dark { ("The lantern is out".into(), "Their critical hits come twice as often. Rest by the light at the camp.".into()) } else { (if n == 1 { "One flame left".into() } else { format!("{n} flames left") }, "Every room takes one. In the dark you can't see what they want.".into()) });
+        p.tip = Some(if f.dark { ("The lantern is out".into(), "Their critical hits come twice as often. You take one more part afterwards.".into()) } else { (if n == 1 { "One flame left".into() } else { format!("{n} flames left") }, "Every room burns one flame. In the dark you can't see what they want.".into()) });
     }
     p.small(1552., 42., Icon::Menu, Cmd::Open(Menu::Pause), "Menu");
 }
+/// As far as the picture has got.
+fn is_broken(a: &Actor) -> bool {
+    a.marks.iter().any(|m| m == "icons/fear")
+}
 /// Whoever acts: the face, HP, fear, and everything they are, in small pictures that explain themselves.
-fn who(p: &mut Canvas, f: &Fight, a: &Actor) {
-    let u = f.find(a.id);
+fn who(p: &mut Canvas, a: &Actor) {
     p.rect(66., Y, 101., 101., if a.man() { 0x57b5ab } else { 0xc0432e }, 1.);
     bust(p, &a.kind, 66., Y, 94., if a.man() { 1. } else { -1. });
     let name = card::called(&a.kind, a.role);
@@ -118,14 +123,13 @@ fn who(p: &mut Canvas, f: &Fight, a: &Actor) {
     let mut icons: Vec<(String, String, String)> = vec![];
     match &a.kind {
         Kind::Person(q) => {
-            let fear = u.map_or(q.fear, |u| u.fear);
             p.pic("icons/fear", 142., 876., 24., 24., WHITE, 1.);
             for i in 0..TERROR {
                 let x = 168. + 18.6 * i as f32;
                 p.glyph(Icon::Dot, x, 876., 15., 15., 0x04090d, 1.);
-                p.glyph(Icon::Dot, x, 876., 12., 12., if i < fear { 0xb48cff } else { 0x333a44 }, 1.);
+                p.glyph(Icon::Dot, x, 876., 12., 12., if i < a.fear { 0xb48cff } else { 0x333a44 }, 1.);
             }
-            if p.inside(240., 876., 230., 26.) { p.tip = Some((format!("{fear} of {TERROR} fear"), "At ten they break, or they rise above it.".into())) }
+            if p.inside(240., 876., 230., 26.) { p.tip = Some((format!("{} of {TERROR} fear", a.fear), if is_broken(a) { "Broken already. At ten again they fall to the Edge." } else { "At ten they break, or they rise above it." }.into())) }
             icons.push((icon::nature(q.nature), q.nature.name().into(), format!("{}.\nBroken: {}.", q.nature.text(), card::low(q.nature.broken()))));
             icons.extend([q.good, q.flaw].map(|k| (icon::quirk(k), k.name().into(), format!("{}.", k.text()))));
         }
@@ -164,28 +168,28 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
         if on { p.cap(x, 889., 17., GOLD, k.name()) }
         // What needs nobody to aim at happens at the second click on its picture.
         let cmd = if !ready { Cmd::No("Not ready yet.") } else if on && k.aim() == Aim::Me { Cmd::Order(Act::Do(from, Some((i, from)))) } else { Cmd::Aim(i) };
-        if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest))) }
+        if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest) + if k.aim() == Aim::Me && ready { "\nChoose it, then click it again." } else { "" })) }
     }
     if !play { return }
     if !u.waited && !f.again && f.queue.len() > 1 && p.button(1296., Y, 150., 60., "Wait", Cmd::Order(Act::Wait), false) { p.tip = Some(("Wait".into(), "Act after everybody else, once a round.".into())) }
     let walks = g.stand.is_some_and(|h| h != u.at);
     if p.button(1480., Y, 188., 60., if walks { "Only walk" } else { "Stay" }, Cmd::Order(Act::Do(from, None)), false) { p.tip = Some(if walks { ("Only walk".into(), "Go there and end the turn.".into()) } else { ("Stay".into(), "Do nothing and end the turn.".into()) }) }
 }
-/// A skill in one line of numbers and one of words.
-fn tells(u: &Figure, k: Skill, rest: i32) -> String {
+/// A skill in one line of numbers and one of words. The kind of damage is what the wood learns from.
+pub fn tells(u: &Figure, k: Skill, rest: i32) -> String {
     let (least, most) = k.reach();
     let mut v = String::new();
-    if let Some((a, b)) = k.harm(u.lo, u.hi) { v += &if a == b { format!("{a} damage. ") } else { format!("{a} to {b} damage. ") } }
+    let way = ["arrow", "blow", "push", "fire", "poison"][k.way() as usize];
+    if let Some((a, b)) = k.harm(u.lo, u.hi) { v += &if a == b { format!("{a} damage, {way}. ") } else { format!("{a} to {b} damage, {way}. ") } }
     if most > 1 { v += &if least > 1 { format!("{least} to {most} hexes far. ") } else { format!("Up to {most} hexes far. ") } }
     v += &format!("\n{}.", k.text());
     v += &match (rest, k.rest()) {
         (0, 0) => String::new(),
-        (0, 1) => "\nThen it rests a turn.".into(),
-        (0, n) => format!("\nThen it rests {n} turns."),
+        (0, 1) => "\nThis skill then rests a turn.".into(),
+        (0, n) => format!("\nThis skill then rests {n} turns."),
         (1, _) => "\nReady in 1 turn.".into(),
         (n, _) => format!("\nReady in {n} turns."),
     };
-    if k.aim() == Aim::Me && rest == 0 { v += "\nChoose it, then click it again." }
     v.trim().into()
 }
 
@@ -218,17 +222,21 @@ fn greeting(s: &Show) -> (String, String) {
 /// How it ended, in one breath.
 pub(super) fn verdict(p: &mut Canvas, f: &Fight, won: bool, t: f32) {
     let a = span(t, 0.15, 0.3);
-    let all = f.units.iter().filter(|u| !u.man());
+    // The Elder of the first room leaves as it was told: nobody could have stopped it.
+    let elder = f.units.iter().find(|u| u.role != Role::Plain && !u.up);
+    let all = f.units.iter().filter(|u| !u.man() && u.role != Role::Leaves);
     let (dead, away) = (all.clone().filter(|u| !u.up && !u.away).count(), all.filter(|u| u.away).count());
     let count = |n: usize| ["None", "One", "Two", "Three", "Four", "Five", "Six"][n.min(6)];
     let line = match (won, dead, away) {
         (false, ..) => "The lantern goes out.".into(),
+        (_, 0, 0) if elder.is_some_and(|u| u.away) => "The Elder has seen enough.".into(),
+        (_, _, 0) if elder.is_some_and(|u| u.away) => format!("{} dead. The Elder has seen enough.", count(dead)),
         (_, _, 0) => "Nobody got away.".into(),
         (_, 0, _) => "They all got away. They will remember.".into(),
         (_, _, 1) => format!("{} dead. One got away, and will remember.", count(dead)),
         _ => format!("{} dead. {} got away, and will remember.", count(dead), count(away)),
     };
     band(p, 180., 140., 0.9 * a);
-    p.whisper(800., 156., 62., if won { GOLD } else { CORAL }, a, if won { "It is quiet" } else { "Nobody stands" });
+    p.whisper(800., 156., 62., if won { GOLD } else { CORAL }, a, if !won { "Nobody stands" } else if elder.is_some_and(|u| !u.away) { "The Elder is dead" } else { "It is quiet" });
     p.whisper(800., 218., 27., BONE, a, line);
 }

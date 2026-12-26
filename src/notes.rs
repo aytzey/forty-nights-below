@@ -11,7 +11,7 @@ pub const NOTES: [(Note, &str, &str); 8] = [
     (Strike, "hammer", "Click a beast. Whoever's turn it is walks there and strikes."),
     (Stand, "stride", "Click the ground to choose where to stand, then click a beast."),
     (Sign, "watch", "The sign over a beast says whom it goes for, and how hard."),
-    (Half, "runs", "Half dead, a beast runs, or something grows on it."),
+    (Half, "runs", "Half dead, a beast runs, or something grows on it. If it gets away, it learns what hurt it."),
     (Sew, "thread", "Click a part, then whoever shall wear it for good."),
     (Lantern, "light", "Every room burns a light. Without one you fight in the dark."),
     (Camp, "rest", "Choose one. While you sleep, the wood learns."),
@@ -84,9 +84,10 @@ pub fn draw(p: &mut Canvas, n: Note, who: &str, at: Vec2, t: f32) {
 /// The whole list, for "How to play".
 pub fn all(p: &mut Canvas) {
     for (i, (_, icon, text)) in NOTES.into_iter().enumerate() {
-        let y = 212. + 62. * i as f32;
+        let y = 208. + 57. * i as f32;
         p.badge(icon, 380., y, 50., WHITE);
         p.left(430., y, 22., MILK, text);
     }
-    p.center(800., 698., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes back.");
+    p.center(800., 660., 20., MILK, "Critical hits do double. A friend beside the target makes them likelier.");
+    p.center(800., 692., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes back.");
 }

@@ -157,6 +157,7 @@ impl Show {
                 self.later.push((0.4, Late::Face(id, 1.)));
                 self.close_in(at - vec2(120., 0.), 1.12, 0.2, 0.5);
                 self.word(0.25, id, if old { "It has seen enough" } else { "Got away" }, GRAY, if old { 44. } else { 38. }, 1.2);
+                if let Some(u) = f.find(id) { self.words.last_mut().unwrap().line = crate::battle::lesson(u) }
                 self.cry(id, Mood::Happy, 0.5);
                 self.cue_in(0.42, "leave", 0.6, 0.9);
                 self.puff_in(0.42, DUST, at + vec2(0., 12.), (60., 160.), 0.5, 0., 0.4);

@@ -47,7 +47,8 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
         (u.burning, (is("burning"), "Burning", format!("{BURN} a turn until it goes out"))),
         (u.marked > 0, (is("marked"), "Marked", if u.marked == 1 { "The next hit is critical".into() } else { format!("The next {} hits are critical", u.marked) })),
         (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
-        (u.guard.is_some(), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),
+        // Only beside them, and not from the Edge, the guard takes anything.
+        (u.guard.and_then(|g| f.find(g)).is_some_and(|g| g.at.dist(u.at) == 1 && !g.edge()), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),
         (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near".into())),
         (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half. Nothing moves them".into())),
         (u.mirror, (icon::skill(Skill::Mirror), "Mirror", "The next hit goes back".into())),
@@ -72,21 +73,30 @@ const WIDE: f32 = 340.;
 const LOW: f32 = 660.;
 /// `here`: how it stands in a fight. `x` is the middle of the card, 340 wide, from y 120 down.
 pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
-    let fresh = match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) };
-    let u = here.map_or(&fresh, |h| h.1);
+    if let Some((f, u)) = here { return full(p, Some(f), u, x) }
+    full(p, None, &match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) }, x)
+}
+/// The Elder before the last door, with everything it will have behind it.
+pub fn boss(p: &mut Canvas, b: &Beast, x: f32) {
+    full(p, None, &Figure::of_beast(b, Role::Boss, Hex(0, 0)), x)
+}
+fn full(p: &mut Canvas, f: Option<&Fight>, u: &Figure, x: f32) {
+    let k = &u.kind;
     let mut rows: Vec<Row> = vec![];
     let mut add = |mark: Mark, name: &str, text: &str| rows.push(Row { mark, name: name.into(), text: text.lines().flat_map(|l| even(l, 35)).collect() });
     let mut say = |w: Word| add(Mark::Pic(w.0), w.1, &w.2);
-    let now = here.map_or(vec![], |(f, u)| state(f, u));
+    let now = f.map_or(vec![], |f| state(f, u));
     let states = now.len();
     now.into_iter().for_each(&mut say);
     let under = match k {
         Kind::Beast(b) => {
-            let next = here.map_or(String::new(), |(f, u)| crate::battle::wish(f, u.id));
-            add(Mark::Pic("icons/focus".into()), b.body.wants(), &next);
+            let next = f.map_or(String::new(), |f| crate::battle::wish(f, u.id));
+            let (pic, wants) = if u.runs.is_some() { ("icons/runs", "On its way out") } else if b.wild == Some(Wild::Moonmad) { ("icons/focus", "Wants whoever is nearest") } else { ("icons/focus", b.body.wants()) };
+            add(Mark::Pic(pic.into()), wants, &next);
+            if u.role == Role::Boss { add(Mark::Pic("icons/elder".into()), "Acts twice", "It never runs, and nothing moves it") }
             words(b).into_iter().for_each(|(i, n, t)| add(Mark::Pic(i), n, &t));
             // A beast that has run or changed won't do it again.
-            if let Some((_, u)) = here.filter(|h| !h.1.asked && b.wild != Some(Wild::Golden)) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
+            if f.is_some() && !u.asked && b.wild != Some(Wild::Golden) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
             let age = ["Young", "Grown", "Old"][b.stage()];
             let what = if b.named() { b.kind() } else { age.into() };
             match (u.role, story(b)) {
@@ -107,7 +117,7 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
         }
     };
     drop(add);
-    let name = even(&called(k, u.role), 20);
+    let name = even(&called(k, u.role), 16);
     let under: Vec<String> = under.lines().flat_map(|l| even(l, 30)).collect();
     // The head ends under the portrait, or under the last of its lines.
     let top = (132. + 24. * name.len() as f32 + 17. * under.len() as f32 + 34.).max(218.);
@@ -134,7 +144,7 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
         if pic == "icons/fear" && !man { continue }
         if pic.is_empty() { emblem(p, u.way, at, y, 22., 1.) } else { p.pic(pic, at, y, 19., 19., WHITE, 1.) }
         p.text(at + 13., y, 17., c, 1., 1, -1, &text);
-        at += 26. + text.len() as f32 * 9.;
+        at += 30. + p.art.letters.line(1, 17., &text).wide;
     }
     let mut y = top + 4.;
     p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
