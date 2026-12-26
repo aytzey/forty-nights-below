@@ -37,12 +37,14 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
     let turns = |n: i32| if n == 1 { "1 more turn".into() } else { format!("{n} more turns") };
     let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
     let nature = u.person().map_or(String::new(), |q| format!("One turn in 3: {}", low(q.nature.broken())));
-    let all: [(bool, Word); 13] = [
+    let all: [(bool, Word); 15] = [
         (u.broken, ("icons/fear".into(), "Broken", nature)),
         (u.asleep, (is("asleep"), "Asleep", "Loses the next turn. A hit wakes".into())),
+        (u.wet, (is("frozen"), "In the water", "Loses the next turn".into())),
+        (u.weak, (is("hexed"), "Weak", "Bites 2 weaker next turn".into())),
         (u.pinned, (is("pinned"), "Pinned", "Can't walk next turn".into())),
         (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
-        (u.burning, (is("burning"), "Burning", format!("{BURN} next turn"))),
+        (u.burning, (is("burning"), "Burning", format!("{BURN} a turn until it goes out"))),
         (u.marked > 0, (is("marked"), "Marked", if u.marked == 1 { "The next hit is critical".into() } else { format!("The next {} hits are critical", u.marked) })),
         (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
         (u.guard.is_some(), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),

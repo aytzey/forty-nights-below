@@ -31,17 +31,18 @@ impl Hex {
         (q.abs() + r.abs() + (q + r).abs()) / 2
     }
     pub fn step(self, dir: usize) -> Hex {
-        let (q, r) = self.axial();
-        Hex::from_axial(q + DIRS[dir].0, r + DIRS[dir].1)
+        // Odd rows lie half a hex to the right, so half of the ways lead one column farther there.
+        let (x, y) = DIRS[dir];
+        Hex(self.0 + x + (y > 0 && self.1 & 1 == 1) as i32 - (y < 0 && self.1 & 1 == 0) as i32, self.1 + y)
     }
     pub fn near(self) -> impl Iterator<Item = Hex> {
         (0..6).map(move |d| self.step(d)).filter(|h| h.valid())
     }
     /// The hexes on the straight way to `o`, which comes last.
-    pub fn line(self, o: Hex) -> Vec<Hex> {
+    pub fn line(self, o: Hex) -> impl Iterator<Item = Hex> {
         let n = self.dist(o);
         let ((q, r), (s, t)) = (self.axial(), o.axial());
-        (1..=n).map(|i| {
+        (1..=n).map(move |i| {
             let k = i as f32 / n as f32;
             let (x, z) = (q as f32 + (s - q) as f32 * k + 1e-4, r as f32 + (t - r) as f32 * k + 1e-4);
             let y = -x - z;
@@ -53,7 +54,7 @@ impl Hex {
                 rz = -rx - ry
             }
             Hex::from_axial(rx as i32, rz as i32)
-        }).collect()
+        })
     }
     /// The direction of `o` when it lies on one of the six straight lines from here.
     pub fn ray(self, o: Hex) -> Option<usize> {
@@ -134,7 +135,7 @@ impl Board {
     }
     /// Only rock hides what stands behind it.
     pub fn sees(&self, a: Hex, b: Hex) -> bool {
-        a.line(b).iter().all(|&h| h == b || self.tile(h) != Tile::Rock)
+        a.dist(b) < 2 || a.line(b).all(|h| h == b || self.tile(h) != Tile::Rock)
     }
     /// Steps from `from` to every hex, preferring paths with fewer thorns. `None` where it can't go.
     pub fn flood(&self, from: Hex, fly: bool, shut: impl Fn(Hex) -> bool) -> Flood {

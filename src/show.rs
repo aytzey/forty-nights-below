@@ -353,6 +353,7 @@ impl Show {
             Event::Hexed(id) => { self.tell(id, "Hexed", Some("icons/is-hexed".into()), 0xc7a4ff, 30.); 0.2 }
             Event::Forgets(id) => { self.tell(id, "Loses it", None, TEAL, 34.); 0.4 }
             Event::Set(id, s) => { self.tell(id, s.name(), None, TEAL, 28.); self.cue("shell", 0.5, 1.); 0.25 }
+            Event::Wakes(id) => { if let Some(a) = self.of(id) { a.asleep = false } 0. }
             Event::Skips(id) => { if let Some(a) = self.of(id) { a.asleep = false } self.tell(id, "Loses the turn", None, GRAY, 28.); 0.4 }
             Event::Over(won) => { self.over = Some((won, 0.)); self.cue(if won { "zafer" } else { "fall" }, 0.6, 1.); 0. }
         }

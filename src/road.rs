@@ -221,7 +221,7 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
 }
 /// What the next room does to the lantern, or what the dark does to you.
 fn cost(p: &mut Canvas, run: &Run, at: Vec2) {
-    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear for each of you") }
+    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear each, but one part more") }
 }
 /// The hour of the way: warm while the lantern burns.
 fn lit(run: &Run) -> Light {

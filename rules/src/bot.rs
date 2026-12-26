@@ -6,6 +6,18 @@ pub struct Bot {
     /// So many turns in a hundred are not the best it sees.
     pub slips: i32,
     pub picks: Picks,
+    pub style: Style,
+    /// Thinks of what the next friend could make of it.
+    pub ahead: bool,
+}
+/// What it fights with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    Mixed,
+    /// Only the first skill of everybody.
+    First,
+    /// Only from two hexes away and more, whoever can.
+    Far,
 }
 /// How it chooses among parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,8 +27,8 @@ pub enum Picks {
     /// Takes nothing at all.
     None,
 }
-pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good };
-pub const CLUMSY: Bot = Bot { slips: 40, picks: Picks::Good };
+pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good, style: Style::Mixed, ahead: false };
+pub const CLUMSY: Bot = Bot { slips: 40, ..CAREFUL };
 
 /// How good a field looks for the people on it.
 fn worth(f: &Fight, signs: bool) -> f32 {
@@ -31,72 +43,92 @@ fn worth(f: &Fight, signs: bool) -> f32 {
             }
         }
     }
+    let ours = |b: Body, p: Place| f.units.iter().any(|u| u.up && u.has(b, p)) as i32 as f32;
+    let (doubles, burns, jumps, bleeds) = (ours(Body::Moth, Place::Tail), ours(Body::Newt, Place::Eyes), ours(Body::Newt, Place::Arm), ours(Body::Toad, Place::Eyes));
     for (m, u) in f.units.iter().enumerate() {
         if u.man() {
             if !u.up { sum -= 45.; continue }
             let hp = u.hp as f32;
             sum += 12. + 14. * (hp / u.max as f32).max(0.).sqrt() + 0.25 * hp - if hp <= 0. { 10. } else { 0. };
             sum -= u.fear as f32 * 0.5 + if u.broken { 6. } else { 0. };
-            let mut c = if m < 8 { coming[m] } else { 0. } + BURN as f32 * u.burning as i32 as f32 + u.poison as f32 * 1.5;
-            if u.brace { c *= 0.5 }
+            let mut c = if m < 8 { coming[m] } else { 0. } + BURN as f32 * 1.5 * u.burning as i32 as f32 + u.poison as f32 * 1.5;
+            if u.brace || u.still && u.has(Body::Shell, Place::Back) { c *= 0.5 }
             if u.mirror { c -= 4. }
             sum -= c * if hp <= 0. { 2.2 } else if c >= hp { 1.3 } else { 0.55 };
-            sum += 1.2 * u.watch as i32 as f32 - 3. * u.asleep as i32 as f32;
+            sum += 1.2 * u.watch as i32 as f32 - 3. * (u.asleep || u.wet) as i32 as f32;
             sum -= 0.12 * u.rest.iter().sum::<i32>() as f32;
             // Nobody hides in a corner.
             let near = f.units.iter().filter(|o| o.up && !o.man()).map(|o| o.at.dist(u.at)).min().unwrap_or(0);
             sum -= 0.15 * (near - u.reach).max(0) as f32;
         } else if u.up {
-            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - BURN as f32 * u.burning as i32 as f32).max(0.2);
+            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - BURN as f32 * 1.5 * u.burning as i32 as f32).max(0.2);
             let bite = (u.lo + u.hi) as f32 * 0.5 * if u.wild(Wild::TwoHeaded) { 1.8 } else { 1. } * if u.role == Role::Boss { 1.7 } else { 1. };
             let k = if u.runs.is_some() { 0.45 } else { 1. };
             sum -= k * (6. + bite * 1.5 + hp * 0.8);
-            sum += u.asleep as i32 as f32 * bite * 0.9 + u.pinned as i32 as f32 * if u.reach > 1 { 0.3 } else { bite * 0.4 };
-            sum += (u.marked as f32 * 1.2 + u.hexed as f32 * 0.9).min(4.) * k;
+            sum += (u.asleep || u.wet) as i32 as f32 * bite * 1.1 + u.pinned as i32 as f32 * if u.reach > 1 { 0.3 } else { bite * 0.4 };
+            // What friends will make of it.
+            let on = |x: bool| x as i32 as f32;
+            let more = u.marked as f32 * 3.5 + u.hexed as f32 * 2. + on(u.asleep || u.pinned) * doubles * 4. + on(u.burning) * (burns * 3. + jumps * 1.5) + on(u.poison > 0) * bleeds * 2.;
+            sum += (more * 0.6).min(hp * 0.7) * k + on(u.weak) * 1.5;
         } else if u.away && u.role == Role::Plain {
             sum -= 6.;
         }
     }
     if f.over == Some(true) { sum += 10. }
+    if f.more { sum += 5. }
     sum
 }
 impl Bot {
-    /// What it does with this turn.
-    pub fn order(&self, f: &Fight, dice: &mut Dice) -> Act {
-        let Next::You(id) = f.next() else { return Act::Wait };
+    /// Everything this one could do now, few hexes for each target: the safest.
+    fn acts(&self, f: &Fight, id: u32) -> Vec<Act> {
         let map = f.reach(id);
         let u = *f.find(id).unwrap();
         let i = f.units.iter().position(|o| o.id == id).unwrap();
-        let spots: Vec<Hex> = Hex::all().filter(|h| map[h.idx()].is_some()).collect();
-        let foes: Vec<&Figure> = f.units.iter().filter(|o| o.up && !o.man()).collect();
-        let bites = |h: Hex| foes.iter().filter(|o| !o.asleep && o.runs.is_none() && o.at.dist(h) <= if o.pinned { 0 } else { o.steps } + o.reach).count();
-        let safe = |h: &Hex| (map[h.idx()].unwrap().0, bites(*h), map[h.idx()].unwrap().1, *h);
+        let mut spots: Vec<Hex> = Hex::all().filter(|h| map[h.idx()].is_some()).collect();
         let mut all: Vec<Act> = spots.iter().map(|&h| Act::Do(h, None)).collect();
-        for slot in 0..4 {
-            if f.again { break }
-            let Some(s) = u.person().map(|p| p.skills[slot]) else { continue };
-            for at in Hex::all() {
-                let mut from: Vec<Hex> = spots.iter().copied().filter(|&h| f.can(i, slot, h, if s.aim() == Aim::Me { h } else { at })).collect();
-                from.sort_by_key(safe);
-                if s.aim() == Aim::Me {
-                    // Once, not for every hex.
-                    if at != u.at { continue }
-                    all.extend(from.into_iter().map(|h| Act::Do(h, Some((slot, h)))));
-                } else {
-                    from.truncate(if s.reach().1 <= 1 { 6 } else { 5 });
-                    all.extend(from.into_iter().map(|h| Act::Do(h, Some((slot, at)))));
-                }
+        if f.again { return all }
+        let bites = |h: Hex| f.units.iter().filter(|o| o.up && !o.man() && !o.asleep && !o.wet && o.runs.is_none() && o.at.dist(h) <= if o.pinned { 0 } else { o.steps } + o.reach).count();
+        spots.sort_by_cached_key(|&h| (map[h.idx()].unwrap().0, bites(h), map[h.idx()].unwrap().1, h));
+        let skills = u.person().unwrap().skills;
+        for (slot, s) in skills.into_iter().enumerate() {
+            let far = |s: Skill| s.reach().1 >= 3 && s.reach().1 > 0;
+            if match self.style { Style::Mixed => false, Style::First => slot > 0, Style::Far => if skills.iter().any(|&s| far(s)) { !far(s) } else { slot > 0 } } { continue }
+            if s.aim() == Aim::Me { all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, h)).map(|&h| Act::Do(h, Some((slot, h))))); continue }
+            for at in Hex::all().filter(|&h| s.aim() == Aim::Line || f.on(h).is_some()) {
+                all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, at)).take(if s.reach().1 <= 1 { 6 } else { 5 }).map(|&h| Act::Do(h, Some((slot, at)))));
             }
         }
-        let mut tried: Vec<(f32, Act)> = all.into_iter().filter_map(|a| f.guess(a).map(|(x, y)| ((worth(&x, false) + worth(&y, false)) * 0.5, a))).collect();
-        tried.sort_by(|a, b| b.0.total_cmp(&a.0));
-        tried.truncate(14);
-        for t in &mut tried {
-            if let Some((x, y)) = f.guess(t.1) { t.0 = (worth(&x, true) + worth(&y, true)) * 0.5 }
+        all
+    }
+    /// The best things to do now, the best first, and how good each looks.
+    pub fn plans(&self, f: &Fight) -> Vec<(f32, Act)> {
+        let Next::You(id) = f.next() else { return vec![] };
+        let sort = |all: &mut Vec<(f32, Act)>| all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut all: Vec<(f32, Act)> = self.acts(f, id).into_iter().filter_map(|a| Some((worth(&f.after(a, 1)?, false), a))).collect();
+        sort(&mut all);
+        all.truncate(14);
+        for t in &mut all { t.0 = (0..2).filter_map(|k| f.after(t.1, k * 3)).map(|g| worth(&g, true)).sum::<f32>() * 0.5 }
+        sort(&mut all);
+        if self.ahead && let Some(next) = f.queue[1..].iter().find(|s| f.find(s.id).is_some_and(|u| u.man() && u.up && !u.asleep && !u.wet && !u.broken)).map(|s| s.id) {
+            all.truncate(6);
+            for t in &mut all {
+                let Some(mut g) = f.after(t.1, 1) else { continue };
+                g.queue.retain(|s| s.id != next);
+                g.queue.insert(0, Slot { id: next, second: false });
+                if g.over.is_some() || g.next() != Next::You(next) { t.0 += worth(&g, true); continue }
+                let mut then: Vec<(f32, Act)> = self.acts(&g, next).into_iter().filter_map(|a| Some((worth(&g.after(a, 1)?, false), a))).collect();
+                sort(&mut then);
+                t.0 += then.iter().take(4).filter_map(|x| g.after(x.1, 1)).map(|h| worth(&h, true)).fold(f32::MIN, f32::max);
+            }
+            sort(&mut all);
         }
-        tried.sort_by(|a, b| b.0.total_cmp(&a.0));
+        all
+    }
+    /// What it does with this turn.
+    pub fn order(&self, f: &Fight, dice: &mut Dice) -> Act {
+        let all = self.plans(f);
         let k = if (dice.pick(100) as i32) < self.slips { 1 + dice.pick(6) } else { 0 };
-        tried.get(k.min(tried.len().saturating_sub(1))).map_or(Act::Do(u.at, None), |t| t.1)
+        all.get(k.min(all.len().saturating_sub(1))).map_or(Act::Wait, |t| t.1)
     }
     /// How much a part is worth on somebody.
     pub fn likes(p: &Person, part: Part) -> f32 {
@@ -155,4 +187,8 @@ impl Bot {
     }
 }
 /// What each part has been worth on an archer, a warden and a witch, in the order of `Part::number`. Measured by `meter`.
-pub const PARTS: [[f32; 36]; 3] = [[1.; 36]; 3];
+pub const PARTS: [[f32; 36]; 3] = [
+    [3.3, 4.5, 2.2, 3.0, 1.5, 2.7, 3.9, 2.1, 1.2, 6.9, 4.5, 4.3, 3.5, 1.1, 3.0, 2.3, 3.6, 2.6, 3.5, 3.2, 1.9, 2.5, 3.2, 1.9, 3.4, 1.4, 6.0, 2.7, 1.2, 1.2, 4.0, 1.9, 4.0, 1.6, -0.8, 6.5],
+    [4.0, 3.7, 5.0, 4.5, 2.0, 2.9, 5.1, 4.5, 1.1, 7.0, 3.6, 3.6, 6.2, 0.5, 4.3, 5.2, 4.2, 2.5, 2.7, 2.9, 2.2, 2.3, 2.1, 3.0, 1.2, 2.2, 7.0, 1.6, 2.5, 1.6, 4.1, 0.9, 7.5, 0.2, 0.6, 6.8],
+    [4.8, 3.7, 0.2, 1.7, 1.9, 3.0, 3.5, 4.2, 1.5, 3.8, 4.8, 3.5, 5.5, 3.1, 3.7, 2.5, 2.4, 2.9, 3.5, 1.9, 3.3, 1.6, 3.5, 0.9, 3.2, 2.2, 6.3, 1.9, 0.8, 3.3, 1.9, 1.2, 1.6, -0.1, -0.5, 4.7],
+];

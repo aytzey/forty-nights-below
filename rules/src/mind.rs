@@ -30,7 +30,7 @@ impl Fight {
                     Body::Toad => d - pals(m) * 12,
                     Body::Newt => pals(m) * 12,
                 };
-                wish - load[m] * 25 - 15 * (x.edge() && b.body != Body::Fox) as i32 - 100 * (u.shunned == Some(x.id)) as i32
+                wish - load[m] * 25 - 15 * (x.edge() && b.body != Body::Fox) as i32
             };
             let Some(&best) = men.iter().max_by_key(|&&m| (much(m), std::cmp::Reverse(m))) else { return };
             load[best] += 1;
@@ -47,16 +47,16 @@ impl Fight {
     fn fits(&self, i: usize, trick: Option<Trick>, from: Hex, t: usize) -> bool {
         let (u, at) = (&self.units[i], self.units[t].at);
         let d = from.dist(at);
-        if !self.board.sees(from, at) && trick != Some(Trick::Pounce) { return false }
-        match trick {
+        let near = match trick {
             None => (1..=u.reach).contains(&d),
             Some(Trick::Pounce) => !u.pinned && from == u.at && (2..=u.steps + 1).contains(&d) && self.lands(i, at).is_some(),
             Some(Trick::Quake) => d == 1,
-            Some(Trick::Dust) => d <= 3 && !self.units[t].asleep,
+            Some(Trick::Dust) => d <= 3 && !self.units[t].asleep && !self.units[t].wet,
             Some(Trick::Charge) => d == 1 && u.at.ray(at).is_some() && u.at.ray(at) == from.ray(at) && u.at.dist(from) >= 2,
             Some(Trick::Tongue) => (2..=4).contains(&d),
             Some(Trick::Blaze) => d <= 3 && from.ray(at).is_some(),
-        }
+        };
+        near && (trick == Some(Trick::Pounce) || self.board.sees(from, at))
     }
     fn lands(&self, i: usize, at: Hex) -> Option<Hex> {
         let u = &self.units[i];
@@ -81,10 +81,10 @@ impl Fight {
             // What it wants comes before everything else, so that its sign is true.
             let mut base = if u.want == Some(v.id) { 100. } else { 0. };
             if v.edge() { base += if u.beast().is_some_and(|b| b.body == Body::Fox) { 3. } else { -2. } } else if v.hp as f32 <= avg { base += 2. }
+            let pals = self.units.iter().filter(|o| o.up && o.id != u.id && !o.man() && o.at.dist(v.at) == 1).count() as f32;
             for h in Hex::all() {
                 let Some((harm, steps, _)) = map[h.idx()].filter(|x| x.0 < u.hp.max(1)) else { continue };
                 let cost = base - harm as f32 * 0.8 - 0.05 * steps as f32 + if u.reach > 1 { 0.35 * h.dist(v.at) as f32 } else { 0. };
-                let pals = self.units.iter().filter(|o| o.up && o.id != u.id && !o.man() && o.at.dist(v.at) == 1).count() as f32;
                 for t2 in [None].into_iter().chain(trick.map(Some)) {
                     if !self.fits(i, t2, h, t) { continue }
                     let more = match t2 {
@@ -109,7 +109,7 @@ impl Fight {
         let u = self.units[i];
         // The Elder of the first room bites until it goes.
         let goes = u.runs.is_some_and(|since| u.role == Role::Plain || self.round > since || !self.queue.iter().any(|s| s.id == id));
-        if goes || u.asleep { return None }
+        if goes || u.asleep || u.wet { return None }
         let p = self.plan(i)?;
         let trick = if p.trick { self.tricks(i) } else { None };
         let twice = if u.wild(Wild::Glass) { 2 } else { 1 } * if u.wild(Wild::TwoHeaded) && !p.trick { 2 } else { 1 };
@@ -122,7 +122,7 @@ impl Fight {
             Some(Trick::Tongue) => u.hi,
             Some(Trick::Blaze) => 3,
         };
-        Some(Intent { on: self.units[p.on].id, deed: trick.map_or(Deed::Bite, Deed::Trick), from: p.to, most: most * twice })
+        Some(Intent { on: self.units[p.on].id, deed: trick.map_or(Deed::Bite, Deed::Trick), from: p.to, most: if most > 0 && u.weak { (most - 2).max(1) } else { most } * twice })
     }
     /// A beast's whole turn.
     pub(crate) fn beast(&mut self, i: usize) {
@@ -143,17 +143,17 @@ impl Fight {
             match t {
                 Trick::Pounce => {
                     let Some(h) = self.lands(i, at) else { return };
-                    if self.leap(i, h) { self.strike(i, p.on, lo + 1, hi + 1, Way::Blow) }
+                    if self.leap(i, h) { let hit = self.strike(i, p.on, lo + 1, hi + 1, Way::Blow); self.knock(i, hit, 0) }
                 }
                 Trick::Quake => {
                     let all: Vec<usize> = self.side(!u.man()).into_iter().filter(|&o| self.units[o].at.dist(p.to) == 1).collect();
-                    for &o in &all { self.strike(i, o, lo - 1, hi - 1, Way::Blow) }
-                    self.knock(i, &all, 1);
+                    let hit: Vec<usize> = all.into_iter().filter_map(|o| self.strike(i, o, lo - 1, hi - 1, Way::Blow)).collect();
+                    self.knock(i, hit, 1);
                 }
                 Trick::Dust => self.sleep(p.on),
                 Trick::Charge => {
-                    self.strike(i, p.on, lo + 2, hi + 2, Way::Blow);
-                    self.knock(i, &[p.on], 1);
+                    let hit = self.strike(i, p.on, lo + 2, hi + 2, Way::Blow);
+                    self.knock(i, hit, 1);
                 }
                 Trick::Tongue => {
                     self.pull(p.on, p.to, 3, i);
@@ -171,19 +171,17 @@ impl Fight {
             return;
         }
         self.ev.push(Event::Cast(u.id, Deed::Bite, at));
-        let mut struck = vec![p.on];
-        self.strike(i, p.on, lo, hi, u.way);
+        let mut struck: Vec<usize> = self.strike(i, p.on, lo, hi, u.way).into_iter().collect();
         if u.wild(Wild::TwoHeaded) && self.units[i].up {
             // The other head takes somebody else if it can.
             let here = self.units[i].at;
             let next = self.side(!u.man()).into_iter().filter(|&o| self.fits(i, None, here, o)).max_by_key(|&o| (o != p.on, -self.units[o].hp));
             if let Some(o) = next {
                 self.ev.push(Event::Cast(u.id, Deed::Bite, self.units[o].at));
-                self.strike(i, o, lo, hi, u.way);
-                if o != p.on { struck.push(o) }
+                if let Some(o) = self.strike(i, o, lo, hi, u.way).filter(|o| !struck.contains(o)) { struck.push(o) }
             }
         }
-        self.knock(i, &struck, 0);
+        self.knock(i, struck, 0);
     }
     /// Nobody can be reached: the shortest way to the one it wants.
     fn close_in(&mut self, i: usize) {

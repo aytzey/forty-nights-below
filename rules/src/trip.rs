@@ -13,6 +13,8 @@ pub const OIL: i32 = 3;
 pub const SLEEP: i32 = 8;
 pub const FIRE: i32 = 5;
 
+/// Parts that somebody new wears already, at most: one for every expedition before.
+pub const NEW: usize = 3;
 /// Something strange. What it does depends on who touches it, and is written on them before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Thing {
@@ -72,6 +74,18 @@ pub enum Room {
     Strange(Thing),
     /// Somebody else's bag: three parts to choose from.
     Chest,
+}
+/// What this part would work together with if this one wore it: skills and parts of theirs, and what friends do to beasts.
+pub fn goes<'a>(people: impl IntoIterator<Item = &'a Person>, who: &Person, part: Part) -> Vec<(u32, Perk)> {
+    let mut all = vec![];
+    for p in people.into_iter().filter(|p| !p.dead) {
+        let fits = |t: Tie| p.id == who.id || t.shared();
+        for s in p.skills { if part.wants().is_some_and(|t| fits(t) && s.makes().contains(&t)) { all.push((p.id, Perk::Skill(s))) } }
+        for q in p.worn().filter(|q| q.1 != part.1 || p.id != who.id) {
+            if part.wants().is_some_and(|t| fits(t) && q.makes() == Some(t)) || part.makes().is_some_and(|t| fits(t) && q.wants() == Some(t)) { all.push((p.id, Perk::Part(q))) }
+        }
+    }
+    all
 }
 /// One thing for everybody at the camp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +193,11 @@ impl Run {
         let boar = herd.iter().position(|b| b.body == Body::Boar && b.age > 0).unwrap();
         (herd[boar].wild, herd[boar].age, herd[boar].elder) = (Some(Wild::TwoHeaded), 2, true);
         let elder = herd[boar].id;
+        // And two of its wood: an old one that never runs, so that it has to change before your eyes, and a golden one that runs at the first scratch.
+        let of = |b: Body, grown: bool| herd.iter().position(|o| o.body == b && (o.age > 0) == grown).unwrap();
+        let (old, gold) = (of(Body::Shell, true), of(Body::Fox, true));
+        (herd[old].wild, herd[old].age) = (None, OLD);
+        herd[gold].wild = Some(Wild::Golden);
         let mut run = Self {
             dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
             kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], gone: vec![], next, folk: FOLK, shape: SHAPES,
@@ -203,6 +222,10 @@ impl Run {
             let mut p = Person::new(self.folk, name, c, look, &mut self.dice);
             // Three people, three natures and no quirk twice.
             while self.people.iter().any(|o| o.nature == p.nature || o.good == p.good || o.flaw == p.flaw) { p = Person::new(self.folk, name, c, look, &mut self.dice) }
+            // Whoever comes later has met the wood already.
+            let mut places = PLACES.to_vec();
+            self.dice.shuffle(&mut places);
+            for &q in places.iter().take((self.trip as usize - 1).min(NEW)) { p.parts[q as usize] = Some(BODIES[self.dice.pick(6)]) }
             self.people.push(p);
         }
         self.people.sort_by_key(|p| p.class);
@@ -214,22 +237,24 @@ impl Run {
     pub fn pack(&self, r: &Room) -> Vec<Beast> {
         if let Room::Beasts(all) = r { all.iter().filter_map(|&id| self.beast(id)).copied().collect() } else { vec![] }
     }
-    /// How large a pack is: one more from the third expedition on.
-    fn size(&self) -> usize {
-        3 + (self.trip > 2) as usize
+    /// How large a pack is, before the camp and after it. One more once an Elder has fallen: the wood answers whoever wins, not whoever loses.
+    fn size(&self, late: bool) -> usize {
+        3 + (self.elders > 0) as usize + late as usize
     }
-    /// How many the wood feeds.
+    /// How many the wood feeds: enough for all the rooms ahead.
     fn room(&self, late: bool) -> usize {
-        12 + if late { 2 } else { 0 } + (self.trip as usize - 1).min(4)
+        if late { 3 * self.size(true) + self.size(false) } else { 4 * self.size(false) }
     }
     /// The first half of the way: the Elder's room, then two doors twice.
     fn lay(&mut self) {
-        let n = self.size();
+        let n = self.size(false);
         let others: Vec<Beast> = self.herd.iter().filter(|b| b.id != self.elder).copied().collect();
         let mut lead: Vec<u32> = others.iter().filter(|b| b.away > 0).map(|b| b.id).collect();
         lead.truncate(3);
         // The ones that stand with the Elder are not the ones you know, those have packs of their own.
-        let mut packs = deal(&others, &[&[u32::MAX], &lead[..]].concat(), &[n - 1, n, n, n], &mut self.dice);
+        let old = others.iter().find(|b| self.trip == 1 && b.stage() == 2).map_or(u32::MAX, |b| b.id);
+        if self.trip == 1 { lead = others.iter().filter(|b| b.wild == Some(Wild::Golden)).map(|b| b.id).take(1).collect() }
+        let mut packs = deal(&others, &[&[old], &lead[..]].concat(), &[n - 1, n, n, n], &mut self.dice);
         packs[0].insert(0, self.elder);
         let mut packs = packs.into_iter().map(Room::Beasts);
         let odd = self.odd(&[]);
@@ -239,10 +264,10 @@ impl Run {
     }
     /// The second half, after the wood had its night: those who got away stand in front, the Elder at the end.
     fn lay_on(&mut self, dusk: &Dusk) {
-        let n = self.size();
+        let n = self.size(true);
         let others: Vec<Beast> = self.herd.iter().filter(|b| b.id != self.elder).copied().collect();
         let lead: Vec<u32> = dusk.grown.iter().map(|g| g.1.id).filter(|&id| id != self.elder).take(4).collect();
-        let packs = deal(&others, &lead, &[n, n, n + 1, 2 + (self.trip > 2) as usize], &mut self.dice);
+        let packs = deal(&others, &lead, &[n, n, n, n - 2], &mut self.dice);
         let [a, b, c, mut last]: [Vec<u32>; 4] = packs.try_into().unwrap();
         last.insert(0, self.elder);
         let odd = self.odd(&self.rooms[1].clone());
@@ -294,8 +319,8 @@ impl Run {
             Room::Chest => {
                 let mut all: Vec<Part> = Part::all().collect();
                 self.dice.shuffle(&mut all);
-                all.truncate(3);
-                self.stage = Stage::Spoils { parts: all, take: 1, away: vec![] };
+                all.truncate(3 + self.dark() as usize);
+                self.stage = Stage::Spoils { parts: all, take: 1 + self.dark() as usize, away: vec![] };
             }
         }
         vec![]
@@ -382,7 +407,8 @@ impl Run {
         }
         all.truncate(5);
         let greedy = clean && self.alive().any(|p| p.nature == Nature::Greedy);
-        let take = (1 + clean as usize + greedy as usize).min(all.len());
+        // Nobody counts in the dark.
+        let take = (1 + clean as usize + greedy as usize + f.dark as usize).min(all.len());
         self.stage = Stage::Spoils { parts: all, take, away };
     }
     /// Sews part `i` of those on the ground onto somebody. What was there before is gone.
@@ -464,9 +490,21 @@ impl Run {
     /// To the next layer.
     fn on(&mut self) {
         self.layer += 1;
+        if self.layer == LAYERS - 1 { self.follow() }
         self.stage = if self.layer == CAMP { Stage::Camp } else if self.layer >= LAYERS { self.wins() } else { Stage::Path };
     }
+    /// Whoever got away on this expedition and wasn't met again stands with the Elder at the end, in the place of a stranger.
+    fn follow(&mut self) {
+        let met: Vec<u32> = (CAMP + 1..self.layer).filter_map(|k| self.rooms[k].get(self.taken[k])).flat_map(|r| self.pack(r)).map(|b| b.id).collect();
+        let back: Vec<u32> = self.gone.iter().copied().filter(|&id| self.beast(id).is_some() && !met.contains(&id)).collect();
+        let Some(Room::Beasts(all)) = self.rooms[self.layer].first_mut() else { return };
+        for id in back.into_iter().filter(|id| !all.contains(id)).collect::<Vec<_>>() {
+            if let Some(k) = all.iter().rposition(|o| *o != self.elder && !self.gone.contains(o)) { all[k] = id }
+        }
+    }
     fn wins(&mut self) -> Stage {
+        // It can outlast you.
+        if self.beast(self.elder).is_some() { return Stage::End(Fate::Back) }
         self.elders += 1;
         Stage::End(Fate::Won)
     }
