@@ -194,7 +194,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
         None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "Then the Edge" } else { "Perhaps the Edge" }.into())),
         None => if let Some(what) = card::half(u) {
             let half = |n: i32| (u.hp - n) * 2 <= u.max || what == "Runs";
-            if half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, "Perhaps to half".into())) }
+            if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, "Perhaps to half".into())) }
         },
     }
     if aim && !sure && q.sight.critical > 0 { lines.push((15., MILK, format!("{}% for double", q.sight.critical))) }
