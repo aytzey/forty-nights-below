@@ -1,7 +1,7 @@
 //! Film strips for whoever works on the figures: NIGHTS_FILM="8; fox-2 idle; fox-2 4 5; lal 0 1" lays moments side by side.
 //! The first number says how many to a row. Two poses show the way from one to the other; idle, walk, fight and bust speak for themselves; all is every pose.
 //! What somebody wears follows a plus: lal-b+f.mb.. has a fox's head, a moth's back and a boar's arm; boar-2+w0g5s1e is two-headed, has the last gift,
-//! was hurt by the second way and leads the wood. `left` at the end turns them round.
+//! was hurt by the second way and leads the wood. Several names in a row stand side by side. `left` at the end turns them round.
 use crate::{dress::*, kit::*, paint::*};
 use nights_rules::*;
 
@@ -34,9 +34,13 @@ pub fn roll(art: &mut Art, script: &str, hands: &Input) -> Sheet {
     let wide = 1600. / n as f32;
     let h = wide * 0.86;
     for (j, row) in rows.enumerate() {
-        let w: Vec<&str> = row.split_whitespace().collect();
+        let mut w: Vec<&str> = row.split_whitespace().collect();
+        // Several of them stand side by side.
+        let many: Vec<&str> = w.iter().copied().take_while(|v| v.contains('+')).collect();
+        w.drain(1..many.len().max(1));
         let y = (j + 1) as f32 * h * 0.98;
-        for i in 0..n {
+        for i in 0..if many.len() > 1 { many.len() } else { n } {
+            if many.len() > 1 { w[0] = many[i] }
             let k = i as f32 / (n - 1) as f32;
             let kind = whom(w[0]);
             let (sheet, tall) = kind.as_ref().map_or((format!("units/{}", w[0]), 1.), |k| { let (s, h) = wear(k, p.art); (s, h / if matches!(k, Kind::Person(_)) { 208. } else { 232. }) });

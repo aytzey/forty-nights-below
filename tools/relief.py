@@ -13,7 +13,7 @@ LAND = re.compile(r"kit/\w+-(plate|front)|fields/")
 
 def poses(name, w, h):
     """The same cuts as `cut` in src/paint.rs, but only sheets have more than one square."""
-    if name in ("units/lal", "units/boran", "units/saye"):
+    if name.startswith(("units/lal", "units/boran", "units/saye")):
         return round(w / h / (560 / 512))
     if name.startswith("units/"):
         return round(w / h / (1 if name == "units/hart" else 1.25))

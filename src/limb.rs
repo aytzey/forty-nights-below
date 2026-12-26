@@ -310,7 +310,7 @@ impl Rig {
     pub fn of_head(&self, c: &[u8; 10]) -> f32 {
         let head = if self.kind == Kind::Hero { [0.; 4] } else { [0., 0.45, 1., 1.] };
         let share = (0..4).map(|i| head.get(c[2 + i] as usize).unwrap_or(&0.) * c[6 + i] as f32 / 255.).sum::<f32>();
-        ((share - 0.3) / 0.25).clamp(0., 1.)
+        ((share - 0.45) / 0.2).clamp(0., 1.)
     }
     pub fn skin(&self, frame: u32) -> &Skin {
         &self.frames[frame as usize].skin

@@ -297,7 +297,7 @@ impl Default for Puppet {
 /// Poses on a sheet, cell width over height, and where the feet stand in the cell.
 fn cut(sheet: &str) -> (f32, f32, f32) {
     match sheet {
-        "units/lal" | "units/boran" | "units/saye" => (9., 560. / 512., 0.961),
+        s if ["units/lal", "units/boran", "units/saye"].iter().any(|n| s.starts_with(n)) => (12., 560. / 512., 0.961),
         "units/hart" => (7., 1., 0.98),
         // Trees, tufts and flames bend in the wind like everybody else.
         "props/flame" => (1., 116. / 50., 0.96),
@@ -817,10 +817,20 @@ impl<'a> Canvas<'a> {
         let Some((first, base)) = pieces.get(from).map(|p| (p.first, p.corner)) else { return };
         let (all, old) = (faces.split_off(first as usize), corners.split_off(base as usize));
         let (mut cut, mut was): (Vec<Corner>, Vec<Corner>) = default();
+        // Where a corner went that lies inside.
+        let mut kept = vec![u32::MAX; old.len()];
         for p in &mut pieces[from..] {
             let own = &all[(p.first - first) as usize..][..p.count as usize];
             (p.first, p.corner) = (faces.len() as u32, corners.len() as u32);
             for f in own.chunks_exact(3) {
+                if f.iter().all(|&i| (0..4).all(|side| out(&old[(i - base) as usize], side) <= 0.)) {
+                    for &i in f {
+                        let to = &mut kept[(i - base) as usize];
+                        if *to == u32::MAX { *to = corners.len() as u32; corners.push(old[(i - base) as usize]) }
+                        faces.push(*to);
+                    }
+                    continue;
+                }
                 cut.clear();
                 cut.extend(f.iter().map(|&i| old[(i - base) as usize]));
                 for side in 0..4 { clip(&mut cut, &mut was, |c| out(c, side)) }
@@ -859,6 +869,11 @@ impl<'a> Canvas<'a> {
     pub fn paper(&mut self, x: f32, y: f32, w: f32, h: f32, flip: bool, a: f32) {
         let image = self.art.get("ui/bubble");
         self.paint(image, if flip { MIRRORED } else { WHOLE }, x, y, w, h, 0., [1., 1., 1., a]);
+    }
+    /// A window in the next bodies around `at`, a place for `place`.
+    pub fn pierce(&mut self, at: Vec2, r: f32) {
+        let hole = (self.place(at.x, at.y), Vec2::splat(r * self.size(at.y)), 0.);
+        self.holes.push(hole);
     }
     pub fn puppet(&mut self, p: &Puppet) {
         if p.fade <= 0. {
