@@ -12,7 +12,7 @@ You are one hunter in one winter: twenty hunts in forty nights, to bring Mina ho
 
 | killed by | child has | can't be hurt by | hurt double by | what it does | worn on a skill | worn as a coat |
 | --- | --- | --- | --- | --- | --- | --- |
-| Shot | Swift | Shot | Strike | Fast, and its blow follows you | Costs 1 AP less, once a turn | Your first 2 steps each turn are free |
+| Shot | Swift | Shot | Strike | Fast, and its blow follows you | Costs a flame less, once a turn | Your first 2 steps each turn are free |
 | Strike | Tusks | Strike | Fire | Its blow throws you 1 hex | 1 more damage | Whoever hits you takes 3 first. The dead don't hit |
 | Slam | Shell | Slam | Kin | Can't be pushed or slammed. 2 more HP | Blocks 3 | Nothing moves you, and the first blow each turn hurts 2 less |
 | Fire | Ember | Fire | Slam | Its blow sets the ground on fire | Sets the ground on fire | Fire can't hurt you, and your steps leave it behind |
@@ -34,13 +34,13 @@ Every trait but venom has one way that hurts it double, and that makes one wheel
 You may fall twice. The third time ends the winter. Whoever brought you down is old at once. Nobody else grows older that night, so that one fall doesn't bring the next.
 
 - **Ages.** Born: base HP. Grown after 1 night: 2 more HP, 1 more bite, 1 more step, and the skill of its body. Old after 3: 4 more HP, 2 more bite, a wider reach.
-- **The wood** feeds 3 beasts at first, 6 at the first Elder, 12 at the second and 16 at the end. It grows harder by more beasts, not by more HP. At most 7 stand against you, and at the end of turn 3 the rest step out. One kind can be two thirds of the wood and no more. After that new ones come over the ridge, and they carry the answer too.
+- **The wood** feeds 3 beasts at first, 6 at the first Elder, 12 at the second and 16 at the end. It grows harder by more beasts, not by more HP. At most 7 stand against you, and at the end of turn 3 the rest step out. One kind can be two thirds of the wood and no more. A child has a mother among those who live. When there is none, the dead one's own cub takes its place, and when its kind has its share somebody new comes over the ridge. All of them carry the answer.
 - **Elders.** The one that has lived longest. What you do most can't hurt it. Nothing stuns it either, or it would never get to do anything. Its HP: 13, 27 and 41, and more when the oldest of the wood has lived longer than 3 nights. When half its blood is gone it does one great thing of its body, marked a turn ahead (`elder.rs`). Until then it can't fall.
 - **The White Hart** has nothing of its own. All it has it has from you: the two ways you used most can't hurt it. 89 HP, a night of ten turns, and its great deed comes every other turn, with one safe place: right beside it.
 
 ## A turn
 
-You have 3 AP and a step costs 1. A kill gives 1 AP back. Red hexes are hit at the end of the turn, whoever stands there. That is the heart of it: step aside, and they hit each other. Then the pack moves and marks again. Nothing is random, so the forecast is exact.
+You have 3 flames (AP) and a step costs 1. A kill gives 1 back. Red hexes are hit at the end of the turn, whoever stands there. That is the heart of it: step aside, and they hit each other. Then the pack moves and marks again. Nothing is random, so the forecast is exact.
 
 Whoever is pushed into rock or a body takes 2, and so does the body. Thorns, fire, deep water: 2. Water and stunning take away a blow. A pit takes the beast. On ice it slides on. After turn 8 the dark takes 2 every turn. When nobody is left standing, what you came for is yours.
 
@@ -80,7 +80,7 @@ Lal has 11 HP, Boran 30, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Ev
 | Moonfire | Saye | 2 | no | 4 | 2 | Fire | Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too. |
 | Switch | Saye | 1 | no | 3 | none |  | Trade places with a beast. It lands with a slam. |
 | Pounce | Ember fox | 2 | 2 | 4 | 3 | Strike | Leap over a beast and strike it. |
-| Quake | Shellback | 2 | 3 | 2 | 2 | Strike | Hits and pushes everyone within 2 hexes. |
+| Quake | Shellback | 2 | 3 | 2 | 2 | Strike | Hits and pushes everyone around you. |
 | Dust | Moonmoth | 1 | 3 | 4 | none |  | Stuns a beast: it loses its blow. |
 | Charge | Thornboar | 2 | 2 | 5 | 3 | Strike | Rush a straight line and push 2 hexes. |
 | Tongue | Mire toad | 1 | 2 | 5 | 3 | Strike | Drag a beast to your side. It loses its blow. |
@@ -107,7 +107,7 @@ Lal has 11 HP, Boran 30, Saye 15. Level n costs 5 + 5n XP and gives 1 max HP. Ev
 | Silver Thread | Once a hunt, whatever kills you heals you. | 2 less max HP. |
 | Star Mirror | Your skills do double damage. | Half your max HP. |
 | Hunting Horn | Two beasts walk with you. Sending them is free. | The others bring you nothing. |
-| Moon Dial | 1 more AP every turn. | The dark comes a turn sooner. |
+| Moon Dial | One more flame every turn. | The dark comes a turn sooner. |
 
 ## Home
 

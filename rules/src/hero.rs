@@ -110,7 +110,7 @@ impl Relic {
             ("Once a hunt, whatever kills you heals you.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
             ("Two beasts walk with you. Sending them is free.", "The others bring you nothing."),
-            ("1 more AP every turn.", "The dark comes a turn sooner."),
+            ("One more flame every turn.", "The dark comes a turn sooner."),
         ][self as usize]
     }
 }
@@ -167,7 +167,7 @@ impl Skill {
             "Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too.",
             "Trade places with a beast. It lands with a slam.",
             "Leap over a beast and strike it.",
-            "Hits and pushes everyone within 2 hexes.",
+            "Hits and pushes everyone around you.",
             "Stuns a beast: it loses its blow.",
             "Rush a straight line and push 2 hexes.",
             "Drag a beast to your side. It loses its blow.",

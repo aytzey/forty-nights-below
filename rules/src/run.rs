@@ -15,7 +15,7 @@ pub const FALLS: i32 = 3;
 /// How many the wood feeds, hunt by hunt.
 const ROOM: [usize; HUNTS as usize] = [3, 4, 5, 6, 6, 10, 11, 11, 12, 12, 13, 14, 14, 15, 15, 15, 16, 16, 16, 16];
 /// After these hunts you find a page of Mina's diary.
-const PAGE_HUNTS: [i32; 8] = [2, 4, 7, 9, 12, 14, 17, 19];
+pub(crate) const PAGE_HUNTS: [i32; 8] = [2, 4, 7, 9, 12, 14, 17, 19];
 
 pub fn room(hunt: i32) -> usize {
     ROOM[(hunt.clamp(1, HUNTS) - 1) as usize]

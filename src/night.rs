@@ -16,13 +16,13 @@ pub enum Beat<'a> {
     Pack,
 }
 /// Seconds a moment takes, and all of them together. A long list is told faster.
-const LONG: f32 = 3.5;
+pub const LONG: f32 = 3.5;
 const ALL: f32 = 10.;
 /// When the dead turn to light, when it arrives, when the children stand, when they show what they know.
 const FLY: f32 = 0.75;
 const IN: f32 = 1.2;
 const STAND: f32 = 1.8;
-const SHOW: f32 = 1.9;
+pub const SHOW: f32 = 1.9;
 /// When whoever lived turns into somebody bigger, and when all of them come a step closer.
 const BLOOM: f32 = 1.2;
 const CLOSER: f32 = 2.6;
@@ -44,7 +44,7 @@ pub fn beats(d: &Dusk) -> Vec<Beat<'_>> {
     all
 }
 fn changes((was, now): &(Hunter, Hunter)) -> bool { was.stage() != now.stage() }
-fn long(moments: usize) -> f32 { (ALL / (moments.max(2) - 1) as f32).min(LONG) }
+pub fn long(moments: usize) -> f32 { (ALL / (moments.max(2) - 1) as f32).min(LONG) }
 /// Where a click leads: to the next moment, or home.
 pub fn next(d: &Dusk, t: f32) -> Option<f32> {
     let n = beats(d).len();
@@ -62,12 +62,16 @@ pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
             Beat::Fell => vec![(0.4, ("plunge", 0.6, 0.8)), (BLOOM - 0.9, ("evolve", 0.9, 0.7)), (BLOOM + 0.8, ("thud", 0.8, 0.7))],
             Beat::Learn(w, born) => {
                 let cry = voice(&born[0].cub, Mood::Happy);
-                vec![
+                let mut due = vec![
                     (0.16, ([("swish", 0.7, 1.), ("sars", 0.6, 1.), ("slam", 0.7, 1.), ("burn", 0.6, 1.), ("bite", 0.7, 1.), ("slime", 0.6, 1.)][*w as usize])),
                     (FLY, ("ruh", 0.6, 1. + 0.06 * i as f32)), (IN - 0.35, ("evolve", 0.7, 1. + 0.06 * i as f32)),
                     (SHOW + 0.28, [("swish", 0.6, 1.3), ("thud", 0.8, 0.8), ("stone", 0.8, 0.9), ("blaze", 0.6, 1.1), ("wing", 0.7, 0.9), ("slime", 0.7, 0.9)][*w as usize]),
                     (SHOW + 0.85, (cry.0, 0.55, cry.1)),
-                ]
+                ];
+                // Its mother answers. And the music makes room for one who knows what its mother learned.
+                due.extend(born.iter().find_map(|b| b.mother.as_ref()).map(|m| voice(m, Mood::Call)).map(|c| (SHOW + 1.25, (c.0, 0.4, c.1 * 0.9))));
+                if born.iter().any(|b| b.cub.second.is_some()) { due.push((IN, ("born", 0.6, 1.))) }
+                due
             }
             Beat::Grow(them) => {
                 let cry = voice(&them[0].1, Mood::Call);

@@ -1364,6 +1364,8 @@ impl Show {
                             if let Some(a) = self.actor(who) { a.act(&[(0.2, Pose::Call), (0.45, Pose::Rest)]) }
                             return 0.4;
                         }
+                        // It is pleased with itself.
+                        self.call(id, Mood::Happy, 0.45, 1., 0.18);
                     }
                     Why::Born => {}
                 }
@@ -1396,6 +1398,7 @@ impl Show {
                 self.cue("swish", 0.25 + 0.3 * k, 0.6);
                 self.cue("leave", 0.25 + 0.3 * k, 1.);
                 self.call(id, Mood::Call, 0.25 + 0.35 * k, 1., 0.12);
+                if i + 1 == n { self.cue("sars", 0.5, 0.6) }
                 self.late_cue(0.26, "slam", 0.2 + 0.4 * k, 0.9 - 0.3 * k, 0.35 + 0.6 * k);
                 (0.8 / n as f32).min(0.24)
             }
@@ -1611,7 +1614,7 @@ impl Show {
                     Goal::Cage => "The young one is free",
                     Goal::Elder => "The Elder has fallen",
                     Goal::Hart => "The White Hart kneels",
-                }, "Hunt on, or go home whenever you like.", late)) }
+                }, "The way home is open. Stay, and there is more to win and to lose.", late)) }
                 self.cue("zafer", 0.5, 1.);
                 0.4
             }

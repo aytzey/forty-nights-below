@@ -675,7 +675,7 @@ impl Fight {
         }
         let cost = self.cost(slot);
         if cost > self.ap {
-            return Err("Not enough action points.");
+            return Err("Not enough flames.");
         }
         if !self.targets(slot).contains(&at) {
             return Err("Out of reach.");
@@ -1104,7 +1104,7 @@ impl Fight {
             return Err("It has had its go.");
         }
         if self.ap < self.call() {
-            return Err("Not enough action points.");
+            return Err("Not enough flames.");
         }
         let (map, near) = self.roam(&me);
         if !near.iter().any(|k| k.0 == to) {

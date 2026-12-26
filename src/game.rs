@@ -229,7 +229,7 @@ pub fn beast(f: &Fight, i: usize) -> Option<&Unit> {
     f.units.iter().filter(|u| u.friend).nth(i.checked_sub(BEAST)?)
 }
 /// What using place `i` of the bar on `h` means.
-fn deed(f: &Fight, i: usize, h: Hex) -> Act {
+pub fn deed(f: &Fight, i: usize, h: Hex) -> Act {
     if i >= TOOL { return Act::Tool(i - TOOL, h); }
     beast(f, i).map_or(Act::Use(i, h), |u| Act::Send(u.id(), h))
 }
@@ -252,8 +252,10 @@ pub struct Game {
     pub show: Option<Show>,
     pub aim: Option<usize>,
     pub omen: Omen,
-    /// Where Mina would step to.
-    pub clear: Option<Hex>,
+    /// What Mina would do here, as long as there is something to learn.
+    pub mina: notes::Plan,
+    /// Ending the turn would kill you, and you have been told: when. The next press does it.
+    pub warned: Option<f32>,
     /// The line of her notebook that is up, and since when.
     pub noted: (Option<u8>, f32),
     /// The hunt and the turn in which she last told you something.
@@ -265,7 +267,7 @@ pub struct Game {
     pub now: f32,
     /// 1 right after a change of scene, then down to 0.
     pub veil: f32,
-    pub refusal: Option<(&'static str, f32)>,
+    pub refusal: Option<(String, f32)>,
     pub sounds: Vec<&'static str>,
     /// Sounds of the board, each with its own loudness and speed.
     pub cues: Vec<crate::show::Cue>,
@@ -308,7 +310,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            early: None, place: Place::Village, pick: None, town: default(), way_out: Cmd::Heroes, petted: None, peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), clear: None, noted: (None, 0.), told: None, plan: None, t: 0., now: 0., veil: 1., refusal: None,
+            early: None, place: Place::Village, pick: None, town: default(), way_out: Cmd::Heroes, petted: None, peek: 0., left: false, pressed: None, unsaved: false, quit: false, lean: Vec2::ZERO, save, page: Page::Title, menu: None, show: None, aim: None, omen: default(), mina: default(), warned: None, noted: (None, 0.), told: None, plan: None, t: 0., now: 0., veil: 1., refusal: None,
             sounds: vec![], cues: vec![], hot: None, fresh: true, path,
         }
     }
@@ -341,8 +343,9 @@ impl Game {
     }
     fn foresee(&mut self) {
         self.omen = self.fight().map(Omen::read).unwrap_or_default();
-        self.plan = None;
-        self.clear = self.fight().filter(|_| [notes::Key::Step, notes::Key::Hit, notes::Key::Kill].iter().any(|k| k.new(self))).and_then(notes::way_out);
+        (self.plan, self.warned) = (None, None);
+        let new = [notes::Key::Step, notes::Key::End, notes::Key::Hit, notes::Key::Kill, notes::Key::Crown, notes::Key::Cub].iter().any(|k| k.new(self));
+        self.mina = self.fight().filter(|_| new).map(notes::Plan::new).unwrap_or_default();
     }
     fn store(&mut self) {
         self.unsaved = !self.save.store(&self.path);
@@ -382,8 +385,12 @@ impl Game {
         let up = notes::now(self).filter(|n| n.read && self.noted.0 == Some(n.key) && self.now - self.noted.1 > notes::READ);
         if let Some(n) = up { self.learn(n.key) }
     }
-    fn refuse(&mut self, why: &'static str) {
-        self.refusal = Some((why, 0.));
+    /// Ending the turn now would kill you, and you may not have seen it.
+    fn asks(&self) -> bool {
+        self.omen.dead && self.warned.is_none_or(|t| self.now - t < 0.35)
+    }
+    fn refuse(&mut self, why: impl Into<String>) {
+        self.refusal = Some((why.into(), 0.));
         self.sounds.push("no");
     }
     /// One of your own at home, or one of the family scene, answers you.
@@ -414,6 +421,7 @@ impl Game {
     pub fn command(&mut self, c: Cmd) {
         self.sounds.extend(match c {
             Cmd::Walk(_) | Cmd::Use(..) | Cmd::No(_) => None,
+            Cmd::End if self.asks() => None,
             Cmd::Place(Place::Village) => Some("shut"),
             Cmd::Place(Place::Den | Place::Market | Place::Forge) => Some("door"),
             Cmd::Place(_) | Cmd::Open(Menu::Help) | Cmd::Learn(_) | Cmd::Again => Some("paper"),
@@ -493,7 +501,7 @@ impl Game {
                     let spots = spots(f, i);
                     return match f.hero.tools.get(i - TOOL) {
                         None => {}
-                        Some(Tool::Snare) if spots.is_empty() => self.refuse("A snare holds only somebody with 5 HP or less."),
+                        Some(Tool::Snare) if spots.is_empty() => self.refuse(format!("A snare holds only somebody with {SNARE} HP or less.")),
                         Some(Tool::Cake) if spots.is_empty() => self.refuse("You are not hurt."),
                         _ if spots.is_empty() => self.refuse("Nobody in reach."),
                         Some(t) if !t.thrown() => self.act(Act::Tool(i - TOOL, spots[0])),
@@ -504,13 +512,13 @@ impl Game {
                     return match () {
                         _ if u.dazed => self.refuse("It is stunned."),
                         _ if u.sent => self.refuse("It has had its go."),
-                        _ if f.ap < f.call() => self.refuse("Not enough action points."),
+                        _ if f.ap < f.call() => self.refuse("Not enough flames."),
                         _ => self.aim = toggle,
                     };
                 }
                 let Some(s) = f.skills().get(i).map(|k| k.skill) else { return };
                 if !f.ready(i) {
-                    return self.refuse(if f.rest[i] > 0 { "Not recovered yet." } else { "Not enough action points." });
+                    return self.refuse(if f.rest[i] > 0 { "Not recovered yet." } else { "Not enough flames." });
                 }
                 let spots = f.targets(i);
                 match s {
@@ -524,6 +532,11 @@ impl Game {
                 self.act(a)
             }
             Cmd::No(why) => self.refuse(why),
+            Cmd::End if self.asks() => {
+                // Two quick taps are one stray hand.
+                self.warned = self.warned.or(Some(self.now));
+                self.refuse("That would be your end. Press again if you mean it.")
+            }
             Cmd::End => self.act(Act::End),
             Cmd::Leave => self.act(Act::Leave),
             Cmd::Next if let Page::Story(i) = self.page => {
@@ -587,7 +600,8 @@ impl Game {
             Cmd::SellItem(i) => self.tend("coin", |r| { r.sell_item(i); }),
             Cmd::Dress(i) => self.tend("wear", |r| { r.dress(i); }),
             Cmd::Forge(i) => {
-                self.tend("anvil", |r| { r.forge(i); });
+                // Whatever Orrin called out about it is done now.
+                self.tend("anvil", |r| { if r.forge(i) { r.folk.calls.retain(|c| c.0 != Folk::Orrin) } });
                 self.t = 0.;
             }
             Cmd::Road(i) => self.advance(|r| r.go(i)),
@@ -605,7 +619,7 @@ impl Game {
         self.veil = (self.veil - dt * 2.4).max(0.);
         if let Some(r) = &mut self.refusal {
             r.1 += dt;
-            if r.1 > 1.6 {
+            if r.1 > 1.6 + r.0.len() as f32 * 0.02 {
                 self.refusal = None;
             }
         }
@@ -678,10 +692,12 @@ impl Game {
                 if !self.idle() {
                     return None;
                 }
+                // Space also brings you here, so it ends no turn while the name of the hunt is up.
+                let end = (hit(Space) || hit(KeyE)) && self.t > battle::TITLE;
                 // The beasts come right after the skills, however many there are.
                 let n = f.skills().len();
                 let tool = [KeyZ, KeyX, KeyC].into_iter().position(hit).filter(|&t| t < f.hero.tools.len()).map(|t| Cmd::Aim(TOOL + t));
-                digit.map(|d| Cmd::Aim(if d < n { d } else { BEAST + d - n })).or(tool).or((hit(Space) || hit(KeyE)).then_some(Cmd::End)).or((hit(KeyH) && f.quest == Quest::Won).then_some(Cmd::Leave))
+                digit.map(|d| Cmd::Aim(if d < n { d } else { BEAST + d - n })).or(tool).or(end.then_some(Cmd::End)).or((hit(KeyH) && f.quest == Quest::Won).then_some(Cmd::Leave))
             }
             _ if hit(Escape) => Some(Cmd::Open(Menu::Pause)),
             (_, Some(Stage::Dusk(_) | Stage::Page(_))) => go.then_some(Cmd::Next),
@@ -848,10 +864,12 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     }
     let still = g.pressed.is_some();
     let hot = page.hot.filter(|c| hands.focused && !(still && matches!(c, Cmd::Walk(_) | Cmd::No(_))));
-    if let Some((why, t)) = g.refusal {
+    if let Some((why, t)) = &g.refusal {
         // Said in the place of the tooltip, so neither hides the other.
         page.tip = None;
-        page.loud(800., 728. - 14. * ease(t * 4.), 24., MILK, 1. - span(t, 1.1, 0.5), why);
+        let (y, a) = (728. - 14. * ease(t * 4.), 1. - span(*t, 1.1 + why.len() as f32 * 0.02, 0.5));
+        for _ in 0..2 { page.pic("gen/glow", 800., y, why.len() as f32 * 18. + 260., 170., INK, 0.8 * a) }
+        page.loud(800., y, 26., MILK, a, why);
     }
     page.tooltip();
     if g.unsaved {
@@ -876,7 +894,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     if let Some((p, end, t)) = g.early {
         g.early = (t < 0.4).then_some((p, end, t + dt));
         if g.idle() && (end || p.distance(at) < 12. && hot.is_some()) {
-            click = click.or(if end { Some(Cmd::End) } else { hot.filter(|c| matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::Aim(_))) });
+            // A turn that hurts ends only when you have seen it.
+            click = click.or(if end { (g.omen.loss < 1 && !g.omen.dead).then_some(Cmd::End) } else { hot.filter(|c| matches!(c, Cmd::Walk(_) | Cmd::Use(..) | Cmd::Aim(_))) });
             g.early = None;
         }
     }

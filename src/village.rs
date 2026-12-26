@@ -810,10 +810,10 @@ mod tests {
         assert_eq!((d.gift, d.now.as_str()), (Gift::Swift, "All three are swift"));
         assert_eq!(d.soft.unwrap(), (Way::Strike, "Your Hammer hurts two of them double".to_string()));
         assert_eq!(d.hard.unwrap(), (Way::Strike, "Your Hammer can't hurt one of them".to_string()));
-        // An archer has no strike of her own: she hears about somebody's else.
+        // Her bow is useless here, but not the knife she leaps with.
         run.hero = Hero::new(Class::Lal);
         let d = drift(&run, &[&a, &b, &c]).unwrap();
-        assert_eq!((d.hard.unwrap().1.as_str(), d.soft.unwrap().1.as_str()), ("Your Shoot can't hurt any of them", "Strikes up close hurt two of them double"));
+        assert_eq!((d.hard.unwrap().1.as_str(), d.soft.unwrap().1.as_str()), ("Your Shoot can't hurt any of them", "Your Tumble hurts two of them double"));
         assert!(drift(&run, &[]).is_none());
     }
 }

@@ -115,7 +115,7 @@ pub fn heroes(p: &mut Canvas, g: &Game) {
             p.badge(skill_icon(s), sx, 746., 68., if on { WHITE } else { 0x98a0a8 });
             p.center(sx, 794., 17., if on { MILK } else { GRAY }, s.name());
             if p.inside(sx, 746., 74., 74.) {
-                p.tip = Some((s.name().into(), format!("{} AP. {}", s.cost(), s.text())));
+                p.tip = Some((s.name().into(), format!("{}. {}", crate::battle::flames(s.cost()), s.text())));
             }
         }
     }
@@ -227,9 +227,7 @@ pub fn farewell(p: &mut Canvas, g: &Game, i: usize) {
 /// A page of Mina's diary.
 pub fn diary(p: &mut Canvas, g: &Game, i: usize) {
     let (picture, night, text) = PAGES[i.min(PAGES.len() - 1)];
-    // It is her own beast that sleeps on her coat.
-    let cub = g.run().and_then(|r| r.tree.iter().find(|h| h.minas())).map_or("fox cub", |h| ["fox cub", "small shellback", "moth child", "boar piglet", "small toad", "small newt"][h.body as usize % 6]);
-    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), &text.replace("fox cub", cub));
+    leaf(p, g, picture, &format!("Mina's diary, {}", night.to_lowercase()), text);
 }
 
 // ---- choices
@@ -514,7 +512,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.card(800., 450., 1080., 780., true);
             p.title(800., 128., 44., BONE, "How to play");
             let rows = [
-                ("ui/gem", "3 action points a turn. A step costs 1, a skill 1 or 2, a kill gives 1 back."),
+                ("ui/gem", "Three flames a turn. A step costs one, a skill one or two, and a kill gives one back."),
                 ("", "Red hexes are hit when you end your turn. Push a beast into one."),
                 ("icons/swift", "What you do to a beast last, its cub is ready for."),
                 ("icons/young", "Whoever you leave alive grows up, and its cubs know what it knows."),

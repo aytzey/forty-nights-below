@@ -51,7 +51,7 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
     p.left(68., 42., 22., MILK, format!("Night {now}"));
     let x = if now > 9 { 168. } else { 156. };
     p.rect(x, 42., 2., 24., 0x8f7446, 1.);
-    p.left(x + 16., 41., 27., if won { GOLD } else { BONE }, if won { "Done. Go home when you like".into() } else { goal });
+    p.left(x + 16., 41., 27., if won { GOLD } else { BONE }, if won { "Done".into() } else { goal });
     if p.inside(260., 42., 480., 44.) { p.tip = Some((f.board.goal.name().into(), f.board.goal.text().into())) }
     if s.turn <= f.night || s.over.is_some() {
         for i in 0..f.night {
@@ -103,7 +103,7 @@ fn you(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
     }
     for (on, icon, name, text) in [
         (f.poison > 0, "venom", "Venom", format!("You lose 1 HP a turn, {} more.", f.poison)),
-        (f.drain > 0, "dust", "Dust", format!("{} AP less next turn.", f.drain)),
+        (f.drain > 0, "dust", "Dust", format!("{} less next turn.", flames(f.drain))),
     ] {
         if !on { continue }
         p.badge(icon, x + 14., 833., 26., WHITE);
@@ -181,14 +181,14 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         if tool {
             let t = f.hero.tools[i - TOOL];
             p.pic(&crate::village::tool_pic(t), x, y, w - 6., w - 6., if play { WHITE } else { 0xb0b0b0 }, 1.);
-            tip = (t.name().into(), format!("{} Used up, costs no AP.", t.text()));
+            tip = (t.name().into(), format!("{} Used up, costs no flame.", t.text()));
             let n = f.hero.tools.iter().filter(|&&o| o == t).count();
             if n > 1 { p.loud(x + w * 0.27, y - w * 0.3, 24., BONE, 1., format!("x{n}")) }
         } else if let Some(u) = beast {
             let (sheet, size) = wear(&u.hunter, p.art);
             let fig = Puppet { sheet, x, y: y + w * 0.36, h: size * w * 0.0066, face: 1., grey: if ready { 0. } else { 0.8 }, tint: if ready { WHITE } else { 0x7a858c }, t: g.now + x, breath: (g.now * 2.2 + x).sin() * 0.025, ..default() };
             dressed(p, &fig, &u.hunter, false);
-            tip = (format!("{}, your {}", u.hunter.name, u.hunter.body.name().to_lowercase()), "For 1 AP it goes where you point and marks its best blow for the end of the turn. It never aims at you.".into());
+            tip = (format!("{}, your {}", u.hunter.name, u.hunter.body.name().to_lowercase()), "For one flame it goes where you point and marks its best blow for the end of the turn. It never aims at you.".into());
         } else {
             p.pic(&format!("icons/{}", skill_icon(skills[i].skill)), x, y, w - 4., w - 4., dim, 1.);
             tip = (skills[i].skill.name().into(), describe(f, i));
@@ -225,8 +225,11 @@ fn ways_out(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             n => (format!("{}", hp - n), if n < 0 { 0xa7e58a } else { CORAL }),
         };
         let change = !next.dead && !next.done && next.loss != 0;
+        // Whoever ends a turn that would kill them is asked once.
+        let since = g.warned.map_or(9., |t| g.now - t);
+        let at = 1475. + 14. * (since * 55.).sin() * (-since * 6.).exp();
         let w = if change { 150. } else { 40. + text.len() as f32 * 11.5 };
-        let x = 1475_f32.min(1586. - w * 0.5);
+        let x = at.min(1586. - w * 0.5);
         pill(p, vec2(x, 808.), w, 36., c);
         if change {
             p.pic("ui/heart", 1475. - 50., 808., 24., 24., WHITE, 1.);
@@ -234,7 +237,7 @@ fn ways_out(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
             p.arrow(1475. + 10., 808., 19., 0., MILK, 0.9);
             p.cap(1475. + 42., 807., 26., c, text);
         } else { p.cap(x, 807., 21., c, text) }
-        if next.drain > 0 { p.loud(1475., 774., 21., 0xcdb0ff, 1., format!("{} AP less next turn", next.drain)) }
+        if next.drain > 0 { p.loud(1475., 774., 21., 0xcdb0ff, 1., format!("{} less next turn", flames(next.drain))) }
     } else {
         p.hot = p.hot.filter(|c| *c != Cmd::No("Wait."));
         p.rect(1475., 852., 222., 66., INK, 0.45);
@@ -258,13 +261,17 @@ pub(super) fn pill(p: &mut Canvas, at: Vec2, w: f32, h: f32, rim: u32) {
 }
 const DISC: f32 = 1.055;
 
+/// The price of things, in words.
+pub fn flames(n: i32) -> String {
+    match n { 0 => "No flame".into(), 1 => "1 flame".into(), n => format!("{n} flames") }
+}
 /// One line of numbers and one line of words.
 fn describe(f: &Fight, i: usize) -> String {
     let known = f.skills()[i];
     let (k, n) = (known.skill, f.dealt(i));
-    let mut v = format!("{} AP. ", f.cost(i));
+    let mut v = format!("{}. ", flames(f.cost(i)));
     if n > 0 { v += &format!("{n} damage. ") }
-    if known.range() > 2 { v += &format!("Reaches {} hexes. ", known.range()) }
+    if known.range() > 1 { v += &format!("Reaches {} hexes. ", known.range()) }
     v += k.text();
     for g in known.gifts.into_iter().flatten() { v += &format!("\n{}: {}", g.name(), g.graft()) }
     match k.rest() { 0 => {} 1 => v += "\nReady again next turn.", n => v += &format!("\nReady again after {n} turns.") }
@@ -323,6 +330,7 @@ fn victims(then: &Fight, id: u32) -> (Option<String>, Option<String>, bool) {
 fn intent(f: &Fight, then: &Fight, omen: &Omen, u: &Unit) -> (String, u32) {
     if f.unit(u.id()).is_none() { return ("It steps out of the wood here when this turn ends.".into(), 0xffb45a) }
     if then.unit(u.id()).is_none_or(|u| u.hp <= 0) { return ("This brings it down.".into(), GOLD) }
+    if !u.dazed && then.unit(u.id()).is_some_and(|t| t.dazed) { return ("This stuns it. It does nothing tonight.".into(), GOLD) }
     let Some(b) = u.blow.filter(|_| !u.dazed) else {
         return (if u.dazed { "Stunned. It does nothing tonight." } else { "It only watches tonight." }.into(), GRAY);
     };
@@ -422,7 +430,7 @@ pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
     let a = span(t, 0.2, 0.4);
     let n = f.dead.len();
     let (word, line, c) = match o {
-        Outcome::Goal => ("Well hunted", if n > 0 { "The wood remembers how they died" } else { "And nobody had to die" }, GOLD),
+        Outcome::Goal => ("Well hunted", if n > 0 { "The wood remembers what you did" } else { "And nobody had to die" }, GOLD),
         Outcome::Dead => ("You fall", "The village carries you home", CORAL),
     };
     let ways: Vec<(Way, usize)> = WAYS.into_iter().map(|w| (w, f.dead.iter().filter(|d| d.1 == w).count())).filter(|w| w.1 > 0).collect();

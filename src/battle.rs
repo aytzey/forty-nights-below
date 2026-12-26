@@ -5,7 +5,7 @@ use nights_rules::*;
 mod air;
 use air::*;
 mod hud;
-pub use hud::{END, bar};
+pub use hud::{END, bar, flames};
 use hud::*;
 pub mod scene;
 mod worn;
@@ -488,8 +488,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             (None, Some(_)) if foes.contains(&h) => Some(Cmd::Use(0, h)),
             (None, None) if f.sleeper() == Some(h) => Some(if foes.contains(&h) { Cmd::Use(0, h) } else { Cmd::No("Let it sleep, or come closer.") }),
             (None, Some(u)) => Some(Cmd::No(match () {
-                _ if !f.ready(0) => "Not enough action points.",
+                _ if !f.ready(0) => "Not enough flames.",
                 _ if u.at.dist(f.at) > f.skills()[0].range() => "Out of reach.",
+                _ if u.at.dist(f.at) == 1 => "Too close. Step back first.",
                 _ => "Something is in the way.",
             })),
             _ if reach.iter().any(|r| r.0 == h) => Some(Cmd::Walk(h)),
@@ -507,7 +508,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Tile::Water => Some(("Deep water".into(), format!("Whoever is pushed in loses {WATER} HP and its blow."))),
             Tile::Rock => Some(("Rock".into(), format!("Stops steps and shots. Whoever is pushed into it loses {SLAM} HP."))),
             Tile::Ice => Some(("Ice".into(), "Whoever is pushed here slides on.".into())),
-            Tile::Pit => Some(("A pit".into(), "Whoever is pushed in is beaten.".into())),
+            Tile::Pit => Some(("A pit".into(), format!("Whoever is pushed in is gone. A great one loses {FALL} HP and hangs on."))),
             Tile::Ground if f.burning(h) => Some(("Fire".into(), format!("It takes {FLAME} HP from whoever enters or stays."))),
             Tile::Ground if f.spouts.contains(&h) => Some(("A spring".into(), format!("It bursts when the turn ends: {WATER} HP, and a beast loses its blow."))),
             Tile::Ground if f.stone(h).is_some() => Some(("Standing stone".into(), "Only the blow of a beast breaks it, yours too. When nobody is left, they fall by themselves.".into())),
