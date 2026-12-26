@@ -23,12 +23,11 @@ const COUNT: [&str; 13] = ["None", "One", "Two", "Three", "Four", "Five", "Six",
 const BRASS: u32 = 0x8f7446;
 
 // ---- small things that come back on many pages
-
-pub fn tool_pic(t: Tool) -> String {
-    ["goods/cake", "goods/salt", "goods/smoke", "goods/firepot", "goods/snare"][t as usize].into()
-}
 fn gear_pic(i: &Item) -> String {
     format!("gear/{}-{}", BLOOD[i.gift as usize], ["hand", "coat", "charm"][i.slot as usize])
+}
+pub fn tool_pic(t: Tool) -> String {
+    ["goods/cake", "goods/salt", "goods/smoke", "goods/firepot", "goods/snare"][t as usize].into()
 }
 pub fn good_pic(g: &Good) -> String {
     match g {
@@ -116,12 +115,6 @@ pub fn tag(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, text: &str) {
 fn head(h: &Hunter) -> f32 {
     [0.66, 0.74, 0.84, 0.76, 0.68, 0.62, 0.92][h.body as usize]
 }
-/// The crown on its brow.
-fn crown(p: &mut Canvas, h: &Hunter, x: f32, y: f32, size: f32, face: f32) {
-    let (along, up) = [(0.37, 0.5), (0.37, 0.5), (0.25, 0.71), (0.33, 0.48), (0.19, 0.6), (0.36, 0.47), (0., 0.)][h.body as usize];
-    p.pic("props/crown", x + size * along * face, y - size * up, size * 0.24, size * 0.16, WHITE, 1.);
-}
-
 // ---- the village
 
 /// Where a house stands, where its sign hangs, how large its painting is, and by how much it is drawn smaller.
@@ -239,15 +232,14 @@ fn aim(p: &mut Canvas, g: &Game, run: &Run, r: &Road, x: f32, y: f32) {
             ground_shadow(p, x, y, 150., 1.);
             p.glow(x, y - 60., 330., BONE, 0.35);
             p.pic("props/cage", x, y - 76., 158., 170., WHITE, 1.);
-            p.puppet(&Puppet { look: 0.12, ..figure(sheet, x, y - 14., size * 0.76, -1., g.now) });
+            dressed(p, &Puppet { look: 0.12, ..figure(sheet, x, y - 14., size * 0.76, -1., g.now) }, h, false);
             p.pic("props/cage", x, y - 76., 158., 170., WHITE, 0.24);
         }
         _ => if let Some(h) = alpha(run) {
             let (sheet, size) = wear(h, p.art);
             let size = size * 1.05;
             ground_shadow(p, x, y, size * 0.6, 1.);
-            p.puppet(&Puppet { glow: (GOLD, 0.6), ..figure(sheet, x, y + 6., size, -1., g.now) });
-            crown(p, h, x, y, size, -1.);
+            dressed(p, &Puppet { glow: (GOLD, 0.6), ..figure(sheet, x, y + 6., size, -1., g.now) }, h, true);
         }
     }
 }
@@ -332,7 +324,7 @@ fn card(p: &mut Canvas, g: &Game, run: &Run, r: &Road, i: usize, x: f32) -> bool
         Prize::Cub(h) => {
             framed(p, "gen/white", left, y, 112., 112., 0x12313c, BRASS);
             let (sheet, size) = wear(h, p.art);
-            p.puppet(&figure(sheet, left, y + 46., size * 0.62, 1., g.now));
+            dressed(p, &figure(sheet, left, y + 46., size * 0.62, 1., g.now), h, false);
         }
     }
     let (name, text) = worth(run, prize);
@@ -373,8 +365,7 @@ fn single(p: &mut Canvas, g: &Game, run: &Run, r: &Road) {
     p.stamp("gen/fade", None, 600., y, tall, 380., std::f32::consts::FRAC_PI_2, 0x06121a, 0.86);
     p.rect(1170., y, 760., tall, 0x06121a, 0.86);
     ground_shadow(p, fx, fy, size * 0.62, 1.);
-    p.puppet(&Puppet { glow: (if last { BONE } else { CORAL }, 0.6), ..figure(sheet, fx, fy + 8., size, 1., g.now) });
-    if !last { crown(p, &h, fx, fy, size, 1.) }
+    dressed(p, &Puppet { glow: (if last { BONE } else { CORAL }, 0.6), ..figure(sheet, fx, fy + 8., size, 1., g.now) }, &h, true);
     let left = 790.;
     say(p, left, y - 190., 19., GOLD, -1, if last { "The last hunt" } else { "The Elder of the wood" });
     p.title_left(left, y - 154., 48., BONE, &h.name);
@@ -474,14 +465,14 @@ fn herd<'a>(p: &mut Canvas, g: &Game, pack: &[&'a Hunter], marked: Option<u32>) 
         if h.felled { f.glow = (CORAL, 0.8) }
         if marked == Some(h.id) { f.glow = (GOLD, 1.) }
         if p.inside(x, y - tall * head(h) * 0.5, gap * 0.8, tall * head(h)) { seen = Some((*h, f.clone())) }
-        p.puppet(&f);
+        dressed(p, &f, h, false);
         let gifts: Vec<Gift> = h.gifts().skip(1).collect();
         for (j, &q) in gifts.iter().enumerate() { learned.push((q, x + (j as f32 - (gifts.len() - 1) as f32 * 0.5) * 34., y + 21., 30. * a)) }
     }
     for (q, x, y, s) in learned { p.badge(gift_icon(q), x, y, s, WHITE) }
     // The one under the cursor steps in front of the others.
     seen.map(|(h, f)| {
-        p.puppet(&Puppet { glow: (GOLD, 0.9), tint: WHITE, ..f });
+        dressed(p, &Puppet { glow: (GOLD, 0.9), tint: WHITE, ..f }, h, false);
         h
     })
 }
@@ -539,7 +530,7 @@ fn beast(p: &mut Canvas, g: &Game, run: &Run, h: &Hunter, x: f32, y: f32, k: f32
     let hop = |t: f32| if (0. ..0.7).contains(&t) { (t * 9.).sin().abs() * 24. * (1. - t) } else { 0. };
     f.y -= hop(g.t - late) + hop(since);
     if since < 0.8 || (late..late + 0.6).contains(&g.t) { f.now = Pose::Call.frame(false) }
-    p.puppet(&f);
+    dressed(p, &f, h, false);
     for i in 0..5 {
         let t = (since - 0.09 * i as f32) / 1.1;
         if (0. ..1.).contains(&t) { p.pic("ui/heart", x + (i as f32 - 2.) * 34. + (t * 6. + i as f32).sin() * 8., y - size * head(h) + 20. - t * 90., 30., 30., WHITE, (1. - t).min(t * 6.)) }

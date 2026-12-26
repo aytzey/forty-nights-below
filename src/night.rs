@@ -255,7 +255,7 @@ fn learn(p: &mut Canvas, g: &Game, w: Way, born: &[&Birth], dead: &[&Hunter], t:
         f.fade = span(t, 0., 0.2);
         scene(&mut f, false, t, &[(-9., 0.1, Pose::Rest), (IN + 0.1, 0.16, Pose::Call), (IN + 0.7, 0.2, Pose::Rest)]);
         ground_shadow(p, f.x, f.y - 4., f.h * 0.55, f.fade);
-        p.puppet(&f);
+        dressed(p, &f, m, false);
     }
     for (i, h) in dead.iter().enumerate() {
         let at = place(i, dead.len());
@@ -268,7 +268,7 @@ fn learn(p: &mut Canvas, g: &Game, w: Way, born: &[&Birth], dead: &[&Hunter], t:
             (f.grey, f.tint, f.flash, f.glow) = (0.7, 0xb8c4d0, (blend(c, WHITE, 0.5), k), (c, k));
             (f.fade, f.squash) = (span(t, 0., 0.12) * (1. - span(k, 0.6, 0.4)), 1. + 0.3 * k * k);
             ground_shadow(p, at.x, at.y - 4., f.h * 0.6, f.fade);
-            p.puppet(&f);
+            dressed(p, &f, h, false);
             say.push((p.place(at.x, at.y + 28.), 0xc4d0d8, span(t, 0., 0.12) * (1. - k), h.name.clone()));
         }
         let from = at - vec2(0., 60.);
@@ -440,7 +440,7 @@ fn grow(p: &mut Canvas, g: &Game, them: &[&(Hunter, Hunter)], t: f32) {
         (f.tint, f.fade) = (blend(0x3a4860, 0x232c3c, span(t, CLOSER, 0.3)), span(t, 0.1 + 0.04 * i as f32, 0.3));
         if t > CLOSER { f.glow = (CORAL, 0.7 * span(t, CLOSER, 0.2)) }
         ground_shadow(p, f.x, f.y - 4., f.h * 0.5, f.fade);
-        p.puppet(&f);
+        dressed(p, &f, &pair.1, false);
     }
     let n = front.len();
     let mut order: Vec<usize> = (0..n).collect();
@@ -578,7 +578,7 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32) {
         let crowned = heir == Some(h.id);
         if crowned { (f.h, f.glow) = (f.h * 1.18, (GOLD, 0.8)) }
         if p.inside(at.x, at.y - f.h * 0.36, gap * 0.8, f.h * 0.72) { seen = Some((h.name.clone(), told(h))); f.glow = (BONE, 1.) }
-        p.puppet(&f);
+        dressed(p, &f, h, false);
         if crowned {
             // The next Elder. Everybody else makes room.
             let y = f.y - f.h * 0.8 + 5. * (g.now * 2.).sin();
@@ -623,29 +623,6 @@ fn spoils(p: &mut Canvas, run: &Run, t: f32) {
         if pic.is_empty() { p.glow(x + PIC * 0.5, 48., 80. * a, GOLD, 1.); p.glyph(Icon::Dot, x + PIC * 0.5, 48., 20. * a, 20. * a, GOLD, 1.) } else { p.pic(pic, x + PIC * 0.5, 48., PIC * a, PIC * a, WHITE, a) }
         p.whisper_left(x + PIC + 12., 48., 23., BONE, a, text);
         x += w;
-    }
-}
-/// Everybody of a pack side by side, each with what it can do under its feet.
-pub fn crowd(p: &mut Canvas, g: &Game, pack: &[Hunter], mid: Vec2, wide: f32, k: f32, t: f32) {
-    let mut all: Vec<&Hunter> = pack.iter().collect();
-    all.sort_by_key(|h| (h.age, h.id));
-    let n = all.len();
-    let gap = (190. * k).min(wide / n.max(1) as f32);
-    for (i, h) in all.into_iter().enumerate() {
-        let (x, y) = (mid.x + (i as f32 - (n - 1) as f32 * 0.5) * gap, mid.y + (i % 2) as f32 * 14. * k);
-        let a = span(t, 0.05 * i as f32, 0.35);
-        let (sheet, size) = wear(h, p.art);
-        ground_shadow(p, x, y, size * k * 0.62, a);
-        let mut f = figure(sheet, x + (1. - a) * 70., y + 6. * k, size * k, -1., g.now);
-        f.fade = a;
-        if a < 1. { walk(&mut f, Some(h.body), 0.99 * a) }
-        if h.felled { f.glow = (CORAL, 0.8) }
-        let over = p.inside(x, y - size * k * 0.4, gap * 0.9, size * k + 60.);
-        if over { f.glow = (GOLD, 0.8) }
-        p.puppet(&f);
-        let gifts: Vec<Gift> = h.gifts().skip(1).collect();
-        for (j, &q) in gifts.iter().enumerate() { p.badge(gift_icon(q), x + (j as f32 - (gifts.len() - 1) as f32 * 0.5) * 30., y + 32., 28. * a, WHITE) }
-        if over { p.tip = Some((h.name.clone(), told(h))) }
     }
 }
 

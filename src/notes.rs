@@ -1,6 +1,6 @@
 //! Mina's notebook: how they hunt, one line at a time, when it matters, and never twice.
 //! It only points. Whatever you do instead is done, and a line you had time to read goes when you go on.
-use crate::{battle::{TITLE, crown}, game::*, paint::*, show::*, village::Place};
+use crate::{battle::{END, TITLE, crown}, game::*, paint::*, show::*, village::Place};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -55,7 +55,6 @@ fn who(key: Key, read: bool, u: &Unit, text: impl Into<String>) -> Option<Note> 
 const LOW: Vec2 = vec2(800., 744.);
 const HIGH: Vec2 = vec2(800., 130.);
 /// The button that ends the turn, and the one that takes you home, as battle/hud.rs draws them.
-const END: Option<Vec2> = Some(vec2(1475., 786.));
 const HOME: Option<Vec2> = Some(vec2(1258., 806.));
 
 /// The hexes the pack will hit tonight.
@@ -118,7 +117,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     }
     if Key::End.new(g) && (f.turn == 1 || f.ap == 0) {
         let hit: Vec<&Unit> = f.units.iter().filter(|u| u.foe() && g.omen.hurt.contains_key(&u.id())).collect();
-        return note(Key::End, false, END, match hit[..] {
+        return note(Key::End, false, Some(END), match hit[..] {
             [] => "End your turn. They strike, and you get all your flames back.".into(),
             [u] => format!("Now {} gets hit instead of you. End your turn, and watch.", u.hunter.name),
             _ => "Now they will hit each other. End your turn, and watch.".into(),
@@ -194,7 +193,7 @@ fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
         return note(Key::Dark, true, None, "The last moon. From the next turn on the dark hurts you, and more every turn.");
     }
     if Key::Rest.new(g) && run.hunt > 1 && f.turn > 2 {
-        return note(Key::Rest, true, END, "Rest the mouse on End turn, and you see where they will strike next.");
+        return note(Key::Rest, true, Some(END), "Rest the mouse on End turn, and you see where they will strike next.");
     }
     // Ground, once somebody stands beside it.
     let beside = |t: Tile| Hex::all().find(|&h| f.board.tile(h) == t && h.near().any(|n| f.unit_at(n).is_some_and(|u| u.foe() && !u.hunter.flies())));

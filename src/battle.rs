@@ -5,7 +5,7 @@ use nights_rules::*;
 mod air;
 use air::*;
 mod hud;
-pub use hud::{END, bar, portrait};
+pub use hud::{END, bar};
 use hud::*;
 pub mod scene;
 mod worn;

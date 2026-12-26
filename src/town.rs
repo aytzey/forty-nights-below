@@ -1,6 +1,6 @@
 //! The village moves: people at their work, beasts in the straw, and you on the stairs.
 //! Nothing here is a rule. It only shows what the rules already know.
-use crate::{pages::*, paint::*, show::*, village::*};
+use crate::{battle::dressed, pages::*, paint::*, show::*, village::*};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -347,7 +347,7 @@ impl Town {
                         f.glow = (BONE, 0.8);
                         p.tip = Some((h.name.clone(), told(h) + if h.minas() { "\nIt was Mina's." } else { "" }));
                     }
-                    p.puppet(&f);
+                    dressed(p, &f, h, false);
                 }
                 Thing::You => {
                     let w = &self.you;

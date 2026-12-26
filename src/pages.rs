@@ -1,5 +1,5 @@
 //! Every page that isn't the board.
-use crate::{battle::{gift_icon, relic_icon, skill_icon, title as rank}, game::*, night::{clearing, emblem, most, prove}, paint::*, show::*};
+use crate::{battle::{dressed, gift_icon, relic_icon, skill_icon, title as rank}, game::*, night::{clearing, emblem, most, prove}, paint::*, show::*};
 use crate::kit::*;
 use nights_rules::*;
 
@@ -283,7 +283,7 @@ pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
         scene(&mut f, false, g.t, &[(-9., 0.1, Pose::Down), (0.2, 0.5, Pose::Rest), (0.9, 0.3, Pose::Call), (1.9, 0.4, Pose::Rest)]);
         (f.tint, f.flash, f.glow, f.fade) = (0xe8d8b8, (0xffe6b0, 1. - up), (GOLD, 1.), span(g.t, 0., 0.3));
         ground_shadow(p, 800., 424., 260., up);
-        p.puppet(&f);
+        dressed(p, &f, &h, false);
         p.whisper(800., 48., 46., GOLD, span(g.t, 0.3, 0.4), format!("{} the Elder is gone", h.name));
     }
     p.glyph(Icon::ShadeBottom, 800., 690., 5000., 460., INK, 0.75);
@@ -410,7 +410,7 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
             ground_shadow(p, x, y - 2., tall * 0.5, a);
             let mut f = figure(sheet, x, y, tall * (0.9 + 0.12 * (i % 2) as f32), -side, g.now);
             (f.fade, f.tint) = (a, 0xc4c8d8);
-            p.puppet(&f);
+            dressed(p, &f, h, false);
         }
         // The one who made it.
         let a = span(g.t, 0.9, 0.5);
@@ -445,7 +445,7 @@ pub fn end(p: &mut Canvas, g: &Game, won: bool) {
             let mut f = figure(sheet, x, 662., size, 1., g.now);
             f.fade = a;
             if last { f.glow = (CORAL, 0.6) }
-            p.puppet(&f);
+            dressed(p, &f, h, false);
             p.whisper(x, 696., 23., if last { CORAL } else { BONE }, a, &h.name);
             if !last { p.arrow(x + (900. / n as f32).min(250.) * 0.5, 680., 34., 0., BONE, a * 0.8) }
         }

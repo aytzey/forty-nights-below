@@ -16,8 +16,6 @@ fn pin(b: Body, g: Gift) -> Pin {
         // A moth hangs in the air: its tail hangs too, and its mane has to show between the wings.
         (Body::Moth, Gift::Swift) => (HIP, CHEST, 0., -0.5, -0.5, 1.7, -0.6, true),
         (Body::Moth, Gift::Ember) => (CHEST, NECK, 0.4, -0.75, 0.62, 2.4, 0.1, true),
-        (Body::Hart, Gift::Swift) => (HIP, CHEST, 0., -0.75, -0.1, 1.4, -0.1, true),
-        (Body::Hart, Gift::Shell) => (HIP, CHEST, 0.45, 0., 0.2, 1.3, 0., false),
         (_, Gift::Swift) => (TAIL, HIP, 0., -0.42, 0.3, 1.6, 0., true),
         (_, Gift::Shell) => (HIP, CHEST, 0.5, 0., 0.36, 1.75, 0., false),
         (_, Gift::Wings) => (HIP, CHEST, 0.7, -0.5, 0.95, 2.1, 0.3, false),
@@ -30,10 +28,10 @@ fn pin(b: Body, g: Gift) -> Pin {
 fn trunk(b: Body) -> f32 {
     [0.283, 0.313, 0.234, 0.342, 0.303, 0.313, 0.41][b as usize]
 }
-/// What it has learned that its painted sheet does not show.
+/// What it has learned that its painted sheet does not show. The White Hart stays white: its page and its card tell.
 fn hidden(sheet: &str, h: &Hunter) -> impl Iterator<Item = Gift> {
     let sheet = sheet.to_string();
-    h.gifts().skip(1).filter(move |&g| !sheet.ends_with(gift_icon(g)))
+    h.gifts().skip(1).filter(|_| h.body != Body::Hart).filter(move |&g| !sheet.ends_with(gift_icon(g)))
 }
 fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
     let (from, to, share, along, up, size, turn, behind) = pin(b, g);
