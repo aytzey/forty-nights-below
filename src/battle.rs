@@ -610,8 +610,8 @@ fn ward(p: &mut Canvas, at: Vec2, block: i32, pulse: f32) {
 fn shell(p: &mut Canvas, a: &Actor, h: f32, t: f32) {
     let c = a.at - vec2(0., h * 0.33 + a.lift);
     let w = h * if h > 300. { 0.86 } else { 0.98 };
-    p.glow(c.x, c.y, w * 1.25, 0xffd873, 0.22);
-    p.shine("gen/wave", c, w, w * 0.92, 0., 0xffd873, 0.8 + 0.15 * (t * 2.6).sin());
+    p.glow(c.x, c.y, w * 1.25, 0xffd873, 0.1);
+    p.shine("gen/wave", c, w, w * 0.92, 0., 0xffd873, 0.42 + 0.1 * (t * 2.6).sin());
     for i in 0..5 {
         // Glints that run round it.
         let d = Vec2::from_angle(t * 0.8 + i as f32 * 1.2566);
