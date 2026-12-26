@@ -58,7 +58,7 @@ impl Fight {
                 // shortcut: a drawn number instead of the run's own counter, fine until a run holds thousands of them.
                 let new = 1_000_000_000 + (self.dice.draw() % 1_000_000_000) as u32;
                 let other = self.units.iter().find(|u| u.foe() && u.id() != id).map_or(id, |u| u.id());
-                let young = Hunter { id: new, name: name(new % 60), second: None, age: 0, parents: Some((id, other)), glory: 0, felled: false, ..me.hunter.clone() };
+                let young = Hunter { id: new, name: name(new % 60), second: None, age: 0, parents: Some((id, other)), felled: false, ..me.hunter.clone() };
                 ev.push(Event::Emerge(new, h));
                 self.units.push(Unit::new(young, h, false));
             },

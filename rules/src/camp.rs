@@ -17,7 +17,7 @@ impl Good {
     pub fn worth(self) -> i32 {
         match self {
             Good::Item(_) => ITEM_WORTH,
-            Good::Part(_, n) => 2 * PART_WORTH * n,
+            Good::Part(_, n) => 5 * PART_WORTH * n,
             Good::Tool(t) => t.worth(),
             Good::Amber(n) => n,
         }
@@ -87,7 +87,7 @@ impl Run {
     }
     pub(crate) fn gain(&mut self, g: Good) {
         match g {
-            Good::Item(i) if self.owns(i) => self.camp.amber += ITEM_WORTH / 2,
+            Good::Item(i) if self.owns(i) => self.camp.amber += PIECE * PART_WORTH,
             Good::Item(i) => self.camp.bag.push(i),
             Good::Part(g, n) => self.camp.parts[g as usize] += n,
             Good::Tool(t) if self.hero.tools.len() < POCKETS => self.hero.tools.push(t),
@@ -115,7 +115,7 @@ impl Run {
     pub fn sell_item(&mut self, i: Item) -> bool {
         let Some(k) = self.camp.bag.iter().position(|&b| b == i).filter(|_| self.at_home()) else { return false };
         self.camp.bag.remove(k);
-        self.camp.amber += ITEM_WORTH / 2;
+        self.camp.amber += PIECE * PART_WORTH;
         true
     }
     /// How many beasts may walk with you.
@@ -135,7 +135,6 @@ impl Run {
     }
     /// Somebody new is yours: at your side if there is room, else in the den, else back into the wood.
     pub(crate) fn adopt(&mut self, h: Hunter) {
-        let h = Hunter { glory: 0, ..h };
         if self.beasts.len() < self.leads() { self.beasts.push((h, false)) }
         else if self.camp.den.len() < BEDS { self.camp.den.push(h) }
         else { self.wood.push(h) }
@@ -151,7 +150,8 @@ impl Run {
     }
     /// Whoever stayed home was not idle.
     pub(crate) fn chores(&mut self) {
-        let done: Vec<Chore> = self.camp.den.iter().map(|h| (h.clone(), if self.rng.pick(3) == 0 { Good::Part(h.part(), 1) } else { Good::Amber(4 + 2 * h.stage() as i32) })).collect();
+        if self.hero.has(Relic::Horn) { return self.camp.chores.clear() }
+        let done: Vec<Chore> = self.camp.den.iter().map(|h| (h.clone(), if self.rng.pick(3) == 0 { Good::Part(h.part(), 1) } else { Good::Amber(2 + h.stage() as i32) })).collect();
         for (_, g) in &done { self.gain(*g) }
         self.camp.chores = done;
     }

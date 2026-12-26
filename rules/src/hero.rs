@@ -43,14 +43,13 @@ impl Known {
         self.skill.damage() + (self.has(Gift::Tusks) && self.skill.damage() > 0) as i32
     }
     pub fn push(&self) -> i32 {
-        let n = self.skill.push();
-        n + (n > 0 && self.has(Gift::Shell)) as i32
+        self.skill.push()
     }
     /// The way it hurts.
     pub fn way(&self) -> Way {
         match self.skill {
-            Skill::Shoot | Skill::Moonfire => Way::Shot,
-            Skill::Blaze => Way::Fire,
+            Skill::Shoot => Way::Shot,
+            Skill::Moonfire | Skill::Blaze => Way::Fire,
             _ => Way::Strike,
         }
     }
@@ -78,16 +77,16 @@ impl Boon {
     }
     pub fn text(self) -> &'static str {
         [
-            "After your attack your next step is free.",
+            "After your attack your next 2 steps are free.",
             "A kill makes all your skills ready again.",
-            "End a turn without walking: block 3.",
-            "Your attack adds all your block and spends it.",
-            "A slam stuns everyone in it.",
+            "End a turn without walking: block 5.",
+            "Slams hurt 1 more.",
+            "Whoever is slammed is stunned.",
             "1 AP for every beast you stun.",
             "A push runs on through everyone in the row.",
-            "Once a turn, a beast you move strikes at once.",
+            "Beasts hurt each other 2 more.",
             "Your attack poisons.",
-            "When a poisoned beast dies, everyone near it is poisoned.",
+            "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
             "A beast that dies lights the ground around it.",
         ][self as usize]
@@ -106,53 +105,53 @@ impl Relic {
     /// What it gives and what it takes.
     pub fn text(self) -> (&'static str, &'static str) {
         [
-            ("Room for a third learned skill.", "Skills rest a turn longer."),
-            ("Every blow on you hurts 1 less.", "A night at home heals nothing."),
-            ("Once a hunt you rise with 5 HP.", "2 less max HP."),
+            ("Room for a third learned skill.", "Learned skills rest a turn longer."),
+            ("Every blow on you hurts 2 less.", "A night at home heals nothing."),
+            ("Once a hunt you rise with half your HP.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
-            ("Two beasts walk with you.", "Your own attack hurts 1 less."),
-            ("1 more AP every turn.", "The dark comes 2 turns sooner."),
+            ("Two beasts walk with you.", "The others bring you nothing."),
+            ("1 more AP every turn.", "The dark comes a turn sooner."),
         ][self as usize]
     }
 }
 impl Skill {
     pub fn cost(self) -> i32 {
         match self {
-            Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust | Skill::Tongue => 1,
+            Skill::Hammer | Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust | Skill::Tongue => 1,
             _ => 2,
         }
     }
     /// Turns until it can be used again. 0 means as often as AP allows.
     pub fn rest(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Hammer | Skill::Moonfire => 0,
-            Skill::Quake | Skill::Dust => 3,
+            Skill::Shoot | Skill::Hammer | Skill::Heave | Skill::Moonfire => 0,
+            Skill::Tumble | Skill::Quake | Skill::Dust => 3,
             _ => 2,
         }
     }
     pub fn range(self) -> i32 {
         match self {
-            Skill::Tumble | Skill::Quake => 2,
             Skill::Hammer | Skill::Heave => 1,
-            Skill::Shoot | Skill::Tongue | Skill::Charge => 5,
+            Skill::Tumble | Skill::Quake => 2,
             Skill::Blaze => 3,
+            Skill::Tongue | Skill::Charge => 5,
             _ => 4,
         }
     }
     /// Zero when the skill deals none.
     pub fn damage(self) -> i32 {
         match self {
-            Skill::Hammer | Skill::Pounce | Skill::Charge => 3,
-            Skill::Shoot | Skill::Moonfire | Skill::Quake | Skill::Blaze => 2,
-            Skill::Tongue => 1,
-            _ => 0,
+            Skill::Pounce | Skill::Charge | Skill::Hammer => 3,
+            Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust => 0,
+            _ => 2,
         }
     }
-    /// Hexes it pushes whoever it hits.
+    /// Hexes it throws whoever it hits.
     pub fn push(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Quake => 1,
-            Skill::Hammer | Skill::Charge => 2,
+            Skill::Shoot | Skill::Moonfire | Skill::Quake => 1,
+            Skill::Charge => 2,
+            Skill::Hammer => COLS,
             _ => 0,
         }
     }
@@ -161,17 +160,17 @@ impl Skill {
     }
     pub fn text(self) -> &'static str {
         [
-            "Pushes 1 hex.",
+            "Pushes 1 hex. Not at whoever is beside you.",
             "Leap 2 hexes, over anyone.",
-            "Pushes 2 hexes.",
+            "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
-            "Burns everyone beside the target for 1.",
-            "Trade places with a beast.",
+            "Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too.",
+            "Trade places with a beast. It lands with a slam.",
             "Leap over a beast and strike it.",
             "Hits and pushes everyone within 2 hexes.",
             "Stuns a beast: it loses its blow.",
             "Rush a straight line and push 2 hexes.",
-            "Drag a beast to your side.",
+            "Drag a beast to your side. It loses its blow.",
             "Set a line of 3 hexes on fire for 2 turns.",
         ][self as usize]
     }
@@ -188,7 +187,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [12, 16, 12][self as usize]
+        [7, 26, 12][self as usize]
     }
 }
 /// What a new level offers.
@@ -234,7 +233,7 @@ impl Hero {
     }
     /// Turns a skill rests after use.
     pub fn rest(&self, s: Skill) -> i32 {
-        s.rest() + (s.rest() > 0 && self.has(Relic::Tooth)) as i32
+        s.rest() + (self.learned.contains(&s) && self.has(Relic::Tooth)) as i32
     }
     /// XP that the next level costs.
     pub fn need(&self) -> i32 {

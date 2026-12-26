@@ -147,17 +147,19 @@ impl Run {
         all.sort();
         all.into_iter().map(|k| WAYS[k.1].gift()).collect()
     }
-    /// The next Elder: whoever has lived longest, with the two best answers of the wood.
+    /// The next Elder: whoever has lived longest, with the best answer of the wood.
     pub fn heir(&self) -> Option<Hunter> {
         let h = self.wood.iter().max_by_key(|h| (h.age, h.max_hp(), std::cmp::Reverse(h.id)))?;
         Some(self.crown(h.clone()))
     }
+    /// The first Elder can't be hurt the way you like most. Later ones, and the Hart, know the two ways you like most.
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
-        for g in self.learned().into_iter().chain(GIFTS) {
-            if h.has(g) { continue }
-            if h.gift.is_none() { h.gift = Some(g) } else if h.second.is_none() { h.second = Some(g) }
-        }
+        let own = h.body.gift();
+        let first = Known::plain(self.hero.class.kit()[0]).way().gift();
+        let mut all = self.learned().into_iter().chain([first]).chain(GIFTS).filter(|&g| g != own);
+        h.gift = all.next();
+        h.second = all.find(|&g| self.hunt > LAND && Some(g) != h.gift);
         h
     }
     pub fn hart(&self) -> Hunter {
@@ -168,10 +170,14 @@ impl Run {
         let mut pack = self.wood.clone();
         self.rng.shuffle(&mut pack);
         pack.sort_by_key(|h| std::cmp::Reverse(h.age));
-        let young = pack.split_off(2.min(pack.len()));
-        let mut young = young;
+        let mut young = pack.split_off(2.min(pack.len()));
         self.rng.shuffle(&mut young);
+        // The first of every kind, then the second ones, so that you see who lives here.
+        let mut seen = [0; 7];
+        young.sort_by_cached_key(|h| { seen[h.body as usize] += 1; seen[h.body as usize] });
         pack.extend(young);
+        // Whoever you let live grows, and the Elder and the Hart with it.
+        let age = self.wood.iter().map(|h| h.age).max().unwrap_or(0).max(OLD);
         let mut might = None;
         match road.goal {
             // The strongest wears the crown.
@@ -185,16 +191,16 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(10 + 4 * self.hunt / LAND);
+                might = Some(4 * self.hunt / LAND + 3 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(28);
+                might = Some(42 + 3 * age);
             }
             _ => {}
         }
         let cub = if let Some(Prize::Cub(h)) = &road.prize { Some(h.clone()) } else { None };
-        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: 3 + (self.hunt > 5) as usize + (self.hunt > 10) as usize, ready: self.hunt > 1, scene: road.scene };
+        let cast = Cast { pack, might, beasts: self.beasts.clone(), cub, first: if self.hunt == 1 { 3 } else { 4 + self.land().min(3) }, ready: self.hunt > 1, scene: road.scene };
         self.shape = road.board.shape;
         let fight = Fight::new(self.hero.clone(), road.board.clone(), cast, &mut self.rng);
         self.road = Some(road);
@@ -271,7 +277,7 @@ impl Run {
         }
         self.page_due = PAGE_HUNTS.contains(&self.hunt) && !fell && self.pages < PAGES.len();
         self.spoils = spoils;
-        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), self.hunt >= 2 * LAND, &mut self.next, &mut self.rng);
+        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), &mut self.next, &mut self.rng);
         dusk.fell = fell;
         self.wood = dusk.pack();
         self.tree.extend(dusk.born.iter().map(|b| b.cub.clone()));
@@ -327,7 +333,7 @@ impl Run {
     }
     /// What a night at home gives back.
     pub fn rest(&self) -> i32 {
-        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 3).min(self.hero.max_hp - self.hero.hp) }
+        if self.hero.has(Relic::Acorn) { 0 } else { (self.hero.max_hp / 4).min(self.hero.max_hp - self.hero.hp) }
     }
     fn arrive(&mut self) {
         self.hero.hp += self.rest();

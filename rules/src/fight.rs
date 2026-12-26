@@ -1,7 +1,8 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
-pub const THORN: i32 = 1;
+/// Everything on a board that hurts takes this much. One number to remember.
+pub const THORN: i32 = 2;
 /// Water and springs. A beast loses its blow there, too.
 pub const WATER: i32 = 2;
 pub const SLAM: i32 = 2;
@@ -9,12 +10,16 @@ pub const SLAM: i32 = 2;
 pub const FLAME: i32 = 2;
 /// A fall into a pit, for you and for whoever is too big to be lost in it.
 pub const FALL: i32 = 4;
+/// What a tusk coat gives back to whoever hits you.
+pub const SPINES: i32 = 3;
 /// What bursts out of a venomous one when it dies.
 pub const BURST: i32 = 2;
 /// Turns that poison lasts. It takes 1 each.
 pub const SICK: i32 = 3;
 /// No more than this many stand against you at once.
 pub const CROWD: usize = 7;
+/// How far the blow of a swift one follows you.
+pub const RUN: i32 = 3;
 /// Turns before dark.
 pub const NIGHT: i32 = 6;
 
@@ -47,7 +52,7 @@ pub enum Event {
     Hurt(Who, i32),
     /// The next `Hurt` counts double: its weak spot.
     Weak(u32),
-    /// This way of hurting it does nothing.
+    /// This way of hurting it does nothing: it was born with the answer.
     Glance(u32, Way),
     Heal(i32),
     Poison(Who),
@@ -176,6 +181,7 @@ impl Unit {
     }
     /// How far a shot or a cloud of dust goes.
     fn sight(&self, skill: Option<Skill>) -> i32 {
+        if self.hunter.range() == 1 { return RUN + self.hunter.has(Gift::Venom) as i32 }
         self.hunter.range() + skill.is_some() as i32 + 2 * self.hunter.has(Gift::Venom) as i32
     }
 }
@@ -249,9 +255,8 @@ pub struct Fight {
     pub block: i32,
     #[serde(skip)]
     hasty: bool,
-    /// Things that happen once a turn: a swift skill per slot, the first goad, a walk, the first blow on a shell coat.
+    /// Things that happen once a turn: a swift skill per slot, a walk, the first blow on a shell coat.
     pub quick: [bool; 6],
-    pub goaded: bool,
     pub walked: bool,
     pub eased: bool,
     pub play: Option<Play>,
@@ -297,8 +302,8 @@ impl Fight {
         }
         let mut f = Self {
             at: board.start, units, coming, track: None, turn: 1, ap: hero.ap, block: 0, poison: 0, drain: 0, stride: 2 * hero.wears(Gift::Swift) as i32, strode: false, rest: vec![0; 6], quick: [false; 6],
-            goaded: false, walked: false, eased: false, opened: false, lit: vec![false; board.sites.len()], used: vec![], quest: Quest::Open, over: None, dead: vec![], tamed: vec![], limping: vec![],
-            last: None, hasty: false, spouts: vec![], flames: vec![], cub: cast.cub, board, night: NIGHT - 2 * hero.has(Relic::Dial) as i32, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
+            walked: false, eased: false, opened: false, lit: vec![false; board.sites.len()], used: vec![], quest: Quest::Open, over: None, dead: vec![], tamed: vec![], limping: vec![],
+            last: None, hasty: false, spouts: vec![], flames: vec![], cub: cast.cub, night: NIGHT - hero.has(Relic::Dial) as i32, board, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
         };
         for (beast, limps) in cast.beasts {
             f.join(beast, f.at, limps);
@@ -439,8 +444,8 @@ impl Fight {
             Tool::Salt => self.ap += 2,
             Tool::Firepot => self.burn(at.near().chain([at]).collect(), ev),
             Tool::Smoke => {
-                let id = self.unit_at(at).unwrap().id();
-                self.daze(id, ev);
+                let all: Vec<u32> = self.units.iter().filter(|u| u.foe() && u.at.dist(at) < 2).map(|u| u.id()).collect();
+                all.into_iter().for_each(|id| self.daze(id, ev));
             }
             Tool::Snare => {
                 let i = self.units.iter().position(|u| u.at == at && u.up()).unwrap();
@@ -464,11 +469,11 @@ impl Fight {
         if to != self.at && self.taken(to) || !self.board.tile(to).stands() {
             return None;
         }
-        let price = |w: &Flood| w.steps(to).map(|n| if self.alone() { 0 } else { (n - self.stride).max(0) });
+        let price = |w: &Flood| w.steps(to).map(|n| (n - self.stride).max(0));
         let clean = price(&ways[0]).filter(|&n| n <= self.ap);
         clean.map(|n| (n, &ways[0])).or_else(|| Some((price(&ways[1])?, &ways[1])))
     }
-    /// Nobody is left to stop you: walking is free and the dark holds its breath.
+    /// Nobody is left to stop you.
     pub fn alone(&self) -> bool {
         !self.units.iter().any(Unit::foe) && self.coming.is_empty()
     }
@@ -494,9 +499,10 @@ impl Fight {
             Skill::Heave => any.filter(|u| !u.hunter.has(Gift::Shell)).map(|u| u.at).filter(|&h| self.over(h).is_some()).collect(),
             Skill::Switch => any.map(|u| u.at).filter(|&h| self.board.tile(h).stands()).collect(),
             Skill::Quake => if foes.count() > 0 { vec![self.at] } else { vec![] },
-            Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= 2 && !self.taken(h) && self.board.tile(h).stands()).collect(),
+            Skill::Tumble => Hex::all().filter(|&h| h.dist(self.at) <= k.range() && !self.taken(h) && self.board.tile(h).stands()).collect(),
             Skill::Hammer => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).collect(),
-            Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h)).collect(),
+            // A bow is no use against whoever is right beside you.
+            Skill::Shoot | Skill::Moonfire => foes.map(|u| u.at).chain(self.sleeper().filter(|h| h.dist(self.at) <= k.range())).filter(|&h| self.board.sees(self.at, h) && (k.skill == Skill::Moonfire || h.dist(self.at) > 1)).collect(),
             Skill::Dust => foes.filter(|u| self.board.sees(self.at, u.at)).map(|u| u.at).collect(),
             Skill::Tongue => foes
                                 .filter(|u| !u.hunter.has(Gift::Shell) && u.at.dist(self.at) > 1 && self.board.sees(self.at, u.at) && self.landing(self.at, u.at).is_some())
@@ -543,7 +549,7 @@ impl Fight {
     /// What a skill does to one beast, before anything about that beast counts.
     pub fn dealt(&self, slot: usize) -> i32 {
         let Some(k) = self.skills().get(slot).copied().filter(|k| k.damage() > 0) else { return 0 };
-        (k.damage() - (slot == 0 && self.hero.has(Relic::Horn)) as i32) * if self.hero.has(Relic::Mirror) { 2 } else { 1 }
+        k.damage() * if self.hero.has(Relic::Mirror) { 2 } else { 1 }
     }
 
     pub fn act(&mut self, a: Act) -> Result<Vec<Event>, &'static str> {
@@ -578,7 +584,7 @@ impl Fight {
         }
         self.ap -= price;
         self.walked = true;
-        if self.hero.wears(Gift::Ember) && !self.alone() {
+        if self.hero.wears(Gift::Ember) {
             self.burn(path[..path.len() - 1].to_vec(), ev);
         }
         self.stride = (self.stride - path.len() as i32 + 1).max(0);
@@ -613,15 +619,7 @@ impl Fight {
             return;
         }
         match self.board.goal {
-            Goal::Cage if !self.opened && self.at == self.board.sites[0] => {
-                self.opened = true;
-                if let Some(cub) = self.cub.clone() {
-                    let id = cub.id;
-                    if let Some(h) = self.join(cub, self.at, false) {
-                        ev.push(Event::Free(id, h));
-                    }
-                }
-            }
+            Goal::Cage if !self.opened && self.at == self.board.sites[0] => self.free(ev),
             Goal::Lanterns => {
                 if let Some(i) = self.board.sites.iter().position(|&s| s == self.at).filter(|&i| !self.lit[i]) {
                     self.lit[i] = true;
@@ -629,6 +627,15 @@ impl Fight {
                 }
             }
             _ => {}
+        }
+    }
+    fn free(&mut self, ev: &mut Vec<Event>) {
+        self.opened = true;
+        if let Some(cub) = self.cub.clone() {
+            let id = cub.id;
+            if let Some(h) = self.join(cub, self.board.sites[0], false) {
+                ev.push(Event::Free(id, h));
+            }
         }
     }
     pub(crate) fn close(&mut self, o: Outcome, ev: &mut Vec<Event>) {
@@ -660,13 +667,11 @@ impl Fight {
         self.ap -= cost;
         self.quick[slot] = true;
         self.rest[slot] = self.hero.rest(s);
-        // Stride: a free step after your attack, once a turn.
+        // Stride: free steps after your attack, once a turn.
         if slot == 0 && self.hero.boon(Boon::Stride) && !self.strode {
-            (self.stride, self.strode) = (self.stride + 1, true);
+            (self.stride, self.strode) = (self.stride + 2, true);
         }
-        // Landslide: the block goes into the hero's own attack.
-        let slam = if slot == 0 && self.hero.boon(Boon::Landslide) { std::mem::take(&mut self.block) } else { 0 };
-        let (n, way, push) = (self.dealt(slot) + slam, k.way(), k.push());
+        let (n, way, push) = (self.dealt(slot), k.way(), k.push());
         let from = self.at;
         let foe = self.unit_at(at).map(|u| u.id());
         if !matches!(s, Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Pounce | Skill::Charge) {
@@ -692,6 +697,7 @@ impl Fight {
                 self.at = at;
                 ev.push(Event::Leap(Who::Hero, from, at));
                 self.touch(ev);
+                struck = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
             }
             Skill::Shoot | Skill::Hammer => {
                 let id = foe.unwrap();
@@ -703,8 +709,10 @@ impl Fight {
                 let beside: Vec<_> = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
                 let id = foe.unwrap();
                 self.harm(id, n, way, ev);
+                self.shove(id, from.toward(at), push, ev);
                 for id in beside {
                     self.harm(id, n / 2, way, ev);
+                    if let Some(h) = self.unit(id).map(|u| u.at) { self.shove(id, at.toward(h), push, ev) }
                 }
                 struck.push(id);
             }
@@ -715,6 +723,7 @@ impl Fight {
                 self.get(id).at = from;
                 ev.push(Event::Leap(Who::Unit(id), at, from));
                 ev.push(Event::Leap(Who::Hero, from, at));
+                self.harm(id, SLAM, Way::Slam, ev);
                 self.sink(id, from, ev);
                 struck.push(id);
                 self.touch(ev);
@@ -773,6 +782,7 @@ impl Fight {
                 ev.push(Event::Shove(Who::Unit(id), at, to, Crash::None));
                 self.sink(id, at, ev);
                 self.harm(id, n, way, ev);
+                self.daze(id, ev);
                 struck.push(id);
             }
             Skill::Blaze => {
@@ -784,20 +794,19 @@ impl Fight {
                 self.burn(line, ev);
             }
         }
+        // Skills that don't hurt by themselves do so with tusks on them.
+        if k.has(Gift::Tusks) && k.skill.damage() == 0 {
+            struck.iter().for_each(|&id| self.harm(id, 1, Way::Strike, ev));
+        }
+        if k.has(Gift::Shell) {
+            self.block += 2;
+        }
         if k.has(Gift::Venom) || slot == 0 && self.hero.boon(Boon::Rot) {
             struck.iter().for_each(|&id| self.sicken(id, ev));
         }
         if k.has(Gift::Ember) {
             let spots = struck.iter().filter_map(|&id| self.unit(id)).map(|u| u.at).collect();
             self.burn(spots, ev);
-        }
-        // Goad: whoever you moved strikes at once.
-        let moves = push > 0 || matches!(s, Skill::Heave | Skill::Switch | Skill::Tongue);
-        if self.hero.boon(Boon::Goad) && moves && !self.goaded && self.over.is_none()
-            && let Some(&id) = struck.iter().find(|&&id| self.unit(id).is_some_and(|u| u.foe() && u.blow.is_some()))
-        {
-            self.goaded = true;
-            self.unleash(id, ev);
         }
         Ok(())
     }
@@ -827,7 +836,7 @@ impl Fight {
     }
     /// Thrown or pushed onto water, thorns, flames or into a pit. `back` is where it came from.
     pub(crate) fn sink(&mut self, id: u32, back: Hex, ev: &mut Vec<Event>) {
-        let Some(u) = self.unit(id).filter(|u| u.up() && !u.hunter.flies()) else { return };
+        let Some(u) = self.unit(id).filter(|u| u.up()) else { return };
         let (at, big) = (u.at, u.crowned && self.board.goal != Goal::Alpha || u.friend);
         match self.board.tile(at) {
             Tile::Water => {
@@ -847,7 +856,7 @@ impl Fight {
             self.harm(id, FLAME, Way::Fire, ev);
         }
     }
-    /// A beast loses HP: double at its weak spot, nothing at all if it has learned this way.
+    /// A beast loses HP: double at its weak spot, nothing at all if it was born with the answer.
     pub(crate) fn harm(&mut self, id: u32, n: i32, way: Way, ev: &mut Vec<Event>) {
         let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id && u.hp > 0).filter(|_| n > 0) else { return };
         match u.hunter.takes(way) {
@@ -855,19 +864,23 @@ impl Fight {
             2 => ev.push(Event::Weak(id)),
             _ => {}
         }
-        let n = (n * u.hunter.takes(way)).min(u.hp);
+        let more = match way {
+            Way::Kin if self.hero.boon(Boon::Goad) => 2,
+            Way::Slam if self.hero.boon(Boon::Landslide) => 1,
+            _ => 0,
+        };
+        let n = ((n + more) * u.hunter.takes(way)).min(u.hp);
         u.hp -= n;
         ev.push(Event::Hurt(Who::Unit(id), n));
-        let (friend, spines) = (u.friend, way == Way::Strike && u.hunter.has(Gift::Tusks));
-        if u.hp == 0 {
-            if !friend { return self.die(id, way, ev) }
-            ev.push(Event::Fell(id));
-            self.limping.push(id);
-            self.units.retain(|u| u.hunter.id != id);
-        } else if spines {
-            // Its spines get whoever comes that close.
-            self.wound(Some(id), 1, ev);
+        let (lives, foe) = (u.hp > 0, !u.friend);
+        if lives {
+            if foe && way == Way::Slam && self.hero.boon(Boon::Daze) { self.daze(id, ev) }
+            return;
         }
+        if foe { return self.die(id, way, ev) }
+        ev.push(Event::Fell(id));
+        self.limping.push(id);
+        self.units.retain(|u| u.hunter.id != id);
     }
     /// It is dead, and that gives you a breath: 1 AP, now or when the night is over.
     fn die(&mut self, id: u32, way: Way, ev: &mut Vec<Event>) {
@@ -881,7 +894,7 @@ impl Fight {
             self.rest.iter_mut().for_each(|r| *r = 0);
         }
         let near: Vec<u32> = self.units.iter().filter(|o| o.up() && o.at.dist(u.at) == 1).map(|o| o.id()).collect();
-        if self.hero.boon(Boon::Plague) && u.poison > 0 {
+        if self.hero.boon(Boon::Plague) {
             near.iter().filter(|&&o| self.unit(o).is_some_and(|o| o.foe())).copied().collect::<Vec<_>>().into_iter().for_each(|o| self.sicken(o, ev));
         }
         if self.hero.boon(Boon::Pyre) {
@@ -905,7 +918,7 @@ impl Fight {
         if u.hunter.has(Gift::Shell) {
             return ev.push(Event::Glance(id, Way::Slam));
         }
-        let (from, fly) = (u.at, u.hunter.flies());
+        let from = u.at;
         let (mut at, mut back, mut crash, mut bump, mut left) = (from, from, Crash::None, None, n);
         while left > 0 {
             let h = at.step(dir);
@@ -922,7 +935,6 @@ impl Fight {
             (back, at) = (at, h);
             left -= 1;
             match t {
-                _ if fly => {}
                 Tile::Water => crash = Crash::Water,
                 Tile::Pit => crash = Crash::Pit,
                 Tile::Ice => left = left.max(1),
@@ -942,9 +954,6 @@ impl Fight {
         if matches!(crash, Crash::Solid | Crash::Body) {
             for id in [Some(id), bump].into_iter().flatten() {
                 self.harm(id, SLAM, Way::Slam, ev);
-                if self.hero.boon(Boon::Daze) && self.unit(id).is_some_and(|u| u.foe()) {
-                    self.daze(id, ev);
-                }
             }
             if self.sleeper() == Some(at.step(dir)) { self.rouse(ev) }
             if let Some(b) = bump && self.hero.boon(Boon::Domino) && left > 0 && self.unit(b).is_some_and(|u| u.foe()) {
@@ -963,6 +972,15 @@ impl Fight {
     fn settle(&mut self, ev: &mut Vec<Event>) {
         if self.over.is_some() { return }
         if self.quest == Quest::Open {
+            // With nobody left in the way, the walk there is not worth a turn.
+            match self.board.goal {
+                Goal::Cage if self.alone() && !self.opened => self.free(ev),
+                Goal::Lanterns if self.alone() => {
+                    self.lit.fill(true);
+                    ev.extend(self.board.sites.iter().map(|&s| Event::Lamp(s, true)));
+                }
+                _ => {}
+            }
             if self.decided() {
                 self.quest = Quest::Won;
                 ev.push(Event::Won);
@@ -982,7 +1000,7 @@ impl Fight {
         }
         let mut n = n;
         if by.is_some() {
-            n -= self.hero.has(Relic::Acorn) as i32;
+            n -= 2 * self.hero.has(Relic::Acorn) as i32;
             if self.hero.wears(Gift::Shell) && !self.eased {
                 self.eased = true;
                 n -= 2;
@@ -995,14 +1013,13 @@ impl Fight {
         if n >= self.hero.hp && self.hero.has(Relic::Thread) && !self.used.contains(&Relic::Thread) {
             self.used.push(Relic::Thread);
             ev.push(Event::Relic(Relic::Thread));
-            self.hero.hp = 5;
+            self.hero.hp = (self.hero.max_hp / 2).max(1);
             return;
         }
         n = n.min(self.hero.hp);
         self.hero.hp -= n;
         ev.push(Event::Hurt(Who::Hero, n));
         if let Some(id) = by.filter(|&id| self.unit(id).is_some_and(|u| !u.friend)) {
-            self.get(id).hunter.glory += n;
             self.last = Some(id);
         }
         if self.hero.hp == 0 {
@@ -1097,7 +1114,7 @@ impl Fight {
     fn end(&mut self, ev: &mut Vec<Event>) {
         self.ap = 0;
         if self.hero.boon(Boon::Bulwark) && !self.walked {
-            self.block = self.block.max(3);
+            self.block = self.block.max(5);
         }
         self.ground(ev);
         let asleep: Vec<_> = self.units.iter().filter(|u| u.dazed).map(|u| u.id()).collect();
@@ -1123,7 +1140,7 @@ impl Fight {
                 self.prowl(id, ev);
             }
         }
-        if self.turn > self.night && self.over.is_none() && !self.alone() {
+        if self.turn > self.night && self.over.is_none() {
             let n = 2 * (self.turn - self.night);
             ev.push(Event::Dark(n));
             self.wound(None, n, ev);
@@ -1140,7 +1157,7 @@ impl Fight {
         for u in self.units.iter_mut().filter(|u| u.friend) {
             (u.sent, u.blow) = (false, None);
         }
-        (self.quick, self.goaded, self.walked, self.strode, self.eased) = ([false; 6], false, false, false, false);
+        (self.quick, self.walked, self.strode, self.eased) = ([false; 6], false, false, false);
         self.stride = 2 * self.hero.wears(Gift::Swift) as i32;
         // Whoever fell in the night has already given you a breath.
         self.ap += (self.hero.ap - self.drain).max(2);
@@ -1161,7 +1178,7 @@ impl Fight {
             self.harm(id, 1, Way::Venom, ev);
             if let Some(u) = self.units.iter_mut().find(|u| u.hunter.id == id) { u.poison -= 1 }
         }
-        let on = |f: &Self, h: Hex| f.unit_at(h).filter(|u| !u.hunter.flies()).map(|u| u.id());
+        let on = |f: &Self, h: Hex| f.unit_at(h).map(|u| u.id());
         let spouts = std::mem::take(&mut self.spouts);
         if !spouts.is_empty() {
             ev.push(Event::Burst(spouts.clone()));
@@ -1274,10 +1291,18 @@ impl Fight {
         }
         match b.skill {
             None | Some(Skill::Dust) => {
-                let at = if me.hunter.range() > 1 { last } else { marks[0] };
+                let at = if b.aim.is_some() { last } else { marks[0] };
+                let mut from = me.at;
+                if b.aim.is_some() && me.hunter.range() == 1 {
+                    // It runs up to you first.
+                    from = marks[..marks.len() - 1].iter().rev().copied().find(|&h| self.board.tile(h).stands() && !self.taken(h)).unwrap_or(me.at);
+                    if from != me.at { ev.push(Event::Leap(who, me.at, from)) }
+                    self.get(id).at = from;
+                    marks = vec![last];
+                }
                 ev.push(match b.skill {
-                    Some(s) => Event::Cast(who, s, me.at, at),
-                    None => Event::Strike(who, me.at, at),
+                    Some(s) => Event::Cast(who, s, from, at),
+                    None => Event::Strike(who, from, at),
                 });
                 if b.skill.is_some() && last == self.at {
                     self.drain += 1 + me.elder();
@@ -1388,8 +1413,7 @@ impl Fight {
             self.shove_hero(dir, 1, ev);
         }
         if self.hero.wears(Gift::Tusks) && self.over.is_none() {
-            // Not a strike of yours: its own spines have nothing to answer.
-            self.harm(id, 2, Way::Slam, ev);
+            self.harm(id, SPINES, Way::Strike, ev);
         }
     }
     pub(crate) fn shove_hero(&mut self, dir: usize, n: i32, ev: &mut Vec<Event>) {
@@ -1504,7 +1528,8 @@ impl Fight {
             Some(Skill::Quake) => (far <= 1 + elder).then_some(Blow { skill, dir: 0, far, aim: None }),
             Some(Skill::Pounce) => ray.filter(|_| far <= 3 + elder).map(|dir| Blow { skill, dir, far, aim: None }),
             // A moth needs no straight line: it aims at somebody, and the shot follows.
-            _ if me.hunter.range() > 1 => (far <= me.sight(skill)).then_some(Blow { skill, dir: at.closest(prey), far, aim }),
+            // A swift one runs after you, too.
+            _ if me.hunter.range() > 1 || skill.is_none() && me.hunter.has(Gift::Swift) => (far <= me.sight(skill)).then_some(Blow { skill, dir: at.closest(prey), far, aim }),
             _ => ray.map(|dir| Blow { skill, dir, far, aim: None }),
         })
     }

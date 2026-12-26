@@ -60,33 +60,33 @@ impl Gift {
     }
     /// The way that hurts it twice as much.
     pub fn weak(self) -> Option<Way> {
-        [Some(Way::Slam), Some(Way::Kin), Some(Way::Shot), Some(Way::Fire), None, Some(Way::Strike)][self as usize]
+        [Some(Way::Strike), Some(Way::Kin), Some(Way::Shot), Some(Way::Fire), None, Some(Way::Slam)][self as usize]
     }
     /// What it does for a hunter.
     pub fn text(self) -> &'static str {
         [
-            "Runs 3 hexes where others go 1. Strikes first.",
-            "Can't be pushed. 2 more HP.",
-            "Flies. Other beasts can't hurt it.",
-            "Hits back whoever strikes it up close. Its blow pushes.",
-            "Spits 2 hexes farther and poisons.",
-            "Fire can't hurt it. Its blow burns the ground.",
+            "Fast, and its blow follows you. Shots can't hurt it.",
+            "Can't be pushed or slammed. 2 more HP.",
+            "Crosses everything. Other beasts can't hurt it.",
+            "Its blow throws you 1 hex. Strikes can't hurt it.",
+            "Spits 2 hexes farther and poisons. Poison can't hurt it.",
+            "Its blow sets the ground on fire. Fire can't hurt it.",
         ][self as usize]
     }
     /// What it can't stand.
     pub fn flaw(self) -> &'static str {
         [
-            "Slams hurt it double.",
+            "Strikes hurt it double.",
             "Blows of other beasts hurt it double.",
             "Shots hurt it double.",
             "Fire hurts it double.",
             "Bursts when it dies: 2 to everyone beside it.",
-            "Strikes up close hurt it double.",
+            "Slams hurt it double.",
         ][self as usize]
     }
     /// What it does for one of your skills.
     pub fn graft(self) -> &'static str {
-        ["Costs 1 AP less, once a turn", "Pushes 1 hex farther", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
+        ["Costs 1 AP less, once a turn", "Blocks 2", "Reaches 2 hexes farther", "1 more damage", "Poisons", "Sets the ground on fire"][self as usize]
     }
     /// What it does for you.
     pub fn worn(self) -> &'static str {
@@ -94,7 +94,7 @@ impl Gift {
             "Your first 2 steps each turn are free",
             "Nothing moves you, and the first blow each turn hurts 2 less",
             "You cross water, thorns and beasts",
-            "Whoever hits you takes 2",
+            "Whoever hits you takes 3",
             "Whoever ends the turn beside you is poisoned",
             "Fire can't hurt you, and your steps leave it behind",
         ][self as usize]
@@ -125,17 +125,19 @@ impl Body {
     /// HP, bite, steps, range, all without its trait.
     pub fn base(self) -> (i32, i32, i32, i32) {
         match self {
-            Body::Fox => (3, 1, 1, 1),
-            Body::Shell => (4, 4, 1, 1),
-            Body::Moth => (2, 1, 1, 4),
-            Body::Boar => (5, 2, 1, 1),
-            Body::Toad => (4, 2, 1, 1),
-            Body::Newt => (4, 2, 1, 1),
+            Body::Fox => (4, 1, 1, 1),
+            Body::Shell => (5, 4, 1, 1),
+            Body::Moth => (3, 1, 1, 4),
+            Body::Boar => (6, 2, 1, 1),
+            Body::Toad => (5, 2, 1, 1),
+            Body::Newt => (5, 2, 1, 1),
             Body::Hart => (24, 3, 3, 1),
         }
     }
 }
 
+/// One kind can be two thirds of the wood and no more. After that new ones come over the ridge.
+const SHARE: (usize, usize) = (2, 3);
 /// Valleys a hunter has to live through to be grown, and to be old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
@@ -147,15 +149,12 @@ pub struct Hunter {
     pub body: Body,
     /// What it was born with, or has learned, besides the trait of its body.
     pub gift: Option<Gift>,
-    /// From the third land on a child also keeps its mother's.
+    /// Only an Elder has learned twice.
     #[serde(default)]
     pub second: Option<Gift>,
     /// Hunts it has lived through.
     pub age: i32,
     pub parents: Option<(u32, u32)>,
-    /// HP it has taken from you tonight.
-    #[serde(default)]
-    pub glory: i32,
     /// It brought you down.
     #[serde(default)]
     pub felled: bool,
@@ -163,7 +162,7 @@ pub struct Hunter {
 impl Hunter {
     pub fn new(id: u32, body: Body, gift: Option<Gift>) -> Self {
         let gift = gift.filter(|&g| g != body.gift());
-        Self { id, name: name(id), body, gift, second: None, age: 0, parents: None, glory: 0, felled: false }
+        Self { id, name: name(id), body, gift, second: None, age: 0, parents: None, felled: false }
     }
     /// 0 young, 1 grown, 2 old.
     pub fn stage(&self) -> usize {
@@ -176,23 +175,18 @@ impl Hunter {
     pub fn has(&self, g: Gift) -> bool {
         self.gifts().any(|o| o == g)
     }
-    /// How many times a hit of this kind counts: 0, 1 or 2.
+    /// How many times a hit of this kind counts: 0 if it was born with the answer, 2 at its weak spot.
     pub fn takes(&self, w: Way) -> i32 {
-        let answer = self.has(w.gift());
-        match w {
-            Way::Slam | Way::Fire | Way::Kin | Way::Venom if answer => 0,
-            _ if !answer && self.gifts().any(|g| g.weak() == Some(w)) => 2,
-            _ => 1,
-        }
+        if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + self.stage() as i32 + (self.stage() == 2) as i32 + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + [0, 2, 5][self.stage()] + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
-        self.body.base().1 + (self.stage() == 2) as i32
+        self.body.base().1 + self.stage() as i32
     }
     pub fn speed(&self) -> i32 {
-        self.body.base().2 + 2 * self.has(Gift::Swift) as i32
+        self.body.base().2 + (self.stage() > 0) as i32 + 2 * self.has(Gift::Swift) as i32
     }
     pub fn range(&self) -> i32 {
         self.body.base().3
@@ -252,16 +246,11 @@ impl Dusk {
     }
 }
 /// One night in the wood. Whoever lives grows older, and every dead one leaves its place to a child that knows how it died.
-/// `room` is how many the wood feeds next. With `heirs` children keep their mother's trait too.
-pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, next: &mut u32, rng: &mut Dice) -> Dusk {
+/// `room` is how many the wood feeds next.
+pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, rng: &mut Dice) -> Dusk {
     let mut dusk = Dusk { dead, ..Default::default() };
     for was in alive {
-        let mut now = Hunter { age: was.age + 1, ..was.clone() };
-        // Whoever never got to you learns to reach farther.
-        if now.gift.is_none() && now.glory == 0 && now.body != Body::Toad {
-            now.gift = Some(Gift::Venom);
-        }
-        now.glory = 0;
+        let now = Hunter { age: was.age + 1, ..was.clone() };
         dusk.grown.push((was, now));
     }
     let mut births = vec![0; dusk.grown.len()];
@@ -269,11 +258,13 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, nex
         let why = dusk.dead.get(i).cloned();
         let lesson = why.as_ref().map(|d| d.1.gift());
         *next += 1;
+        let many = |b: Body| dusk.grown.iter().filter(|g| g.1.body == b).count() + dusk.born.iter().filter(|o| o.cub.body == b).count();
+        let full = |b: Body| many(b) >= (room * SHARE.0 / SHARE.1).max(1);
         // The oldest has children first, then everybody in turn.
         let pick = |not: Option<usize>, births: &[i32], fit: &dyn Fn(&Hunter) -> bool| {
             (0..dusk.grown.len()).filter(|&k| Some(k) != not).min_by_key(|&k| (!fit(&dusk.grown[k].1), births[k], -dusk.grown[k].1.age, k))
         };
-        let mother = pick(None, &births, &|_| true);
+        let mother = pick(None, &births, &|h| !full(h.body)).filter(|&k| !full(dusk.grown[k].1.body));
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
             births[a] += 1;
@@ -281,15 +272,10 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, heirs: bool, nex
             let mut cub = Hunter { parents: Some((mother.id, father.as_ref().map_or(mother.id, |f| f.id))), ..Hunter::new(*next, mother.body, Some(lesson)) };
             // It was born knowing the answer, so it is born ahead.
             cub.age = cub.gift.is_none() as i32;
-            if heirs {
-                let own = mother.gift.filter(|&g| !cub.has(g));
-                if cub.gift.is_none() { cub.gift = own } else { cub.second = own }
-            }
             Birth { cub, mother: Some(mother), father, why }
         } else {
-            // A free place, or nobody left to have children: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
-            let here = |b: Body| dusk.grown.iter().any(|g| g.1.body == b) || dusk.born.iter().any(|o| o.cub.body == b);
-            let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && !here(b)).collect();
+            // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
+            let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect();
             if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson).collect() }
             let mut cub = Hunter::new(*next, bodies[rng.pick(bodies.len())], lesson);
             cub.age = dusk.grown.is_empty() as i32;

@@ -26,7 +26,8 @@ pub struct Item {
 /// Parts of a kind that a piece is made of.
 pub const PIECE: i32 = 3;
 pub const ITEM_WORTH: i32 = 30;
-pub const PART_WORTH: i32 = 6;
+/// What Tamsin gives you for a part. A piece brings no more than the parts it is made of.
+pub const PART_WORTH: i32 = 2;
 impl Item {
     pub fn all() -> impl Iterator<Item = Item> {
         GIFTS.into_iter().flat_map(|gift| SLOTS.into_iter().map(move |slot| Item { slot, gift }))
@@ -57,7 +58,7 @@ pub const POCKETS: usize = 3;
 /// How far you can throw one.
 pub const THROW: i32 = 4;
 /// A snare holds whoever has no more HP than this.
-pub const SNARE: i32 = 2;
+pub const SNARE: i32 = 3;
 impl Tool {
     pub fn name(self) -> &'static str {
         ["Honey cake", "Moon salt", "Smoke jar", "Fire pot", "Snare"][self as usize]
@@ -70,9 +71,9 @@ impl Tool {
         [
             "Heals 5.",
             "2 more AP this turn.",
-            "Stuns a beast: it loses its blow.",
+            "Stuns a beast and everyone beside it.",
             "Sets a hex and all around it on fire.",
-            "Catches a beast with 2 HP or less. It is yours.",
+            "Catches a beast with 3 HP or less. It is yours.",
         ][self as usize]
     }
     pub fn worth(self) -> i32 {
