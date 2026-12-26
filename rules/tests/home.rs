@@ -262,6 +262,11 @@ fn the_wood_is_said_in_one_sentence() {
     for b in rest.take(3) { b.gift = Some(Gift::Swift) }
     // Three moths fly anyway.
     assert_eq!(run.say(), "7 of 18 fly now. You pushed most.");
+    // Few are left in spring.
+    run.herd.retain(|b| b.body == Body::Fox || b.gift == Some(Gift::Wings));
+    for b in &mut run.herd { b.gift = None }
+    run.herd[0].gift = Some(Gift::Wings);
+    assert_eq!(run.say(), format!("1 of {} flies now. You pushed most.", run.herd.len()));
 }
 /// A whole winter by a careful hand: what a door shows is what is there, whoever got away waits in the den and nowhere else, and after eight expeditions it is spring.
 /// Whatever page it is stored on, it opens the same.

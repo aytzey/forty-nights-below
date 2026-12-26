@@ -244,7 +244,7 @@ impl Run {
         let many = |c: Class| self.people.iter().filter(|p| p.class == c).count();
         let few = CLASSES.iter().map(|&c| many(c)).min().unwrap();
         let classes: Vec<Class> = CLASSES.iter().copied().filter(|&c| many(c) == few).collect();
-        // Names come back only when all have been used, looks never twice in a row.
+        // A name nobody had this winter, and a look that neither anybody here nor the last grave has.
         let last = self.graves.last().map(|g| (g.who.class, g.who.look));
         let names: Vec<u8> = (FIRST.len() as u8..PEOPLE.len() as u8).filter(|&n| !self.people.iter().chain(self.graves.iter().map(|g| &g.who)).any(|p| p.name == n)).collect();
         let class = classes[self.dice.pick(classes.len())];
@@ -341,8 +341,11 @@ impl Run {
         let most = WAYS.iter().rev().copied().max_by_key(|&w| learnt(w)).unwrap();
         if learnt(most) == 0 { return "The wood knows nothing about you yet.".into() }
         let n = self.herd.iter().filter(|b| b.has(most.answer())).count();
-        let what = ["are swift now. You shot most.", "wear shells now. You struck most.", "fly now. You pushed most.", "burn now. You lit most.", "are venomous now. You poisoned most.", "have tusks now. You let them hit each other."][most as usize];
-        format!("{n} of {} {what}", self.herd.len())
+        let (many, one, why) = [
+            ("are swift", "is swift", "You shot most."), ("wear shells", "wears a shell", "You struck most."), ("fly", "flies", "You pushed most."),
+            ("burn", "burns", "You lit most."), ("are venomous", "is venomous", "You poisoned most."), ("have tusks", "has tusks", "You let them hit each other."),
+        ][most as usize];
+        format!("{n} of {} {} now. {why}", self.herd.len(), if n == 1 { one } else { many })
     }
 
     // ---- the rooms

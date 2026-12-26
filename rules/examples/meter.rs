@@ -1,5 +1,5 @@
 //! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] and any of
-//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `four`, `worth`; `houses`, `winter` with careful, clumsy, planner.
+//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `marks`, `trios`, `four`, `worth`; `houses`, `winter` with careful, clumsy, planner.
 use nights_rules::{bot::*, *};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -89,6 +89,7 @@ fn main() {
     if on("lost") { lost(n, seed) }
     if on("best") { best(n, seed) }
     if on("folk") { folk(n, seed) }
+    if on("marks") { marks(n, seed) }
     if on("trios") { trios(n, seed) }
     if on("worth") { worth(n, seed) }
     if on("four") { four(n, seed) }
@@ -268,6 +269,12 @@ fn folk(n: u64, seed: u64) {
         t.sort_by(|a, b| b.0.total_cmp(&a.0));
         println!("  {}", t.iter().map(|x| format!("{} {:+.1} ±{:.1}", x.1, x.0, x.2)).collect::<Vec<_>>().join(", "));
     }
+}
+/// Each mark on Bram, who hammers, heaves and stomps, against the same three without one.
+fn marks(n: u64, seed: u64) {
+    let with = |m: Option<Quirk>| won(&firsts(CAREFUL, n, seed, |r| { r.people.retain(|p| p.name < 3); r.people[1].mark = m })).0;
+    let plain = with(None);
+    println!("  Bram without a mark {plain:.1}%, {} (±{:.1})", QUIRKS[..6].iter().map(|&q| format!("{} {:+.1}", q.name(), with(Some(q)) - plain)).collect::<Vec<_>>().join(", "), 70. / (n as f32).sqrt());
 }
 /// Every three of the classes, with skills dealt at random.
 fn trios(n: u64, seed: u64) {
