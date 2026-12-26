@@ -273,7 +273,13 @@ impl Game {
         }
         let far = f.reach(u.id)[h.idx()].is_none();
         match f.on(h) {
-            Some(o) if o.id != u.id => Cmd::No(if u.person().is_some_and(|p| u.rest[self.slot] > 0 && p.skills[self.slot].rest() > 0) { "Not ready yet." } else { "Out of reach." }),
+            Some(o) if o.id != u.id => Cmd::No(match u.person().map(|p| p.skills[self.slot]) {
+                Some(s) if u.rest[self.slot] > 0 && s.rest() > 0 => "Not ready yet.",
+                Some(Skill::Switch) if u.firm() => "You stand too firm to switch.",
+                Some(Skill::Heave | Skill::Drag | Skill::Switch) if o.firm() => "Nothing moves that one.",
+                Some(Skill::Dust) if !o.man() && o.role != Role::Plain => "That one never sleeps.",
+                _ => "Out of reach.",
+            }),
             _ if far => Cmd::No("Too far."),
             _ if self.stand == Some(h) || f.again => Cmd::Order(Act::Do(h, None)),
             _ => Cmd::Stand(h),
