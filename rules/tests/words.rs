@@ -74,7 +74,7 @@ fn tiles() {
     assert!(push(Tile::Pit, Body::Moth).unit(1).is_none());
     let mut f = toad(Class::Lal, FAR);
     f.board.goal = Goal::Elder;
-    f.units[1].crowned = true;
+    (f.units[1].crowned, f.units[1].reared) = (true, 2);
     f.board.tiles[Hex(6, 2).idx()] = Tile::Pit;
     f.act(Act::Use(0, FAR)).unwrap();
     assert_eq!((hp(&f), f.unit(1).unwrap().at), (18 - FALL, FAR));
@@ -105,7 +105,7 @@ fn nobody_left() {
         f.board.sites = vec![Hex(0, 0), Hex(7, 0)];
         (f.lit, f.cub) = (vec![false; 2], Some(Hunter::new(5, Body::Fox, None)));
         f.act(Act::Use(0, FAR)).unwrap();
-        assert_eq!(f.over, Some(if goal == Goal::Stones { Outcome::Failed } else { Outcome::Goal }));
+        assert_eq!((f.over, f.lit.iter().all(|l| *l)), (Some(Outcome::Goal), matches!(goal, Goal::Stones | Goal::Lanterns)));
         assert_eq!(f.units.len(), (goal == Goal::Cage) as usize);
     }
 }
@@ -131,6 +131,53 @@ fn the_wheel() {
     let dusk = night(alive, vec![(dead, Way::Shot)], 4, &mut 10, &mut Dice(1));
     assert_eq!(dusk.born[0].cub.gift, Some(Gift::Swift));
     assert!(dusk.born[0].mother.is_some() && dusk.grown.iter().all(|g| g.1.age == g.0.age + 1));
+}
+
+/// The heart of it: what you did to it last is what its child knows, and its mother's answer comes on top.
+#[test]
+fn the_wood_learns_your_hand() {
+    // Your arrow throws it against a rock, and the rock finishes it: it was still your arrow.
+    let mut f = field(Class::Lal);
+    add(&mut f, 1, Body::Toad, FAR, 3);
+    f.board.tiles[Hex(6, 2).idx()] = Tile::Rock;
+    f.act(Act::Use(0, FAR)).unwrap();
+    assert_eq!(f.dead[0].1, Way::Shot);
+    // The same with a bite of its own kind a turn later. But whoever you never touched learns from its kin.
+    for (shot, way) in [(true, Way::Shot), (false, Way::Kin)] {
+        let mut f = field(Class::Lal);
+        add(&mut f, 1, Body::Toad, FAR, if shot { 4 } else { 2 });
+        add(&mut f, 2, Body::Boar, Hex(7, 2), 20);
+        if shot { f.act(Act::Use(0, FAR)).unwrap(); }
+        f.units[2].blow = Some(Blow { skill: None, dir: 3, far: 1, aim: None });
+        f.act(Act::End).unwrap();
+        assert_eq!(f.dead[0].1, way);
+    }
+    // What can't hurt it can't move it.
+    let mut f = field(Class::Lal);
+    add(&mut f, 1, Body::Fox, FAR, 20);
+    f.act(Act::Use(0, FAR)).unwrap();
+    assert_eq!((hp(&f), f.unit(1).unwrap().at), (20, FAR));
+    // A mother hands on what she had learned.
+    let wood = vec![Hunter { age: 2, ..Hunter::new(2, Body::Boar, Some(Gift::Wings)) }, Hunter::new(3, Body::Newt, None)];
+    let dusk = night(wood, vec![(Hunter::new(1, Body::Toad, None), Way::Shot)], 3, &mut 10, &mut Dice(1));
+    assert_eq!((dusk.born[0].cub.gift, dusk.born[0].cub.second), (Some(Gift::Swift), Some(Gift::Wings)));
+}
+
+/// Every great one shows what only it can do before it can fall.
+#[test]
+fn elders_rear_first() {
+    let mut f = field(Class::Lal);
+    f.board.goal = Goal::Elder;
+    f.units.clear();
+    add(&mut f, 1, Body::Toad, FAR, 9);
+    (f.units[0].crowned, f.units[0].dazed, f.ap) = (true, true, 20);
+    let shoot = |f: &mut Fight| { let at = f.unit(1).unwrap().at; f.act(Act::Use(0, at)).unwrap() };
+    let mut all = vec![];
+    for _ in 0..4 { if f.targets(0).is_empty() { break } all.extend(shoot(&mut f)); }
+    assert_eq!((hp(&f), f.unit(1).unwrap().reared), (4, 1));
+    assert_eq!(all.iter().filter(|e| matches!(e, Event::Rear(..))).count(), 1);
+    f.act(Act::End).unwrap();
+    assert_eq!(f.unit(1).unwrap().reared, 2);
 }
 
 #[test]
@@ -186,8 +233,13 @@ fn skills() {
     assert_eq!((hp(&f), at(&f), f.ap), (20 - 3 - SLAM, Some(Hex(7, 2)), 2));
     // Heave: over your shoulder.
     let mut f = toad(Class::Boran, BY);
+    let mut full = f.clone();
     f.act(Act::Use(1, BY)).unwrap();
     assert_eq!((hp(&f), at(&f)), (20 - SLAM, Some(Hex(2, 2))));
+    // With somebody behind you it lands beside that.
+    add(&mut full, 2, Body::Toad, Hex(2, 2), 20);
+    full.act(Act::Use(1, BY)).unwrap();
+    assert_eq!((at(&full).unwrap().dist(AT), at(&full).unwrap().dist(BY)), (1, 2));
     // Moonfire: the ones beside it, too.
     let mut f = toad(Class::Saye, FAR);
     add(&mut f, 2, Body::Toad, Hex(5, 1), 20);
@@ -284,15 +336,13 @@ fn coats() {
 #[test]
 fn tools() {
     let mut f = toad(Class::Boran, BY);
-    f.hero.tools = vec![Tool::Cake, Tool::Salt, Tool::Smoke];
-    f.hero.hp -= 6;
+    f.hero.tools = vec![Tool::Cake; 2];
+    f.hero.hp -= 5;
     let hp0 = f.hero.hp;
     f.act(Act::Tool(0, AT)).unwrap();
-    f.act(Act::Tool(0, AT)).unwrap();
-    assert_eq!((f.hero.hp, f.ap), (hp0 + 5, 5));
-    add(&mut f, 2, Body::Toad, FAR, 20);
-    f.act(Act::Tool(0, BY)).unwrap();
-    assert!(f.unit(1).unwrap().dazed && f.unit(2).unwrap().dazed && f.hero.tools.is_empty());
+    assert_eq!((f.hero.hp, f.ap), (hp0 + 5, 3));
+    // Nobody eats one for nothing.
+    assert!(f.act(Act::Tool(0, AT)).is_err() && f.hero.tools.len() == 1);
     f.hero.tools = vec![Tool::Firepot, Tool::Snare];
     f.act(Act::Tool(0, FAR)).unwrap();
     assert_eq!(f.flames.len(), 7);
@@ -316,9 +366,11 @@ fn boons() {
     assert_eq!(f.rest[1], 0);
     let mut f = bitten(Body::Toad, None);
     f.hero.boons = vec![Boon::Bulwark];
-    assert_eq!(f.forecast().loss, 0);
-    f.walked = true;
     assert_eq!(f.forecast().loss, 2);
+    f.act(Act::Walk(Hex(3, 3))).unwrap();
+    assert_eq!(f.block, 2);
+    f.act(Act::Walk(AT)).unwrap();
+    assert_eq!((f.forecast().loss, f.forecast().after.block), (0, 0));
     let mut f = have(Boon::Landslide, Class::Boran, BY);
     f.act(Act::Use(1, BY)).unwrap();
     assert_eq!(hp(&f), 20 - SLAM - 1);
@@ -327,10 +379,10 @@ fn boons() {
     assert!(f.unit(1).unwrap().dazed);
     f.hero.boons = vec![Boon::Sleepwalk];
     f.units[1].dazed = false;
-    f.hero.tools = vec![Tool::Smoke];
-    let ap = f.ap;
-    f.act(Act::Tool(0, Hex(2, 2))).unwrap();
-    assert_eq!(f.ap, ap + 1);
+    f.hero.learned = vec![Skill::Dust];
+    let (ap, at) = (f.ap, f.unit(1).unwrap().at);
+    f.act(Act::Use(2, at)).unwrap();
+    assert_eq!(f.ap, ap);
     let mut f = have(Boon::Domino, Class::Boran, BY);
     add(&mut f, 2, Body::Toad, FAR, 20);
     f.act(Act::Use(0, BY)).unwrap();
@@ -358,9 +410,6 @@ fn boons() {
 #[test]
 fn relics() {
     let have = |r: Relic, class: Class| { let mut h = Hero::new(class); h.wear(r); h };
-    let h = have(Relic::Tooth, Class::Lal);
-    assert_eq!((h.slots(), h.rest(Skill::Tumble)), (3, Skill::Tumble.rest()));
-    assert_eq!(Hero { learned: vec![Skill::Dust], ..h }.rest(Skill::Dust), Skill::Dust.rest() + 1);
     let mut f = bitten(Body::Toad, None);
     f.hero.relics = vec![Relic::Acorn];
     assert_eq!(f.forecast().loss, 0);

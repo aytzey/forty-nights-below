@@ -314,7 +314,7 @@ pub fn cards(p: &mut Canvas, g: &Game, all: &[Card]) {
     p.glyph(Icon::ShadeTop, 800., 90., 5000., 230., INK, 0.75);
     p.whisper(800., 74., 50., GOLD, a, format!("{} reaches level {}", h.class.name(), h.level));
     p.whisper(800., 126., 24., MILK, a, "1 more max HP, and one of these.");
-    let full = h.learned.len() >= h.slots();
+    let full = h.learned.len() >= KNOWS;
     for (i, c) in all.iter().enumerate() {
         choice(p, g, i, all.len(), Cmd::Card(i), 520., vec2(400., 660.), 0.05, |p, x, y, over| {
             let (icon, name, text) = match c { Card::Boon(b) => (boon_icon(*b), b.name(), b.text()), Card::Skill(s) => (skill_icon(*s), s.name(), s.text()) };

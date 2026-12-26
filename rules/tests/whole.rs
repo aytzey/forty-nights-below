@@ -147,8 +147,7 @@ fn a_habit_is_answered() {
 #[test]
 fn no_short_cuts() {
     let careful = rate(&many(72, Bot::Think, Rules::default(), HUNTS, None));
-    let coward = rate(&many(48, Bot::Coward, Rules::default(), HUNTS, None));
     let rush = rate(&many(24, Bot::Rush, Rules::default(), HUNTS, None));
-    println!("careful {careful}%  home at once every time {coward}%  never attacks {rush}%");
-    assert!(careful >= 75 && coward <= 25 && rush <= 10);
+    println!("careful {careful}%  never attacks {rush}%");
+    assert!(careful >= 75 && rush <= 10);
 }

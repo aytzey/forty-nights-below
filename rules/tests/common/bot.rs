@@ -18,8 +18,6 @@ pub enum Bot {
     Blind,
     /// Likes one way for five hunts, then the one that hurts its answer, and on around the wheel.
     Turns(Way),
-    /// Goes home from everything it can go home from.
-    Coward,
     /// Never leaves the hex it starts on.
     Rooted,
 }
@@ -103,7 +101,6 @@ fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
     match a.over {
         Some(Outcome::Dead) => return -5000.,
         Some(Outcome::Goal) => s += 150.,
-        Some(Outcome::Failed) => s -= 60.,
         None => {}
     }
     for (h, w) in &a.dead[from.min(a.dead.len())..] {
@@ -237,10 +234,6 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
         let marks: Vec<(bool, bool)> = f.units.iter().filter(|u| u.foe()).map(|u| (fast(&u.hunter), f.marks(u).contains(&f.at))).collect();
         let c = |s: bool, m: bool| marks.iter().filter(|k| k.0 == s && (!m || k.1)).count() as i32;
         n.threat.push((f.turn, c(true, true), c(true, false), c(false, true), c(false, false)));
-        if bot == Bot::Coward && f.leaves() {
-            run.act(Act::Leave).unwrap();
-            break;
-        }
         let (acts, ties) = plan(&f, bot, 6);
         n.ties += (ties > 1) as i32;
         let (hp, max) = (f.hero.hp, f.hero.max_hp);
@@ -262,9 +255,9 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
         if g.over.is_none() {
             let out = g.night_of(false);
             let dies = out.after.over == Some(Outcome::Dead);
-            // Home, when the work is done and it would only cost blood, or when it is hopeless.
-            let done = g.quest != Quest::Open && (bot == Bot::Rush || out.loss > 2 || g.hero.hp * 5 < max * 2 || g.turn >= g.night || bot == Bot::Shy && g.units.iter().filter(|u| u.foe()).all(|u| fast(&u.hunter)));
-            if g.leaves() && (done || dies && bot != Bot::Blind || g.hero.hp * 4 < max && out.loss > 0 && bot != Bot::Blind || g.turn > 14) {
+            // Home, when the work is done and it would only cost blood.
+            let done = g.leaves() && (bot == Bot::Rush || out.loss > 2 || g.hero.hp * 5 < max * 2 || g.turn >= g.night || bot == Bot::Shy && g.units.iter().filter(|u| u.foe()).all(|u| fast(&u.hunter)));
+            if done || g.leaves() && (dies || g.hero.hp * 4 < max && out.loss > 0) && bot != Bot::Blind {
                 run.act(Act::Leave).unwrap();
             } else {
                 let ev = run.act(Act::End).unwrap();
@@ -348,7 +341,7 @@ fn wants(run: &Run, i: Item) -> f32 {
 }
 fn picks(run: &Run, c: Card) -> f32 {
     match c {
-        Card::Skill(s) if run.hero.learned.len() < run.hero.slots() => 3. + 2. * works(run, Known::plain(s).way()) + s.damage() as f32,
+        Card::Skill(s) if run.hero.learned.len() < KNOWS => 3. + 2. * works(run, Known::plain(s).way()) + s.damage() as f32,
         Card::Skill(_) => 0.,
         Card::Boon(b) => 4. + [0.5, 1., 1., 0.5, 1., 0.5, 1., 0.5, 2., 1.5, 1.5, 0.][b as usize],
     }

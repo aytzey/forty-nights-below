@@ -60,18 +60,18 @@ fn above(p: &mut Canvas, g: &Game, f: &Fight, s: &Show) {
             p.pic(if on { "ui/moon" } else { "ui/moon-off" }, 42. + i as f32 * 30., 82., w, w, WHITE, if on { 1. } else { 0.8 });
         }
         if p.inside(42. + 15. * (f.night - 1) as f32, 82., f.night as f32 * 30., 34.) {
-            p.tip = Some((format!("{} turns before the dark", (f.night - s.turn + 1).max(0)), "After that it takes more HP from you every turn.".into()));
+            p.tip = Some((format!("{} turns before the dark", (f.night - s.turn + 1).max(0)), format!("After that every turn takes {DARK} HP from you.")));
         }
     } else {
         pill(p, vec2(196., 86.), 344., 38., CORAL);
         p.pic("ui/moon-off", 44., 86., 26., 26., WHITE, 1.);
-        p.left(66., 85., 20., 0xffa48e, format!("The dark takes {} HP this turn", 2 * (s.turn - f.night)));
+        p.left(66., 85., 20., 0xffa48e, format!("The dark takes {DARK} HP a turn"));
     }
     if !f.coming.is_empty() && s.over.is_none() {
         let x = if s.turn <= f.night { 60. + f.night as f32 * 30. } else { 404. };
         p.glyph(Icon::Claw, x, 82., 28., 24., MILK, 0.9);
-        p.left(x + 22., 82., 19., MILK, format!("{} more in the wood", f.coming.len()));
-        if p.inside(x + 100., 82., 230., 32.) { p.tip = Some(("Still in the wood".into(), "One comes out every turn, where the tracks are.".into())) }
+        p.left(x + 22., 82., 19., MILK, match WAVE - f.turn { n if n > 0 => format!("{} more in {} turn{}", f.coming.len(), n, if n > 1 { "s" } else { "" }), _ => format!("{} more tonight", f.coming.len()) });
+        if p.inside(x + 100., 82., 230., 32.) { p.tip = Some(("Still in the wood".into(), "They come out all at once. The turn before, you see their tracks.".into())) }
     }
     p.small(1552., 42., Icon::Menu, Cmd::Open(Menu::Pause), "Menu");
 }
@@ -212,19 +212,10 @@ fn ways_out(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         p.hot = p.hot.filter(|c| *c != Cmd::No("Wait."));
         p.rect(1475., 852., 222., 66., INK, 0.45);
     }
-    // Home, whenever you like.
+    // Home, once you have what you came for.
     if f.leaves() && s.over.is_none() {
-        let won = f.quest == Quest::Won;
-        let go = if play { Cmd::Leave } else { Cmd::No("Wait.") };
-        if won {
-            p.glow(1258., 854., 280., GOLD, 0.3 + 0.12 * (g.now * 3.).sin());
-            p.button(1258., 854., 172., 60., "Go home", go, true);
-        } else {
-            let over = p.hit(1260., 854., 124., 48., go);
-            p.cap(1260., 854., 20., if over { BONE } else { GRAY }, "Turn back");
-            p.rect(1260., 869., 92., 1.5, if over { GOLD } else { 0x4d5b5f }, 1.);
-            if over { p.tip = Some(("Turn back".into(), "Go home without the prize. Whoever is still alive will be older.".into())) }
-        }
+        p.glow(1258., 854., 280., GOLD, 0.3 + 0.12 * (g.now * 3.).sin());
+        p.button(1258., 854., 172., 60., "Go home", if play { Cmd::Leave } else { Cmd::No("Wait.") }, true);
         if !play { p.hot = p.hot.filter(|c| *c != Cmd::No("Wait.")) }
     }
 }
@@ -249,7 +240,7 @@ fn describe(f: &Fight, i: usize) -> String {
     if known.range() > 2 { v += &format!("Reaches {} hexes. ", known.range()) }
     v += k.text();
     for g in known.gifts.into_iter().flatten() { v += &format!("\n{}: {}", g.name(), g.graft()) }
-    match f.hero.rest(k) { 0 => {} 1 => v += "\nReady again next turn.", n => v += &format!("\nReady again after {n} turns.") }
+    match k.rest() { 0 => {} 1 => v += "\nReady again next turn.", n => v += &format!("\nReady again after {n} turns.") }
     v
 }
 pub fn portrait(p: &mut Canvas, class: usize, x: f32, y: f32, s: f32) {
@@ -356,7 +347,6 @@ pub(super) fn verdict(p: &mut Canvas, f: &Fight, o: Outcome, t: f32) {
     let n = f.dead.len();
     let (word, line, c) = match o {
         Outcome::Goal => ("Well hunted", if n > 0 { "The wood remembers how they died" } else { "And nobody had to die" }, GOLD),
-        Outcome::Failed => ("You turn back", "Whoever lives tonight is older tomorrow", MILK),
         Outcome::Dead => ("You fall", "The village carries you home", CORAL),
     };
     let ways: Vec<(Way, usize)> = WAYS.into_iter().map(|w| (w, f.dead.iter().filter(|d| d.1 == w).count())).filter(|w| w.1 > 0).collect();

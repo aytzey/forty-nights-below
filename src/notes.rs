@@ -138,7 +138,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     // One thing at a time: what is only told waits for its own turn, and whoever is about to fall has other worries.
     let told = |n: Option<Note>| n.filter(|_| g.told != Some((run.hunt, f.turn)) && !g.omen.dead);
     if Key::Weak.new(g) && run.hunt > 1 && let Some(n) = told(weak(f)) { return Some(n) }
-    if Key::Leave.new(g) && f.quest == Quest::Won && f.leaves() {
+    if Key::Leave.new(g) && f.leaves() {
         return note(Key::Leave, true, HOME, "Go home, or hunt on for more. Whoever you leave alive grows up, and comes back.");
     }
     if Key::Crown.new(g) && f.turn > 1 && let Some(u) = f.units.iter().find(|u| u.crowned && u.foe() && !g.omen.dies.iter().any(|d| d.0 == u.id())) && let Some(n) = told(who(Key::Crown, true, u, format!("{} wears the crown. Bring it down, and tonight's prize is yours. The others are up to you.", u.hunter.name))) {
@@ -186,11 +186,11 @@ fn weak(f: &Fight) -> Option<Note> {
 }
 /// The small things, each when it is about to count.
 fn tell(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
-    if Key::More.new(g) && f.turn > 1 && let Some(h) = f.track {
-        return go(Key::More, true, h, "Tracks. The next one comes out of the wood here when your turn ends.");
+    if Key::More.new(g) && let Some(&h) = f.tracks.first() {
+        return go(Key::More, true, h, "Tracks. Everybody still in the wood comes out here when your turn ends.");
     }
     if Key::Dark.new(g) && f.turn == f.night {
-        return note(Key::Dark, true, None, "The last moon. From the next turn on the dark hurts you, and more every turn.");
+        return note(Key::Dark, true, None, "The last moon. From the next turn on the dark hurts you every turn.");
     }
     if Key::Rest.new(g) && run.hunt > 1 && f.turn > 2 {
         return note(Key::Rest, true, Some(END), "Rest the mouse on End turn, and you see where they will strike next.");
@@ -212,7 +212,7 @@ fn free(f: &Fight, n: &Note) -> Vec2 {
     let half = size(&n.text) * 0.5;
     // Under everybody hangs a number.
     let folk = f.units.iter().map(|u| u.at).chain([f.at]).map(|h| (h, 68.));
-    let hexes: Vec<(Hex, f32)> = folk.chain(red(f).into_iter().chain(n.hex).chain(f.track).chain(f.board.sites.iter().copied()).map(|h| (h, 30.))).collect();
+    let hexes: Vec<(Hex, f32)> = folk.chain(red(f).into_iter().chain(n.hex).chain(f.tracks.iter().copied()).chain(f.board.sites.iter().copied()).map(|h| (h, 30.))).collect();
     let on = |c: Vec2| hexes.iter().any(|&(h, low)| { let (at, k) = far(spot(h)); (at.x - c.x).abs() < half.x + 70. * k && at.y + low * k > c.y - half.y });
     (0..10).flat_map(|i| [-40., 40.].map(|x| LOW + vec2(x * i as f32, 0.))).filter(|c| c.x - half.x > 190. && c.x + half.x < 1310.).find(|&c| !on(c)).unwrap_or(HIGH)
 }

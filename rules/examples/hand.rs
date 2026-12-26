@@ -36,7 +36,7 @@ fn board(f: &Fight) {
             if f.burning(h) { s += "^" }
             if f.spouts.contains(&h) { s += "!" }
             if f.threatened().contains(&h) { s += ">" }
-            if f.track == Some(h) { s += "?" }
+            if f.tracks.contains(&h) { s += "?" }
             if f.board.sites.iter().zip(&f.lit).any(|(&o, l)| o == h && !l) { s += "$" }
             for (i, u) in f.units.iter().enumerate() { if f.marks(u).contains(&h) { s.push(key(i).to_ascii_lowercase()) } }
             print!("{s:<6}");

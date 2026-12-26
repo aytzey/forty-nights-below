@@ -51,6 +51,9 @@ pub struct Camp {
     pub bag: Vec<Item>,
     /// Whoever sleeps here.
     pub den: Vec<Hunter>,
+    /// Whoever of them came home limping tonight.
+    #[serde(default)]
+    pub lame: Vec<u32>,
     /// What Tamsin has tonight. `None` is sold.
     pub shelf: Vec<Option<Good>>,
     /// What your beasts brought since you last looked.
@@ -128,16 +131,20 @@ impl Run {
         let h = self.camp.den.remove(k);
         if self.beasts.len() >= self.leads() {
             let old = self.beasts.remove(0);
+            if old.1 { self.camp.lame.push(old.0.id) }
             self.camp.den.push(old.0);
         }
-        self.beasts.push((h, false));
+        self.beasts.push((h, self.camp.lame.contains(&id)));
         true
     }
-    /// Somebody new is yours: at your side if there is room, else in the den, else back into the wood.
-    pub(crate) fn adopt(&mut self, h: Hunter) {
-        if self.beasts.len() < self.leads() { self.beasts.push((h, false)) }
-        else if self.camp.den.len() < BEDS { self.camp.den.push(h) }
-        else { self.wood.push(h) }
+    /// Somebody new is yours: at your side if there is room, else in the den. When all beds are taken, whoever slept here longest goes back to the wood.
+    pub(crate) fn adopt(&mut self, h: Hunter) -> Option<Hunter> {
+        if self.beasts.len() < self.leads() {
+            self.beasts.push((h, false));
+            return None;
+        }
+        self.camp.den.push(h);
+        (self.camp.den.len() > BEDS).then(|| self.camp.den.remove(0))
     }
     /// What Tamsin puts out tonight.
     pub(crate) fn stock(&mut self) {
@@ -146,7 +153,7 @@ impl Run {
         let mut items: Vec<Item> = Item::all().filter(|&i| !self.owns(i)).collect();
         self.rng.shuffle(&mut items);
         let part = GIFTS[self.rng.pick(6)];
-        self.camp.shelf = tools.into_iter().take(3).map(Good::Tool).chain([Good::Part(part, 1)]).chain(items.into_iter().take(2).map(Good::Item)).map(Some).collect();
+        self.camp.shelf = tools.into_iter().map(Good::Tool).chain([Good::Part(part, 1)]).chain(items.into_iter().take(2).map(Good::Item)).map(Some).collect();
     }
     /// Whoever stayed home was not idle.
     pub(crate) fn chores(&mut self) {

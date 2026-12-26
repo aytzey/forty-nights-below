@@ -47,12 +47,10 @@ impl Item {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
     Cake,
-    Salt,
-    Smoke,
     Firepot,
     Snare,
 }
-pub const TOOLS: [Tool; 5] = [Tool::Cake, Tool::Salt, Tool::Smoke, Tool::Firepot, Tool::Snare];
+pub const TOOLS: [Tool; 3] = [Tool::Cake, Tool::Firepot, Tool::Snare];
 /// Pockets for them.
 pub const POCKETS: usize = 3;
 /// How far you can throw one.
@@ -61,26 +59,20 @@ pub const THROW: i32 = 4;
 pub const SNARE: i32 = 3;
 impl Tool {
     pub fn name(self) -> &'static str {
-        ["Honey cake", "Moon salt", "Smoke jar", "Fire pot", "Snare"][self as usize]
-    }
-    /// The way you would say it.
-    pub fn one(self) -> &'static str {
-        ["a honey cake", "some moon salt", "a smoke jar", "a fire pot", "a snare"][self as usize]
+        ["Honey cake", "Fire pot", "Snare"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [
             "Heals 5.",
-            "2 more AP this turn.",
-            "Stuns a beast and everyone beside it.",
             "Sets a hex and all around it on fire.",
             "Catches a beast with 3 HP or less. It is yours.",
         ][self as usize]
     }
     pub fn worth(self) -> i32 {
-        [12, 14, 14, 16, 24][self as usize]
+        [12, 16, 24][self as usize]
     }
     /// Whether it wants a hex.
     pub fn thrown(self) -> bool {
-        matches!(self, Tool::Smoke | Tool::Firepot | Tool::Snare)
+        self != Tool::Cake
     }
 }

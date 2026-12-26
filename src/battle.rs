@@ -45,7 +45,7 @@ pub fn gift_icon(g: Gift) -> &'static str {
     ["swift", "shell", "wings", "tusks", "venom", "ember"][g as usize]
 }
 pub fn relic_icon(r: Relic) -> &'static str {
-    ["tooth", "acorn", "thread", "mirror", "horn", "dial"][r as usize]
+    ["acorn", "thread", "mirror", "horn", "dial"][r as usize]
 }
 pub fn title(h: &Hunter) -> String {
     if h.body == Body::Hart { return "The White Hart".into() }
@@ -167,7 +167,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let red: Vec<Hex> = marks.iter().filter(|m| side(then, m.0) == CORAL).flat_map(|m| m.1.iter().copied()).collect();
     if !quiet { borders(p, &reach.iter().map(|r| r.0).collect::<Vec<_>>(), &red, looked.and_then(|id| marks.iter().find(|m| m.0 == id)).map(|m| &m.1[..])) }
     scene::ground(p, g, f, s);
-    if let Some(h) = f.track.filter(|_| s.dusk < 0.5 && next.is_none()) { tracks(p, h, g.now) }
+    if s.dusk < 0.5 && next.is_none() { f.tracks.iter().for_each(|&h| tracks(p, h, g.now)) }
     for h in Hex::all() {
         let c = spot(h);
         let hex = |p: &mut Canvas, name: &str, k: f32, col: u32, a: f32| p.pic(name, c.x, c.y, HEX.x * k, HEX.y * k, col, a);
@@ -438,7 +438,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }
     // What the ground does, for whoever wonders.
     if let Some(h) = over.filter(|&h| f.unit_at(h).is_none() && h != f.at && aim.is_none() && g.refusal.is_none()) {
-        let next = f.track.filter(|&t| t == h).and(f.coming.last());
+        let next = f.tracks.iter().position(|&t| t == h).and_then(|i| f.coming.iter().rev().nth(i));
         p.tip = match f.board.tile(h) {
             _ if let Some(t) = scene::tip(f, h) => Some(t),
             _ if let Some(n) = next => Some(("Tracks".into(), format!("{} comes out of the wood here when the turn ends: {}.", n.name, title(n).to_lowercase()))),
@@ -449,7 +449,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
             Tile::Pit => Some(("A pit".into(), "Whoever is pushed in is beaten.".into())),
             Tile::Ground if f.burning(h) => Some(("Fire".into(), format!("It takes {FLAME} HP from whoever enters or stays."))),
             Tile::Ground if f.spouts.contains(&h) => Some(("A spring".into(), format!("It bursts when the turn ends: {WATER} HP, and a beast loses its blow."))),
-            Tile::Ground if f.stone(h).is_some() => Some(("Standing stone".into(), "Only the blow of a beast breaks it. Yours can do it too.".into())),
+            Tile::Ground if f.stone(h).is_some() => Some(("Standing stone".into(), "Only the blow of a beast breaks it, yours too. When nobody is left, they fall by themselves.".into())),
             Tile::Ground if f.board.goal == Goal::Cage && !f.opened && f.board.sites.contains(&h) && let Some(c) = &f.cub => Some((c.name.clone(), format!("{}. Step here to let it out.", title(c)))),
             Tile::Ground => None,
         };

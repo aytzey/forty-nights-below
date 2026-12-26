@@ -493,7 +493,8 @@ impl Game {
                     let spots = spots(f, i);
                     return match f.hero.tools.get(i - TOOL) {
                         None => {}
-                        Some(Tool::Snare) if spots.is_empty() => self.refuse("A snare holds only somebody with 2 HP or less."),
+                        Some(Tool::Snare) if spots.is_empty() => self.refuse("A snare holds only somebody with 3 HP or less."),
+                        Some(Tool::Cake) if spots.is_empty() => self.refuse("You are not hurt."),
                         _ if spots.is_empty() => self.refuse("Nobody in reach."),
                         Some(t) if !t.thrown() => self.act(Act::Tool(i - TOOL, spots[0])),
                         _ => self.aim = toggle,
@@ -542,7 +543,7 @@ impl Game {
                 _ => {}
             },
             Cmd::Card(i) => {
-                let full = self.run().is_some_and(|r| matches!(&r.stage, Stage::Cards(c) if matches!(c.get(i), Some(Card::Skill(_)))) && r.hero.learned.len() >= r.hero.slots());
+                let full = self.run().is_some_and(|r| matches!(&r.stage, Stage::Cards(c) if matches!(c.get(i), Some(Card::Skill(_)))) && r.hero.learned.len() >= KNOWS);
                 if full { return self.menu = Some(Menu::Swap(i)) }
                 self.sounds.push("seviye");
                 self.advance(|r| r.choose_card(i, 0))
@@ -626,7 +627,7 @@ impl Game {
         show.calm = self.save.still;
         show.update(dt, f);
         self.cues.append(&mut show.sounds);
-        if f.over.is_some() && !show.busy() && show.over.is_some_and(|o| o.1 > match o.0 { Outcome::Dead => 4., Outcome::Goal => 2.6, Outcome::Failed => 3. }) {
+        if f.over.is_some() && !show.busy() && show.over.is_some_and(|o| o.1 > match o.0 { Outcome::Dead => 4., Outcome::Goal => 2.6 }) {
             self.advance(Run::leave);
         }
     }

@@ -30,7 +30,7 @@ fn names(r: &Run) -> Vec<String> {
             if !r.spoils.kin.is_empty() { v.push("dusk-kin".into()) }
             if r.hunt == 2 { v.push("dusk-first".into()) }
         }
-        Stage::Cards(c) => v.push(if c.iter().any(|c| matches!(c, Card::Skill(_))) && r.hero.learned.len() >= r.hero.slots() { "cards-full" } else { "cards" }.into()),
+        Stage::Cards(c) => v.push(if c.iter().any(|c| matches!(c, Card::Skill(_))) && r.hero.learned.len() >= KNOWS { "cards-full" } else { "cards" }.into()),
         Stage::Relic(_) => v.push("relic".into()),
         Stage::Page(i) => v.push(format!("page-{i}")),
         Stage::Home => {

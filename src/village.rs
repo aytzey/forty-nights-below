@@ -27,7 +27,7 @@ fn gear_pic(i: &Item) -> String {
     format!("gear/{}-{}", BLOOD[i.gift as usize], ["hand", "coat", "charm"][i.slot as usize])
 }
 pub fn tool_pic(t: Tool) -> String {
-    ["goods/cake", "goods/salt", "goods/smoke", "goods/firepot", "goods/snare"][t as usize].into()
+    ["goods/cake", "goods/firepot", "goods/snare"][t as usize].into()
 }
 pub fn good_pic(g: &Good) -> String {
     match g {

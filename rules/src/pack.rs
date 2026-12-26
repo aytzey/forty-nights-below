@@ -149,7 +149,7 @@ pub struct Hunter {
     pub body: Body,
     /// What it was born with, or has learned, besides the trait of its body.
     pub gift: Option<Gift>,
-    /// Only an Elder has learned twice.
+    /// What it has from its mother besides that. The Hart has learned twice.
     #[serde(default)]
     pub second: Option<Gift>,
     /// Hunts it has lived through.
@@ -272,6 +272,9 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
             let mut cub = Hunter { parents: Some((mother.id, father.as_ref().map_or(mother.id, |f| f.id))), ..Hunter::new(*next, mother.body, Some(lesson)) };
             // It was born knowing the answer, so it is born ahead.
             cub.age = cub.gift.is_none() as i32;
+            // What its mother had learned, it knows too.
+            let hers = mother.gift.filter(|&g| Some(g) != cub.gift && g != cub.body.gift());
+            if cub.gift.is_none() { cub.gift = hers } else { cub.second = hers }
             Birth { cub, mother: Some(mother), father, why }
         } else {
             // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.

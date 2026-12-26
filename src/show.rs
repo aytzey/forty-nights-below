@@ -606,8 +606,7 @@ impl Show {
         let settle = |a: &mut Actor, h: Hex, hp: i32| {
             a.hex = h;
             a.hp = hp;
-            // Whoever goes home is not called back.
-            if a.path.is_empty() && f.over != Some(Outcome::Failed) {
+            if a.path.is_empty() {
                 a.at = spot(h);
             }
         };
@@ -1427,10 +1426,6 @@ impl Show {
                 self.cue("zafer", 0.5, 1.);
                 0.4
             }
-            Event::Lost => {
-                self.cue("dus", 0.4, 0.9);
-                0.3
-            }
             Event::Fell(id) => {
                 let p = self.head(Who::Unit(id));
                 if let Some(a) = self.actor(Who::Unit(id)) {
@@ -1490,10 +1485,10 @@ impl Show {
                 0.24
             }
             Event::Tool(t, h) => {
-                let col = [0xa7e58a, 0x9fd8ff, 0xcdb0ff, 0xff8a3c, GOLD][t as usize];
+                let col = [0xa7e58a, 0xff8a3c, GOLD][t as usize];
                 self.rings.push(Ring { at: spot(h), col, size: 300., age: 0. });
-                self.burst(spot(h) - vec2(0., 40.), 22, 190., &[col, BONE], if t == Tool::Smoke { -120. } else { 120. });
-                self.cue(["bite", "mote", "smoke", "flask", "latch"][t as usize], 0.55, 1.);
+                self.burst(spot(h) - vec2(0., 40.), 22, 190., &[col, BONE], 120.);
+                self.cue(["bite", "flask", "latch"][t as usize], 0.55, 1.);
                 0.18
             }
             Event::Lamp(h, on) => {
@@ -1549,14 +1544,6 @@ impl Show {
                         self.cue("fall", 0.55, 1.);
                         let p = self.hero.at;
                         self.close_in(p, 1.4, 1.4, 3.);
-                    }
-                    Outcome::Failed => {
-                        // You turn round and walk home, and yours come along.
-                        self.cue("dus", 0.5, 1.);
-                        for a in self.units.iter_mut().filter(|a| a.friend && !a.down()).chain([&mut self.hero]) {
-                            let out = vec2(-260., a.at.y);
-                            a.travel([out], (a.at.x - out.x) / 620., WALK);
-                        }
                     }
                 }
                 0.5
@@ -1644,7 +1631,7 @@ mod tests {
     /// Random hunts from every part of the winter, told by the picture. What it shows by itself has to be what the rules say.
     #[test]
     fn the_picture_ends_where_the_rules_do() {
-        let (mut longest, mut ends) = (0, [0; 3]);
+        let (mut longest, mut ends) = (0, [0; 2]);
         for seed in 0..60u64 {
             let mut run = Run::new([Class::Lal, Class::Boran, Class::Saye][seed as usize % 3], seed);
             // One in four has to fear for its life.
@@ -1661,7 +1648,7 @@ mod tests {
                 }
             }
             if let Stage::Fight(f) = &mut run.stage {
-                f.hero.tools = vec![TOOLS[seed as usize % 5], TOOLS[(seed as usize + 1) % 5]];
+                f.hero.tools = vec![TOOLS[seed as usize % 3], TOOLS[(seed as usize + 1) % 3]];
                 // Elders and the Hart soon do what only they can.
                 for u in f.units.iter_mut().filter(|u| u.crowned) { u.hp = u.max_hp / 2 + 2 }
             }

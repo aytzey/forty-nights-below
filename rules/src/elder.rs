@@ -22,8 +22,21 @@ impl Unit {
     }
 }
 impl Fight {
+    /// The hunts with a great one in them.
+    pub(crate) fn great_hunt(&self) -> bool {
+        matches!(self.board.goal, Goal::Elder | Goal::Hart)
+    }
     pub(crate) fn rears(&self, u: &Unit) -> bool {
-        matches!(self.board.goal, Goal::Elder | Goal::Hart) && u.foe() && u.crowned && u.reared < 2 && u.hp * 2 <= u.max_hp
+        self.great_hunt() && u.foe() && u.crowned && u.reared < 2 && !u.rages() && u.hp * 2 <= u.max_hp
+    }
+    /// It shakes off whatever holds it and marks what only it can do.
+    pub(crate) fn rear(&mut self, id: u32, ev: &mut Vec<Event>) -> bool {
+        if !self.unit(id).is_some_and(|u| self.rears(u)) { return false }
+        let u = self.get(id);
+        (u.blow, u.reared, u.dazed) = (Some(Blow { skill: None, dir: 0, far: 0, aim: None }), 1, false);
+        let marks = self.marks(self.unit(id).unwrap());
+        ev.push(Event::Rear(id, marks));
+        true
     }
     /// The hexes of it. They depend on where the Elder stands, so they move along when you push it.
     pub(crate) fn great(&self, u: &Unit, at: Hex) -> Vec<Hex> {
@@ -64,8 +77,7 @@ impl Fight {
             },
             Body::Moth => for h in marks {
                 if h == self.at {
-                    self.drain += 2;
-                    ev.push(Event::Drain(2));
+                    self.tire(2, ev);
                 } else if let Some(o) = self.unit_at(h).map(|o| o.id()) {
                     self.daze(o, ev);
                 }
@@ -75,6 +87,12 @@ impl Fight {
                 marks.sort_by_key(|h| (-h.dist(me.at), *h));
                 for &h in &marks {
                     let who = if h == self.at { Some(None) } else { self.unit_at(h).map(|u| Some(u.id())) };
+                    // Nothing you wear or hold up helps against the crown.
+                    if body == Body::Hart && h == self.at {
+                        self.wound(None, n, ev);
+                        self.last = Some(id);
+                        continue;
+                    }
                     self.land(id, h, n, me.at.toward(h), ev);
                     if body == Body::Boar && let Some(who) = who {
                         self.carry(who, me.at.toward(h), 2, ev);

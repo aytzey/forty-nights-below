@@ -14,7 +14,7 @@ fn main() {
             "rash" => (Bot::Think, false), "rush" => (Bot::Rush, false), "blind" => (Bot::Blind, false), "shy" => (Bot::Shy, false), "still" => (Bot::Think, true), "human" => (Bot::Human, false), "hstill" => (Bot::Human, true),
             "shot" => (Bot::Likes(Way::Shot), false), "strike" => (Bot::Likes(Way::Strike), false), "slam" => (Bot::Likes(Way::Slam), false),
             "fire" => (Bot::Likes(Way::Fire), false), "kin" => (Bot::Likes(Way::Kin), false), "venom" => (Bot::Likes(Way::Venom), false),
-            "coward" => (Bot::Coward, false), "rooted" => (Bot::Rooted, false),
+            "rooted" => (Bot::Rooted, false),
             "shot2" => (Bot::Turns(Way::Shot), false), "strike2" => (Bot::Turns(Way::Strike), false), "slam2" => (Bot::Turns(Way::Slam), false), "fire2" => (Bot::Turns(Way::Fire), false), "kin2" => (Bot::Turns(Way::Kin), false),
             _ => (Bot::Think, false),
         };
@@ -64,13 +64,13 @@ fn main() {
             let of: Vec<&&Note> = notes.iter().filter(|n| n.goal == Some(g)).collect();
             if of.is_empty() { continue }
             let c = |o| 100 * of.iter().filter(|n| n.outcome == Some(o)).count() / of.len();
-            println!("   {name:9} n={:3}  goal {:3}%  failed {:3}%  dead {:3}%  turns {:.1}  lost {:.1}", of.len(), c(Outcome::Goal), c(Outcome::Failed), c(Outcome::Dead), of.iter().map(|n| n.turns as f32).sum::<f32>() / of.len() as f32, of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
+            println!("   {name:9} n={:3}  goal {:3}%  dead {:3}%  turns {:.1}  lost {:.1}", of.len(), c(Outcome::Goal), c(Outcome::Dead), of.iter().map(|n| n.turns as f32).sum::<f32>() / of.len() as f32, of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
         }
         for (name, on) in [("middle", [6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19].as_slice()), ("elder 1", &[5]), ("elder 2", &[10]), ("elder 3", &[15])] {
             let of: Vec<&&Note> = notes.iter().filter(|n| on.contains(&n.hunt)).collect();
             if of.is_empty() { continue }
             let c = |o| 100. * of.iter().filter(|n| n.outcome == Some(o)).count() as f32 / of.len() as f32;
-            println!("   {name:8} n={:3}  dead {:.0}%  turned back {:.0}%  lost {:.1}", of.len(), c(Outcome::Dead), c(Outcome::Failed), of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
+            println!("   {name:8} n={:3}  dead {:.0}%  lost {:.1}", of.len(), c(Outcome::Dead), of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
         }
         for h in [2, 5, 8, 11, 14, 17, 20] {
             let of: Vec<&&Note> = notes.iter().filter(|n| n.hunt == h).collect();

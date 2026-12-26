@@ -46,6 +46,9 @@ pub struct Spoils {
     pub prize: Option<Prize>,
     /// Whoever came home with you for the first time.
     pub kin: Vec<Hunter>,
+    /// Whoever had to leave the den for them.
+    #[serde(default)]
+    pub freed: Vec<Hunter>,
     pub outcome: Option<Outcome>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -117,8 +120,9 @@ impl Run {
             folk: People::default(), rng,
         };
         let board = Board::shaped(Goal::Alpha, 7, 0, &mut run.rng);
-        // With the plate of the one that wears the crown it makes three, so the smith has work on the first evening.
-        run.enter(Road { goal: Goal::Alpha, board, prize: Some(Prize::Good(Good::Part(Gift::Shell, 2))), scene: None });
+        // With the part of the one that wears the crown it makes three, so the smith has work on the first evening.
+        let part = Fight::opening(class).1[2].0.gift();
+        run.enter(Road { goal: Goal::Alpha, board, prize: Some(Prize::Good(Good::Part(part, 2))), scene: None });
         if let Stage::Fight(f) = &mut run.stage { f.open() }
         run
     }
@@ -155,14 +159,14 @@ impl Run {
         let h = self.wood.iter().max_by_key(|h| (h.age, h.max_hp(), std::cmp::Reverse(h.id)))?;
         Some(self.crown(h.clone()))
     }
-    /// The first Elder can't be hurt the way you like most. Later ones, and the Hart, know the two ways you like most.
+    /// An Elder can't be hurt the way you like most, the Hart not the two ways you like most.
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
         let own = h.body.gift();
         let first = Known::plain(self.hero.class.kit()[0]).way().gift();
         let mut all = self.learned().into_iter().chain([first]).chain(GIFTS).filter(|&g| g != own);
         h.gift = all.next();
-        h.second = all.find(|&g| self.hunt > LAND && Some(g) != h.gift);
+        h.second = all.find(|&g| h.body == Body::Hart && Some(g) != h.gift);
         h
     }
     pub fn hart(&self) -> Hunter {
@@ -200,7 +204,7 @@ impl Run {
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(42 + 3 * age);
+                might = Some(30 + 3 * age);
             }
             _ => {}
         }
@@ -266,14 +270,15 @@ impl Run {
             // It has tasted blood: it is old before its time.
             alive.iter_mut().filter(|h| h.id == k.id).for_each(|h| (h.felled, h.age) = (true, h.age.max(OLD - 1)));
         }
-        for h in &kin { self.adopt(h.clone()) }
+        for h in &kin { spoils.freed.extend(self.adopt(h.clone())) }
+        alive.extend(spoils.freed.iter().cloned());
         spoils.kin = kin;
         if fell && self.falls >= FALLS {
             self.stage = Stage::End(false);
             return;
         }
         self.hoard = road.goal == Goal::Elder && outcome == Outcome::Goal;
-        if self.hoard { self.trophy = self.heir().and_then(|h| f.dead.iter().find(|d| d.0.id == h.id)).map(|d| d.0.clone()) }
+        if self.hoard { self.trophy = self.heir().and_then(|h| f.dead.iter().map(|d| &d.0).chain(&spoils.kin).find(|d| d.id == h.id)).cloned() }
         for g in 0..6 { self.camp.parts[g] += spoils.parts[g] }
         self.camp.amber += spoils.amber;
         match spoils.prize.clone() {
@@ -343,6 +348,7 @@ impl Run {
     }
     fn arrive(&mut self) {
         self.hero.hp += self.rest();
+        self.camp.lame.clear();
         self.chores();
         self.stock();
         self.roads = self.draw_roads();
@@ -360,7 +366,7 @@ impl Run {
         let mut items: Vec<Item> = Item::all().filter(|&i| !self.owns(i)).collect();
         self.rng.shuffle(&mut items);
         let mut prizes = vec![
-            Prize::Good(Good::Part(GIFTS[self.rng.pick(6)], 2)), Prize::Good(Good::Amber(25)), Prize::Heart(2), Prize::Good(Good::Tool(TOOLS[self.rng.pick(5)])), Prize::Good(Good::Part(GIFTS[self.rng.pick(6)], 2)),
+            Prize::Good(Good::Part(GIFTS[self.rng.pick(6)], 2)), Prize::Good(Good::Amber(25)), Prize::Heart(2), Prize::Good(Good::Tool(TOOLS[self.rng.pick(TOOLS.len())])), Prize::Good(Good::Part(GIFTS[self.rng.pick(6)], 2)),
         ];
         prizes.extend(items.into_iter().take(2).map(|i| Prize::Good(Good::Item(i))));
         self.rng.shuffle(&mut prizes);

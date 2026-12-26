@@ -50,6 +50,7 @@ impl Known {
         match self.skill {
             Skill::Shoot => Way::Shot,
             Skill::Moonfire | Skill::Blaze => Way::Fire,
+            Skill::Heave | Skill::Switch => Way::Slam,
             _ => Way::Strike,
         }
     }
@@ -73,13 +74,13 @@ impl Boon {
         GIFTS[self as usize / 2]
     }
     pub fn name(self) -> &'static str {
-        ["Stride", "Second Wind", "Bulwark", "Landslide", "Daze", "Sleepwalk", "Domino", "Goad", "Rot", "Plague", "Wildfire", "Pyre"][self as usize]
+        ["Stride", "Second Wind", "Shield Walk", "Landslide", "Daze", "Sleepwalk", "Domino", "Goad", "Rot", "Plague", "Wildfire", "Pyre"][self as usize]
     }
     pub fn text(self) -> &'static str {
         [
             "After your attack your next 2 steps are free.",
             "A kill makes all your skills ready again.",
-            "End a turn without walking: block 5.",
+            "Every step you walk blocks 2 this turn.",
             "Slams hurt 1 more.",
             "Whoever is slammed is stunned.",
             "1 AP for every beast you stun.",
@@ -95,17 +96,16 @@ impl Boon {
 /// Only Elders leave these. Each one gives and takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Relic {
-    Tooth, Acorn, Thread, Mirror, Horn, Dial,
+    Acorn, Thread, Mirror, Horn, Dial,
 }
-pub const RELICS: [Relic; 6] = [Relic::Tooth, Relic::Acorn, Relic::Thread, Relic::Mirror, Relic::Horn, Relic::Dial];
+pub const RELICS: [Relic; 5] = [Relic::Acorn, Relic::Thread, Relic::Mirror, Relic::Horn, Relic::Dial];
 impl Relic {
     pub fn name(self) -> &'static str {
-        ["Stag Tooth", "Iron Acorn", "Silver Thread", "Star Mirror", "Hunting Horn", "Moon Dial"][self as usize]
+        ["Iron Acorn", "Silver Thread", "Star Mirror", "Hunting Horn", "Moon Dial"][self as usize]
     }
     /// What it gives and what it takes.
     pub fn text(self) -> (&'static str, &'static str) {
         [
-            ("Room for a third learned skill.", "Learned skills rest a turn longer."),
             ("Every blow on you hurts 2 less.", "A night at home heals nothing."),
             ("Once a hunt you rise with half your HP.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
@@ -197,6 +197,8 @@ pub enum Card {
     /// The skill of a body you have killed.
     Skill(Skill),
 }
+/// Places for skills learned from beasts.
+pub const KNOWS: usize = 2;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Hero {
     pub class: Class,
@@ -207,7 +209,7 @@ pub struct Hero {
     pub ap: i32,
     pub boons: Vec<Boon>,
     pub relics: Vec<Relic>,
-    /// Up to two skills learned from beasts, three with the Tooth.
+    /// Skills learned from beasts, up to `KNOWS`.
     pub learned: Vec<Skill>,
     /// Hand, coat and charm.
     pub worn: [Option<Item>; 3],
@@ -227,13 +229,6 @@ impl Hero {
     /// Whether your coat gives you this trait.
     pub fn wears(&self, g: Gift) -> bool {
         self.worn[Slot::Coat as usize].is_some_and(|i| i.gift == g)
-    }
-    pub fn slots(&self) -> usize {
-        2 + self.has(Relic::Tooth) as usize
-    }
-    /// Turns a skill rests after use.
-    pub fn rest(&self, s: Skill) -> i32 {
-        s.rest() + (self.learned.contains(&s) && self.has(Relic::Tooth)) as i32
     }
     /// XP that the next level costs.
     pub fn need(&self) -> i32 {
@@ -257,7 +252,7 @@ impl Hero {
     pub fn take(&mut self, c: Card, slot: usize) {
         match c {
             Card::Boon(b) => self.boons.push(b),
-            Card::Skill(s) if self.learned.len() < self.slots() => self.learned.push(s),
+            Card::Skill(s) if self.learned.len() < KNOWS => self.learned.push(s),
             Card::Skill(s) => { let n = self.learned.len() - 1; self.learned[slot.min(n)] = s }
         }
     }
