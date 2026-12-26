@@ -230,21 +230,6 @@ pub fn outline(p: &mut Canvas, area: &[Hex], c: u32, a: f32) {
         }
     }
 }
-/// A thread of dots that runs from one place to another, each so high over the ground.
-pub fn dots(p: &mut Canvas, (from, low): (Vec2, f32), (to, high): (Vec2, f32), c: u32, a: f32, t: f32) {
-    let len = from.distance(to);
-    let lie = p.lie;
-    let n = (len / 21.) as i32;
-    for i in 0..n {
-        let k = (i as f32 + (t * 1.6).fract()) / n as f32;
-        let foot = from.lerp(to, k);
-        p.lie = Lie::Foot(foot);
-        let d = foot - vec2(0., low + (high - low) * k + (k * std::f32::consts::PI).sin() * len * 0.07);
-        p.glyph(Icon::Dot, d.x, d.y + 1.5, 11., 10., 0x12060a, 0.6 * a);
-        p.glyph(Icon::Dot, d.x, d.y, 8., 7.5, c, a * (k * 8.).min(1.));
-    }
-    p.lie = lie;
-}
 /// A solid arrow with a dark edge, for the ground.
 pub fn wedge(p: &mut Canvas, at: Vec2, s: f32, d: Vec2, c: u32, a: f32) {
     p.stamp("ui/blow", None, at.x, at.y, s, s, d.to_angle(), c, a);
@@ -255,8 +240,8 @@ pub fn band(p: &mut Canvas, y: f32, h: f32, a: f32) {
     for _ in 0..2 { p.pic("gen/glow", 800., y, 6000., h * 3.6, INK, a) }
 }
 /// A dark shape with round ends and a coloured rim, for a number that has to be read.
-pub fn pill(p: &mut Canvas, at: Vec2, w: f32, h: f32, rim: u32) {
-    for (grow, c) in [(9., 0x04090d), (5., rim), (0., 0x0b161c)] {
+pub fn pill(p: &mut Canvas, at: Vec2, w: f32, h: f32, rim: u32, fill: u32) {
+    for (grow, c) in [(9., 0x04090d), (5., rim), (0., fill)] {
         let h = h + grow;
         let half = (w + grow - h).max(0.) * 0.5;
         p.rect(at.x, at.y, half * 2., h, c, 1.);

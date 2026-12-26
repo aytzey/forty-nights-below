@@ -238,6 +238,7 @@ pub struct Game {
     pub plan: Option<Plan>,
     /// What the beasts will do if you do nothing more. Empty while somebody acts.
     pub signs: Vec<Sign>,
+    pub memory: std::cell::RefCell<battle::Memory>,
     /// You have been told that this walk can be somebody's last.
     warned: bool,
     /// Tab or Shift is held: you want to see what all of them are up to.
@@ -303,7 +304,7 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, carried: None, plan: None, signs: vec![], warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, carried: None, plan: None, signs: vec![], memory: default(), warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: None, lean: Vec2::ZERO, path,
         }
     }

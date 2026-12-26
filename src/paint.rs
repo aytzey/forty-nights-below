@@ -544,6 +544,11 @@ impl<'a> Canvas<'a> {
         let white = self.art.get("gen/white");
         self.paint(white, WHOLE, mid.x, mid.y, a.distance(b) + w * 0.5, w, (b - a).to_angle(), ink(c, alpha))
     }
+    /// The same with soft edges, for whatever hangs in the air.
+    pub fn strand(&mut self, a: Vec2, b: Vec2, w: f32, c: u32, alpha: f32) {
+        let mid = (a + b) * 0.5;
+        self.stamp("gen/strand", None, mid.x, mid.y, a.distance(b) + 0.6, w, (b - a).to_angle(), c, alpha);
+    }
     #[expect(clippy::too_many_arguments)]
     pub fn stamp(&mut self, name: &str, cut: Option<Rect>, x: f32, y: f32, w: f32, h: f32, angle: f32, c: u32, a: f32) {
         if a <= 0. || w <= 0. || h <= 0. {
@@ -1273,6 +1278,7 @@ impl Art {
         };
         art.draw("gen/white", 4, 4, |_| 1.);
         art.draw("gen/fade", 4, 64, |p| 0.5 - p.y);
+        art.draw("gen/strand", 4, 16, |p| ((0.5 - p.y.abs()) * 8.).min(1.));
         // Hexes by the band they fill, in texels from the edge.
         for (name, from, to) in [("gen/hex", 3., 999.), ("gen/ring", 1., 8.), ("gen/grid", -2., 2.2)] {
             art.draw(name, 256, 197, |p| {

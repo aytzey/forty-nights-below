@@ -7,7 +7,7 @@ pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::{lesson, wish};
+pub use signs::{Memory, lesson, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.
@@ -200,6 +200,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
     }
     under(p, s);
+    let shown = s.over.is_none() && (s.round > 0 || play || set);
+    // While somebody acts the rules are ahead of the picture, so the signs wait.
+    let told = shown && !s.busy();
+    if told { yarn(p, g, f, plan, look) }
+    let bitten = if told { plan.map_or_else(|| bitten(f, &g.signs), |q| bitten(&q.then, &q.signs)) } else { vec![] };
 
     // ---- everything that stands, back to front
     let mut stands: Vec<(f32, Result<&Actor, Hex>)> = Hex::all().filter(|&h| f.board.tile(h) == Tile::Rock).map(|h| (spot(h).y, Err(h))).collect();
@@ -231,6 +236,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
                     fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1.) } else { (0x14060a, 1.) };
                     if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
+                    if bitten.contains(&a.id) { fig.glow = (BLOOD, 1.) }
                     if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
                     p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, mid, stays)| {
                         let k = far(at).1 * p.lens.1;
@@ -252,12 +258,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lie = Lie::Ground;
     if let Some(q) = plan { after(p, g, f, s, q) }
     p.lie = Lie::Page;
-    let shown = s.over.is_none() && (s.round > 0 || play || set);
     let places = if shown && s.night < 0.4 { plates(p, g, f, s, plan, look) } else { vec![] };
     air_layer(p, s);
     p.lie = Lie::Page;
-    // While somebody acts the rules are ahead of the picture, so the signs wait.
-    if shown && !s.busy() { signs(p, g, f, s, plan, look, &places) }
+    if told { signs(p, g, f, s, plan, look, &places) }
     // Whose turn it is.
     if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none()) {
         let (at, k) = head(s, a, p.art);
@@ -275,7 +279,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
     if set && let Some(h) = over { p.hot = g.lay(h) }
-    if (play || g.look) && since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    if (play || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, look) }
     if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, &g.signs, s, u, from.filter(|_| aim.is_some())) }
     match s.over {
