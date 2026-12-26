@@ -117,6 +117,11 @@ impl Art {
     pub fn name(&self, id: u32) -> &str {
         &self.all[id as usize].name
     }
+    /// How large a painting is, in its own pixels.
+    pub fn size(&mut self, name: &str) -> Vec2 {
+        let id = self.get(name);
+        self.all[id as usize].size
+    }
     pub fn sheet(&self, name: &str) -> bool {
         self.sheets.contains_key(name)
     }
@@ -742,16 +747,25 @@ impl<'a> Canvas<'a> {
             c.col[3] *= 1. - 0.8 * ((c.at[1] - at.y) / deep).clamp(0., 1.);
             c.at[0] += ((c.at[1] / k) * 0.16 + self.now * 2.6).sin() * 1.8 * k;
         }
+        const SIDES: [Vec2; 6] = [vec2(1., 0.), vec2(-1., 0.), vec2(0.5, 1.), vec2(-0.5, 1.), vec2(0.5, -1.), vec2(-0.5, -1.)];
+        let (mut cut, mut was): (Vec<Corner>, Vec<Corner>) = default();
         for (q, hex) in near {
+            let out = |c: &Corner, side: Vec2| ((Vec2::from(c.at) - q) / hex).dot(side) - 1.;
+            // One bit for every side a corner lies outside of.
+            let far: Vec<u8> = old.iter().map(|c| SIDES.iter().enumerate().fold(0, |m, (i, &s)| m | ((out(c, s) > 0.) as u8) << i)).collect();
             for f in faces.chunks_exact(3) {
-                let mut cut: Vec<Corner> = f.iter().map(|&i| old[(i - piece.corner) as usize]).collect();
-                // Six sides, one after the other. What is outside of one of them goes.
-                for side in [vec2(1., 0.), vec2(-1., 0.), vec2(0.5, 1.), vec2(-0.5, 1.), vec2(0.5, -1.), vec2(-0.5, -1.)] {
-                    let out = |c: &Corner| ((Vec2::from(c.at) - q) / hex).dot(side) - 1.;
-                    let was = std::mem::take(&mut cut);
+                let [a, b, c] = [0, 1, 2].map(|i| (f[i] - piece.corner) as usize);
+                // Most triangles do not touch this pool at all.
+                if far[a] & far[b] & far[c] != 0 { continue }
+                cut.clear();
+                cut.extend([old[a], old[b], old[c]]);
+                // The sides it crosses, one after the other. What is outside of one of them goes.
+                for (_, &side) in SIDES.iter().enumerate().filter(|(i, _)| (far[a] | far[b] | far[c]) >> i & 1 == 1) {
+                    std::mem::swap(&mut cut, &mut was);
+                    cut.clear();
                     for (i, a) in was.iter().enumerate() {
                         let b = &was[(i + 1) % was.len()];
-                        let (da, db) = (out(a), out(b));
+                        let (da, db) = (out(a, side), out(b, side));
                         if da <= 0. { cut.push(*a) }
                         if (da <= 0.) != (db <= 0.) {
                             let t = da / (da - db);
@@ -846,8 +860,7 @@ impl<'a> Canvas<'a> {
         let skin = b.pose.and_then(|i| Some(self.art.rigs.get(sheet)?.skin(i))).unwrap_or(&self.art.card);
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
-        self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat).count += skin.faces.len() as u32;
-        self.sheet.faces.extend(skin.faces.iter().map(|i| n + i));
+        self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat);
         self.sheet.corners.extend(skin.corners.iter().map(|c| {
             let uv = vec2(c[0] as f32, c[1] as f32) * b.grid.xy() + b.grid.zw();
             let at = (uv * b.size.truncate()).extend(1.).extend(0.);
@@ -865,6 +878,40 @@ impl<'a> Canvas<'a> {
             }
             Corner { at: (b.at + turn.rotate(q * b.scale)).to_array(), uv: uv.to_array(), col: b.tint }
         }));
+        let Sheet { corners, faces, pieces } = &mut self.sheet;
+        let first = faces.len();
+        if kind == Layer::Shadow {
+            // Folded skin lies three deep, and every layer darkens the ground again: black dashes. The turned one goes, and one of the others with it.
+            let way = (-mirror * b.fall.y).signum();
+            let whole = 0.2 * (b.fall.y * b.scale.x * b.scale.y).abs();
+            let cross = |[a, b, c]: [Vec2; 3]| (b - a).perp_dot(c - a);
+            let at = |f: &[u32]| [corners[f[0] as usize].at, corners[f[1] as usize].at, corners[f[2] as usize].at].map(Vec2::from);
+            let mut turned = vec![];
+            for f in skin.faces.chunks_exact(3).map(|f| [n + f[0], n + f[1], n + f[2]]) {
+                let (on, own) = (at(&f), cross(f.map(|i| Vec2::from(corners[i as usize].uv))));
+                if cross(on) * way * own.signum() > whole * own.abs() { faces.extend(f) } else { turned.push((on.into_iter().sum::<Vec2>() / 3., false)) }
+            }
+            // A few of them for thousands of faces: by their x, so that each face asks only those within its width.
+            turned.sort_by(|(a, _), (b, _)| a.x.total_cmp(&b.x));
+            let (span, mut keep) = (turned.first().zip(turned.last()).map_or((0., -1.), |(a, b)| (a.0.x, b.0.x)), first);
+            for r in (first..if turned.is_empty() { first } else { faces.len() }).step_by(3) {
+                let on @ [a, b, c] = at(&faces[r..r + 3]);
+                let (low, high) = (a.x.min(b.x).min(c.x), a.x.max(b.x).max(c.x));
+                let mut twice = false;
+                if high >= span.0 && low <= span.1 {
+                    let from = turned.partition_point(|(m, _)| m.x < low);
+                    for (m, seen) in turned[from..].iter_mut().take_while(|(m, _)| m.x <= high) {
+                        if (0..3).all(|k| cross([on[k], on[(k + 1) % 3], *m]) * way > 0.) { twice |= std::mem::replace(seen, true) }
+                    }
+                }
+                if !twice {
+                    faces.copy_within(r..r + 3, keep);
+                    keep += 3;
+                }
+            }
+            if !turned.is_empty() { faces.truncate(keep) }
+        } else { faces.extend(skin.faces.iter().map(|i| n + i)) }
+        pieces.last_mut().unwrap().count += (faces.len() - first) as u32;
     }
 
     // ---- words
@@ -1014,8 +1061,12 @@ impl<'a> Canvas<'a> {
         fill(now, c);
         self.stamp("gen/fade", None, x, y - h * 0.25, w, h * 0.5, 0., 0x000000, 0.35 * (1. - now.max(lag)).clamp(0., 1.));
     }
-    /// A square painted icon in a thin gold setting.
+    /// A square painted icon in a thin gold setting. What a beast can learn is a thing of its own and stands free.
     pub fn badge(&mut self, icon: &str, x: f32, y: f32, s: f32, c: u32) {
+        if matches!(icon, "swift" | "shell" | "wings" | "tusks" | "venom" | "ember") {
+            self.pic("gen/glow", x, y, s * 1.7, s * 1.5, 0x05090d, 0.55);
+            return self.pic(&format!("icons/{icon}"), x, y, s * 1.14, s * 1.14, c, 1.);
+        }
         self.rect(x, y, s + 4., s + 4., 0x05090d, 1.);
         self.rect(x, y, s + 2., s + 2., blend(0x000000, 0xb48d4c, (c >> 16 & 255) as f32 / 255.), 1.);
         self.pic(&format!("icons/{icon}"), x, y, s, s, c, 1.);
@@ -1197,4 +1248,26 @@ fn words_wrap_without_losing_any() {
     let lines = wrap(v, 16);
     assert!(lines.iter().all(|l| l.len() <= 16));
     assert_eq!(lines.join(" "), v);
+}
+
+/// However a beast bends, its shadow lies on the ground once, not in a pile that turns black.
+#[test]
+fn shadows_do_not_pile_up() {
+    let mut art = Art::new();
+    for sheet in ["units/moth-1", "units/fox-1", "units/boar-1"] {
+        let (mut all, mut deep) = (0, 0);
+        for now in 0..art.cut(sheet).0 as u32 {
+            let mut p = Canvas::new(&mut art, vec2(-9999., -9999.), vec2(1600., 900.), 1.);
+            p.shade(&Puppet { sheet: sheet.into(), now, was: 0, mix: 0.7, h: 170., ..default() }, 600., 0.8);
+            let Sheet { corners, faces, .. } = &p.sheet;
+            let tri: Vec<[Vec2; 3]> = faces.chunks_exact(3).map(|f| [0, 1, 2].map(|k| corners[f[k] as usize].at.into())).collect();
+            for t in tri.iter().step_by(5) {
+                let m = (t[0] + t[1] + t[2]) / 3.;
+                let on = tri.iter().filter(|t| { let side = [0, 1, 2].map(|k| (t[(k + 1) % 3] - t[k]).perp_dot(m - t[k]) > 0.); side[0] == side[1] && side[1] == side[2] }).count();
+                all += 1;
+                deep += (on > 2) as usize;
+            }
+        }
+        assert!(all > 500 && deep * 1000 <= all * 2, "{sheet}: {deep} of {all} lie three deep");
+    }
 }

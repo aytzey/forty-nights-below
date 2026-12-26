@@ -37,6 +37,8 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 
 - `tools/relief.py` reads the shape out of every painting once (MoGe v1, MIT; v2 and v3 may not be sold) and writes `assets/relief/<name>.png`: slope in red and green, nearness in blue. New or changed paintings need it again, on ev3070.
 - `Canvas::light` lays the hour and the lamps over the painting below it; the relief gives stones, fur and wood their lit and their dark side. Each land has its own beam colour, the moon takes over at night (`lamps` in `src/battle.rs`).
+- `place` in `src/battle.rs` lists the thirteen places: painting, whose stones and water stand on it, light, colour of the lines, and where the ground begins. `rim` dresses that edge with the small `kit/<land>-up` and `-lie` pictures.
+- A bent shadow folds over itself, and three layers of it are black. `Canvas::lay` keeps one. It looks like a bad number in the shader and is not.
 - `Layer::Deep`: near paint slides over far paint when the cursor moves. The ground of a valley stays still, or the hexes would leave it.
 - `Canvas::mirror` lays whoever stands on a shore upside down into water and ice, between the bottom of the pool and its rim, cut to the hexes.
 - `Canvas::backdrop` holds the list of painted flames; every one of them burns.

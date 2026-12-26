@@ -357,9 +357,14 @@ impl Run {
     }
     fn draw_roads(&mut self) -> Vec<Road> {
         let place = self.land();
+        // Two hunts in a row never look alike.
+        let last = self.road.as_ref().map(|r| r.board.view);
+        let fresh = |view| if Some(view) == last { (view + 1) % 3 } else { view };
         if self.elder() || self.hunt == HUNTS {
             let goal = if self.elder() { Goal::Elder } else { Goal::Hart };
-            return vec![Road { goal, board: Board::make(goal, self.shape, place, &mut self.rng), prize: None, scene: None }];
+            let mut board = Board::make(goal, self.shape, place, &mut self.rng);
+            board.view = fresh(board.view);
+            return vec![Road { goal, board, prize: None, scene: None }];
         }
         let mut goals = GOALS.to_vec();
         self.rng.shuffle(&mut goals);
@@ -374,7 +379,7 @@ impl Run {
         self.rng.shuffle(&mut views);
         goals.into_iter().take(3).zip(views).map(|(goal, view)| {
             let mut board = Board::make(goal, self.shape, place, &mut self.rng);
-            board.view = view;
+            board.view = fresh(view);
             let prize = if goal == Goal::Cage {
                 self.next += 1;
                 let (b, g) = (BODIES[self.rng.pick(6)], GIFTS[self.rng.pick(6)]);

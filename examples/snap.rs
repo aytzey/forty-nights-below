@@ -51,7 +51,8 @@ fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: f32) -> [f32; 4] {
     let (a, b) = (cell(u, v, f[1]), if f[2] > 0. { cell(u, v, f[0]) } else { [0.; 4] });
     std::array::from_fn(|i| mix(a[i], b[i], f[2]))
 }
-fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32) -> [f32; 4] {
+/// `one` pixel of the screen, in parts of the cell.
+fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32, one: [f32; 2]) -> [f32; 4] {
     let (warp, flash, glow) = (&p.coat.warp, &p.coat.flash, &p.coat.glow);
     if p.kind == Layer::Shadow {
         let soft = 0.006 + 0.02 * (warp[0] - v).max(0.);
@@ -65,18 +66,18 @@ fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32
     let c = body(t, p, u, v, level);
     let mut rgb: [f32; 3] = std::array::from_fn(|i| c[i] / c[3].max(0.001));
     let luma = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
-    let away = body(t, p, u + 0.011 * p.coat.frame[3].signum(), v - 0.013, level)[3];
+    let away = body(t, p, u + (one[0] * 2.).min(0.011) * p.coat.frame[3].signum(), v - (one[1] * 2.).min(0.013), level)[3];
     for i in 0..3 {
         rgb[i] = mix(rgb[i], luma * [0.72, 0.8, 0.95][i], warp[2]) * tint[i];
-        rgb[i] += [1., 0.8, 0.5][i] * (c[3] - away).clamp(0., 1.) * 0.45 * tint[i];
+        rgb[i] += [1., 0.8, 0.5][i] * (c[3] - away).clamp(0., 1.) * 0.3 * tint[i];
         rgb[i] = mix(rgb[i], flash[i], flash[3]);
     }
     let mut a = c[3];
     if glow[3] > 0. {
         let halo = (0..12).map(|i| {
             let (turn, big) = (i as f32 * 0.5236, i % 2 == 0);
-            let far = if big { 0.014 } else { 0.0075 };
-            body(t, p, u + turn.cos() * 0.85 * far, v + turn.sin() * far, level)[3] * if big { 0.6 } else { 1. }
+            let far = if big { 3.2 } else { 1.8 };
+            body(t, p, u + turn.cos() * one[0] * far, v + turn.sin() * one[1] * far, level)[3] * if big { 0.6 } else { 1. }
         }).fold(0., f32::max);
         let edge = halo * (1. - a) * glow[3];
         for i in 0..3 { rgb[i] = mix(rgb[i], glow[i], edge / (a + edge).max(0.001)) }
@@ -182,6 +183,11 @@ impl Stage {
                         let t0 = &t.copies[0];
                         let texels = ((c[1].uv[0] - c[0].uv[0]) * (c[2].uv[1] - c[0].uv[1]) - (c[2].uv[0] - c[0].uv[0]) * (c[1].uv[1] - c[0].uv[1])).abs() * (t0.0 * t0.1) as f32 / if matches!(p.kind, Layer::Picture | Layer::Deep) { 1. } else { p.coat.frame[3].abs().max(1.) };
                         let level = ((texels / area.abs()).log2() / 2.).clamp(0., t.copies.len() as f32 - 1.);
+                        // How the corners of the cell lie on the screen says how much of it one pixel covers.
+                        let one = [0, 1].map(|n| {
+                            let (a, b) = (c[1].uv[n] - c[0].uv[n], c[2].uv[n] - c[0].uv[n]);
+                            ((a * (q[2][1] - q[0][1]) - b * (q[1][1] - q[0][1])) / area).hypot((b * (q[1][0] - q[0][0]) - a * (q[2][0] - q[0][0])) / area).min(0.01)
+                        });
                         for y in ya..yb {
                             for x in lo[0].floor().max(0.) as usize..hi[0].ceil().clamp(0., w as f32) as usize {
                                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -195,7 +201,7 @@ impl Stage {
                                 if matches!(p.kind, Layer::Water | Layer::Air) { continue }
                                 if p.kind == Layer::Light { for i in 0..3 { to[i] = (to[i] * col[i]).min(1.) } continue }
                                 let (u, v) = (of(&|c| c.uv[0]), of(&|c| c.uv[1]));
-                                let c = if matches!(p.kind, Layer::Picture | Layer::Deep) { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level) };
+                                let c = if matches!(p.kind, Layer::Picture | Layer::Deep) { let t = t.at(u, v, level); std::array::from_fn(|i| t[i] * col[i]) } else { figure(t, p, u, v, col, level, one) };
                                 for i in 0..3 { to[i] = mix(to[i], c[i], c[3].min(1.)).clamp(0., 1.) }
                             }
                         }

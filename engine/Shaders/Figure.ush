@@ -44,7 +44,7 @@ float4 NightsShape(Texture2D Relief, SamplerState Smooth, float2 Uv, float Has)
 // Leaves far above let the sun through in patches that wander.
 float NightsLeaves(float2 At, float Now)
 {
-	const float2 P = float2(At.x + At.y * 0.55, At.y * 1.7) * 0.0062 + float2(sin(Now * 0.23), cos(Now * 0.17)) * 0.16;
+	const float2 P = float2(At.x + At.y * 0.55, At.y * 1.7) * 0.0021 + float2(sin(Now * 0.23), cos(Now * 0.17)) * 0.06;
 	const float M = NightsCloud(P) * 0.55 + NightsCloud(P * 2.3 + float2(Now * 0.05, 3.7)) * 0.3 + NightsCloud(P * 5.1 - Now * 0.04) * 0.15;
 	return smoothstep(0.36, 0.64, M);
 }
@@ -60,6 +60,8 @@ float4 NightsShadow(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 
 float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint, float4 Frame, float4 Flash, float4 Glow, float4 Warp, float4 Lamp, float4 Hue, Texture2D Relief, float2 At, float Now)
 {
+	// One pixel of the screen, in parts of the cell. Every edge is a line of so many pixels, however large the figure is.
+	const float2 One = min(float2(length(float2(ddx(Uv.x), ddy(Uv.x))), length(float2(ddx(Uv.y), ddy(Uv.y)))), 0.01);
 	const float Up = clamp(0.96 - Uv.y, 0, 1);
 	Uv.x += Warp.x * Up * Up;
 	Uv.y = 0.96 - (0.96 - Uv.y) * (1 - Warp.y * smoothstep(0, 0.5, Up));
@@ -73,9 +75,9 @@ float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 	float3 Rgb = C.rgb / max(C.a, 0.001);
 	Rgb = lerp(Rgb, dot(Rgb, float3(0.3, 0.59, 0.11)) * float3(0.72, 0.8, 0.95), Warp.z) * Tint.rgb;
 	// Light from the upper right finds the edge of the paper.
-	const float Away = NightsBody(Sheet, Smooth, Uv + float2(0.011 * sign(Frame.w), -0.013), Frame).a;
+	const float Away = NightsBody(Sheet, Smooth, Uv + min(One * 2, float2(0.011, 0.013)) * float2(sign(Frame.w), -1), Frame).a;
 	const float Far = length(Lamp.xy), Power = saturate(Far * 1.4);
-	Rgb += float3(1, 0.8, 0.5) * saturate(C.a - Away) * 0.45 * Tint.rgb * (1 - Power);
+	Rgb += float3(1, 0.8, 0.5) * saturate(C.a - Away) * 0.3 * Tint.rgb * (1 - Power);
 	if (Power > 0.01)
 	{
 		const float Side = sign(Frame.w);
@@ -84,12 +86,12 @@ float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 		const float3 To = normalize(float3(Way, 0.55));
 		const float Rel = dot(Shape.xyz, To) - To.z, Sun = Lamp.z * NightsLeaves(At, Now);
 		// The side that looks at the lamp takes its colour, the other one falls back, and what lies deep is dark.
-		Rgb *= 1 + Power * (Rel > 0 ? Rel * (2.6 + Sun) * Hue.rgb : Rel * 0.95);
+		Rgb *= max(1 + Power * (Rel > 0 ? Rel * (2.6 + Sun) * Hue.rgb : Rel * 0.95), 0);
 		Rgb *= lerp(1, 0.6 + 0.56 * smoothstep(0, 0.6, Shape.w), Lamp.w) * lerp(1, 0.86 + 0.34 * Sun, saturate(Lamp.z * 2));
 		// The sky from above, the ground from below.
 		Rgb *= 1 + 0.16 * Shape.y * float3(0.5, 0.1, -0.9);
 		// The last bit of paint before the edge catches the light behind it.
-		const float Past = NightsBody(Sheet, Smooth, Uv + Way * float2(0.012, 0.015), Frame).a;
+		const float Past = NightsBody(Sheet, Smooth, Uv + Way * min(One * 2.2, float2(0.012, 0.015)), Frame).a;
 		const float Edge = max(saturate(C.a - Past), pow(1 - Shape.z, 2) * 1.4 * saturate(dot(Shape.xy, Way) * 1.5 - 0.2));
 		Rgb += Hue.rgb * (Rgb * 1.9 + 0.13 * max(Tint.r, max(Tint.g, Tint.b))) * Edge * Power * (0.7 + 0.6 * Sun);
 	}
@@ -104,7 +106,7 @@ float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 		{
 			const bool Big = I % 2 == 0;
 			const float Turn = I * 0.5236;
-			Halo = max(Halo, NightsBody(Sheet, Smooth, Uv + float2(cos(Turn) * 0.85, sin(Turn)) * (Big ? 0.014 : 0.0075), Frame).a * (Big ? 0.6 : 1));
+			Halo = max(Halo, NightsBody(Sheet, Smooth, Uv + float2(cos(Turn), sin(Turn)) * One * (Big ? 3.2 : 1.8), Frame).a * (Big ? 0.6 : 1));
 		}
 		const float Edge = Halo * (1 - A) * Glow.a * Left;
 		Rgb = lerp(Rgb, Glow.rgb, Edge / max(A + Edge, 0.001));
