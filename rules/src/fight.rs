@@ -780,7 +780,7 @@ impl Fight {
         self.hurt(t, n, Some(way), Some(s), crit, half);
         if a.man() && foes && b.held() {
             self.units[t].stung += !b.asleep as u8;
-            if b.wet { self.ruse(Ruse::Undertow, a.id) } else if b.pinned && b.stung == 1 { self.ruse(Ruse::SittingDuck, a.id) }
+            if b.wet { self.ruse(Ruse::Undertow, a.id) } else if b.pinned && b.stung > 0 && 2 * self.units[t].hp <= b.max { self.ruse(Ruse::SittingDuck, a.id) }
         }
         if crit {
             if b.man() { self.dread(t, 2) } else { self.calm(s, 1) }
