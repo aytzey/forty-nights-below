@@ -2,13 +2,6 @@
 use crate::{card, dress::*, field, game::*, icon, kit::*, pages::*, paint::*, talk};
 use nights_rules::*;
 
-/// One of yours, standing, with everything that has grown.
-pub fn person(p: &mut Canvas, g: &Game, q: &Person, x: f32, y: f32, k: f32) {
-    stand(p, g, &Kind::Person(*q), vec2(x, y), k, 1., |_| {});
-}
-pub fn beast(p: &mut Canvas, g: &Game, b: &Beast, x: f32, y: f32, k: f32) {
-    stand(p, g, &Kind::Beast(*b), vec2(x, y), k, -1., |_| {});
-}
 /// Somebody on their feet, `k` times as large as on the board. `how` is the last word on the figure. True under the cursor.
 fn stand(p: &mut Canvas, g: &Game, who: &Kind, at: Vec2, k: f32, face: f32, how: impl FnOnce(&mut Puppet)) -> bool {
     let (sheet, h) = wear(who, p.art);
@@ -50,8 +43,8 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
     }
     if stand(p, g, &Kind::Beast(*elder), vec2(800., 414.), 1.42, -1., |f| f.light = Vec3::splat(0.66)) { look = Some(Kind::Beast(*elder)) }
     heading(p, &format!("Expedition {}", run.trip), &below(run));
-    good_at(p, elder, vec2(800., 152.));
-    p.glyph(Icon::ShadeBottom, 800., 760., 5000., 320., INK, 0.85);
+    good_at(p, elder, vec2(948., 388.));
+    p.foot(760., 320., 0.85);
     for (i, q) in run.people.iter().enumerate() {
         let x = 800. + 430. * (i as f32 - 1.);
         if stand(p, g, &Kind::Person(*q), vec2(x, 606.), 1.36, 1., |_| {}) { look = Some(Kind::Person(*q)) }
@@ -69,8 +62,9 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
     // Whoever is new says something, one after the other.
     for (i, q) in run.people.iter().filter(|q| q.trips == 0).enumerate() {
         let (t, slot) = (g.t - 1. - 4.2 * i as f32, run.people.iter().position(|o| o.id == q.id).unwrap_or(0));
-        let side = if slot == 2 { -1. } else { 1. };
-        says(p, &talk::first(run, q), vec2(800. + 430. * (slot as f32 - 1.) + side * 70., 338.), side, span(t, 0., 0.3) * (1. - span(t, 3.9, 0.3)));
+        // None of the bubbles lies over the Elder.
+        let (at, side) = [(vec2(300., 338.), -1.), (vec2(905., 470.), 1.), (vec2(1300., 338.), 1.)][slot];
+        says(p, &talk::first(run, q), at, side, span(t, 0., 0.3) * (1. - span(t, 3.9, 0.3)));
     }
     p.button(800., 858., 300., 66., "Go down", Cmd::Next, true);
     about(p, look);
@@ -301,7 +295,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
     }
     if chest { prop(p, "chest-open", vec2(800., 326.), 190., 0.85) }
     heading(p, match (parts.is_empty(), chest) { (true, _) => "They all got away", (_, true) => "Somebody's chest", _ => "What is left of them" }, &line);
-    let y = 366.;
+    let y = 338.;
     for (i, w) in parts.iter().enumerate() {
         let x = 800. + (i as f32 - (parts.len() - 1) as f32 * 0.5) * 232.;
         let mine = g.held == Some(i);
@@ -314,7 +308,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         p.murmur(x, y + 108., 24., if mine { FAINT } else { GOLD }, 1., w.name());
         for (k, l) in wrap(w.text(), 24).iter().enumerate() { p.murmur(x, y + 138. + 23. * k as f32, 18., if mine { FAINT } else { MILK }, 1., l) }
     }
-    p.glyph(Icon::ShadeBottom, 800., 790., 5000., 260., INK, 0.8);
+    p.foot(790., 260., 0.8);
     let held = g.held.and_then(|i| parts.get(i)).copied();
     let all: Vec<&Person> = run.alive().collect();
     for (i, q) in all.iter().enumerate() {
@@ -405,7 +399,7 @@ pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
     ground(p, g, run, vec2(mid, 480.));
     heading(p, t.name(), t.text());
     thing(p, t, vec2(mid, 600.), 430., 1.);
-    p.glyph(Icon::ShadeBottom, 800., 780., 5000., 280., INK, 0.8);
+    p.foot(780., 280., 0.8);
     let mut look = None;
     for (i, q) in all.iter().enumerate() {
         let at = vec2(xs[i], 636.);
@@ -441,7 +435,7 @@ pub fn touched(p: &mut Canvas, g: &Game, run: &Run, t: Thing, told: &Told) {
         if k < 1. { walk(f, None, k * 1.5) }
         if told.t > SHOWS { bloom(f, told.t - SHOWS) } else { f.flash = (BONE, 0.9 * span(told.t, 0.5, 0.3)) }
     });
-    p.glyph(Icon::ShadeBottom, 800., 780., 5000., 280., INK, 0.8);
+    p.foot(780., 280., 0.8);
     p.whisper(900., 684., 30., BONE, 1., q.name());
     for (i, d) in told.all.iter().enumerate() {
         if told.t > SHOWS + 0.3 + 0.35 * i as f32 { deal(p, q, d, 900., 726. + 34. * i as f32) }
@@ -474,7 +468,7 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
         let (at, face) = beds[q.class as usize];
         if stand(p, g, &Kind::Person(*q), at, 1.1, face, |_| {}) { look = Some(Kind::Person(*q)) }
     }
-    p.glyph(Icon::ShadeBottom, 800., 800., 5000., 250., INK, 0.9);
+    p.foot(800., 250., 0.9);
     for q in run.alive() {
         let (at, face) = beds[q.class as usize];
         state(p, q, at.x - face * 170., at.y - 60., 130., on.map_or(0, |r| run.heals(q, r)), if on == Some(Rest::Talk) { -q.fear.min(4) } else { 0 });

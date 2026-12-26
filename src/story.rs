@@ -24,7 +24,7 @@ pub fn draw(p: &mut Canvas, g: &Game, i: usize) {
     p.backdrop(&format!("fields/{picture}"), 40., WHITE);
     p.lens.1 = 1.;
     if i != 1 { snow(p, g.now) }
-    p.glyph(Icon::ShadeBottom, 800., 730., 5000., 460., INK, 0.75);
+    p.foot(730., 460., 0.75);
     p.hit(800., 450., 5000., 3000., Cmd::Next);
     // A sentence a line.
     for (k, l) in text.split_inclusive(". ").enumerate() { p.whisper(800., 712. + k as f32 * 44., 30., BONE, span(g.t, 0.5 + 1.1 * k as f32, 0.7), l.trim()) }

@@ -246,9 +246,11 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     };
     p.lens = (vec2(805., 640.), 1. + push);
     if !g.save.still { p.off = vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * 7. * shake }
-    clearing(p, g, fire, room, hue(d.lesson), flare);
+    // Over somebody who learns hangs what hurt that one.
+    let over = match &all[i] { Beat::Learns(b) => b.0.sore().or(d.lesson), _ => d.lesson };
+    clearing(p, g, fire, room, hue(over), flare);
     let swing = 0.045 * (g.now * 0.9).sin() + 0.06 * shake * (g.now * 31.).sin();
-    thing(p, d.lesson, HOOK, HANGS * (1. + 0.06 * flare), swing, 1.);
+    thing(p, over, HOOK, HANGS * (1. + 0.06 * flare), swing, 1.);
     let mut say = vec![];
     match &all[i] {
         Beat::Learns(b) => learns(p, g, run, b, t, &mut say),
@@ -263,8 +265,7 @@ pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     // Between two moments the light goes down and up again, as on a stage.
     let dip = if i > 0 { 1. - span(t, 0., 0.16) } else { 0. } + if last { 0. } else { span(t, long(&all[i]) - 0.12, 0.12) };
     p.rect(800., 450., 5000., 3000., INK, 0.9 * dip);
-    p.glyph(Icon::ShadeBottom, 800., 800., 5000., 250., INK, 0.92);
-    p.rect(800., 1200., 5000., 550., INK, 0.92);
+    p.foot(800., 250., 0.92);
     for s in say { plate(p, s) }
     words(p, run, d, &all[i], t);
     if !last {

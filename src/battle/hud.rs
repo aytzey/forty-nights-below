@@ -52,7 +52,7 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row
     who(p, f, a);
     let Some(u) = f.find(a.id) else { return };
     match f.next() {
-        Next::You(id) if id == u.id => things(p, g, f, u, play),
+        Next::You(id) if id == u.id => things(p, g, f, u, play, s.night > 0.4),
         Next::Other(id) if id == u.id && let Some(q) = u.person() => {
             p.title_left(640., 830., 30., CORAL, format!("{} takes over", q.nature.name()));
             p.left(640., 864., 19., MILK, q.nature.broken());
@@ -145,7 +145,7 @@ fn who(p: &mut Canvas, f: &Fight, a: &Actor) {
     }
 }
 /// Your skills, and the ways to end a turn without one.
-fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool) {
+fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: bool) {
     let q = u.person().unwrap();
     let from = g.stand.unwrap_or(u.at);
     if f.again {
@@ -164,7 +164,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool) {
         if on { p.cap(x, 889., 17., GOLD, k.name()) }
         // What needs nobody to aim at happens at the second click on its picture.
         let cmd = if !ready { Cmd::No("Not ready yet.") } else if on && k.aim() == Aim::Me { Cmd::Order(Act::Do(from, Some((i, from)))) } else { Cmd::Aim(i) };
-        if play && p.hit(x, Y, 88., 88., cmd) || !play && over { p.tip = Some((k.name().into(), tells(u, k, rest))) }
+        if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest))) }
     }
     if !play { return }
     if !u.waited && !f.again && f.queue.len() > 1 && p.button(1296., Y, 150., 60., "Wait", Cmd::Order(Act::Wait), false) { p.tip = Some(("Wait".into(), "Act after everybody else, once a round.".into())) }
@@ -196,14 +196,15 @@ pub(super) fn opening(p: &mut Canvas, f: &Fight, s: &Show, t: f32) {
     if f.round > 1 || s.round > 1 { return }
     let a = span(t, 0.25, 0.35) * (1. - span(t, TITLE - 0.4, 0.4));
     if a <= 0. { return }
-    let (big, line) = greeting(f);
+    let (big, line) = greeting(s);
     band(p, 176., 130., 0.9 * a);
     p.whisper(800., 156., 58., BONE, a, big);
     p.whisper(800., 214., 27., 0xffdf9a, a, line);
 }
 /// The one to remember, and what is new about it.
-fn greeting(f: &Fight) -> (String, String) {
-    let all: Vec<(&Figure, &Beast)> = f.units.iter().filter_map(|u| Some((u, u.beast()?))).collect();
+fn greeting(s: &Show) -> (String, String) {
+    // As the picture stands: the rules may be a turn ahead.
+    let all: Vec<(&Actor, &Beast)> = s.units.iter().filter_map(|u| Some((u, u.beast()?))).collect();
     let Some(&(u, b)) = all.iter().max_by_key(|(u, b)| (u.role != Role::Plain, b.killed.is_some(), b.away, b.wild.is_some(), b.age)) else { return default() };
     let grown = b.gift.and_then(|g| WAYS.iter().find(|w| w.answer() == g)).map(|w| format!("It has grown an answer to {}.", w.name().to_lowercase()));
     let more = match all.len() - 1 { 0 => "It is alone.".into(), 1 => "One more stands with it.".into(), n => format!("{} more stand with it.", ["No", "One", "Two", "Three", "Four", "Five"][n.min(5)]) };

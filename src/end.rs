@@ -154,8 +154,7 @@ pub fn draw(p: &mut Canvas, g: &Game, run: &Run, fate: Fate) {
     // The sun stands right behind the words.
     for _ in 0..1 + (fate == Fate::Won) as i32 { p.glyph(Icon::ShadeTop, 800., 80., 5000., 320., INK, 0.9) }
     p.glyph(Icon::ShadeBottom, 800., 720., 5000., 420., INK, 0.96);
-    p.glyph(Icon::ShadeBottom, 800., 790., 5000., 220., INK, 0.9);
-    p.rect(800., 1200., 5000., 550., INK, 0.96);
+    p.foot(790., 220., 0.96);
     p.hour = Some(light);
     let shake = if t < ROAR { 0. } else { (-(t - ROAR) * 9.).exp() } * if fate == Fate::Back { 0. } else { 1. };
     if !g.save.still { p.off = vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * 8. * shake }
@@ -277,9 +276,11 @@ fn lair(p: &mut Canvas, g: &Game, run: &Run, fate: Fate, t: f32) {
     // Its crown rolls off.
     if by.is_some() {
         let high = LAIR.y - f.h * crown(&kind) - 26.;
+        // As large as it was on its head.
+        let size = 1.05 * trunk(e.body) * f.h;
         let fall = ((t - 0.5) / 0.45).clamp(0., 1.);
         let cell = Some(Rect::new(7. * 256. + 1., 1., 8. * 256. - 1., 255.));
-        p.stamp("parts/wild", cell, LAIR.x - 60. - 190. * fall, high + (LAIR.y - 20. - high) * fall * fall, 100., 100., -2.7 * fall, WHITE, span(t, 0.3, 0.15));
+        p.stamp("parts/wild", cell, LAIR.x - 60. - 190. * fall, high + (LAIR.y - 20. - high) * fall * fall, size, size, -2.7 * fall, WHITE, span(t, 0.3, 0.15));
     }
     let a = span(t, if by.is_some() { 0.9 } else { ROAR }, 0.3);
     let was = run.led.filter(|w| by.is_none() && w.id == e.id && w.kind() != e.kind());

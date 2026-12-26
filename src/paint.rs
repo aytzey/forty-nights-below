@@ -684,6 +684,11 @@ impl<'a> Canvas<'a> {
     fn wide(&self) -> f32 {
         (self.view.x / 1600.).max(self.view.y / 900.).max(1.)
     }
+    /// The bottom of a page goes dark, down to the edge of the tallest window.
+    pub fn foot(&mut self, y: f32, h: f32, a: f32) {
+        self.glyph(Icon::ShadeBottom, 800., y, 5000., h, INK, a);
+        self.rect(800., y + h * 0.5 + 400., 5000., 800., INK, a);
+    }
     pub fn vignette(&mut self, a: f32) {
         let k = self.wide();
         for (i, x, y, w, h) in [

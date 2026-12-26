@@ -94,17 +94,6 @@ pub fn face(p: &mut Canvas, q: &Person, x: f32, y: f32, s: f32) {
     p.pic(&format!("people/{}{}", ["lal", "boran", "saye"][q.class as usize], ["", "-b", "-c"][q.look as usize % 3]), x, y, s, s, WHITE, 1.);
     if p.inside(x, y, s, s) { p.tip = Some((q.name().into(), format!("{}, {} of {} HP", q.class.name(), q.hp, q.max_hp()))) }
 }
-/// A dark page over a painting, for lists and choices.
-pub fn desk(p: &mut Canvas, field: &str, head: &str, line: &str) {
-    p.backdrop(field, 40., 0x8a929a);
-    p.rect(800., 450., 5000., 3000., INK, 0.35);
-    p.title(800., 78., 48., BONE, head);
-    p.whisper(800., 128., 24., GOLD, 1., line);
-}
-/// A line of small words under each other, centred.
-pub fn lines(p: &mut Canvas, x: f32, y: f32, px: f32, c: u32, all: &[String]) {
-    for (i, l) in all.iter().enumerate() { p.center(x, y + i as f32 * px * 1.25, px, c, l) }
-}
 /// A small picture in its setting. Under the cursor it says what it is.
 #[expect(clippy::too_many_arguments)]
 pub fn sign(p: &mut Canvas, pic: &str, x: f32, y: f32, s: f32, name: &str, text: &str) {

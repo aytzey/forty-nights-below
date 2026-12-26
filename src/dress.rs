@@ -232,7 +232,7 @@ fn pin(b: Body, g: Gift) -> Pin {
     }
 }
 /// Length of a trunk, as a part of the cell.
-fn trunk(b: Body) -> f32 {
+pub fn trunk(b: Body) -> f32 {
     [0.283, 0.313, 0.234, 0.342, 0.303, 0.313][b as usize]
 }
 fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
