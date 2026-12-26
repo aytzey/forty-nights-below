@@ -198,9 +198,9 @@ pub struct Game {
     /// Everything the page offers, and where. And its golden buttons.
     pub spots: Vec<(Rect, Cmd)>,
     gold: Vec<Cmd>,
-    /// For the tests: every word on the page, and every card.
+    /// For the tests: every word on the page, and every card with the number of words before it.
     pub words: Vec<(Rect, String)>,
-    pub cards: Vec<Rect>,
+    pub cards: Vec<(usize, Rect)>,
     /// The hex under the mouse.
     pub over: Option<Hex>,
     /// A click on the board that came before your turn did.

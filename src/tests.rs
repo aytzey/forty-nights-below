@@ -89,8 +89,8 @@ impl Table {
         let still = self.page() != "fight";
         for (i, (r, w)) in words.iter().enumerate().filter(|w| !w.1.1.trim().is_empty()) {
             if r.min.x < 4. || r.max.x > 1596. || r.min.y < 2. || r.max.y > 898. { bad.push(format!("{w:?} leaves the page")) }
-            // The smallest card it lies on.
-            let card = self.g.cards.iter().filter(|c| c.contains(r.center())).min_by(|a, b| a.size().element_product().total_cmp(&b.size().element_product()));
+            // The smallest card it lies on. A card that came later lies over the word.
+            let card = self.g.cards.iter().filter(|c| c.0 <= i && c.1.contains(r.center())).map(|c| c.1).min_by(|a, b| a.size().element_product().total_cmp(&b.size().element_product()));
             if card.is_some_and(|c| r.min.x < c.min.x + 6. || r.max.x > c.max.x - 6.) { bad.push(format!("{w:?} is wider than its card")) }
             for (o, v) in &words[i + 1..] {
                 let both = r.intersect(*o);

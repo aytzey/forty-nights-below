@@ -46,6 +46,7 @@ impl Hand {
         })
     }
     /// Forgets what it was about to do: the game has been closed.
+    #[cfg(test)]
     pub fn drop(&mut self) {
         (self.order, self.want, self.look) = (None, None, 0);
     }

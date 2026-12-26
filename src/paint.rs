@@ -461,9 +461,9 @@ pub struct Canvas<'a> {
     pub gold: Vec<Cmd>,
     /// The hex of the board under the mouse, whoever's turn it is.
     pub over: Option<nights_rules::Hex>,
-    /// For the tests: every word on the page, and every card and button.
+    /// For the tests: every word on the page, and every card and button with the number of words before it.
     pub words: Vec<(Rect, String)>,
-    pub cards: Vec<Rect>,
+    pub cards: Vec<(usize, Rect)>,
     pub tip: Option<(String, String)>,
     /// What the right button does here.
     pub alt: Option<Cmd>,
@@ -1103,20 +1103,20 @@ impl<'a> Canvas<'a> {
 
     /// A dark painted card.
     pub fn card(&mut self, x: f32, y: f32, w: f32, h: f32, lit: bool) {
-        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
+        if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
         self.rect(x + 3., y + 8., w - 8., h - 6., 0x020609, 0.45);
         self.slice("ui/card", CARD, Vec2::splat(190.), (w * 0.24).min(h * 0.3).min(92.), x, y, w, h, if lit { WHITE } else { 0xc9ced0 }, 1.);
     }
     /// A small plain panel for things that appear under the cursor.
     pub fn slab(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
+        if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
         self.rect(x + 2., y + 5., w + 4., h + 4., 0x020609, 0.4);
         self.rect(x, y, w + 3., h + 3., 0x8f7446, 0.95);
         self.rect(x, y, w, h, 0x0d1c25, 0.985);
         self.glyph(Icon::ShadeTop, x, y - h * 0.25, w, h * 0.5, 0x2a4a52, 0.35);
     }
     pub fn plate(&mut self, x: f32, y: f32, w: f32, h: f32, gold: bool, c: u32) {
-        if cfg!(test) { self.cards.push(Rect::from_center_size(vec2(x, y), vec2(w, h))) }
+        if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
         let name = if gold { "ui/plate-gold" } else { "ui/plate-dark" };
         self.slice(name, PLATE, vec2(230., 0.), 230. * h / PLATE.y, x, y, w, h, c, 1.);
     }
