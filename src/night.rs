@@ -95,7 +95,7 @@ fn hue(w: Way) -> u32 {
 }
 /// Numbers as you say them.
 pub fn count(n: usize) -> &'static str {
-    ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"].get(n).copied().unwrap_or("All")
+    ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen"].get(n).copied().unwrap_or("Many")
 }
 /// Whether you have a skill that kills this way.
 fn yours(run: &Run, w: Way) -> bool {

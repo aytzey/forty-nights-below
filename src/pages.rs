@@ -280,7 +280,7 @@ pub fn relic(p: &mut Canvas, g: &Game, all: &[Relic]) {
     let caught = run.trophy.as_ref().is_some_and(|h| run.spoils.kin.iter().any(|k| k.id == h.id));
     if let Some(h) = run.trophy.clone() {
         let (sheet, tall) = wear(&h, p.art);
-        let mut f = figure(sheet, 800., 428., tall * 1.72, 1., g.now);
+        let mut f = figure(sheet, 800., 428., tall * 1.46, 1., g.now);
         p.shine("gen/glow", vec2(800., 290.), 900., 620., 0., 0xffc46a, 0.45 * up);
         scene(&mut f, false, g.t, &[(-9., 0.1, Pose::Down), (0.2, 0.5, Pose::Rest), (0.9, 0.3, Pose::Call), (1.9, 0.4, Pose::Rest)]);
         (f.tint, f.flash, f.glow, f.fade) = (0xe8d8b8, (0xffe6b0, 1. - up), (GOLD, 1.), span(g.t, 0., 0.3));
