@@ -1,48 +1,33 @@
 //! What hangs on everybody: HP and what is wrong with them at the feet, what they are up to over the head, and what your click would change of it.
 use super::*;
 
-/// What a beast will do at its turn.
-#[derive(Clone, Copy, PartialEq)]
-enum Does {
-    Runs,
-    Sleeps,
-    /// Reaches nobody.
-    Comes,
-    Hits(Intent),
+/// Whom a sign is about first: whoever stands in the way.
+fn first(n: &Sign) -> Option<u32> {
+    if let Does::Hits { hits, .. } = &n.does { hits.first().copied() } else { None }
 }
-fn does(f: &Fight, id: u32) -> Option<Does> {
-    let u = f.find(id).filter(|u| u.up && !u.man())?;
-    Some(match f.intent(id) {
-        _ if u.asleep => Does::Sleeps,
-        // The Elder of the first room still bites when it was halved before its turn.
-        Some(n) => Does::Hits(n),
-        None if u.runs.is_some() => Does::Runs,
-        None => Does::Comes,
-    })
-}
-/// The same in words. For one that runs also what the wood will learn from it: the question of the game is whom you let go.
+/// What a beast will do, in words. For one that runs also what the wood will learn from it: the question of the game is whom you let go.
 pub fn wish(f: &Fight, id: u32) -> String {
     let name = |id: u32| f.find(id).map_or(String::new(), |u| card::called(&u.kind, u.role));
-    let (Some(u), Some(d)) = (f.find(id), does(f, id)) else { return String::new() };
-    match d {
-        Does::Sleeps => "Asleep. It loses its next turn.".into(),
-        Does::Runs => format!("{}\n{}", if u.role == Role::Leaves { "Gone next turn. It can't fall here." } else if u.pinned || u.wet { "Held. It can't run next turn." } else if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }, lesson(u)),
-        _ if f.dark => "Too dark to see what it wants.".into(),
-        Does::Hits(n) => match n.deed {
-            Deed::Trick(t) if n.most > 0 => format!("{} on {}, up to {}.", t.name(), name(n.on), n.most),
-            Deed::Trick(t) => format!("{} on {}.", t.name(), name(n.on)),
-            _ if u.runs.is_some() => format!("Goes for {}, up to {}. Then it leaves.", name(n.on), n.most),
-            _ if u.wild(Wild::TwoHeaded) => format!("Bites {}, then maybe another, up to {} each.", name(n.on), each(n)),
-            _ => format!("Goes for {}, up to {}.", name(n.on), n.most),
-        },
-        Does::Comes if u.wet => "In the water. It loses its next turn.".into(),
-        Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
-        Does::Comes => "Reaches nobody. It comes closer.".into(),
-    }
-}
-/// One of the two bites of two heads.
-fn each(n: Intent) -> i32 {
-    (n.most + 1) / 2
+    let Some(u) = f.find(id).filter(|u| !u.man()) else { return String::new() };
+    let all: Vec<String> = f.signs().iter().filter(|n| n.id == id).map(|n| {
+        let what = match &n.does {
+            Does::Skips if u.wet => "In the water. It loses its turn.".into(),
+            Does::Skips => "Asleep. It loses its turn.".into(),
+            Does::Falls => "Falls before its turn.".into(),
+            Does::Half => "Half dead: it runs, or it changes.".into(),
+            Does::Runs => format!("{}\n{}", if u.pinned || u.wet { "Held. It can't run next turn." } else if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }, lesson(u)),
+            Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
+            Does::Comes => "Reaches nobody. It comes closer.".into(),
+            Does::Hits { on, hits, deed, most, .. } => {
+                let whom = crate::pages::list(&hits.iter().map(|&h| name(h)).collect::<Vec<_>>());
+                let deed = if let Deed::Trick(t) = deed { t.name() } else { "Bites" };
+                let way = if hits.contains(on) { String::new() } else { format!(" Wanted {}.", name(*on)) };
+                if *most > 0 { format!("{deed}: {whom}, up to {most}.{way}") } else { format!("{deed}: {whom}.{way}") }
+            }
+        };
+        what + &n.pit.map_or(String::new(), |t| format!(" {} falls into the pit.", name(t)))
+    }).collect();
+    all.join("\n")
 }
 /// What a beast will have learnt from you if it gets away now.
 pub fn lesson(u: &Figure) -> &'static str {
@@ -52,19 +37,13 @@ pub fn lesson(u: &Figure) -> &'static str {
         None => "It learns nothing new.",
     }
 }
-/// Every beast that acts before one of yours does.
-fn soon(f: &Fight) -> Vec<u32> {
-    f.queue.iter().copied().skip(1).chain(f.order()).map(|q| q.id).take_while(|&id| f.find(id).is_some_and(|u| !u.man())).collect()
-}
 /// Everybody's HP at their feet, with what your click takes of it. Below it the fear of your people, beside it what is wrong with them.
 /// Says where they are and how wide to each side.
 pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>) -> Vec<(Vec2, f32)> {
-    let then = plan.map_or(f, |q| &q.then);
-    let coming: Vec<Intent> = if f.dark || s.busy() { vec![] } else { then.units.iter().filter_map(|u| then.intent(u.id)).collect() };
-    let threat = |id: u32| coming.iter().filter(|n| n.on == id).map(|n| n.most).sum::<i32>();
+    let threat = |id: u32| plan.map_or(&g.signs, |q| &q.signs).iter().filter(|n| first(n) == Some(id)).map(|n| if let Does::Hits { most, .. } = n.does { most } else { 0 }).sum::<i32>();
     let mut all: Vec<(&Actor, Vec2, f32, Vec<String>)> = s.units.iter().filter(|a| a.stands()).map(|a| {
         // The arrow and the mark can be seen on the body.
-        let mut icons: Vec<String> = a.marks.iter().filter(|n| !n.ends_with("pinned") && !n.ends_with("marked") && (a.man() || !n.ends_with("asleep"))).cloned().collect();
+        let mut icons: Vec<String> = a.marks.iter().filter(|n| !n.ends_with("pinned") && (a.man() || !n.ends_with("asleep"))).cloned().collect();
         // Whoever will lose the last HP if everybody does what the signs say.
         if a.hp > 0 && threat(a.id) >= a.hp { icons.insert(0, "ui/heart-broken".into()) }
         let half = if a.heavy() { 58. } else { 40. };
@@ -95,10 +74,7 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
     let places = all.iter().map(|t| (t.1, t.2)).collect();
     for (a, at, half, icons) in all {
         // What your click takes, or else what the others are going to.
-        let (low, high) = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)).map_or((0, threat(a.id)), |h| (h.1, h.2));
-        // The first Elder can't fall: the last bit of its bar stays.
-        let most = if a.role == Role::Leaves { a.hp - 1 } else { i32::MAX };
-        let harm = (low.min(most), high.min(most));
+        let harm = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)).map_or((0, threat(a.id)), |h| (h.1, h.2));
         let w = (half - 13. * icons.len() as f32) * 2. - 4.;
         let x = at.x - 13. * icons.len() as f32;
         bar(p, g, a, f.find(a.id), vec2(x, at.y), w, harm, look == Some(a.id));
@@ -146,37 +122,33 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     }
 }
 /// What everybody is up to, over their heads, and the threads to whom it is for. On top of it what your click does to them.
-pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>, play: bool, plates: &[(Vec2, f32)]) {
-    let soon = soon(f);
+pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>, plates: &[(Vec2, f32)]) {
     // With the cursor on something you could do, the signs already show what comes of it.
-    let then = plan.map_or(f, |q| &q.then);
-    let mut all: Vec<&Actor> = s.units.iter().filter(|a| a.stands() && !a.man()).collect();
-    all.sort_by(|a, b| (look == Some(a.id)).cmp(&(look == Some(b.id))).then(a.at.y.total_cmp(&b.at.y)));
-    let signs: Vec<(&Actor, Option<Does>, bool)> = all.into_iter().map(|a| {
-        let now = does(f, a.id);
-        let new = if plan.is_some() { does(then, a.id) } else { now };
+    let (then, all) = plan.map_or((f, &g.signs), |q| (&q.then, &q.signs));
+    let new = |n: &Sign| {
         // Another target or another deed, not another place to do it from.
-        let same = match (now, new) { (Some(Does::Hits(a)), Some(Does::Hits(b))) => (a.on, a.deed) == (b.on, b.deed), (a, b) => a == b };
-        (a, new, !same)
-    }).collect();
-    for (a, does, _) in &signs {
-        let Some(Does::Hits(n)) = does else { continue };
-        if f.dark || !play { continue }
-        let Some(to) = then.find(n.on) else { continue };
-        let mine = g.look || look == Some(a.id) || look == Some(n.on);
-        let k = if mine { 0.95 } else if look.is_some_and(|l| f.find(l).is_some()) { 0.15 } else if soon.contains(&a.id) { 0.75 } else { 0.45 };
-        let from = then.find(a.id).map_or(a.at, |u| spot(u.at));
-        thread(p, from, spot(to.at), k, g.now);
+        let mut was = g.signs.iter().filter(|o| o.id == n.id);
+        plan.is_some() && !was.any(|o| match (&o.does, &n.does) { (Does::Hits { hits: a, deed: x, .. }, Does::Hits { hits: b, deed: y, .. }) => a == b && x == y, (a, b) => a == b })
+    };
+    for n in all {
+        let (Some(to), Some(a)) = (first(n).and_then(|id| then.find(id)), then.find(n.id)) else { continue };
+        let mine = g.look || look == Some(n.id) || look == Some(to.id);
+        let k = if mine { 0.95 } else if look.is_some_and(|l| f.find(l).is_some()) { 0.15 } else { 0.6 };
+        thread(p, spot(a.at), spot(to.at), k, g.now);
     }
-    for (a, does, new) in signs {
+    let mut seen: Vec<u32> = vec![];
+    for n in all {
+        let Some(a) = s.actor(n.id).filter(|a| a.stands()) else { continue };
+        // An Elder's second act stands over its first.
+        let up = seen.iter().filter(|&&id| id == n.id).count() as f32;
+        seen.push(n.id);
         let (at, k) = head(s, a, p.art);
-        let loud = soon.contains(&a.id) || look == Some(a.id);
-        let c = vec2(at.x, (at.y - 20. * k).max(128.));
+        let c = vec2(at.x, (at.y - 20. * k).max(128.) - 34. * up);
         // Beside a plate, not on it.
         let free = |x: f32| !plates.iter().any(|(at, half)| (at.y - c.y).abs() < 27. && (at.x - c.x - x).abs() < half + 34.);
         let c = c + vec2([0., 30., -30., 60., -60., 85., -85.].into_iter().find(|&x| free(x)).unwrap_or(0.), 0.);
-        let c = if new { c - vec2(0., 3. * (g.now * 6.).sin().abs()) } else { c };
-        if let Some(d) = does { sign(p, then, a, d, c, loud, new) }
+        let new = new(n);
+        sign(p, then, a, n, if new { c - vec2(0., 3. * (g.now * 6.).sin().abs()) } else { c }, new);
     }
     let Some(q) = plan else { return };
     // Whom you aim at comes last, over all others.
@@ -198,27 +170,25 @@ fn thread(p: &mut Canvas, from: Vec2, to: Vec2, a: f32, t: f32) {
     wedge(p, to - way * 44. - vec2(0., 30.), 26., way, CORAL, a);
     p.lie = Lie::Page;
 }
-fn sign(p: &mut Canvas, f: &Fight, a: &Actor, d: Does, c: Vec2, loud: bool, new: bool) {
-    let k = if loud { 1. } else { 0.82 };
-    let rim = if new { GOLD } else if loud { CORAL } else { 0x7d5a55 };
-    let s = 28. * k;
-    let twice = |n: Intent| n.deed == Deed::Bite && a.beast().is_some_and(|b| b.wild == Some(Wild::TwoHeaded));
-    let (pic, n) = match d {
-        Does::Sleeps => (Some("icons/is-asleep".to_string()), None),
-        Does::Runs => (Some("icons/runs".to_string()), None),
-        _ if f.dark => return,
+fn sign(p: &mut Canvas, f: &Fight, a: &Actor, sign: &Sign, c: Vec2, new: bool) {
+    let rim = if new { GOLD } else { CORAL };
+    let s = 28.;
+    let (pic, n) = match &sign.does {
+        Does::Skips | Does::Falls => (Some("icons/is-asleep".to_string()), None),
+        Does::Runs | Does::Half => (Some("icons/runs".to_string()), None),
         Does::Comes => (Some("icons/stride".to_string()), None),
-        Does::Hits(n) => (match n.deed { Deed::Trick(t) => Some(icon::trick(t)), _ => None }, Some(if twice(n) { format!("{} x2", each(n)) } else { n.most.to_string() }).filter(|_| n.most > 0)),
+        Does::Hits { deed, most, .. } => (if let Deed::Trick(t) = deed { Some(icon::trick(*t)) } else { None }, Some(most.to_string()).filter(|_| *most > 0)),
     };
-    let w = s + n.as_ref().map_or(4., |n| (12. + 11. * n.len() as f32) * k);
+    let w = 18. + s + n.as_ref().map_or(4., |n| 12. + 11. * n.len() as f32);
     pill(p, c, w, s + 2., rim);
-    let x = c.x - w * 0.5 + s * 0.5 + if n.is_some() { 0. } else { 2. };
+    p.cap(c.x - w * 0.5 + 10., c.y - 1., 18., 0xffd0c4, sign.order);
+    let x = c.x - w * 0.5 + 18. + s * 0.5;
     match pic {
         Some(i) => p.pic(&i, x, c.y, s * 0.9, s * 0.9, WHITE, 1.),
         None => card::emblem(p, f.find(a.id).map_or(Way::Blow, |u| u.way), x, c.y, s * 1.12, 1.),
     }
-    if let Some(n) = n { p.cap(x + w * 0.5 + 1., c.y - 1., 23. * k, if new { GOLD } else if loud { WHITE } else { 0xd8c0b8 }, n) }
-    if d == Does::Runs && f.goes(a.id) { p.loud(c.x, c.y - 27., 20., CORAL, 1., "Gone next turn") }
+    if let Some(n) = n { p.cap(x + w * 0.5 - 8., c.y - 1., 23., if new { GOLD } else { WHITE }, n) }
+    if sign.does == Does::Runs && f.goes(a.id) { p.loud(c.x, c.y - 27., 20., CORAL, 1., "Gone next turn") }
 }
 /// What your click takes from somebody, whether they fall, and what else comes of it. `at` is the middle of its lower edge.
 fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
@@ -231,20 +201,17 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
     let c = if sure { 0x2a1204 } else { col };
     let mut lines: Vec<(f32, u32, String)> = vec![(big, c, if low == high { format!("{high}") } else { format!("{low} to {high}") })];
     match fall {
-        Some(true) => lines.insert(0, (22., c, if man { "Dies" } else { "Falls" }.into())),
-        Some(false) => lines.push((18., col, if man { "May die" } else { "May fall" }.into())),
+        Some(true) => lines.insert(0, (22., c, if man { "Goes down" } else { "Falls" }.into())),
+        Some(false) => lines.push((18., col, if man { "May go down" } else { "May fall" }.into())),
         None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "To the Edge" } else { "Maybe the Edge" }.into())),
         None => if let Some(what) = card::half(u) {
             let half = |n: i32| (u.hp - n) * 2 <= u.max || what == "Runs";
-            if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, match what { "Leaves" => "May leave", "Changes" => "May change", "Runs or changes" => "May run or change", _ => "May run" }.into())) }
+            if q.sight.halves.contains(&a.id) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, match what { "Changes" => "May change", "Runs or changes" => "May run or change", _ => "May run" }.into())) }
         },
     }
-    if a.role == Role::Leaves && high >= u.hp { lines.push((17., MILK, "Can't fall here".into())) }
     let me = f.who_acts();
     if aim && !sure && q.sight.critical > 0 {
-        let pals: Vec<&str> = f.units.iter().filter(|o| o.up && Some(o.id) != me && o.id != u.id && o.at.dist(u.at) == 1).filter_map(|o| Some(o.person()?.name())).collect();
-        let thanks = match pals[..] { [] => String::new(), [one] => format!(", thanks to {one}"), _ => ", thanks to both".into() };
-        lines.push(if q.sight.critical >= 100 { (17., GOLD, "Critical".into()) } else { (15., MILK, format!("{}% critical{thanks}", q.sight.critical)) })
+        lines.push(if q.sight.critical >= 100 { (17., GOLD, "Critical".into()) } else { (15., MILK, format!("{}% critical", q.sight.critical)) })
     }
     // The parts, quirks and natures that make it work say so.
     let mut fired: Vec<Perk> = vec![];
@@ -276,7 +243,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
 
 /// Everybody whom your click moves, as ghosts where they end up, and what fires on the way.
 pub(super) fn after(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, q: &Plan) {
-    let Act::Do(to, _) = q.act else { return };
+    let Act::Do(to, _) = q.act;
     let me = f.who_acts();
     for u in &q.then.units {
         let (Some(was), Some(a)) = (f.find(u.id), s.actor(u.id)) else { continue };
@@ -317,6 +284,7 @@ mod tests {
             let (mut run, mut dice) = (Run::new(seed), Dice(seed));
             let _ = CAREFUL.expedition(&mut run, &mut dice, |r, _| {
                 let Some(f) = r.fight().filter(|f| matches!(f.next(), Next::You(_))) else { return };
+                if f.hands().len() > 1 { return }
                 let mut f = f.clone();
                 let Ok(told) = f.act(Act::Do(f.find(f.who_acts().unwrap()).unwrap().at, None)) else { return };
                 // What goes on right after nothing was done.

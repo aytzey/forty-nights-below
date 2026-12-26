@@ -37,21 +37,17 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
     let turns = |n: i32| if n == 1 { "1 more turn".into() } else { format!("{n} more turns") };
     let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
     let nature = u.person().map_or(String::new(), |q| format!("One turn in 3: {}", low(q.nature.broken())));
-    let all: [(bool, Word); 15] = [
+    let all: [(bool, Word); 12] = [
         (u.broken, ("icons/fear".into(), "Broken", nature)),
-        (u.asleep, (is("asleep"), "Asleep", "Loses the next turn. A hit wakes".into())),
+        (u.asleep, (is("asleep"), "Asleep", "Loses its turn. A hit wakes".into())),
         (u.wet, (is("frozen"), "In the water", "Loses the next turn".into())),
         (u.weak, (is("hexed"), "Weak", "Bites for half next turn".into())),
         (u.pinned, (is("pinned"), "Pinned", "Can't walk next turn".into())),
         (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
-        (u.burning, (is("burning"), "Burning", format!("{BURN} a turn until it goes out"))),
-        (u.marked > 0, (is("marked"), "Marked", if u.marked == 1 { "The next hit is critical".into() } else { format!("The next {} hits are critical", u.marked) })),
+        (u.burning, (is("burning"), "Burning", format!("{} a turn until it goes out", u.bruise()))),
         (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
-        // Only beside them, and not from the Edge, the guard takes anything.
-        (u.guard.and_then(|g| f.find(g)).is_some_and(|g| g.at.dist(u.at) == 1 && !g.edge()), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),
         (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near".into())),
         (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half, then hits 3 harder".into())),
-        (u.mirror, (icon::skill(Skill::Mirror), "Mirror", "The next hit goes back".into())),
         (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Wants {}", name(u.roar)))),
         (u.risen && !u.broken, (icon::nature(Nature::Brave), "Risen", "2 more damage, no fear".into())),
     ];
@@ -109,7 +105,7 @@ fn full(p: &mut Canvas, f: Option<&Fight>, u: &Figure, x: f32) {
             // Broken already says what the nature does then.
             let more = if u.broken { String::new() } else { format!("\nBroken: {}", low(q.nature.broken())) };
             add(Mark::Pic(icon::nature(q.nature)), q.nature.name(), &format!("{}{more}", q.nature.text()));
-            for k in [q.good, q.flaw] { add(Mark::Pic(icon::quirk(k)), k.name(), k.text()) }
+            for k in q.mark.into_iter().chain([q.flaw]) { add(Mark::Pic(icon::quirk(k)), k.name(), k.text()) }
             for w in q.worn() { add(Mark::Part(w), w.name(), w.text()) }
             let trips = match q.trips { 0 => String::new(), 1 => ", down here once before".into(), n => format!(", {n} expeditions") };
             let kills = match q.kills { 0 => String::new(), 1 => "\n1 beast killed".into(), n => format!("\n{n} beasts killed") };
@@ -166,7 +162,6 @@ pub fn half(u: &Figure) -> Option<&'static str> {
     let bold = b.stage() == 2 || b.wild == Some(Wild::Moonmad);
     match u.role {
         Role::Boss => None,
-        Role::Leaves => Some("Leaves"),
         _ if b.wild == Some(Wild::Golden) => Some("Runs"),
         _ if u.asked => None,
         _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
@@ -210,8 +205,8 @@ mod tests {
             let mut b = Beast::new(dice.pick(300) as u32, BODIES[n % 6]);
             (b.gift, b.wild, b.age, b.away) = (Some(GIFTS[dice.pick(6)]), Some(WILDS[dice.pick(8)]), 3, n as u8 % 5);
             b.killed = (n % 3 == 0).then_some(20);
-            let mut u = Figure::of_beast(&b, [Role::Plain, Role::Leaves, Role::Boss][n / 2 % 3], Hex(5, 2));
-            (u.asleep, u.burning, u.poison, u.marked, u.hexed) = (n % 2 == 0, true, 3, 2, 2);
+            let mut u = Figure::of_beast(&b, [Role::Plain, Role::Boss][n / 2 % 2], Hex(5, 2));
+            (u.asleep, u.burning, u.poison, u.hexed) = (n % 2 == 0, true, 3, 2);
             look(&Kind::Beast(b), &u);
         }
     }

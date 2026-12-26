@@ -5,7 +5,7 @@ use nights_rules::{bot::*, *};
 pub struct Hand {
     dice: Dice,
     /// What it has decided for this turn, as long as that takes several clicks.
-    order: Option<Act>,
+    order: Option<(u32, Act)>,
     /// What it looks for on the page, and in how many places it has looked.
     want: Option<Cmd>,
     look: usize,
@@ -22,7 +22,7 @@ impl Hand {
         Some(match &run.stage {
             Stage::Party | Stage::Night(_) | Stage::End(_) => Cmd::Next,
             Stage::Path => Cmd::Door(self.dice.pick(run.doors().len())),
-            Stage::Camp => Cmd::Rest(RESTS[self.dice.pick(RESTS.len())]),
+            Stage::Camp => { let (id, two) = run.offers[self.dice.pick(run.offers.len())]; Cmd::Learn(id, two[self.dice.pick(2)]) }
             Stage::Strange(_) => run.alive().find(|p| run.deal(p.id).is_some()).map_or(Cmd::Pass, |p| Cmd::Touch(p.id)),
             Stage::Spoils { parts, .. } => {
                 let best = |i: usize| run.alive().map(|p| (Bot::likes(&run.people, p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
@@ -32,15 +32,16 @@ impl Hand {
                 }
             }
             Stage::Fight(f) => {
+                if g.placing() { return Some(Cmd::Begin) }
                 if !g.idle() { return None }
-                let a = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
+                let (id, a) = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
                 match a {
+                    _ if g.me().is_some_and(|u| u.id != id) => Cmd::Pick(id),
                     // The place comes first, with the everyday skill in hand: the others can have it for a target.
                     Act::Do(to, Some((slot, at))) if g.stand != Some(to) && (g.stand.is_some() || f.stand(slot, at, None) != Some(to)) => if g.slot != 0 { Cmd::Aim(0) } else { Cmd::Stand(to) },
                     Act::Do(_, Some((slot, _))) if g.slot != slot => Cmd::Aim(slot),
                     Act::Do(to, None) if !f.again && g.stand.or(g.me().map(|u| u.at)) != Some(to) => Cmd::Stand(to),
                     Act::Do(..) => Cmd::Order(a),
-                    Act::Wait => Cmd::Order(a),
                 }
             }
         })
@@ -55,6 +56,7 @@ impl Hand {
         // Something else may lie on the middle of it.
         let mut all: Vec<Vec2> = g.spots.iter().filter(|s| s.1 == c).flat_map(|s| [(0., 0.), (-0.4, -0.3), (0.4, 0.3), (-0.4, 0.3), (0.4, -0.3)].map(|(x, y)| s.0.center() + s.0.size() * vec2(x, y))).collect();
         let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) => Some(h), _ => None };
+        let hex = hex.or_else(|| if let Cmd::Pick(id) = c { Some(g.fight()?.find(id)?.at) } else { None });
         if let Some(h) = hex {
             let (at, k) = far(spot(h));
             all.extend([(0., 0.), (0., -70.), (0., 22.), (-48., 0.), (48., 0.), (-30., 24.), (30., 24.), (0., -30.), (-30., -24.), (30., -24.)].map(|(x, y)| at + vec2(x, y) * k));
@@ -71,7 +73,7 @@ impl Hand {
         if g.hot == Some(c) && self.look > 0 {
             h.left_hit = true;
             (self.want, self.look) = (None, 0);
-            let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_));
+            let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_) | Cmd::Pick(_));
             if counts { self.order = None }
             return counts;
         }

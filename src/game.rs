@@ -23,8 +23,16 @@ pub enum Cmd {
     Stand(Hex),
     /// Puts down whatever you had in mind: the hex, the skill, the part in your hand.
     Drop,
+    /// This one of yours acts next.
+    Pick(u32),
     /// A whole turn.
     Order(Act),
+    /// Everybody of yours who hasn't acted stays where they are.
+    Done,
+    /// Before the first round: this one stands there, thorns grow there, and it begins.
+    Place(u32, Hex),
+    Stake(Hex),
+    Begin,
     No(&'static str),
     /// Down the stairs, on after the night, down once more.
     Next,
@@ -39,7 +47,8 @@ pub enum Cmd {
     /// Leaves whatever lies there.
     Pass,
     Touch(u32),
-    Rest(Rest),
+    /// At the fire: this one learns this.
+    Learn(u32, Skill),
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Menu {
@@ -58,7 +67,7 @@ pub enum Page {
     Run,
 }
 
-const VERSION: u32 = 15;
+const VERSION: u32 = 16;
 /// The bit of `learnt` for the story. The ones before it belong to the signs.
 const STORY: u64 = 1 << 32;
 #[derive(Serialize, Deserialize)]
@@ -92,7 +101,7 @@ fn location() -> PathBuf {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
-        .join("dipkok/nights-15.json")
+        .join("dipkok/nights-16.json")
 }
 impl Save {
     /// Fails only when a file that could not be read could not be set aside either.
@@ -123,7 +132,7 @@ impl Save {
     /// What older versions left: their settings. Their winters follow other rules and stay in their own file.
     fn older(path: &Path) -> Self {
         let mut s = Self::default();
-        let Some(v) = ["nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
+        let Some(v) = ["nights-15.json", "nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
         let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
         (s.sound, s.music, s.full, s.still) = (flag("sound", true), flag("music", true), flag("full", false), flag("still", false));
         s
@@ -177,7 +186,6 @@ fn blocked(f: &Fight, u: &Figure, s: Skill, o: &Figure) -> &'static str {
     let from = |least: i32| Hex::all().any(|h| map[h.idx()].is_some() && (least..=most).contains(&h.dist(o.at)));
     match s.aim() {
         Aim::Foe if o.man() => "Not at a friend.",
-        Aim::Friend if !o.man() => "Only for a friend.",
         Aim::Me => "That needs no target. Click the skill again.",
         Aim::Line => "That starts on a hex beside you.",
         _ if from(least) => "Something is in the way.",
@@ -190,8 +198,9 @@ fn blocked(f: &Fight, u: &Figure, s: Skill, o: &Figure) -> &'static str {
 pub struct Plan {
     pub act: Act,
     pub sight: Sight,
-    /// The field afterwards, if it does the least it can.
+    /// The field afterwards, with every roll in the middle, and what the beasts would do then.
     pub then: Fight,
+    pub signs: Vec<Sign>,
 }
 
 /// Something that has just happened to one of yours. It is shown before the page goes on.
@@ -212,6 +221,8 @@ pub struct Game {
     pub slot: usize,
     pub stand: Option<Hex>,
     pub plan: Option<Plan>,
+    /// What the beasts will do if you do nothing more. Empty while somebody acts.
+    pub signs: Vec<Sign>,
     /// You have been told that this walk can be somebody's last.
     warned: bool,
     /// Tab or Shift is held: you want to see what all of them are up to.
@@ -277,7 +288,7 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, signs: vec![], warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
@@ -291,6 +302,10 @@ impl Game {
     pub fn idle(&self) -> bool {
         self.page == Page::Run && self.fight().is_some_and(|f| matches!(f.next(), Next::You(_))) && self.show.as_ref().is_some_and(|s| !s.busy())
     }
+    /// The board waits for you to say who stands where.
+    pub fn placing(&self) -> bool {
+        self.page == Page::Run && self.fight().is_some_and(|f| f.next() == Next::Place) && self.show.as_ref().is_some_and(|s| !s.busy())
+    }
     /// Whoever waits for your order.
     pub fn me(&self) -> Option<&Figure> {
         let f = self.fight()?;
@@ -300,7 +315,7 @@ impl Game {
     pub fn aims(&self, slot: usize) -> Vec<Hex> {
         let (Some(f), Some(u)) = (self.fight(), self.me()) else { return vec![] };
         let from = self.stand.filter(|&h| h != u.at && !f.again);
-        match (from, u.person().map(|p| p.skills[slot].aim())) {
+        match (from, u.person().and_then(|p| p.skills[slot]).map(Skill::aim)) {
             (Some(h), Some(Aim::Me)) => if u.rest[slot] == 0 { vec![h] } else { vec![] },
             (Some(h), Some(Aim::Line)) => h.near().filter(|&at| f.foresee(Act::Do(h, Some((slot, at)))).is_some()).collect(),
             _ => f.aims(slot),
@@ -318,11 +333,11 @@ impl Game {
         }
         let far = f.reach(u.id)[h.idx()].is_none();
         match f.on(h) {
-            Some(o) if o.id != u.id => Cmd::No(match u.person().map(|p| p.skills[self.slot]) {
+            Some(o) if o.id != u.id && f.hands().contains(&o.id) => Cmd::Pick(o.id),
+            Some(o) if o.id != u.id => Cmd::No(match u.person().and_then(|p| p.skills[self.slot]) {
                 Some(s) if u.rest[self.slot] > 0 && s.rest() > 0 => "Not ready yet.",
                 Some(Skill::Switch) if u.firm() => "You stand too firm to trade places.",
                 Some(Skill::Heave | Skill::Drag | Skill::Switch) if o.firm() => "Nothing moves that one.",
-                Some(Skill::Dust) if !o.man() && o.role != Role::Plain => "That one never sleeps.",
                 Some(s) => blocked(f, u, s, o),
                 None => "Wait.",
             }),
@@ -353,14 +368,15 @@ impl Game {
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
         (self.slot, self.stand, self.plan, self.warned, self.noted, self.taught) = (0, None, None, false, None, false);
+        self.signs.clear();
     }
     /// The walk of this order alone could kill whoever takes it. Asked once.
     fn doom(&self, a: Act) -> Option<String> {
         let u = self.me().filter(|_| !self.warned)?;
-        let (f, Act::Do(to, _)) = (self.fight()?, a) else { return None };
+        let (f, Act::Do(to, _)) = (self.fight()?, a);
         let (toll, who) = (f.reach(u.id)[to.idx()]?.0, u.person()?.name());
         if toll < u.hp.max(1) || u.hp <= 0 && f.gentle { return None }
-        Some(if u.hp > 0 { format!("That walk takes all the HP {who} has left. Click again if you mean it.") } else { format!("Any scratch can kill {who} now, and that walk is one. Click again if you mean it.") })
+        Some(if u.hp > 0 { format!("That walk takes all the HP {who} has left. Click again if you mean it.") } else { format!("Any scratch can bring {who} down now, and that walk is one. Click again if you mean it.") })
     }
     fn under(&self) -> Under {
         let who = self.over.and_then(|h| self.show.as_ref()?.units.iter().find(|a| a.stands() && a.hex == h));
@@ -371,7 +387,7 @@ impl Game {
         const EARLY: f32 = 0.4;
         const DOUBLE: f32 = 0.35;
         let again = |when: f32| self.pressed.0.distance(at) < 12. && when - self.pressed.1 < DOUBLE;
-        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_));
+        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done);
         if !self.idle() {
             if hit && !again(self.now) { self.early = Some(Early { at, on: self.under(), when: self.now, lone: self.early.is_none() }) }
             return self.hot.filter(|c| hit && !orders(c) && !matches!(c, Cmd::No(_)));
@@ -396,6 +412,19 @@ impl Game {
         let events = step(run);
         self.scene();
         if let Some(s) = &mut self.show { s.play(events) }
+        self.store();
+    }
+    /// Something you do on the board.
+    fn board(&mut self, step: impl FnOnce(&mut Fight) -> Vec<Event>) {
+        let Some(Stage::Fight(f)) = self.save.run.as_mut().map(|r| &mut r.stage) else { return };
+        let events = step(f);
+        self.done(events)
+    }
+    /// Your order is given: now it plays.
+    fn done(&mut self, events: Vec<Event>) {
+        if let Some(s) = &mut self.show { s.play(events) }
+        self.turn();
+        self.mine = true;
         self.store();
     }
     /// Something on the page you are on. If the page is another one afterwards, it opens.
@@ -426,10 +455,13 @@ impl Game {
         notes::learn(self, c);
         self.sounds.extend(match c {
             Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
-            Cmd::Order(_) | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
+            Cmd::Order(_) | Cmd::Done | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
             Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Party)) => Some("stair"),
-            Cmd::Rest(k) => Some(match k { Rest::Sleep => "fur", Rest::Talk => "laugh-high", Rest::Light => "lamp" }),
+            Cmd::Learn(..) => Some("yeni"),
+            Cmd::Begin => Some("short-bell"),
+            Cmd::Stake(_) => Some("dig"),
+            Cmd::Place(..) | Cmd::Pick(_) => Some("step"),
             Cmd::Open(Menu::Help) => Some("paper"),
             _ => Some("sec"),
         });
@@ -477,16 +509,17 @@ impl Game {
             }
             Cmd::Order(a) => {
                 let Some(run) = &mut self.save.run else { return };
-                match run.act(a) {
-                    Ok(events) => {
-                        if let Some(s) = &mut self.show { s.play(events) }
-                        self.turn();
-                        self.mine = true;
-                        self.store();
-                    }
-                    Err(why) => self.refuse(why),
-                }
+                match run.act(a) { Ok(events) => self.done(events), Err(why) => self.refuse(why) }
             }
+            Cmd::Done => self.board(|f| {
+                let (round, mut all) = (f.round, vec![]);
+                while f.round == round && let Next::You(id) = f.next() { let at = f.find(id).unwrap().at; all.extend(f.act(Act::Do(at, None)).unwrap_or_default()) }
+                all
+            }),
+            Cmd::Pick(id) => self.board(|f| { f.pick(id); vec![] }),
+            Cmd::Place(id, h) => self.board(|f| { f.place(id, h); vec![] }),
+            Cmd::Stake(h) => self.board(|f| { f.stake(h); vec![] }),
+            Cmd::Begin => self.board(Fight::open),
             Cmd::No(why) => self.refuse(why),
             Cmd::Next if self.waits().is_some() => self.scene(),
             Cmd::Next => match self.run().map(|r| &r.stage) {
@@ -520,10 +553,10 @@ impl Game {
             Cmd::Touch(id) => {
                 let all = self.run().and_then(|r| r.deal(id)).unwrap_or_default();
                 let Some(Stage::Strange(thing)) = self.run().map(|r| &r.stage) else { return };
-                let sound = match thing { Thing::Fruit => "eat", Thing::Grave => "dig", Thing::Ring => "smoke", Thing::Water => "slurp", Thing::Rope => "long-bell" };
+                let sound = match thing { Thing::Fruit => "eat", Thing::Grave => "dig", Thing::Ring => "smoke", Thing::Rope => "long-bell" };
                 self.give(sound, id, all, |r| r.touch(id))
             }
-            Cmd::Rest(k) => self.advance(|r| { r.rest(k); vec![] }),
+            Cmd::Learn(id, s) => self.advance(|r| { r.learn(id, s); vec![] }),
         }
     }
     pub fn update(&mut self, dt: f32) {
@@ -586,20 +619,21 @@ impl Game {
         // Growing is looked at first, also where the page has no button for it.
         if self.waits().is_some() { return go.then_some(Cmd::Next) }
         match &run.stage {
+            Stage::Fight(_) if self.placing() => go.then_some(Cmd::Begin),
             Stage::Fight(f) => {
                 let u = self.me().filter(|_| self.idle())?;
-                let wait = hit(KeyE).then_some(Cmd::Order(Act::Wait));
-                let skill = |d: usize| match u.person().map(|q| q.skills[d].aim()) {
+                let skill = |d: usize| match u.person().and_then(|q| q.skills[d]).map(Skill::aim) {
+                    None => Cmd::No("Nothing learnt yet."),
                     _ if u.rest[d] > 0 => Cmd::No("Not ready yet."),
                     // As with the mouse: what needs no target happens at the second press.
                     Some(Aim::Me) if self.slot == d => { let from = self.stand.unwrap_or(u.at); Cmd::Order(Act::Do(from, Some((d, from)))) }
                     _ => Cmd::Aim(d),
                 };
                 // Space hurries the others, so it never spends a turn that you haven't begun.
-                digit.filter(|&d| d < 4 && !f.again).map(skill).or(wait).or(self.stand.filter(|_| go).map(|h| Cmd::Order(Act::Do(h, None))))
+                digit.filter(|&d| d < 4 && !f.again).map(skill).or(self.stand.filter(|_| go).map(|h| Cmd::Order(Act::Do(h, None))))
             }
             Stage::Path => digit.filter(|&d| d < run.doors().len()).map(Cmd::Door),
-            Stage::Camp => digit.and_then(|d| RESTS.get(d)).map(|&r| Cmd::Rest(r)),
+            Stage::Camp => digit.and_then(|d| run.offers.iter().flat_map(|o| o.1.map(|s| Cmd::Learn(o.0, s))).nth(d)),
             Stage::Spoils { parts, .. } => digit.filter(|&d| d < parts.len()).map(Cmd::Take),
             _ => None,
         }
@@ -624,7 +658,7 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     let door = if run.layer + 2 >= LAYERS { "down" } else { "fork" };
     let here = match &run.stage {
         Stage::Party => fields(&["rim"]),
-        Stage::Path => [fields(&["fork", "down"]), props(&["lantern-lit"])].concat(),
+        Stage::Path => fields(&["fork", "down"]),
         Stage::Fight(f) => vec![field::place(&f.board).plate.to_string()],
         Stage::Spoils { .. } | Stage::Strange(_) => grounds(run.layer),
         Stage::Camp => fields(&["fire"]),
@@ -634,8 +668,8 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     if g.page != Page::Run { return [here, cast(run, art)].concat() }
     match &run.stage {
         Stage::Party => grounds(0),
-        Stage::Path => [grounds(run.layer + 1), props(&["fruit", "grave", "ring", "water", "rope", "chest-open"])].concat(),
-        Stage::Fight(_) | Stage::Spoils { .. } | Stage::Strange(_) => [fields(&[door, "fire"]), props(&["lantern-lit", "lantern", "chest-shut"])].concat(),
+        Stage::Path => [grounds(run.layer + 1), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
+        Stage::Fight(_) | Stage::Spoils { .. } | Stage::Strange(_) => [fields(&[door, "fire"]), props(&["chest-shut"])].concat(),
         Stage::Camp => [fields(&["wood", door]), props(&["things", "arrow"])].concat(),
         Stage::Night(_) => fields(&[door, "end-dawn", "end-dark"]),
         Stage::End(_) => [fields(&["rim"]), looks()].concat(),
@@ -664,8 +698,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         _ => g.stand.map(|h| Act::Do(h, None)),
     };
     if g.plan.as_ref().map(|p| p.act) != act {
-        g.plan = act.and_then(|act| { let f = g.fight()?; Some(Plan { act, sight: f.foresee(act)?, then: f.guess(act)?.0 }) });
+        g.plan = act.and_then(|act| { let f = g.fight()?; let then = f.after(act, 2)?; Some(Plan { act, sight: f.foresee(act)?, signs: then.signs(), then }) });
     }
+    if g.signs.is_empty() && (g.idle() || g.placing()) && let Some(f) = g.fight() { g.signs = f.signs() }
     let fresh = std::mem::take(&mut g.fresh);
     if fresh && let Some(run) = g.run().filter(|_| g.page == Page::Run) {
         // Every figure of the scene, before it steps up. Those of the last one can go.
@@ -700,8 +735,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let note = notes::now(g, page.art);
     if let Some((n, at)) = note {
         let t = g.noted.filter(|o| o.0 == n).map_or(0., |o| o.1);
-        let who = g.me().and_then(|u| u.person()).map_or("", |q| q.name());
-        notes::draw(&mut page, n, who, at, t);
+        notes::draw(&mut page, n, at, t);
         g.noted = Some((n, t + dt));
     }
     if let Some(m) = g.menu { pages::menu(&mut page, g, m) }

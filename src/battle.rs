@@ -100,17 +100,18 @@ fn touched(f: &Fight, s: Skill, from: Hex, at: Hex) -> Vec<Hex> {
 }
 /// How near and how far a skill reaches from where you stand, for those that need nobody to aim at too.
 fn ring(s: Skill) -> (i32, i32) {
-    match s { Skill::Roar => (1, 3), Skill::Watch => (1, 5), Skill::Shield | Skill::Stomp => (1, 1), _ => s.reach() }
+    match s { Skill::Roar => (1, 3), Skill::Watch => (1, 5), Skill::Stomp => (1, 1), _ => s.reach() }
 }
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let Some(s) = &g.show else { return };
     let here = place(&f.board);
     let play = g.idle() && g.menu.is_none();
+    let set = g.placing() && g.menu.is_none();
     let shake = if g.save.still { 0. } else { s.shake * s.shake * 9. };
     p.off = s.cam + vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * shake;
     p.lens = (s.eye, s.zoom);
-    // Every room takes a flame, and it gets darker with each.
-    let dark = if f.dark { 1. } else { 0.5 - 0.12 * g.run().map_or(3, |r| r.light.min(3)) as f32 };
+    // The deeper, the darker.
+    let dark = 0.14 + 0.09 * g.run().map_or(0, |r| r.layer) as f32;
     p.backdrop(here.plate, 0., 0x3a4048);
     p.ground(here.plate);
     p.lie = Lie::Ground;
@@ -128,8 +129,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // While others act Tab or Shift tells about whoever the cursor is on. Nothing opens by itself then: it would hide the blow, and it knows how that ends.
     let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
     p.over = over;
-    let row = if s.over.is_none() { row(f, s) } else { vec![] };
-    let seat = row.iter().find(|r| p.inside(r.x, r.y, r.s + 6., r.s + 6.) && g.menu.is_none()).map(|r| r.id);
+    let seat = seats(f, s).into_iter().find(|r| p.inside(r.1, SEAT, 88., 88.) && g.menu.is_none()).map(|r| r.0);
     let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat);
     let since = g.rests(look.or(over.map(|h| h.idx() as u32 + (1 << 30))).unwrap_or(1 << 29) + ((play as u32) << 31));
 
@@ -138,11 +138,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let map = me.map(|u| f.reach(u.id)).unwrap_or_default();
     let reach: Vec<Hex> = Hex::all().filter(|h| map.get(h.idx()).is_some_and(|x| x.is_some())).collect();
     let slot = (0..4).find(|&i| pointed(p, i)).unwrap_or(g.slot);
-    let skill = me.and_then(|u| u.person()).map(|q| q.skills[slot]).filter(|_| !f.again);
+    let skill = me.and_then(|u| u.person()).and_then(|q| q.skills[slot]).filter(|_| !f.again);
     let targets = if skill.is_some() { g.aims(slot) } else { vec![] };
     let plan = g.plan.as_ref().filter(|_| play);
     // Where you will stand, or stand now.
-    let from = plan.and_then(|q| if let Act::Do(h, _) = q.act { Some(h) } else { None }).or(g.stand).or(me.map(|u| u.at));
+    let from = plan.map(|q| { let Act::Do(h, _) = q.act; h }).or(g.stand).or(me.map(|u| u.at));
     let aim = plan.and_then(|q| if let Act::Do(_, Some((_, at))) = q.act { Some(at) } else { None });
 
     let light = ground_layer(p, g, f, s, &here, dark);
@@ -163,7 +163,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         if let Some(at) = aim { for h in touched(f, k, from, at) { hex(p, "gen/hex", h, 0.96, HEAT, 0.22) } }
     }
     // How far the one you look at can walk.
-    if let Some(u) = look.filter(|_| play && aim.is_none() && !f.dark && g.stand.is_none()).and_then(|id| f.find(id)).filter(|u| !u.man() && !u.asleep) {
+    if let Some(u) = look.filter(|_| (play || set) && aim.is_none() && g.stand.is_none()).and_then(|id| f.find(id)).filter(|u| !u.man() && !u.asleep) {
         let map = f.reach(u.id);
         let all: Vec<Hex> = Hex::all().filter(|h| map.get(h.idx()).is_some_and(|x| x.is_some())).collect();
         outline(p, &all, CORAL, 0.7);
@@ -204,7 +204,6 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         // Where the middle of the body is, over the feet.
         (a.at + vec2(apart(s, a), 0.), tall(a, p.art), if a.man() { 0.6 } else { 0.36 }, if first { 0.2 } else { 0.42 })
     }).collect();
-    let deep = |at: Vec2| if f.dark { gloom(s, at) } else { 0. };
     for (_, x) in stands {
         match x {
             Err(h) => {
@@ -214,17 +213,16 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
                 let q = c + s.jolt.1 * 10. * hit;
                 p.lie = Lie::Foot(c);
-                p.lit(&format!("kit/{}-{kind}", here.land), q.x, q.y + 40. - w * high * 0.5, w, w * high, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62.lerp(0.2, deep(c))), light.lamp(c), 0.);
+                p.lit(&format!("kit/{}-{kind}", here.land), q.x, q.y + 40. - w * high * 0.5, w, w * high, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62), light.lamp(c), 0.);
             }
             Ok(a) => {
                 let mut fig = puppet(a, g, p.art);
-                let gone = deep(a.at);
-                (fig.light, fig.lamp) = (light.at(a.at, if a.man() { 0.95 } else { 0.84 }.lerp(0.16, gone)) * s.glare(a), light.lamp(a.at));
+                (fig.light, fig.lamp) = (light.at(a.at, if a.man() { 0.95 } else { 0.84 }) * s.glare(a), light.lamp(a.at));
                 p.lie = Lie::Foot(a.at);
                 p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade);
                 if a.stands() {
                     // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
-                    fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1. - gone) } else { (0x14060a, 1.) };
+                    fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1.) } else { (0x14060a, 1.) };
                     if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
                     if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
                     p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, mid, stays)| {
@@ -241,19 +239,18 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 }
                 dressed(p, &fig, &a.kind);
                 p.holes.clear();
-                if gone > 0.4 && a.stands() && !a.man() && !a.asleep { eyes(p, &fig, a, gone, g.now) }
             }
         }
     }
     p.lie = Lie::Ground;
     if let Some(q) = plan { after(p, g, f, s, q) }
     p.lie = Lie::Page;
-    let shown = s.over.is_none() && (s.round > 0 || play);
+    let shown = s.over.is_none() && (s.round > 0 || play || set);
     let places = if shown && s.night < 0.4 { plates(p, g, f, s, plan, look) } else { vec![] };
     air_layer(p, s);
     p.lie = Lie::Page;
     // While somebody acts the rules are ahead of the picture, so the signs wait.
-    if shown && !s.busy() { signs(p, g, f, s, plan, look, play, &places) }
+    if shown && !s.busy() { signs(p, g, f, s, plan, look, &places) }
     // Whose turn it is.
     if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none()) {
         let (at, k) = head(s, a, p.art);
@@ -271,33 +268,16 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
     if (play || g.look) && since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
-    if s.over.is_none() { hud(p, g, f, s, play, &row, look) }
-    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || play && since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u, from.filter(|_| aim.is_some())) }
+    if s.over.is_none() { hud(p, g, f, s, play, look) }
+    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u, from.filter(|_| aim.is_some())) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),
     }
 }
-/// How deep in the dark a place is, 0 beside your people.
-pub fn gloom(s: &Show, at: Vec2) -> f32 {
-    s.units.iter().filter(|a| a.man() && a.stands()).map(|a| ((at - a.at) * vec2(1., 1.5)).length()).fold(1., |k, d| span(d, 190., 170.).min(k))
-}
-/// What still shines when nothing else of it can be seen.
-fn eyes(p: &mut Canvas, fig: &Puppet, a: &Actor, k: f32, t: f32) {
-    let Some([neck, nose]) = p.joints(fig, [2, 3]) else { return };
-    let (way, side) = (nose - neck, fig.face.signum());
-    let at = neck.lerp(nose, 0.62) + vec2(0., -way.length() * 0.18);
-    // They close now and then.
-    let open = if (t * 0.6 + a.id as f32 * 0.37).fract() > 0.96 { 0. } else { k };
-    for d in [0., 1.] {
-        let q = at + vec2(side * (d - 0.5) * fig.h * 0.05, 0.);
-        p.shine("gen/glow", q, 26., 22., 0., 0xffd24a, 0.8 * open);
-        p.glyph(Icon::Dot, q.x, q.y, 5.5, 5., 0xfff6c0, open);
-    }
-}
 /// The card of somebody, where it hides the fewest, and never the one it is about or the place you would go to.
 fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure, to: Option<Hex>) {
-    let on = f.intent(u.id).map(|n| n.on);
+    let on = f.signs().iter().find_map(|n| if let Does::Hits { hits, .. } = &n.does && n.id == u.id { hits.first().copied() } else { None });
     let hides = |x: f32| s.units.iter().filter(|a| a.stands()).map(|a| {
         if (far(a.at).0.x - x).abs() > 240. { 0. } else if a.id == u.id { 99. } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3. } else { 1. }
     }).sum::<f32>() + if to.is_some_and(|h| (far(spot(h)).0.x - x).abs() < 240.) { 50. } else { 0. };
@@ -309,12 +289,12 @@ fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure, to: Option<Hex>)
 fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {
     let burns = f.fire[h.idx()];
     let (name, text) = match f.board.tile(h) {
-        _ if burns > 0 => ("Fire", format!("Whoever walks in burns: {BURN} at the start of their turn. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
-        Tile::Thorn => ("Thorns", format!("{THORN} to whoever walks in or is pushed in.")),
-        Tile::Water => ("Deep water", "Nobody walks in. Whoever is pushed in loses a turn.".into()),
+        _ if burns > 0 => ("Fire", format!("Whoever walks in burns: {SLAM} for a beast, {SCRAPE} for yours, when their turn begins. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
+        Tile::Thorn => ("Thorns", format!("{SLAM} to a beast that walks in or is pushed in, {SCRAPE} to one of yours.")),
+        Tile::Water => ("Deep water", format!("Nobody walks in. A beast pushed in loses {SLAM} HP and two turns, one of yours a turn.")),
         Tile::Pit => ("A pit", "A beast pushed in is dead. One of yours climbs out, on the Edge.".into()),
         Tile::Ice => ("Ice", "Whoever is pushed here slides on.".into()),
-        Tile::Rock => ("Rock", format!("Stops steps and shots. {SLAM} to whoever is pushed against it.")),
+        Tile::Rock => ("Rock", format!("Stops steps and shots. {SLAM} to a beast pushed against it, {SCRAPE} to one of yours.")),
         Tile::Ground => return None,
     };
     Some((name.into(), text))

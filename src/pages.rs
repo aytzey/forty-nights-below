@@ -1,5 +1,5 @@
 //! The first page, the menus, and what every page needs.
-use crate::{game::*, kit::*, paint::*, show::*};
+use crate::{game::*, kit::*, paint::*};
 use nights_rules::*;
 
 /// A figure that only breathes.
@@ -140,34 +140,16 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
         p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { "Broken until the camp. At ten again they fall to the Edge" } else { "At ten they break, or they rise" }.into()));
     }
 }
-/// The lantern around `at`, and its flames one by one. `more` of them would come or go.
-pub fn lantern(p: &mut Canvas, run: &Run, at: Vec2, h: f32, more: i32) {
-    let w = h * 223. / 238.;
-    let flick = 1. + 0.05 * (p.now * 8.3).sin() + 0.04 * (p.now * 13.1).sin();
-    // One is painted here already, and it never goes out.
-    p.pic("gen/glow", at.x, at.y, h * 2.6, h * 2.6, 0x07141a, if run.dark() { 0.95 } else { 0.4 });
-    p.stamp(if run.dark() { "props/lantern" } else { "props/lantern-lit" }, Some(Rect::new(1., 1., 222., 238.)), at.x, at.y, w, h, 0.02 * (p.now * 1.1).sin(), WHITE, 1.);
-    if !run.dark() { p.shine("gen/glow", at + vec2(0., h * 0.12), h * 2.1 * flick, h * 2.1 * flick, 0., 0xffb45a, 0.25) }
-    let (all, y) = (run.light.max(run.light + more).max(LIGHT), at.y + h * 0.5 + 22.);
-    for i in 0..all {
-        let on = i < run.light;
-        let new = on != (i < run.light + more);
-        p.piece(fx::EMBER, at.x + 28. * (i as f32 - (all - 1) as f32 * 0.5), y, 42., 42., 0.3, if on || new { WHITE } else { 0x1c2a33 }, if new { 0.6 + 0.35 * (p.now * 5.).sin() } else { 1. });
-    }
-    if p.inside(at.x, at.y + 18., h, h + 60.) {
-        p.tip = Some((match run.light { 0 => "The lantern is out".into(), 1 => "One flame left".into(), n => format!("{n} flames left") }, "Every room burns one flame. In the dark: 2 fear each, twice as many critical hits on you, and one more part after the fight".into()));
-    }
-}
-/// The seven steps down: what you have done, where you are, the fire, the Elder.
+/// The five steps down: what you have done, where you are, the fire, the Elder.
 pub fn steps(p: &mut Canvas, run: &Run, x: f32, y: f32) {
     const GAP: f32 = 62.;
-    p.rect(x, y, GAP * 6., 3., 0x8f7446, 0.7);
+    p.rect(x, y, GAP * (LAYERS - 1) as f32, 3., 0x8f7446, 0.7);
     for i in 0..LAYERS {
-        let x = x + GAP * (i as f32 - 3.);
+        let x = x + GAP * (i as f32 - (LAYERS - 1) as f32 * 0.5);
         let took = run.taken.get(i).and_then(|&d| run.rooms.get(i)?.get(d));
         let (pic, name) = match (i, took) {
             (CAMP, _) => ("goods/fire", "The fire"),
-            (0, _) | (6, _) => ("icons/elder", "The Elder"),
+            _ if i == LAYERS - 1 => ("icons/elder", "The Elder"),
             (_, Some(Room::Beasts(_))) => ("icons/beast", "A fight"),
             (_, Some(Room::Strange(t))) => ("icons/root", t.name()),
             (_, Some(Room::Chest)) => ("goods/chest", "A chest"),

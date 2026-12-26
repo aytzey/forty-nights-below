@@ -11,18 +11,18 @@ fn main() {
     let keep = |r: &Run, last: &mut String| {
         let name = match &r.stage {
             // Every round of a fight, when it is your turn.
-            Stage::Fight(f) => if let Next::You(_) = f.next() { format!("{}-fight-r{}", r.layer, f.round) } else { return },
+            Stage::Fight(f) => if let Next::You(_) | Next::Place = f.next() { format!("{}-fight-r{}", r.layer, f.round) } else { return },
             Stage::Party => "0-party".into(),
             Stage::Path => format!("{}-path", r.layer),
             Stage::Spoils { take, .. } => format!("{}-spoils-{take}", r.layer),
             Stage::Strange(t) => format!("{}-{}", r.layer, t.name().to_lowercase().replace(' ', "-")),
-            Stage::Camp => "3-camp".into(),
+            Stage::Camp => "2-camp".into(),
             Stage::Night(_) => format!("{}-night", r.layer),
-            Stage::End(f) => format!("8-end-{f:?}").to_lowercase(),
+            Stage::End(f) => format!("5-end-{f:?}").to_lowercase(),
         };
         let name = format!("{}-{name}", r.trip);
         if *last == name { return }
-        std::fs::write(format!("{dir}/{name}.json"), format!("{{\"version\":15,\"learnt\":{},\"run\":{}}}", u64::MAX >> 1, serde_json::to_string(r).unwrap())).unwrap();
+        std::fs::write(format!("{dir}/{name}.json"), format!("{{\"version\":16,\"learnt\":{},\"run\":{}}}", u64::MAX >> 1, serde_json::to_string(r).unwrap())).unwrap();
         *last = name;
     };
     for _ in 0..n {

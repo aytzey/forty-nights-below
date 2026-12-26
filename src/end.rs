@@ -81,12 +81,10 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
     }
     say(p.hp == p.max_hp(), "Not a scratch. The others noticed.".into());
     say(p.hp * 3 <= p.max_hp(), "Needs a month in bed. Gets a night.".into());
-    say(p.is(Quirk::LastOfNine), "Went home to eight brothers.".into());
     say(p.is(Quirk::Hums), "Hummed all the way home.".into());
     say(p.is(Quirk::TooTall), "Hit every root on the way up.".into());
     say(p.is(Quirk::SweetTooth), "Ate the last of the cake. Admits nothing.".into());
-    say(p.is(Quirk::BellDeaf), "Didn't hear the bell. Came home anyway.".into());
-    say(kills == 0, "Killed nobody. Held the lantern.".into());
+    say(kills == 0, "Killed nobody. Carried the bread.".into());
     say(true, match p.nature {
         Nature::Coward => "Was first up the stairs.",
         Nature::Hothead => "Wants to go back down right now.",

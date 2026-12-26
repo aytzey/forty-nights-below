@@ -56,8 +56,6 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
         Stage::Night(_) => &["music-dusk"],
         Stage::Fight(f) => match f.board.place % 4 {
             _ if f.units.iter().any(|u| u.role == Role::Boss) => &["music-elder"],
-            // The Elder only looks at you.
-            _ if f.units.iter().any(|u| u.role == Role::Leaves) => two(&["music-hart"], &["music-hart-hot"]),
             0 => two(&["music-hollow"], &["music-hollow-hot"]),
             1 => two(&["music-grotto"], &["music-grotto-hot"]),
             2 => two(&["music-frost"], &["music-frost-hot"]),
@@ -75,14 +73,14 @@ fn airs(g: &Game) -> Vec<(&'static str, f32)> {
         Stage::Party => vec![("air-home", 1.)],
         Stage::Camp => vec![("air-fire", 0.6), ("air-dark", 0.4)],
         Stage::End(f) => vec![(if *f == Fate::Lost { "air-dark" } else { "air-dawn" }, 0.8)],
-        Stage::Fight(f) => vec![(wind(f.board.place % 4), 1.), ("air-fire", 0.7 * f.fire.iter().filter(|&&n| n > 0).count().min(3) as f32 / 3.), ("air-dark", if f.dark { 0.8 } else { 0. })],
+        Stage::Fight(f) => vec![(wind(f.board.place % 4), 1.), ("air-fire", 0.7 * f.fire.iter().filter(|&&n| n > 0).count().min(3) as f32 / 3.)],
         _ => vec![(wind(PLACE[run.layer.min(LAYERS - 1)]), 0.7)],
     }
 }
-/// Danger: it is dark, or somebody of yours is close to death. It has to get clearly better before the music believes it.
+/// Danger: somebody of yours is close to going down. It has to get clearly better before the music believes it.
 pub fn danger(f: &Fight, was: bool) -> bool {
     let low = if was { 0.45 } else { 0.3 };
-    f.dark || f.units.iter().any(|u| u.man() && u.up && (u.hp as f32) < u.max as f32 * low)
+    f.units.iter().any(|u| u.man() && u.up && (u.hp as f32) < u.max as f32 * low)
 }
 /// `name` in the land you stand in, or `name` as it is everywhere.
 fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<String>)>, name: &str, land: Option<&str>) -> Option<&'a str> {

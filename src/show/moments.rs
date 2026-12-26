@@ -15,8 +15,8 @@ const MIDDLE: Vec2 = vec2(0., -46.);
 /// Whom an event is about.
 fn about(e: &Event) -> Option<u32> {
     match *e {
-        Event::Hurt { id, .. } | Event::Miss(id) | Event::Heal(id, ..) | Event::Shove(id, ..) | Event::Leap(id, _) | Event::Fear(id, _) | Event::Asleep(id) | Event::Pinned(id) | Event::Alight(id) | Event::Poison(id, _) | Event::Marked(id)
-        | Event::Hexed(id) | Event::Set(id, _) | Event::Runs(id) | Event::Die(id) => Some(id),
+        Event::Hurt { id, .. } | Event::Miss(id) | Event::Heal(id, ..) | Event::Shove(id, ..) | Event::Leap(id, _) | Event::Fear(id, _) | Event::Asleep(id) | Event::Pinned(id) | Event::Alight(id) | Event::Poison(id, _)
+        | Event::Hexed(id) | Event::Set(id, _) | Event::Runs(id) | Event::Die(id) | Event::Down(id) => Some(id),
         _ => None,
     }
 }
@@ -31,8 +31,6 @@ impl Show {
             Event::Round(n) => {
                 self.round = n;
                 self.part();
-                // The last flame is out.
-                if n == 1 && f.dark { self.cue("snuff", 0.8, 0.9); self.cue_in(0.3, "gece", 0.4, 0.9) }
                 if n > 1 { self.cue("nightfall", 0.25, 1.); return 0.05 }
                 self.enter()
             }
@@ -111,7 +109,8 @@ impl Show {
             }
             Event::Edge(id) => self.edge(id),
             Event::Coin(id, held) => self.toss(id, held),
-            Event::Die(id) => if self.actor(id).is_some_and(Actor::man) { self.lose(id) } else { self.die(id) },
+            Event::Die(id) => self.die(id),
+            Event::Down(id) => self.lose(id),
             Event::Up(id) => {
                 let Some(a) = self.of(id) else { return 0. };
                 // It lies there. Then the other heart begins.
@@ -239,11 +238,6 @@ impl Show {
                 self.later.push((0.34, Late::Shake(0.6)));
                 1.3
             }
-            Event::Fires(id, Perk::Skill(Skill::Shield)) => {
-                let at = self.queue.front().and_then(about).map_or(self.at(id), |w| self.at(w));
-                self.puff(WARD, at - vec2(0., 76.), (90., 170.), 1., 0., 0.5);
-                self.fire(id, Perk::Skill(Skill::Shield), 0.)
-            }
             Event::Fires(id, Perk::Skill(Skill::Watch)) => {
                 // The arrow has been on the string all the time.
                 self.striker = Some((id, Deed::Skill(Skill::Shoot)));
@@ -298,39 +292,12 @@ impl Show {
                 self.cue("slime", 0.3, 1.2);
                 self.ail(id, &format!("Poison {n}"), "icons/is-poisoned", 0xb6ff50, |e| matches!(e, Event::Poison(..)))
             }
-            Event::Marked(id) => {
-                if let Some(a) = self.of(id) { a.ails[3] = true }
-                let at = self.at(id);
-                self.ring(0., at, GOLD, 200.);
-                self.ail(id, "Marked", "icons/is-marked", GOLD, |e| matches!(e, Event::Marked(_)))
-            }
             Event::Hexed(id) => self.ail(id, "Hexed", "icons/is-hexed", FEAR, |e| matches!(e, Event::Hexed(_))),
-            Event::Forgets(id) => {
-                let Some(a) = self.of(id) else { return 0. };
-                let (kind, at) = (a.kind, a.at);
-                let Kind::Beast(b) = &mut a.kind else { return 0. };
-                // Its name breaks off and falls down.
-                let name = b.wild.map(Wild::name).or(b.gift.map(Gift::name)).unwrap_or("");
-                let less = if b.wild == Some(Wild::Giant) { GIANT } else { 0 };
-                // The last thing it grew.
-                if b.wild.is_some() { b.wild = None } else { b.gift = None }
-                (a.max_hp, a.flash, a.flash_col, a.spring) = (a.max_hp - less, 1.4, 0xe8dcff, -2.6);
-                a.hp = (a.hp - less).clamp(1, a.max_hp);
-                self.word(0., id, name, FEAR, 46., 0.9);
-                self.words.last_mut().unwrap().falls = true;
-                self.shed(0., at, vec2(0., -1.), stuff(&kind).0, 12, 340., 24.);
-                self.burst(at + MIDDLE, 18, 260., &[0xc9b0ff, 0xf4e6ff], 200.);
-                self.cue("bark", 0.6, 1.2);
-                0.4
-            }
             Event::Set(id, s) => {
                 let at = self.at(id);
                 if let Some(a) = self.of(id) { (a.flash, a.flash_col) = (0.4, if s == Skill::Roar { CORAL } else { TEAL }); a.winding |= s == Skill::Watch }
                 self.say(id, "", crate::icon::skill(s), WHITE);
                 match s {
-                    Skill::Mirror => { self.puff(GLASS, at - vec2(0., 70.), (90., 170.), 1.2, 0., 0.7); self.cue("spare", 0.3, 1.5) }
-                    // Everybody he stands before.
-                    Skill::Shield => for i in 0..self.units.len() { if self.units[i].man() && self.units[i].stands() { let q = self.units[i].at; self.puff_in(0.06 * i as f32, WARD, q - vec2(0., 76.), (90., 170.), 1., 0., 0.6) } },
                     Skill::Brace => { self.puff(WARD, at - vec2(0., 76.), (100., 190.), 1., 0., 0.6); self.ring(0., at, TEAL, 200.) }
                     _ => {}
                 }
@@ -350,8 +317,10 @@ impl Show {
                 else if !still || !self.floats.iter().any(|x| x.id == id && x.text == "Asleep") { self.say(id, if still { "Sleeps on" } else { "Wakes up" }, "icons/is-asleep", GRAY) }
                 0.35
             }
-            // Nobody cheers when one of them got away. The Elder of the first room always does.
-            Event::Over(won) => self.end(won, won && !f.units.iter().any(|u| u.away && u.role == Role::Plain)),
+            // Nobody cheers when one of them got away.
+            Event::Over(won) => self.end(won, won && !f.units.iter().any(|u| u.away)),
+            Event::Ruse(r, id) => { self.word(0., id, r.name(), GOLD, 60., 1.2); self.cue("zafer", 0.5, 1.); 0.5 }
+            Event::Stake(h) => { self.tiles[h.idx()] = Tile::Thorn; self.cue("dig", 0.5, 1.); 0.2 }
         }
     }
 
@@ -364,14 +333,13 @@ impl Show {
         }
         let mine = by.is_some() && by != Some(id);
         let from = by.filter(|_| mine).map(|b| self.at(b));
-        let falls = self.queue.iter().take(3).any(|e| matches!(e, Event::Die(d) | Event::Up(d) if *d == id));
+        let falls = self.queue.iter().take(3).any(|e| matches!(e, Event::Die(d) | Event::Down(d) | Event::Up(d) if *d == id));
         // The one it hits, and the ones it hits too.
         let first = !self.floats.iter().any(|x| x.sum < 0 && x.age < 0.1);
         let Some(a) = self.of(id) else { return 0. };
         let foe = !a.man();
         let dir = from.map_or(vec2(0., -0.3), |p| (a.at - p).normalize_or_zero());
-        // The Elder of the first room can't fall.
-        a.hp = if a.role == Role::Leaves { left.max(1) } else { left };
+        a.hp = left;
         // All white for a blink. Whoever falls of it is white as long as everything stands still.
         (a.flash, a.flash_col, a.sting, a.spring) = (if falls { 1.9 } else { 1.25 }, WHITE, 1., -2.4);
         if a.path.is_empty() && !(a.heavy() && !crit) {
@@ -421,10 +389,10 @@ impl Show {
         self.kick(dir, if foe { 5. } else { 9. } + hard);
         // A blow, the shove it gives and everybody it hits are one moment. Before a great one there is a breath.
         match self.queue.front() {
-            Some(Event::Shove(..) | Event::Die(_) | Event::Wakes(_)) => 0.,
+            Some(Event::Shove(..) | Event::Die(_) | Event::Down(_) | Event::Wakes(_)) => 0.,
             Some(Event::Hurt { id: w, .. }) if *w != id && by.is_some() => 0.,
             Some(Event::Changes(..) | Event::Edge(_) | Event::Coin(..) | Event::Up(_)) => 0.22,
-            Some(Event::Asleep(_) | Event::Pinned(_) | Event::Alight(_) | Event::Poison(..) | Event::Marked(_) | Event::Hexed(_) | Event::Forgets(_) | Event::Burn(_) | Event::Freeze(_)) => 0.05,
+            Some(Event::Asleep(_) | Event::Pinned(_) | Event::Alight(_) | Event::Poison(..) | Event::Hexed(_) | Event::Burn(_) | Event::Freeze(_)) => 0.05,
             Some(Event::Fires(..)) => 0.16,
             _ if self.turn.and_then(|t| self.actor(t)).is_some_and(|a| !a.man()) => 0.22,
             _ => 0.12,

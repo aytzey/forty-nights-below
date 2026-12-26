@@ -20,8 +20,6 @@ By **Scott Buckley**, www.scottbuckley.com.au, released under [CC BY 4.0](https:
 | 'Signal to Noise' by Scott Buckley, CC BY 4.0 | music-frost, music-frost-hot | https://www.scottbuckley.com.au/library/signal-to-noise/ |
 | 'Nightfall' by Scott Buckley, CC BY 4.0 | music-brink, music-brink-hot | https://www.scottbuckley.com.au/library/nightfall/ |
 | 'Juggernaut' by Scott Buckley, CC BY 4.0 | music-elder | https://www.scottbuckley.com.au/library/juggernaut/ |
-| 'Memories Of Stone' by Scott Buckley, CC BY 4.0 | music-hart | https://www.scottbuckley.com.au/library/memories-of-stone/ |
-| 'Passage of Time' by Scott Buckley, CC BY 4.0 | music-hart-hot | https://www.scottbuckley.com.au/library/passage-of-time/ |
 | 'Hymn to the Dawn' by Scott Buckley, CC BY 4.0 | music-won | https://www.scottbuckley.com.au/library/hymn-to-the-dawn/ |
 | 'This Too Shall Pass' by Scott Buckley, CC BY 4.0 | music-lost | https://www.scottbuckley.com.au/library/this-too-shall-pass/ |
 

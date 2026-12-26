@@ -52,14 +52,16 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
         p.whisper(x, 646., 32., BONE, 1., q.name());
         let past = if q.trips == 0 { "new here".into() } else { format!("came back {}", times(q.trips)) };
         p.murmur(x, 676., 18., if q.trips == 0 { TEAL } else { GOLD }, 1., format!("{}, {past}", q.class.name()));
-        // What was a flaw can have become a good one.
-        let quirk = |k: Quirk| (icon::quirk(k), k.name(), k.text(), if k.good() { TEAL } else { 0xffa08a });
-        for (k, (pic, name, text, c)) in [(icon::nature(q.nature), q.nature.name(), q.nature.text(), BONE), quirk(q.good), quirk(q.flaw)].into_iter().enumerate() {
-            let x = x + 128. * (k as f32 - 1.);
+        let quirk = |k: Quirk| (icon::quirk(k), k.name(), k.text(), if k.mark() { TEAL } else { 0xffa08a });
+        let all: Vec<_> = [(icon::nature(q.nature), q.nature.name(), q.nature.text(), BONE)].into_iter().chain(q.mark.into_iter().chain([q.flaw]).map(quirk)).collect();
+        let mid = (all.len() - 1) as f32 * 0.5;
+        for (k, (pic, name, text, c)) in all.into_iter().enumerate() {
+            let x = x + 128. * (k as f32 - mid);
             sign(p, &pic, x, 716., 42., name, text);
             p.center(x, 750., 16., c, name);
         }
-        for (k, s) in q.skills.iter().enumerate() { sign(p, &icon::skill(*s), x + 62. * (k as f32 - 1.5), 794., 50., s.name(), s.text()) }
+        let all: Vec<Skill> = q.skills.iter().flatten().copied().collect();
+        for (k, s) in all.iter().enumerate() { sign(p, &icon::skill(*s), x + 62. * (k as f32 - (all.len() - 1) as f32 * 0.5), 794., 50., s.name(), s.text()) }
     }
     // Whoever is new says something, one after the other.
     for (i, q) in run.people.iter().filter(|q| q.trips == 0).enumerate() {
@@ -110,8 +112,8 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
     if doors.len() < 2 { return last_door(p, g, run, &doors) }
     p.backdrop("fields/fork", 100., WHITE);
     let on = (0..2).find(|&i| p.inside(DOORS[i].x, 460., 520., 720.)).filter(|_| g.menu.is_none());
-    let mut light = lit(run);
-    light.lamps = vec![(vec2(806., 90.), 760., if run.dark() { 0. } else { 0.5 }, 0xffb45a)];
+    let mut light = lit();
+    light.lamps = vec![(vec2(806., 90.), 760., 0.5, 0xffb45a)];
     light.lamps.extend(on.map(|i| (DOORS[i] + vec2(0., 90.), 380., 0.55, 0xffc98a)));
     p.light(&light);
     p.hour = Some(light);
@@ -132,13 +134,11 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
                 prop(p, "chest-shut", vec2(x, y + 8.), 260., if here { 1. } else { 0.72 });
                 p.whisper(x, 566., 30., BONE, 1., "A chest");
                 p.murmur(x, 600., 19., MILK, 1., "Somebody was here before you.");
-                promise(p, x, if run.light > 1 { "No fight. One part of three." } else { "No fight. Two parts of four." }, gone.then_some("It won't wait for you."));
+                promise(p, x, "No fight. One part of four.", gone.then_some("It won't wait for you."));
             }
         }
         p.button(x, 742., 230., 62., "This way", Cmd::Door(i), true);
     }
-    lantern(p, run, vec2(806., 84.), 146., if on.is_some() { -1 } else { 0 });
-    cost(p, run, vec2(806., 206.));
     p.title(800., 256., 46., BONE, "Which way?");
     p.whisper(800., 299., 22., GOLD, 1., "The beasts you leave behind grow.");
     steps(p, run, 800., 352.);
@@ -164,7 +164,7 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wi
     let n = all.len();
     let step = wide / n as f32;
     let mut look = None;
-    let dim = match (here, run.dark()) { (true, _) => 1., (_, true) => 0.3, _ => 0.6 };
+    let dim = if here { 1. } else { 0.6 };
     // The Elder stands before its own. Without it every second one stands a step behind.
     let lead = all.iter().any(|b| b.id == run.elder);
     let back = |i: usize| if lead { all[i].id != run.elder } else { i % 2 == 1 };
@@ -196,8 +196,8 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wi
 fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     let Some(room) = doors.first() else { return };
     p.backdrop("fields/down", 20., WHITE);
-    let mut light = lit(run);
-    light.lamps = vec![(vec2(408., 268.), 620., if run.dark() { 0. } else { 0.5 }, 0xffb45a), (vec2(1080., 520.), 520., 0.35, 0xffc98a)];
+    let mut light = lit();
+    light.lamps = vec![(vec2(408., 268.), 620., 0.5, 0xffb45a), (vec2(1080., 520.), 520., 0.35, 0xffc98a)];
     p.light(&light);
     p.hour = Some(light);
     let mut all = run.pack(room);
@@ -206,8 +206,6 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     let elder = all.iter().find(|b| b.id == run.elder).copied();
     let on = p.hit(1080., 440., 900., 560., Cmd::Door(0));
     let mut look = pack(p, g, run, &all, vec2(1080., 566.), 1.45, 960., on, false);
-    lantern(p, run, vec2(408., 268.), 170., if on { -1 } else { 0 });
-    cost(p, run, vec2(408., 402.));
     p.title(1080., 70., 46., BONE, "The bottom of the stairs");
     p.whisper(1080., 114., 22., GOLD, 1., elder.map_or("They are waiting.".into(), |b| format!("{} is here. It won't run this time.", b.name())));
     steps(p, run, 1080., 172.);
@@ -220,13 +218,8 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
 fn turn_round(p: &mut Canvas) {
     if p.button(130., 858., 200., 54., "Turn back", Cmd::Back, false) { p.tip = Some(("Turn back".into(), "Go home with everything that has grown on you.".into())) }
 }
-/// What the next room does to the lantern, or what the dark does to you.
-fn cost(p: &mut Canvas, run: &Run, at: Vec2) {
-    if run.light > 1 { p.murmur(at.x, at.y, 16., GRAY, 1., "Every room burns one flame") } else { p.murmur(at.x, at.y, 16., 0xc7a4ff, 1., "Dark ahead: 2 fear each, but one part more") }
-}
-/// The hour of the way: warm while the lantern burns.
-fn lit(run: &Run) -> Light {
-    Light { room: if run.dark() { vec3(0.5, 0.62, 0.82) } else { vec3(0.95, 0.96, 1.) }, sky: -999., grade: 0.15, ..default() }
+fn lit() -> Light {
+    Light { room: vec3(0.95, 0.96, 1.), sky: -999., grade: 0.15, ..default() }
 }
 /// Your people on the way, small, with what they have left.
 fn ours(p: &mut Canvas, g: &Game, run: &Run, at: Vec2, face: f32, look: &mut Option<Kind>) {
@@ -239,7 +232,7 @@ fn ours(p: &mut Canvas, g: &Game, run: &Run, at: Vec2, face: f32, look: &mut Opt
 }
 /// A thing of the wood on its patch of ground, or hanging over it.
 fn thing(p: &mut Canvas, t: Thing, at: Vec2, h: f32, light: f32) {
-    let (name, k) = [("fruit", 1.), ("grave", 0.72), ("ring", 0.62), ("water", 0.62), ("rope", 1.)][t as usize];
+    let (name, k) = [("fruit", 1.), ("grave", 0.72), ("ring", 0.62), ("rope", 1.)][t as usize];
     prop(p, name, at, h * k, light);
 }
 fn prop(p: &mut Canvas, name: &str, at: Vec2, h: f32, light: f32) {
@@ -254,7 +247,7 @@ fn prop(p: &mut Canvas, name: &str, at: Vec2, h: f32, light: f32) {
 // ---- where a fight was, and where strange things are
 /// The ground of the layer you are in: that of the fight, if there was one.
 fn ground(p: &mut Canvas, g: &Game, run: &Run, lamp: Vec2) -> f32 {
-    let land = [0, 0, 1, 1, 2, 3, 3][run.layer.min(6)];
+    let land = PLACE[run.layer.min(LAYERS - 1)];
     let (land, view) = g.save.ground.unwrap_or((land, (run.trip as usize + run.layer) % 3));
     let here = field::lies(land, view);
     p.backdrop(here.plate, 0., 0x3a4048);
@@ -274,18 +267,12 @@ fn heading(p: &mut Canvas, head: &str, line: &str) {
 }
 /// How many parts one may take after a fight, and why.
 fn share(run: &Run, take: usize, away: &[Beast]) -> String {
-    // The Elder of the first room can't be stopped, so nobody counts it.
-    let fled: Vec<String> = away.iter().filter(|b| b.id != run.elder || run.layer > 0).map(|b| b.name()).collect();
-    let dark = if run.dark() { "nobody counts in the dark" } else { "" };
+    let fled: Vec<String> = away.iter().map(|b| b.name()).collect();
     let greedy = run.alive().find(|q| q.nature == Nature::Greedy).map(|q| format!("{} is greedy", q.name()));
-    let nobody = if away.is_empty() { "Nobody got away" } else { "Nobody else got away" };
-    let why = match (fled.is_empty(), greedy, dark) {
-        (false, _, "") => format!("{} got away", list(&fled)),
-        (false, ..) => format!("{} got away, but {dark}", list(&fled)),
-        (_, None, "") => nobody.into(),
-        (_, Some(g), "") => format!("{nobody}, and {g}"),
-        (_, None, _) => format!("{nobody}, and {dark}"),
-        (_, Some(g), _) => format!("{nobody}, {g}, and {dark}"),
+    let why = match (fled.is_empty(), greedy) {
+        (false, _) => format!("{} got away", list(&fled)),
+        (_, None) => "Nobody got away".into(),
+        (_, Some(g)) => format!("Nobody got away, and {g}"),
     };
     format!("{why}: take {}.", number(take))
 }
@@ -383,8 +370,7 @@ fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
     let none = ("", "");
     let (c, text, tip) = match d {
         Deal::Grows(w) => (GOLD, match q.parts[w.1 as usize] { None => format!("Grows {}", w.name()), Some(b) if b == w.0 => format!("Grows {} again", w.name()), Some(b) => format!("Grows {}, loses {}", w.name(), Part(b, w.1).name()) }, (w.name(), w.text())),
-        Deal::Learns(s, slot) => (GOLD, format!("Learns {}, forgets {}", s.name(), q.skills[*slot].name()), (s.name(), s.text())),
-        Deal::Sheds(k) => (GOLD, format!("Gets {}, loses {}", k.name(), q.flaw.name()), (k.name(), k.text())),
+        Deal::Learns(s) => (GOLD, q.skills[3].map_or(d.text(), |o| format!("Learns {}, forgets {}", s.name(), o.name())), (s.name(), s.text())),
         Deal::Wakes => (CORAL, "Wakes one more beast".into(), ("The bell is loud", "One more beast in the next fight")),
         Deal::Heals(_) => (TEAL, d.text(), none),
         Deal::Fear(n) | Deal::All(n) if *n < 0 => (TEAL, d.text(), none),
@@ -393,12 +379,10 @@ fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
     let half = text.chars().count() as f32 * 4.6;
     let at = vec2(x - half - 6., y);
     let icon = match d {
-        Deal::Learns(s, _) => icon::skill(*s),
-        Deal::Sheds(k) => icon::quirk(*k),
+        Deal::Learns(s) => icon::skill(*s),
         Deal::Wakes => "icons/beast".into(),
         Deal::Drowsy => icon::is("asleep"),
         Deal::Heals(_) => "ui/heart".into(),
-        Deal::Bleeds(_) => "ui/heart-broken".into(),
         _ => "icons/fear".into(),
     };
     match (d, icon.strip_prefix("icons/")) {
@@ -411,7 +395,7 @@ fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
 }
 /// What it does to HP and fear, for the bars.
 fn sums(all: &[Deal]) -> (i32, i32) {
-    all.iter().fold((0, 0), |(hp, fear), d| match d { Deal::Heals(n) => (hp + n, fear), Deal::Bleeds(n) => (hp - n, fear), Deal::Fear(n) | Deal::All(n) => (hp, fear + n), _ => (hp, fear) })
+    all.iter().fold((0, 0), |(hp, fear), d| match d { Deal::Heals(n) => (hp + n, fear), Deal::Fear(n) | Deal::All(n) => (hp, fear + n), _ => (hp, fear) })
 }
 pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
     let all: Vec<&Person> = run.alive().collect();
@@ -482,10 +466,6 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
     prop(p, "camp", vec2(800., 742.), 470., 1.);
     p.shine("gen/glow", vec2(782., 588.), 520. * flick, 400. * flick, 0., 0xffa040, 0.22);
     p.embers(vec2(782., 570.), 10, g.now);
-    let on = RESTS.iter().enumerate().position(|(i, _)| p.inside(800. + 460. * (i as f32 - 1.), 822., 440., 150.));
-    // What each of them would do. The rules say it themselves.
-    let then: Vec<Run> = RESTS.iter().map(|&r| { let mut then = run.clone(); then.rest(r); then }).collect();
-    let gives = |i: usize, q: &Person| then[i].people.iter().find(|o| o.id == q.id).map_or((0, 0), |o| (o.hp - q.hp, o.fear - q.fear));
     let mut look = None;
     let beds = [(vec2(440., 560.), 1.), (vec2(1180., 560.), -1.), (vec2(1010., 706.), -1.)];
     for q in run.alive() {
@@ -495,29 +475,25 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
     p.foot(800., 250., 0.9);
     for q in run.alive() {
         let (at, face) = beds[q.class as usize];
-        let (hp, fear) = on.map_or((0, 0), |i| gives(i, q));
-        state(p, q, at.x - face * 170., at.y - 60., 130., hp, fear);
+        // The fire does this for everybody.
+        state(p, q, at.x - face * 170., at.y - 60., 130., run.heals(q), -q.fear.min(3));
     }
-    heading(p, "The fire", "One thing for all of you. Then the wood has its night.");
-    lantern(p, run, vec2(1500., 110.), 130., on.map_or(0, |i| then[i].light - run.light));
+    heading(p, "The fire", "One of you learns one thing. Then the wood has its night.");
     for (i, (who, line)) in talk::evening(run).iter().enumerate() {
         let a = span(g.t, 0.9 + 3. * i as f32, 0.35);
         let Some(q) = run.alive().find(|q| q.id == *who) else { continue };
         let (at, face) = beds[q.class as usize];
         says(p, line, vec2(at.x + face * 40., at.y - 206.), face, a);
     }
-    for (i, &r) in RESTS.iter().enumerate() {
-        let x = 800. + 460. * (i as f32 - 1.);
-        p.button(x, 778., 330., 62., r.name(), Cmd::Rest(r), true);
-        p.murmur(x, 824., 18., GOLD, 1., r.text());
-        let all: Vec<&Person> = run.alive().collect();
-        for (k, q) in all.iter().enumerate() {
-            let x = x + 140. * (k as f32 - (all.len() - 1) as f32 * 0.5);
-            bust(p, &Kind::Person(**q), x - 46., 864., 44., 1.);
-            let (hp, fear) = gives(i, q);
-            p.pic("ui/heart", x - 13., 864., 18., 18., if hp > 0 { WHITE } else { 0x5b6871 }, 1.);
-            p.left(x - 3., 864., 18., if hp > 0 { TEAL } else { GRAY }, format!("+{hp}"));
-            if fear < 0 { p.pic("icons/fear", x + 37., 864., 16., 16., WHITE, 1.); p.left(x + 46., 864., 18., 0xc7a4ff, fear) }
+    let n = run.offers.len() as f32;
+    for (i, &(id, two)) in run.offers.iter().enumerate() {
+        let x = 800. + 500. * (i as f32 - (n - 1.) * 0.5);
+        let Some(q) = run.alive().find(|q| q.id == id) else { continue };
+        p.whisper(x, 752., 24., BONE, 1., format!("{} could learn", q.name()));
+        for (k, s) in two.into_iter().enumerate() {
+            let y = 800. + 58. * k as f32;
+            if p.button(x + 20., y, 220., 50., s.name(), Cmd::Learn(id, s), true) { p.tip = Some((s.name().into(), crate::battle::hud::tells(&Figure::of_person(q, Hex(0, 0)), s, 0))) }
+            p.pic(&icon::skill(s), x - 116., y, 46., 46., WHITE, 1.);
         }
     }
     about(p, look);

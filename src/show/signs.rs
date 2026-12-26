@@ -97,21 +97,16 @@ pub enum Shot {
     Low,
     /// The same, out of the sky.
     Rain,
-    /// A thin golden one that only marks.
-    Dart,
     Fire,
     /// An arrow with a rope, a hook on a chain, a tongue: they hold on to whom they hit.
     Rope,
     Hook,
     Tongue,
-    Hammer,
     Spit,
     Moon,
     Dust,
     Shard,
     Curse,
-    /// Nothing flies there, but something comes back.
-    Pull,
     /// A spark that runs from what has fired to what it does.
     Light,
 }
@@ -121,8 +116,7 @@ impl Shot {
         match self {
             Shot::Tongue => 0.13,
             Shot::Rain => 0.2,
-            Shot::Pull => 0.3,
-            Shot::Arrow | Shot::Low | Shot::Dart | Shot::Rope => 0.03 + far / 3400.,
+            Shot::Arrow | Shot::Low | Shot::Rope => 0.03 + far / 3400.,
             Shot::Fire | Shot::Hook | Shot::Shard | Shot::Moon => 0.03 + far / 2600.,
             _ => 0.05 + far / 1900.,
         }
@@ -130,12 +124,12 @@ impl Shot {
     /// The light it carries: how far, how bright.
     pub fn light(self) -> (f32, f32, u32) {
         match self {
-            Shot::Moon | Shot::Curse | Shot::Pull => (300., 1.5, 0xb58cff),
+            Shot::Moon | Shot::Curse => (300., 1.5, 0xb58cff),
             Shot::Dust => (300., 1.3, 0xe3b6ff),
             Shot::Fire => (380., 1.7, 0xff9a3a),
             Shot::Light => (300., 1.3, 0xffb04a),
             Shot::Shard => (300., 1.2, 0x9fd8ff),
-            Shot::Tongue | Shot::Hook | Shot::Hammer | Shot::Spit => (1., 0., 0),
+            Shot::Tongue | Shot::Hook | Shot::Spit => (1., 0., 0),
             _ => (170., 0.5, 0xffe9b8),
         }
     }
@@ -241,7 +235,7 @@ fn curtain(p: &mut Canvas, s: &Show) {
 }
 /// What is wrong with somebody, on the body itself.
 fn ailing(p: &mut Canvas, a: &Actor) {
-    let ([burning, sick, pinned, marked], at) = (a.ails(), a.at + a.lunge - vec2(0., a.lift));
+    let ([burning, sick, pinned], at) = (a.ails(), a.at + a.lunge - vec2(0., a.lift));
     let t = p.now + a.id as f32;
     p.lie = Lie::Foot(a.at);
     if burning {
@@ -256,7 +250,6 @@ fn ailing(p: &mut Canvas, a: &Actor) {
         }
     }
     if pinned { shot(p, 0, at + vec2(6., 0.), 84., 1.95, 1.) }
-    if marked { p.shine("gen/wave", a.at + vec2(0., 18.), 128. + 8. * (t * 4.).sin(), 78., 0., GOLD, 0.8) }
     if a.asleep {
         for i in 0..3 {
             let k = (t * 0.45 + i as f32 * 0.33).fract();
@@ -292,17 +285,9 @@ fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
             trail(p, 0xff8a3c, 6, 1.5);
             shot(p, 1, at - dir * 50., 128., turn, 1.);
         }
-        Shot::Dart => {
-            p.line(at - dir * 210., at, 4., GOLD, 0.6);
-            p.line(at - dir * 90., at, 5., 0xfff6d8, 1.);
-        }
         Shot::Hook => {
             cord(p, hand, at - dir * 60., (9., 0x2a1c14), (4.5, 0x9a6a48));
             shot(p, 3, at - dir * 30., 92., turn, 1.);
-        }
-        Shot::Hammer => {
-            let spin = b.age * 26.;
-            for i in (0..3).rev() { shot(p, 2, at - dir * 26. * i as f32, 92., spin - 0.5 * i as f32, [1., 0.35, 0.15][i]) }
         }
         Shot::Spit => shot(p, 4, at - dir * 26., 92., turn, 1.),
         Shot::Moon | Shot::Dust | Shot::Light => {
@@ -325,12 +310,6 @@ fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
                 let q = at - dir * i as f32 * 17. + dir.perp() * (b.age * 34. - i as f32 * 0.9).sin() * 13.;
                 p.glyph(Icon::Dot, q.x, q.y, 30. - 4. * i as f32, 30. - 4. * i as f32, 0x1c0a30, 0.95 - 0.12 * i as f32);
                 p.glow(q.x, q.y, 62. - 7. * i as f32, 0x8a4cff, 0.6);
-            }
-        }
-        Shot::Pull => {
-            for i in 0..5 {
-                let q = b.from.lerp(b.to, (k - 0.07 * i as f32).max(0.)) + dir.perp() * (k * 9. - i as f32).sin() * 16.;
-                p.glow(q.x, q.y, 58. - 8. * i as f32, 0xc9b0ff, 0.8 - 0.14 * i as f32);
             }
         }
         Shot::Tongue => {

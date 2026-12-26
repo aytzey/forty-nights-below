@@ -2,7 +2,7 @@
 use super::*;
 
 /// Burning, poisoned, pinned, marked.
-pub(super) type Ails = [bool; 4];
+pub(super) type Ails = [bool; 3];
 
 #[derive(Clone)]
 pub struct Actor {
@@ -84,7 +84,7 @@ pub struct Actor {
     pub gone: Option<(bool, f32)>,
 }
 pub(super) fn ails(u: &Figure) -> Ails {
-    [u.burning, u.poison > 0, u.pinned, u.marked > 0]
+    [u.burning, u.poison > 0, u.pinned]
 }
 impl Actor {
     pub fn new(u: &Figure) -> Self {

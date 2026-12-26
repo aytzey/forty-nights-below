@@ -23,7 +23,7 @@ impl Table {
         let mut art = Art::new();
         // Paintings by name and size only: nobody listens to the threads that read them, so they stop.
         art.ready = std::sync::mpsc::channel().1;
-        Self { g: Game::open(dir.join("nights-15.json")), dir, art, ear: sound::Ear::new() }
+        Self { g: Game::open(dir.join("nights-16.json")), dir, art, ear: sound::Ear::new() }
     }
     /// The same, on the first page of an expedition.
     fn sent(name: &str, seed: u64) -> Self {
@@ -147,7 +147,7 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
                 assert!(!t.g.words.is_empty(), "nothing to read on {page}");
                 assert!(t.smudges().is_empty(), "{page}, seed {seed}: {:#?}", t.smudges());
                 assert!(t.state() == state, "{page} goes on by itself");
-                t.g = Game::open(t.dir.join("nights-15.json"));
+                t.g = Game::open(t.dir.join("nights-16.json"));
                 hand.drop();
                 assert!(t.state() == state, "{page} is not what was stored");
                 t.wait(1.);
@@ -184,7 +184,7 @@ fn the_first_evening() {
         assert!(!told.contains(&n), "{n:?} twice: {told:?}");
         told.push(n);
     }
-    assert_eq!((told[0], told.len()), (Note::Strike, 8), "{told:?}");
+    assert_eq!((told[0], told.len()), (Note::Place, 8), "{told:?}");
     // Whoever knows the story goes straight to the stairs.
     t.g.command(Cmd::Home);
     t.g.command(Cmd::New);
@@ -226,11 +226,11 @@ fn monkeys(seeds: std::ops::Range<u64>, frames: usize) {
     });
 }
 
-/// The first fight, right after an order, when the next turn is yours again.
+/// The first fight, right after somebody has struck, when the next turn is yours again.
 fn between(name: &str) -> Table {
     let (mut t, mut hand, mut h) = (Table::sent(name, 1), Hand::new(1), hands());
     for _ in 0..9000 {
-        let did = hand.play(&t.g, &mut h);
+        let did = hand.play(&t.g, &mut h) && matches!(t.g.hot, Some(Cmd::Order(Act::Do(_, Some((0, _))))));
         t.look(&h);
         if did && t.g.show.is_some() && t.g.me().is_some() && !t.g.idle() { return t }
     }
@@ -283,17 +283,18 @@ fn a_click_that_does_nothing_says_why() {
     f.board.tiles.fill(Tile::Ground);
     let friend = f.units.iter().find(|u| u.man() && u.id != me).unwrap().id;
     let beast = f.units.iter().find(|u| !u.man()).unwrap().id;
-    // Three are left, and whoever acts can't walk.
+    // Three are left, whoever acts can't walk, and the friend is done.
+    f.queue.retain(|s| s.id != friend);
     for u in f.units.iter_mut() { (u.up, u.at) = ([me, friend, beast].contains(&u.id), Hex(7, 4 * u.man() as i32)) }
     let put = |t: &mut Table, id: u32, at: Hex| t.board().units.iter_mut().find(|u| u.id == id).unwrap().at = at;
     put(&mut t, me, Hex(1, 2));
     let u = t.board().units.iter_mut().find(|u| u.id == me).unwrap();
     u.pinned = true;
     let Kind::Person(p) = &mut u.kind else { unreachable!() };
-    p.skills = [Skill::Shoot, Skill::Brace, Skill::Mirror, Skill::Blaze];
+    p.skills = [Some(Skill::Shoot), Some(Skill::Brace), Some(Skill::Blaze), None];
     u.rest = [0; 4];
     let rock = Hex(2, 2);
-    for (slot, who, at, why) in [(0, friend, Hex(3, 2), "Not at a friend."), (0, beast, Hex(2, 2), "Too near for that."), (0, beast, Hex(7, 2), "Out of reach."), (2, beast, Hex(3, 2), "Only for a friend."), (1, beast, Hex(3, 2), "That needs no target. Click the skill again.")] {
+    for (slot, who, at, why) in [(0, friend, Hex(3, 2), "Not at a friend."), (0, beast, Hex(2, 2), "Too near for that."), (0, beast, Hex(7, 2), "Out of reach."), (1, beast, Hex(3, 2), "That needs no target. Click the skill again.")] {
         put(&mut t, who, at);
         t.g.slot = slot;
         assert_eq!(t.g.click(at, None), Cmd::No(why));
@@ -328,7 +329,7 @@ fn a_deadly_walk_asks_first() {
 #[test]
 fn an_expedition_survives_the_disk_and_nothing_is_written_over() {
     let mut t = Table::sent("disk", 5);
-    let path = t.dir.join("nights-15.json");
+    let path = t.dir.join("nights-16.json");
     let kept = |n: i32| path.with_extension(format!("unread-{n}.json"));
     t.g.command(Cmd::Sound);
     let good = std::fs::read(&path).unwrap();
@@ -351,9 +352,9 @@ fn an_expedition_survives_the_disk_and_nothing_is_written_over() {
 #[test]
 fn older_versions_hand_on_their_settings_and_stay_as_they_are() {
     let mut t = Table::new("older");
-    let old: [(&str, &[u8]); 2] = [("nights-9.json", br#"{"version":9,"sound":true}"#), ("nights-14.json", br#"{"version":14,"sound":false,"still":true,"wins":2,"run":{"night":4}}"#)];
+    let old: [(&str, &[u8]); 2] = [("nights-14.json", br#"{"version":14,"sound":true}"#), ("nights-15.json", br#"{"version":15,"sound":false,"still":true,"wins":2,"run":{"night":4}}"#)];
     for (n, text) in old { std::fs::write(t.dir.join(n), text).unwrap() }
-    t.g = Game::open(t.dir.join("nights-15.json"));
+    t.g = Game::open(t.dir.join("nights-16.json"));
     assert_eq!((t.g.save.sound, t.g.save.music, t.g.save.still, t.g.save.learnt, t.g.run().is_none()), (false, true, true, 0, true));
     t.g.command(Cmd::Music);
     for (n, text) in old { assert_eq!(std::fs::read(t.dir.join(n)).unwrap(), text) }

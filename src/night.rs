@@ -90,7 +90,7 @@ pub fn cues(d: &Dusk) -> Vec<(f32, Cue)> {
     }).collect()
 }
 fn hurts(w: Way) -> Cue {
-    [("swish", 0.7, 1.), ("slam", 0.7, 1.), ("thud", 0.8, 1.), ("burn", 0.6, 1.), ("slime", 0.6, 1.)][w as usize]
+    [("swish", 0.7, 1.), ("slam", 0.7, 1.), ("thud", 0.8, 1.), ("burn", 0.6, 1.), ("slime", 0.6, 1.), ("bite", 0.7, 0.9)][w as usize]
 }
 fn shows(g: Gift) -> Cue {
     [("swish", 0.7, 1.3), ("stone", 0.8, 0.9), ("wing", 0.7, 0.9), ("thud", 0.8, 0.8), ("slime", 0.7, 0.9), ("blaze", 0.6, 1.1)][g as usize]
@@ -163,7 +163,7 @@ fn most(run: &Run, d: &Dusk) -> (Gift, usize, usize) {
 }
 /// Whoever of yours hurts this way, and with what.
 fn yours(run: &Run, w: Way) -> Option<String> {
-    let who = run.alive().find(|p| p.skills.iter().any(|s| s.way() == w && s.harm(3, 5).is_some()))?;
+    let who = run.alive().find(|p| p.skills.iter().flatten().any(|s| s.way() == w && s.harm(3, 5).is_some()))?;
     Some(format!("{}'s {}", who.name(), w.name().to_lowercase()))
 }
 /// What it means for you that most of them have this.
@@ -190,13 +190,15 @@ fn soft(run: &Run, g: Gift) -> Option<String> {
 
 /// The colour of the light that a way of hurting leaves.
 fn hue(w: Option<Way>) -> u32 {
-    w.map_or(0xffc46a, |w| [0x7fe8d8, 0xff7a62, 0xf4b84a, 0xff8a3c, 0xa6e04c][w as usize])
+    w.map_or(0xffc46a, |w| [0x7fe8d8, 0xff7a62, 0xf4b84a, 0xff8a3c, 0xa6e04c, 0xf2d9b0][w as usize])
 }
 /// The thing itself, or for nothing a shut door. Hung by its loop at `at`, `s` high.
 pub fn thing(p: &mut Canvas, w: Option<Way>, at: Vec2, s: f32, angle: f32, a: f32) {
     let k = w.map_or(5, |w| w as usize);
     let corner = vec2((k % 3) as f32, (k / 3) as f32) * 512.;
     let mid = at + Vec2::from_angle(angle).rotate(vec2(0., s * 0.47));
+    // The sheet has no cell for it.
+    if w == Some(Way::Kin) { return p.stamp("icons/tusks", None, mid.x, mid.y, s * 0.6, s * 0.6, angle, WHITE, a) }
     p.stamp("props/things", Some(Rect::from_corners(corner + 1., corner + 511.)), mid.x, mid.y, s, s, angle, WHITE, a);
 }
 /// The hollow of the great tree on the page, the ground before it, and the small hollows between its roots.
@@ -782,7 +784,7 @@ pub mod tests {
                             _ if leads && home && fate == Fate::Won => { run.feats.push((run.people[dice.pick(3)].id, Feat::Slew(b))); continue }
                             0 | 1 => {
                                 (b.today, b.away) = (Today::Away, b.away + 1);
-                                b.hurt[dice.pick(5)] = dice.pick(9) as i32;
+                                b.hurt[dice.pick(6)] = dice.pick(9) as i32;
                                 if dice.pick(4) == 0 { b.killed = Some(run.people[0].name) }
                                 if !run.gone.contains(&b.id) { run.gone.push(b.id) }
                             }
@@ -792,10 +794,12 @@ pub mod tests {
                         left.push(b);
                     }
                     run.herd = left;
-                    run.harm[dice.pick(5)] = dice.pick(30) as i32;
+                    run.harm[dice.pick(6)] = dice.pick(30) as i32;
                     if !home {
                         run.stage = Stage::Camp;
-                        run.rest(Rest::Sleep);
+                        let q = run.people[0];
+                        run.offers = vec![(q.id, [q.class.skills()[4], q.class.skills()[5]])];
+                        assert!(run.learn(q.id, q.class.skills()[4]));
                         look(&run);
                         continue;
                     }

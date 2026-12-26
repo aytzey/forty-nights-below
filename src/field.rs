@@ -101,9 +101,8 @@ fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
         beam: here.beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.2 * (1. - 1.7 * dark).max(dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
-    // Your lantern, as long as it burns. After that you see what is beside you.
-    let (wide, bright) = if f.dark { (270., 0.75) } else { (330., 0.1 + 0.75 * dark) };
-    l.lamps.extend(s.units.iter().filter(|a| a.man() && a.gone.is_none()).map(|a| (a.at, wide, bright, if f.dark { 0xd8c8b8 } else { 0xffd9a8 })));
+    let (wide, bright) = (330., 0.1 + 0.75 * dark);
+    l.lamps.extend(s.units.iter().filter(|a| a.man() && a.gone.is_none()).map(|a| (a.at, wide, bright, 0xffd9a8)));
     // Whatever flies or bursts lights up what is around it.
     l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), if r.col == GOLD { 0xff9e50 } else { r.col })));
     l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
