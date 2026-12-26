@@ -12,7 +12,7 @@ pub const PACK: usize = 4;
 /// How many the wood feeds.
 pub const FEEDS: usize = 18;
 /// HP that every beast has more, by expedition. The one screw for how hard it is.
-pub const EXTRA: [i32; 8] = [24, 24, 25, 25, 26, 26, 27, 27];
+pub const EXTRA: [i32; 8] = [24, 27, 31, 34, 35, 35, 35, 35];
 pub const FIRE: i32 = 11;
 /// What somebody gets up with who went down in a fight that was won: this part of their HP.
 pub const RISE: i32 = 4;
