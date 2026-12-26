@@ -14,6 +14,8 @@ pub const FALL: i32 = 4;
 pub const SPINES: i32 = 3;
 /// What bursts out of a venomous one when it dies.
 pub const BURST: i32 = 2;
+/// HP the crown gives to a leader.
+pub const CROWN: i32 = 3;
 /// Turns that poison lasts. It takes 1 each.
 pub const SICK: i32 = 3;
 /// No more than this many stand against you at once.
@@ -23,7 +25,7 @@ pub const WAVE: i32 = 3;
 /// How far the blow of a swift one follows you.
 pub const RUN: i32 = 3;
 /// Turns before dark, and what every turn costs after that.
-pub const NIGHT: i32 = 6;
+pub const NIGHT: i32 = 8;
 pub const DARK: i32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,7 +123,7 @@ pub enum Act {
     Use(usize, Hex),
     /// Something from your pockets, for no action points.
     Tool(usize, Hex),
-    /// For 1 AP your beast goes there and marks its next blow. Once a turn.
+    /// Your beast goes there and marks its next blow. Once a turn.
     Send(u32, Hex),
     End,
     /// Go home, once you have what you came for. Whoever still stands stays alive.
@@ -154,7 +156,7 @@ pub struct Unit {
     /// Your beast has had its go this turn.
     pub sent: bool,
     pub poison: i32,
-    /// An Elder at half its blood: 1 once it has reared, 2 when that is behind you.
+    /// An Elder at half its blood: 1 once it has reared, 2 when that is behind you. The Hart goes on: 3 when it is about to do it again, 4 when it has marked it.
     pub reared: u8,
     /// How you hurt it last. Its child will have the answer.
     #[serde(default)]
@@ -300,7 +302,7 @@ impl Fight {
             let mut u = Unit::new(hunter, free.swap_remove(k), false);
             u.crowned = crown && i == 0;
             if u.crowned {
-                u.max_hp = cast.might.unwrap_or(u.max_hp + 3);
+                u.max_hp = cast.might.unwrap_or(u.max_hp + CROWN);
                 u.hp = u.max_hp;
             }
             units.push(u);
@@ -308,7 +310,7 @@ impl Fight {
         let mut f = Self {
             at: board.start, units, coming, tracks: vec![], turn: 1, ap: hero.ap, block: 0, poison: 0, drain: 0, stride: 2 * hero.wears(Gift::Swift) as i32, strode: false, rest: vec![0; 6], quick: [false; 6],
             walked: false, eased: false, opened: false, lit: vec![false; board.sites.len()], used: vec![], quest: Quest::Open, over: None, dead: vec![], tamed: vec![], limping: vec![],
-            last: None, hasty: false, hand: None, spouts: vec![], flames: vec![], cub: cast.cub, night: NIGHT - hero.has(Relic::Dial) as i32, board, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
+            last: None, hasty: false, hand: None, spouts: vec![], flames: vec![], cub: cast.cub, night: NIGHT + 2 * (board.goal == Goal::Hart) as i32 - hero.has(Relic::Dial) as i32, board, hero, snuffed: vec![], play: None, dice: Dice(rng.draw()),
         };
         for (beast, limps) in cast.beasts {
             f.join(beast, f.at, limps);
@@ -348,11 +350,12 @@ impl Fight {
         }
     }
     /// The very first hunt opens in the middle of things: two of them have you between them, and one step aside makes them hit each other.
-    /// The crowned one stands far off and comes last. Bodies, where they stand and where they look.
+    /// The one on the left can't be hurt by your attack, so somebody else has to do it. The crowned one stands far off, and your attack hurts it double.
+    /// Bodies, where they stand and where they look, and the rocks.
     pub fn opening(class: Class) -> (Hex, [(Body, Hex, usize); 3], [Hex; 3]) {
-        let other = [Body::Fox, Body::Newt, Body::Toad][class as usize];
-        let last = [Body::Moth, Body::Fox, Body::Fox][class as usize];
-        (Hex(3, 2), [(Body::Shell, Hex(4, 2), 3), (other, Hex(2, 2), 0), (last, Hex(7, 1), 3)], [Hex(5, 0), Hex(1, 4), Hex(5, 4)])
+        let proof = [Body::Fox, Body::Boar, Body::Newt][class as usize];
+        let last = [Body::Moth, Body::Fox, Body::Boar][class as usize];
+        (Hex(3, 2), [(proof, Hex(2, 2), 0), (Body::Shell, Hex(4, 2), 3), (last, Hex(7, 1), 3)], [Hex(5, 0), Hex(1, 4), Hex(5, 4)])
     }
     /// Turns the pack into the opening's and puts everybody in place.
     pub fn open(&mut self) {
@@ -362,11 +365,15 @@ impl Fight {
             self.board.tiles[h.idx()] = Tile::Rock;
         }
         (self.at, self.board.start) = (at, at);
-        let mut foes = self.units.iter_mut().filter(|u| !u.friend);
-        for (i, (body, at, dir)) in cast.into_iter().enumerate() {
-            let Some(u) = foes.next() else { return };
+        let bite = Hunter::new(0, Body::Shell, None).bite();
+        let mut foes: Vec<&mut Unit> = self.units.iter_mut().filter(|u| !u.friend).collect();
+        foes.sort_by_key(|u| u.id());
+        for (i, ((body, at, dir), u)) in cast.into_iter().zip(foes).enumerate() {
             *u = Unit { crowned: i == 2, ..Unit::new(Hunter { body, gift: None, ..u.hunter.clone() }, at, false) };
             if i < 2 { u.blow = Some(Blow { skill: None, dir, far: 1, aim: None }) }
+            // Bruised already, so that one blow of the shellback is the end of it.
+            if i == 0 { u.hp = u.hp.min(bite) }
+            if u.crowned { (u.hp, u.max_hp) = (u.hp + CROWN, u.max_hp + CROWN) }
         }
         if let Some(u) = self.units.iter_mut().find(|u| u.friend) { u.at = Hex(2, 4) }
     }
@@ -703,10 +710,17 @@ impl Fight {
                 struck.push(id);
             }
             Skill::Tumble => {
+                // Everybody in between, on the straight way or beside it.
+                struck = self.units.iter().filter(|u| u.foe() && u.at != from && u.at.dist(from) + u.at.dist(at) == from.dist(at)).map(|u| u.id()).collect();
                 self.at = at;
                 ev.push(Event::Leap(Who::Hero, from, at));
                 self.touch(ev);
-                struck = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
+                for &id in &struck {
+                    if let Some(h) = self.unit(id).map(|u| u.at).filter(|_| self.over.is_none()) {
+                        ev.push(Event::Cast(Who::Hero, s, at, h));
+                        self.harm(id, n, way, ev);
+                    }
+                }
             }
             Skill::Shoot | Skill::Hammer => {
                 let id = foe.unwrap();
@@ -715,8 +729,10 @@ impl Fight {
                 struck.push(id);
             }
             Skill::Moonfire => {
-                let beside: Vec<_> = self.units.iter().filter(|u| u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
                 let id = foe.unwrap();
+                // An ember beast swallows the fire: nothing is left for the others.
+                let open = self.get(id).hunter.takes(way) > 0;
+                let beside: Vec<_> = self.units.iter().filter(|u| open && u.foe() && u.at.dist(at) == 1).map(|u| u.id()).collect();
                 self.harm(id, n, way, ev);
                 self.shove(id, from.toward(at), push, ev);
                 for id in beside {
@@ -875,7 +891,7 @@ impl Fight {
         if u.hunter.takes(way) == 2 { ev.push(Event::Weak(id)) }
         if hand.is_some() { u.by = hand }
         let more = match way {
-            Way::Kin if self.hero.boon(Boon::Goad) => 2,
+            Way::Kin if !u.friend && self.hero.boon(Boon::Goad) => n,
             Way::Slam if self.hero.boon(Boon::Landslide) => 1,
             _ => 0,
         };
@@ -900,7 +916,7 @@ impl Fight {
         let Some(i) = self.units.iter().position(|u| u.hunter.id == id) else { return };
         let u = self.units.remove(i);
         let way = self.hand.or(u.by).unwrap_or(way);
-        let xp = u.hunter.xp() + 2 * u.crowned as i32;
+        let xp = 1 + 2 * u.crowned as i32;
         self.hero.xp += xp;
         self.ap += 1;
         ev.push(Event::Die(id, way, xp));
@@ -1034,7 +1050,7 @@ impl Fight {
         if n >= self.hero.hp && self.hero.has(Relic::Thread) && !self.used.contains(&Relic::Thread) {
             self.used.push(Relic::Thread);
             ev.push(Event::Relic(Relic::Thread));
-            self.hero.hp = (self.hero.max_hp / 2).max(1);
+            self.hero.hp = self.hero.max_hp;
             return;
         }
         n = n.min(self.hero.hp);
@@ -1063,10 +1079,14 @@ impl Fight {
             .collect();
         (map, near)
     }
+    /// AP it costs to send your beast.
+    pub fn call(&self) -> i32 {
+        !self.hero.has(Relic::Horn) as i32
+    }
     /// Where your beast can be sent this turn.
     pub fn sends(&self, id: u32) -> Vec<Hex> {
         match self.unit(id) {
-            Some(u) if u.friend && !u.sent && !u.dazed && self.ap > 0 => self.roam(u).1.into_iter().map(|k| k.0).collect(),
+            Some(u) if u.friend && !u.sent && !u.dazed && self.ap >= self.call() => self.roam(u).1.into_iter().map(|k| k.0).collect(),
             _ => vec![],
         }
     }
@@ -1078,7 +1098,7 @@ impl Fight {
         if me.sent {
             return Err("It has had its go.");
         }
-        if self.ap < 1 {
+        if self.ap < self.call() {
             return Err("Not enough action points.");
         }
         let (map, near) = self.roam(&me);
@@ -1086,7 +1106,7 @@ impl Fight {
             return Err("Too far for it.");
         }
         let blow = self.best(&me, to);
-        self.ap -= 1;
+        self.ap -= self.call();
         let u = self.get(id);
         (u.at, u.sent, u.blow) = (to, true, blow);
         if to != me.at {
@@ -1240,7 +1260,7 @@ impl Fight {
         u.blow.map_or(vec![], |b| self.shape(u, u.at, b))
     }
     fn shape(&self, u: &Unit, at: Hex, b: Blow) -> Vec<Hex> {
-        if u.reared == 1 { return self.great(u, at) }
+        if matches!(u.reared, 1 | 4) { return self.great(u, at) }
         let body = |h: Hex| h == self.at || self.sleeper() == Some(h) || self.stone(h).is_some() || self.unit_at(h).is_some_and(|o| o.id() != u.id());
         let open = |h: Hex| h.valid() && self.board.tile(h) != Tile::Rock;
         // A straight line that ends at the first body, or runs through all of them.
@@ -1295,7 +1315,7 @@ impl Fight {
     fn unleash(&mut self, id: u32, ev: &mut Vec<Event>) {
         let me = self.unit(id).unwrap().clone();
         let Some(mut b) = me.blow else { return };
-        if me.reared == 1 { return self.rage(&me, ev) }
+        if me.rages() { return self.rage(&me, ev) }
         let mut marks = self.shape(&me, me.at, b);
         let n = self.force(&me, b);
         let who = Who::Unit(id);
@@ -1477,6 +1497,7 @@ impl Fight {
     fn prowl(&mut self, id: u32, ev: &mut Vec<Event>) {
         let me = self.unit(id).unwrap().clone();
         if self.rear(id, ev) { return }
+        if me.hunter.body == Body::Hart && me.reared == 2 { self.get(id).reared = 3 }
         // You, or your beast when it is right in the way.
         let mine = self.units.iter().filter(|u| u.up() && u.friend && u.at.dist(me.at) < 3).map(|u| (u.at, 2));
         let prey = [(self.at, 0)].into_iter().chain(mine).min_by_key(|&(h, n)| h.dist(me.at) + n).unwrap().0;
@@ -1494,7 +1515,7 @@ impl Fight {
                 // Hexes you could step to that nobody covers yet; friends that would be hit.
                 let cover = marks.iter().filter(|&&m| m != prey && m.dist(self.at) <= 2 && !self.taken(m) && !red.contains(&m)).count() as i32;
                 let friends = marks.iter().filter(|&&m| self.sleeper() == Some(m) || self.unit_at(m).is_some_and(|u| u.foe() && u.id() != id && u.hunter.takes(Way::Kin) > 0)).count() as i32;
-                let place = if me.hunter.range() > 1 { 3 * h.dist(prey) } else { 4 * (h.dist(self.at) == 1) as i32 - h.dist(site) };
+                let place = if me.hunter.range() > 1 { 3 * h.dist(prey).min(3) } else { 4 * (h.dist(self.at) == 1) as i32 - h.dist(site) };
                 let v = 3 * self.force(&me, b) + 4 * cover - 14 * friends - 18 * red.contains(&h) as i32 + place;
                 let key = (v * 10 - n, h, Some(b));
                 if best.as_ref().is_none_or(|o| (key.0, std::cmp::Reverse(key.1)) > (o.0, std::cmp::Reverse(o.1))) {

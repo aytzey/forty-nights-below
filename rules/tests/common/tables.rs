@@ -19,7 +19,7 @@ pub fn tables() -> Vec<String> {
         })),
         table("beast/HP/bite/steps/reach/own trait/skill when grown", BODIES.into_iter().chain([Body::Hart]).map(|b| {
             let h = Hunter::new(0, b, None);
-            vec![b.name().into(), h.max_hp().to_string(), h.bite().to_string(), h.speed().to_string(), h.range().to_string(), b.gift().name().into(), b.skill().name().into()]
+            vec![b.name().into(), h.max_hp().to_string(), h.bite().to_string(), h.speed().to_string(), h.range().to_string(), h.gifts().next().map_or("none of its own", Gift::name).into(), b.skill().name().into()]
         })),
         table("skill/from/AP/rests/range/damage/way/text", known.chain(learned).map(|(who, s)| {
             let way = if s.damage() == 0 { "" } else { Known::plain(s).way().name() };

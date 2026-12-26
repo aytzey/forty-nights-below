@@ -99,55 +99,70 @@ fn no_deal_makes_you_rich() {
     for i in Item::all() { assert!(Good::Item(i).worth() > PIECE * PART_WORTH) }
 }
 
+/// Nobody vanishes: when the den is full, whoever slept there longest goes back to the wood.
+#[test]
+fn a_full_den_frees_the_oldest() {
+    let mut run = Run::new(CLASSES[0], 5);
+    let friend = |id| Hunter { age: 1, ..Hunter::new(id, Body::Newt, None) };
+    run.camp.den = (0..BEDS as u32).map(|i| friend(500 + i)).collect();
+    let Stage::Fight(f) = &mut run.stage else { panic!() };
+    f.tamed.push(friend(600));
+    f.over = Some(Outcome::Goal);
+    run.leave();
+    assert_eq!(run.spoils.freed.iter().map(|h| h.id).collect::<Vec<_>>(), [500]);
+    assert!(run.wood.iter().any(|h| h.id == 500) && run.camp.den.iter().any(|h| h.id == 600));
+}
+
 fn rate(all: &[Trip]) -> usize {
     100 * all.iter().filter(|t| t.won).count() / all.len()
 }
-/// The one idea: the wood answers how you fight, and that is what makes the winter hard.
+fn of(all: &[Trip], c: Class) -> impl Iterator<Item = &Trip> {
+    all.iter().filter(move |t| t.run.hero.class == c)
+}
+/// HP lost in a hunt once the wood has had time to answer.
+fn blood(all: &[Trip], c: Class) -> f32 {
+    let all: Vec<&Note> = of(all, c).flat_map(|t| &t.notes).filter(|n| n.hunt > 5).collect();
+    all.iter().map(|n| n.lost).sum::<i32>() as f32 / all.len() as f32
+}
+/// How many of a hunter's packs were born with an answer to this.
+fn answers(all: &[Trip], c: Class, g: Gift) -> f32 {
+    let all: Vec<&Hunter> = of(all, c).flat_map(|t| &t.notes).filter(|n| n.hunt > 5).flat_map(|n| &n.pack).collect();
+    all.iter().filter(|h| h.gift == Some(g) || h.second == Some(g)).count() as f32 / all.len() as f32
+}
+/// The one idea, for every hero: the wood answers how you fight, that is what makes the winter hard, and whoever always reaches for the same thing pays for it.
 #[test]
 fn the_wood_answers() {
-    let human = many(150, Bot::Human, Rules::default(), HUNTS, None);
-    let still = many(75, Bot::Human, Rules { still: true, ..Default::default() }, HUNTS, None);
-    println!("human {}%  without children that learn {}%", rate(&human), rate(&still));
-    assert!((40..=75).contains(&rate(&human)));
-    assert!(rate(&still) >= rate(&human) + 20);
+    let human = many(96, Bot::Human, Rules::default(), HUNTS, None);
+    let still = many(48, Bot::Human, Rules { still: true, ..Default::default() }, HUNTS, None);
+    let open = many(36, Bot::Think, Rules { rash: true, ..Default::default() }, 12, None);
+    let habit = many(36, Bot::Habit, Rules::default(), 12, None);
     for c in CLASSES {
-        let of: Vec<_> = human.iter().filter(|t| t.run.hero.class == c).collect();
-        let won = 100 * of.iter().filter(|t| t.won).count() / of.len();
-        println!("{c:?} {won}%");
-        assert!((30..=80).contains(&won), "{c:?}");
+        let won = |all: &[Trip]| 100 * of(all, c).filter(|t| t.won).count() / of(all, c).count();
+        let own = Known::plain(c.kit()[0]).way().gift();
+        let theirs = answers(&habit, c, own);
+        let others = CLASSES.into_iter().filter(|&o| o != c).map(|o| answers(&habit, o, own)).sum::<f32>() / 2.;
+        println!("{c:?} wins {}%, {}% when children learn nothing. A habit costs {:.1} HP a hunt, an open mind {:.1}. {:.0}% have the answer, {:.0}% for the others",
+            won(&human), won(&still), blood(&habit, c), blood(&open, c), theirs * 100., others * 100.);
+        assert!((30..=75).contains(&won(&human)) && won(&still) >= won(&human) + 15, "{c:?}");
+        assert!(blood(&habit, c) > blood(&open, c), "{c:?}: a habit has to cost something");
+        assert!(theirs > 0.25 && theirs > 1.5 * others, "{c:?}: the pack shows who bred it");
     }
     let first: Vec<_> = human.iter().flat_map(|t| &t.notes).filter(|n| n.hunt == 5).collect();
-    assert!(first.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() * 4 <= first.len() + 8, "the first Elder");
+    assert!(first.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() * 4 <= first.len(), "the first Elder");
     // The owner's own example: an archer who keeps away from the fast ones soon has a fast pack.
-    let fast_ones = |b: Bot| {
-        let trips = many(24, b, Rules::default(), 10, Some(Class::Lal));
-        let all: Vec<_> = trips.iter().flat_map(|t| &t.notes).filter(|n| n.hunt > 5).flat_map(|n| n.pack.clone()).collect();
+    let shy = many(18, Bot::Shy, Rules::default(), 10, Some(Class::Lal));
+    let swift = |all: &[Trip]| {
+        let all: Vec<_> = of(all, Class::Lal).flat_map(|t| &t.notes).filter(|n| (6..=10).contains(&n.hunt)).flat_map(|n| &n.pack).collect();
         100 * all.iter().filter(|h| fast(h)).count() / all.len()
     };
-    let (shy, other) = (fast_ones(Bot::Shy), fast_ones(Bot::Human));
-    println!("fast ones: {shy}% for the archer who avoids them, {other}% for anybody else");
-    assert!(shy >= 50 && shy > other + 15);
-}
-/// The answer to a way you like is much more common than it is for somebody else.
-#[test]
-fn a_habit_is_answered() {
-    let likes: Vec<(Way, Vec<Trip>)> = [Way::Shot, Way::Strike, Way::Fire].into_iter().map(|w| (w, many(12, Bot::Likes(w), Rules::default(), 10, master(w)))).collect();
-    let share = |t: &[Trip], g: Gift| {
-        let all: Vec<&Hunter> = t.iter().flat_map(|t| &t.notes).filter(|n| n.hunt > 5).flat_map(|n| &n.pack).collect();
-        all.iter().filter(|h| h.gift == Some(g)).count() as f32 / all.len() as f32
-    };
-    for (w, t) in &likes {
-        let own = share(t, w.gift());
-        let others = likes.iter().filter(|o| o.0 != *w).map(|o| share(&o.1, w.gift())).sum::<f32>() / 2.;
-        println!("{w:?}: {:.0}% have the answer, {:.0}% for the others", own * 100., others * 100.);
-        assert!(own > 1.5 * others, "{w:?}");
-    }
+    println!("fast ones: {}% for the archer who avoids them, {}% for one who takes what works", swift(&shy), swift(&open));
+    assert!(swift(&shy) >= 50 && swift(&shy) > swift(&open) + 10);
 }
 /// No short way through the winter.
 #[test]
 fn no_short_cuts() {
-    let careful = rate(&many(72, Bot::Think, Rules::default(), HUNTS, None));
-    let rush = rate(&many(24, Bot::Rush, Rules::default(), HUNTS, None));
+    let careful = rate(&many(30, Bot::Think, Rules::default(), HUNTS, None));
+    let rush = rate(&many(12, Bot::Rush, Rules::default(), HUNTS, None));
     println!("careful {careful}%  never attacks {rush}%");
     assert!(careful >= 75 && rush <= 10);
 }

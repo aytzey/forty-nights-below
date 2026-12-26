@@ -142,7 +142,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool) {
         let beast = beast(f, i).filter(|_| !tool);
         let ready = match beast {
             _ if tool => play,
-            Some(u) => !u.sent && !u.dazed && s.ap > 0,
+            Some(u) => !u.sent && !u.dazed && s.ap >= f.call(),
             None => s.rest.get(i).copied().unwrap_or(0) == 0 && f.cost(i) <= s.ap,
         };
         let y = Y - if on || over && ready { 5. } else { 0. };

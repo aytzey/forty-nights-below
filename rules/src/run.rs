@@ -13,7 +13,7 @@ pub const GOAL_AMBER: i32 = 10;
 /// The third fall is the last.
 pub const FALLS: i32 = 3;
 /// How many the wood feeds, hunt by hunt.
-const ROOM: [usize; 20] = [3, 5, 6, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 12, 12, 12];
+const ROOM: [usize; HUNTS as usize] = [3, 4, 5, 6, 6, 10, 11, 11, 12, 12, 13, 14, 14, 15, 15, 15, 16, 16, 16, 16];
 /// After these hunts you find a page of Mina's diary.
 const PAGE_HUNTS: [i32; 8] = [2, 4, 7, 9, 12, 14, 17, 19];
 
@@ -162,9 +162,9 @@ impl Run {
     /// An Elder can't be hurt the way you like most, the Hart not the two ways you like most.
     fn crown(&self, mut h: Hunter) -> Hunter {
         h.age = h.age.max(OLD);
-        let own = h.body.gift();
+        let own = Some(h.body.gift()).filter(|_| h.body != Body::Hart);
         let first = Known::plain(self.hero.class.kit()[0]).way().gift();
-        let mut all = self.learned().into_iter().chain([first]).chain(GIFTS).filter(|&g| g != own);
+        let mut all = self.learned().into_iter().chain([first]).chain(GIFTS).filter(|&g| Some(g) != own);
         h.gift = all.next();
         h.second = all.find(|&g| h.body == Body::Hart && Some(g) != h.gift);
         h
@@ -200,11 +200,11 @@ impl Run {
                     self.wood.iter_mut().filter(|o| o.id == h.id).for_each(|o| *o = h.clone());
                     pack.insert(0, h);
                 }
-                might = Some(4 * self.hunt / LAND + 3 * age);
+                might = Some(16 * self.hunt / LAND - 12 + 3 * age);
             }
             Goal::Hart => {
                 pack.insert(0, self.hart());
-                might = Some(30 + 3 * age);
+                might = Some(90 + 3 * age);
             }
             _ => {}
         }
@@ -268,7 +268,7 @@ impl Run {
         }
         if let Some(k) = self.killer.as_ref().filter(|_| fell) {
             // It has tasted blood: it is old before its time.
-            alive.iter_mut().filter(|h| h.id == k.id).for_each(|h| (h.felled, h.age) = (true, h.age.max(OLD - 1)));
+            alive.iter_mut().filter(|h| h.id == k.id).for_each(|h| (h.felled, h.age) = (true, h.age.max(OLD)));
         }
         for h in &kin { spoils.freed.extend(self.adopt(h.clone())) }
         alive.extend(spoils.freed.iter().cloned());
@@ -288,8 +288,7 @@ impl Run {
         }
         self.page_due = PAGE_HUNTS.contains(&self.hunt) && !fell && self.pages < PAGES.len();
         self.spoils = spoils;
-        let mut dusk = night(alive, f.dead.clone(), room(self.hunt + 1), &mut self.next, &mut self.rng);
-        dusk.fell = fell;
+        let dusk = night(alive, f.dead.clone(), fell, room(self.hunt + 1), &mut self.next, &mut self.rng);
         self.wood = dusk.pack();
         self.tree.extend(dusk.born.iter().map(|b| b.cub.clone()));
         self.hunt += 1;

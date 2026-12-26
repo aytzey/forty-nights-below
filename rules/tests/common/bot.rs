@@ -16,15 +16,24 @@ pub enum Bot {
     Human,
     /// Fights like Think but never looks at the marked hexes.
     Blind,
+    /// Fights like Think, but never notices what a child has learned.
+    Naive,
     /// Likes one way for five hunts, then the one that hurts its answer, and on around the wheel.
     Turns(Way),
     /// Never leaves the hex it starts on.
     Rooted,
+    /// Every hero with its own habit: always the way of its first attack.
+    Habit,
+    /// The same habit for five hunts, then on around the wheel.
+    Turner,
 }
 impl Bot {
     /// What it is after in this hunt.
-    fn tonight(self, hunt: i32) -> Bot {
+    fn tonight(self, hunt: i32, class: Class) -> Bot {
+        let own = Known::plain(class.kit()[0]).way();
         match self {
+            Bot::Habit => Bot::Likes(own),
+            Bot::Turner => Bot::Turns(own).tonight(hunt, class),
             Bot::Turns(w) => Bot::Likes((1..(hunt + 4) / 5).fold(w, |w, _| w.gift().weak().unwrap_or(Way::Slam))),
             b => b,
         }
@@ -112,10 +121,12 @@ fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
         }
     }
     for u in a.units.iter().filter(|u| u.foe()) {
-        s -= if bot == Bot::Rush || bot == Bot::Shy && fast(&u.hunter) { 0. } else { 8. + 3. * u.hp as f32 - 3. * u.dazed as i32 as f32 - 2. * u.poison.min(u.hp) as f32 };
+        // Whoever has to fall before you may go home is nobody to avoid.
+        let shuns = bot == Bot::Shy && fast(&u.hunter) && !(u.crowned && !f.leaves());
+        s -= if bot == Bot::Rush || shuns { 0. } else { 8. + 3. * u.hp as f32 - 3. * u.dazed as i32 as f32 - 2. * u.poison.min(u.hp) as f32 };
         let d = u.at.dist(a.at) as f32;
         s += match bot {
-            Bot::Shy => (if fast(&u.hunter) { 1.6 } else { 0.4 }) * d.min(6.),
+            Bot::Shy => (if shuns { 1.6 } else { 0.4 }) * d.min(6.),
             Bot::Rush => 0.5 * d.min(4.),
             _ if a.hero.class == Class::Lal => 0.4 * d.min(4.),
             _ => -0.3 * d,
@@ -136,7 +147,8 @@ fn worth(f: &Fight, bot: Bot, from: usize) -> f32 {
 pub fn moves(f: &Fight, bot: Bot) -> Vec<Act> {
     let mut v: Vec<Act> = if bot == Bot::Rooted { vec![] } else { f.reach().into_iter().map(|(h, _)| Act::Walk(h)).collect() };
     for i in 0..f.skills().len() {
-        if f.ready(i) && (bot != Bot::Rush || f.skills()[i].damage() == 0) {
+        let moves = matches!(f.skills()[i].skill, Skill::Tumble | Skill::Switch | Skill::Pounce | Skill::Charge);
+        if f.ready(i) && (bot != Bot::Rush || f.skills()[i].damage() == 0) && !(moves && bot == Bot::Rooted) {
             v.extend(f.targets(i).into_iter().map(|h| Act::Use(i, h)));
         }
     }
@@ -167,6 +179,9 @@ fn habit(f: &Fight, a: Act, bot: Bot) -> f32 {
 /// The best way to spend a turn, and how many plans with another outcome were about as good.
 fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     let from = f.dead.len();
+    let mut plain = f.clone();
+    if bot == Bot::Naive { plain.units.iter_mut().filter(|u| u.foe()).for_each(|u| (u.hunter.gift, u.hunter.second) = (None, None)) }
+    let f = &plain;
     let width = if bot == Bot::Human { 2 } else { width };
     let mut dice = Dice(f.at.idx() as u64 * 977 + f.turn as u64 * 31 + f.hero.hp as u64 * 7 + f.units.len() as u64);
     let mut best = (worth(f, bot, from), vec![], f.clone());
@@ -203,7 +218,7 @@ fn plan(f: &Fight, bot: Bot, width: usize) -> (Vec<Act>, i32) {
     ends.dedup_by(|a, b| a.1 == b.1);
     (best.1, ends.len() as i32)
 }
-/// Plans that are about as good as the best one (2 HP) and end differently: somebody else dies, or something else gets done.
+/// Plans that are about as good as the best one (4 HP) and end differently: somebody else dies, or something else gets done.
 pub fn choices(f: &Fight) -> usize {
     let from = f.dead.len();
     let mut ends: Vec<(f32, Vec<u32>, i32)> = moves(f, Bot::Think).into_iter().filter_map(|a| {
@@ -224,7 +239,7 @@ fn hurt(ev: &[Event]) -> i32 {
     ev.iter().map(|e| if let Event::Hurt(Who::Unit(_), n) = e { *n } else { 0 }).sum()
 }
 pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
-    let bot = bot.tonight(run.hunt);
+    let bot = bot.tonight(run.hunt, run.hero.class);
     let f = run.fight().unwrap();
     let mut n = Note { hunt: run.hunt, goal: Some(f.board.goal), foes: run.wood.len(), pack: run.wood.clone(), hp: (f.hero.hp, 0), ..Default::default() };
     for _ in 0..30 {
@@ -247,7 +262,8 @@ pub fn hunt(run: &mut Run, bot: Bot, see: &mut dyn FnMut(&Run)) -> Note {
                 Act::Tool(i, _) => n.tools.push(f.hero.tools[i]),
                 _ => {}
             }
-            let ev = run.act(a).unwrap();
+            // Only the naive one tries what can't be done.
+            let Ok(ev) = run.act(a) else { assert!(bot == Bot::Naive); break };
             n.harm[match a { Act::Use(0, _) => 0, Act::Use(..) => 1, _ => 2 }] += hurt(&ev);
             all.extend(ev);
         }
@@ -376,7 +392,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
     let mut run = Run::new(class, seed);
     let mut dice = Dice(seed ^ 0xb07);
     let mut notes = vec![];
-    let wise = bot == Bot::Think && !rules.rash;
+    let wise = matches!(bot, Bot::Think | Bot::Shy) && !rules.rash;
     match rules.extra {
         Some(Extra::Boon(b)) => run.hero.take(Card::Boon(b), 0),
         Some(Extra::Skill(s)) => run.hero.take(Card::Skill(s), 0),
@@ -413,7 +429,7 @@ pub fn watched(class: Class, seed: u64, bot: Bot, rules: Rules, until: i32, see:
             Stage::Home if run.hunt > until => return Trip { won: false, run, notes },
             Stage::Home => {
                 if let Some(Extra::Tool(t)) = rules.extra { run.hero.tools.insert(0, t); }
-                { let b = bot.tonight(run.hunt); home(&mut run, &mut dice, wise, b) }
+                { let b = bot.tonight(run.hunt, run.hero.class); home(&mut run, &mut dice, wise, b) }
             }
             Stage::Mercy => run.judge(true),
             Stage::End(won) => return Trip { won: *won, run, notes },

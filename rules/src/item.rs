@@ -56,7 +56,7 @@ pub const POCKETS: usize = 3;
 /// How far you can throw one.
 pub const THROW: i32 = 4;
 /// A snare holds whoever has no more HP than this.
-pub const SNARE: i32 = 3;
+pub const SNARE: i32 = 5;
 impl Tool {
     pub fn name(self) -> &'static str {
         ["Honey cake", "Fire pot", "Snare"][self as usize]
@@ -65,7 +65,7 @@ impl Tool {
         [
             "Heals 5.",
             "Sets a hex and all around it on fire.",
-            "Catches a beast with 3 HP or less. It is yours.",
+            "Catches a beast with 5 HP or less. It is yours.",
         ][self as usize]
     }
     pub fn worth(self) -> i32 {

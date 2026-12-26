@@ -2,7 +2,8 @@
 use nights_rules::*;
 
 fn show(r: &Run) {
-    println!("hunt {}  {:?} level {} xp {}/{}  HP {}/{}  falls {}  lessons {:?}", r.hunt, r.hero.class, r.hero.level, r.hero.xp, r.hero.need(), r.hero.hp, r.hero.max_hp, r.falls, r.lessons);
+    let hp = r.fight().map_or(r.hero.hp, |f| f.hero.hp);
+    println!("hunt {}  {:?} level {} xp {}/{}  HP {}/{}  falls {}  lessons {:?}", r.hunt, r.hero.class, r.hero.level, r.hero.xp, r.hero.need(), hp, r.hero.max_hp, r.falls, r.lessons);
     println!("boons {:?} relics {:?} worn {:?}", r.hero.boons, r.hero.relics, r.hero.worn.iter().flatten().map(Item::name).collect::<Vec<_>>());
     match &r.stage {
         Stage::Fight(f) => board(f),

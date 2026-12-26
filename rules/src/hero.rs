@@ -85,7 +85,7 @@ impl Boon {
             "Whoever is slammed is stunned.",
             "1 AP for every beast you stun.",
             "A push runs on through everyone in the row.",
-            "Beasts hurt each other 2 more.",
+            "Beasts hurt each other double.",
             "Your attack poisons.",
             "Whoever dies poisons everyone beside it.",
             "Fire leaps to beasts beside it.",
@@ -107,9 +107,9 @@ impl Relic {
     pub fn text(self) -> (&'static str, &'static str) {
         [
             ("Every blow on you hurts 2 less.", "A night at home heals nothing."),
-            ("Once a hunt you rise with half your HP.", "2 less max HP."),
+            ("Once a hunt, whatever kills you heals you.", "2 less max HP."),
             ("Your skills do double damage.", "Half your max HP."),
-            ("Two beasts walk with you.", "The others bring you nothing."),
+            ("Two beasts walk with you. Sending them is free.", "The others bring you nothing."),
             ("1 more AP every turn.", "The dark comes a turn sooner."),
         ][self as usize]
     }
@@ -124,8 +124,8 @@ impl Skill {
     /// Turns until it can be used again. 0 means as often as AP allows.
     pub fn rest(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Hammer | Skill::Heave | Skill::Moonfire => 0,
-            Skill::Tumble | Skill::Quake | Skill::Dust => 3,
+            Skill::Shoot | Skill::Hammer | Skill::Heave | Skill::Moonfire | Skill::Switch => 0,
+            Skill::Quake | Skill::Dust => 3,
             _ => 2,
         }
     }
@@ -133,7 +133,7 @@ impl Skill {
         match self {
             Skill::Hammer | Skill::Heave => 1,
             Skill::Tumble | Skill::Quake => 2,
-            Skill::Blaze => 3,
+            Skill::Blaze | Skill::Switch => 3,
             Skill::Tongue | Skill::Charge => 5,
             _ => 4,
         }
@@ -141,8 +141,8 @@ impl Skill {
     /// Zero when the skill deals none.
     pub fn damage(self) -> i32 {
         match self {
-            Skill::Pounce | Skill::Charge | Skill::Hammer => 3,
-            Skill::Tumble | Skill::Heave | Skill::Switch | Skill::Dust => 0,
+            Skill::Pounce | Skill::Charge | Skill::Tongue | Skill::Hammer => 3,
+            Skill::Heave | Skill::Switch | Skill::Dust => 0,
             _ => 2,
         }
     }
@@ -161,7 +161,7 @@ impl Skill {
     pub fn text(self) -> &'static str {
         [
             "Pushes 1 hex. Not at whoever is beside you.",
-            "Leap 2 hexes, over anyone.",
+            "Leap 2 hexes. Your knife hits whoever you leap over.",
             "Knocks it back until something stops it.",
             "Throw a neighbour over your shoulder. It lands with a slam.",
             "Pushes 1 hex. Whoever is beside it burns for 1 and is pushed too.",
@@ -187,7 +187,7 @@ impl Class {
         ["Lal", "Boran", "Saye"][self as usize]
     }
     pub fn hp(self) -> i32 {
-        [7, 26, 12][self as usize]
+        [11, 28, 15][self as usize]
     }
 }
 /// What a new level offers.
@@ -232,7 +232,7 @@ impl Hero {
     }
     /// XP that the next level costs.
     pub fn need(&self) -> i32 {
-        6 + 3 * self.level
+        5 + 5 * self.level
     }
     /// The bar: your attack, your own skill, the learned ones. The beast at your side lends your attack its trait.
     pub fn skills(&self, beast: Option<Gift>) -> Vec<Known> {

@@ -125,13 +125,13 @@ impl Body {
     /// HP, bite, steps, range, all without its trait.
     pub fn base(self) -> (i32, i32, i32, i32) {
         match self {
-            Body::Fox => (4, 1, 1, 1),
-            Body::Shell => (5, 4, 1, 1),
-            Body::Moth => (3, 1, 1, 4),
-            Body::Boar => (6, 2, 1, 1),
-            Body::Toad => (5, 2, 1, 1),
-            Body::Newt => (5, 2, 1, 1),
-            Body::Hart => (24, 3, 3, 1),
+            Body::Fox => (4, 2, 1, 1),
+            Body::Shell => (5, 5, 1, 1),
+            Body::Moth => (3, 2, 1, 4),
+            Body::Boar => (6, 3, 1, 1),
+            Body::Toad => (5, 3, 1, 1),
+            Body::Newt => (5, 3, 1, 1),
+            Body::Hart => (24, 7, 3, 1),
         }
     }
 }
@@ -168,9 +168,9 @@ impl Hunter {
     pub fn stage(&self) -> usize {
         (self.age >= GROWN) as usize + (self.age >= OLD) as usize
     }
-    /// Every trait it has, its body's first.
+    /// Every trait it has, its body's first. The Hart is white: all it has, it has from you.
     pub fn gifts(&self) -> impl Iterator<Item = Gift> + use<> {
-        [Some(self.body.gift()), self.gift, self.second].into_iter().flatten()
+        [Some(self.body.gift()).filter(|_| self.body != Body::Hart), self.gift, self.second].into_iter().flatten()
     }
     pub fn has(&self, g: Gift) -> bool {
         self.gifts().any(|o| o == g)
@@ -180,7 +180,7 @@ impl Hunter {
         if self.has(w.gift()) { 0 } else { 1 + self.gifts().any(|g| g.weak() == Some(w)) as i32 }
     }
     pub fn max_hp(&self) -> i32 {
-        self.body.base().0 + [0, 2, 5][self.stage()] + 2 * self.has(Gift::Shell) as i32
+        self.body.base().0 + 2 * self.stage() as i32 + 2 * self.has(Gift::Shell) as i32
     }
     pub fn bite(&self) -> i32 {
         self.body.base().1 + self.stage() as i32
@@ -193,9 +193,6 @@ impl Hunter {
     }
     pub fn flies(&self) -> bool {
         self.has(Gift::Wings)
-    }
-    pub fn xp(&self) -> i32 {
-        1 + self.stage() as i32
     }
     /// What it leaves: a part of what it had learned, or of its body.
     pub fn part(&self) -> Gift {
@@ -246,11 +243,11 @@ impl Dusk {
     }
 }
 /// One night in the wood. Whoever lives grows older, and every dead one leaves its place to a child that knows how it died.
-/// `room` is how many the wood feeds next.
-pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, rng: &mut Dice) -> Dusk {
-    let mut dusk = Dusk { dead, ..Default::default() };
+/// `room` is how many the wood feeds next. The night you fall is a feast: nobody grows older, so that one fall doesn't bring the next.
+pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, fell: bool, room: usize, next: &mut u32, rng: &mut Dice) -> Dusk {
+    let mut dusk = Dusk { dead, fell, ..Default::default() };
     for was in alive {
-        let now = Hunter { age: was.age + 1, ..was.clone() };
+        let now = Hunter { age: was.age + !fell as i32, ..was.clone() };
         dusk.grown.push((was, now));
     }
     let mut births = vec![0; dusk.grown.len()];
@@ -277,11 +274,11 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
             if cub.gift.is_none() { cub.gift = hers } else { cub.second = hers }
             Birth { cub, mother: Some(mother), father, why }
         } else {
-            // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Whoever comes to an empty wood is grown.
+            // A free place, or every kind here has its share: somebody comes over the ridge, new blood if there is any. Once the wood is thick, whoever comes to an empty one is grown.
             let mut bodies: Vec<Body> = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson && many(b) == 0).collect();
             if bodies.is_empty() { bodies = BODIES.into_iter().filter(|&b| Some(b.gift()) != lesson).collect() }
             let mut cub = Hunter::new(*next, bodies[rng.pick(bodies.len())], lesson);
-            cub.age = dusk.grown.is_empty() as i32;
+            cub.age = (dusk.grown.is_empty() && room > 5) as i32;
             Birth { cub, mother: None, father: None, why }
         };
         dusk.born.push(birth);

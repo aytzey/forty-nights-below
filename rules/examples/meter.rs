@@ -1,4 +1,4 @@
-//! Measures the balance: cargo run --release -p nights-rules --example meter -- [winters] [think|rush|blind|shy|shot|strike|slam|fire|kin|venom|still]…
+//! Measures the balance, a few lines for every bot: cargo run --release -p nights-rules --example meter -- [winters] [Lal|Boran|Saye] [long] [human|think|rash|hstill|shy|habit|turner|rooted|rush|blind|naive|shot|strike|slam|fire|kin|venom|shot2 …]
 #[path = "../tests/common/bot.rs"]
 #[allow(dead_code)]
 mod bot;
@@ -7,81 +7,74 @@ use nights_rules::*;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let n = args.first().and_then(|a| a.parse().ok()).unwrap_or(24);
+    let n: usize = args.first().and_then(|a| a.parse().ok()).unwrap_or(48);
     let only = CLASSES.into_iter().find(|c| args.iter().any(|a| a == c.name()));
-    for name in args.iter().skip(1).filter(|a| !CLASSES.iter().any(|c| c.name() == **a)) {
-        let (bot, still) = match name.as_str() {
-            "rash" => (Bot::Think, false), "rush" => (Bot::Rush, false), "blind" => (Bot::Blind, false), "shy" => (Bot::Shy, false), "still" => (Bot::Think, true), "human" => (Bot::Human, false), "hstill" => (Bot::Human, true),
-            "shot" => (Bot::Likes(Way::Shot), false), "strike" => (Bot::Likes(Way::Strike), false), "slam" => (Bot::Likes(Way::Slam), false),
-            "fire" => (Bot::Likes(Way::Fire), false), "kin" => (Bot::Likes(Way::Kin), false), "venom" => (Bot::Likes(Way::Venom), false),
-            "rooted" => (Bot::Rooted, false),
-            "shot2" => (Bot::Turns(Way::Shot), false), "strike2" => (Bot::Turns(Way::Strike), false), "slam2" => (Bot::Turns(Way::Slam), false), "fire2" => (Bot::Turns(Way::Fire), false), "kin2" => (Bot::Turns(Way::Kin), false),
-            _ => (Bot::Think, false),
+    let long = args.iter().any(|a| a == "long");
+    for name in args.iter().skip(1).filter(|a| *a != "long" && !CLASSES.iter().any(|c| c.name() == **a)) {
+        let way = |s: &str| WAYS.into_iter().find(|w| w.name().to_lowercase() == s);
+        let bot = match name.as_str() {
+            "think" | "rash" => Bot::Think, "human" | "hstill" => Bot::Human, "shy" | "rashshy" => Bot::Shy, "rush" => Bot::Rush, "blind" => Bot::Blind, "naive" => Bot::Naive, "rooted" => Bot::Rooted, "habit" => Bot::Habit, "turner" => Bot::Turner,
+            s => way(s).map(Bot::Likes).or_else(|| way(s.strip_suffix('2')?).map(Bot::Turns)).unwrap_or_else(|| panic!("who is {s}?")),
         };
         let t0 = std::time::Instant::now();
-        let all = many(n, bot, Rules { still, rash: name == "rash", ..Default::default() }, HUNTS, only);
-        let notes: Vec<&Note> = all.iter().flat_map(|t| &t.notes).collect();
-        let avg = |f: &dyn Fn(&Note) -> f32| notes.iter().map(|n| f(n)).sum::<f32>() / notes.len().max(1) as f32;
-        let per = |f: &dyn Fn(&Note) -> i32| notes.iter().map(|n| f(n)).sum::<i32>() as f32 / notes.iter().map(|n| n.threat.len() as i32).sum::<i32>().max(1) as f32;
-        println!("== {name}: {}/{} won  ({:.0} s)", all.iter().filter(|t| t.won).count(), all.len(), t0.elapsed().as_secs_f32());
-        for c in CLASSES {
-            let mine: Vec<&Trip> = all.iter().filter(|t| t.run.hero.class == c).collect();
-            if mine.is_empty() { continue }
-            let ns: Vec<&Note> = mine.iter().flat_map(|t| &t.notes).collect();
-            let g = ns.iter().map(|n| n.ground[..5].iter().sum::<i32>()).sum::<i32>() as f32 / ns.len() as f32;
-            let mut w = [0; 6];
-            ns.iter().flat_map(|n| &n.kills).for_each(|k| w[k.0 as usize] += 1);
-            println!("   {c:?} kills by way {:?}", WAYS.map(|k| format!("{k:?} {}", 100 * w[k as usize] / w.iter().sum::<i32>().max(1))));
-            let pet = [Body::Fox, Body::Newt, Body::Toad].map(|b| { let m: Vec<_> = mine.iter().filter(|t| t.run.tree.iter().find(|h| h.minas()).is_some_and(|h| h.body == b)).collect(); format!("{b:?} {}/{}", m.iter().filter(|t| t.won).count(), m.len()) });
-            println!("   {c:?} harm by own attack, other skills, tools, beast, each other, ground, poison {:?}", (0..7).map(|i| 100 * ns.iter().map(|n| n.harm[i]).sum::<i32>() / ns.iter().flat_map(|n| n.harm).sum::<i32>().max(1)).collect::<Vec<_>>());
-            let mut toll = std::collections::BTreeMap::<&str, i32>::new();
-            ns.iter().flat_map(|n| &n.toll).for_each(|(k, v)| *toll.entry(k).or_default() += v);
-            let sum = toll.values().sum::<i32>().max(1);
-            let mut toll: Vec<_> = toll.into_iter().map(|(k, v)| (100 * v / sum, k)).collect();
-            toll.sort_by_key(|k| -k.0);
-            println!("   {c:?} lost HP to {:?}", &toll[..toll.len().min(14)]);
-            let el: Vec<&&Note> = ns.iter().filter(|n| n.goal == Some(Goal::Elder)).collect();
-            println!("   {c:?} turns {:.1}  lost {:.1}  kills {:.1}   Elders: dead {}%  turns {:.1}  lost {:.1}   Hart: dead {}%", ns.iter().map(|n| n.turns as f32).sum::<f32>() / ns.len() as f32, ns.iter().map(|n| n.lost as f32).sum::<f32>() / ns.len() as f32, ns.iter().map(|n| n.kills.len() as f32).sum::<f32>() / ns.len() as f32,
-                100 * el.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() / el.len().max(1), el.iter().map(|n| n.turns as f32).sum::<f32>() / el.len() as f32, el.iter().map(|n| n.lost as f32).sum::<f32>() / el.len() as f32,
-                100 * ns.iter().filter(|n| n.goal == Some(Goal::Hart) && n.outcome == Some(Outcome::Dead)).count() / ns.iter().filter(|n| n.goal == Some(Goal::Hart)).count().max(1));
-            println!("   {c:?} by Mina's beast {pet:?}");
-            println!("   {c:?}: crashes {g:.1}  won {}/{}  ended at hunt {:.1}  falls {:.1}  level {:.1}", mine.iter().filter(|t| t.won).count(), mine.len(), mine.iter().map(|t| t.run.hunt as f32).sum::<f32>() / mine.len() as f32,
-                mine.iter().map(|t| t.run.falls as f32).sum::<f32>() / mine.len() as f32, mine.iter().map(|t| t.run.hero.level as f32).sum::<f32>() / mine.len() as f32);
-        }
-        println!("   turns {:.1}  foes {:.1}  kills {:.1}  lost {:.1}  burst>=2 {:.0}%  burst>=3 {:.0}%  two plans {:.0}%  nobody died {:.0}%  nothing hurt {:.0}%", avg(&|n| n.turns as f32), avg(&|n| n.foes as f32), avg(&|n| n.kills.len() as f32), avg(&|n| n.lost as f32),
-            100. * avg(&|n| (n.burst > 1) as i32 as f32), 100. * avg(&|n| (n.burst > 2) as i32 as f32), 100. * per(&|n| n.ties), 100. * per(&|n| n.quiet), 100. * per(&|n| n.idle));
-        println!("   per hunt: wall {:.1}  body {:.1}  water {:.2}  pit {:.2}  thorn {:.2}  fire kills {:.1}   amber at the end {:.0}", avg(&|n| n.ground[0] as f32), avg(&|n| n.ground[1] as f32), avg(&|n| n.ground[2] as f32), avg(&|n| n.ground[3] as f32), avg(&|n| n.ground[4] as f32), avg(&|n| n.ground[5] as f32), all.iter().map(|t| t.run.camp.amber as f32).sum::<f32>() / all.len() as f32);
-        for (k, land) in ["hollow", "grotto", "frost", "brink", "heart"].into_iter().enumerate() {
-            let of: Vec<&&Note> = notes.iter().filter(|n| (n.hunt - 1) / 5 == k as i32 && n.hunt < 20 || k == 4 && n.hunt == 20).collect();
-            if of.is_empty() { continue }
-            let a = |i: usize| of.iter().map(|n| n.ground[i] as f32).sum::<f32>() / of.len() as f32;
-            println!("   {land:8} per hunt: wall {:.2}  body {:.2}  water {:.2}  pit {:.2}  thorn {:.2}  fire kills {:.2}  turns {:.1}  lost {:.1}", a(0), a(1), a(2), a(3), a(4), a(5), of.iter().map(|n| n.turns as f32).sum::<f32>() / of.len() as f32, of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
-        }
-        let mut ways = [0; 6];
-        notes.iter().flat_map(|n| &n.kills).for_each(|k| ways[k.0 as usize] += 1);
-        println!("   kills by way: {}", WAYS.iter().map(|w| format!("{w:?} {}", ways[*w as usize])).collect::<Vec<_>>().join("  "));
-        for (g, name) in GOALS.iter().chain(&[Goal::Elder, Goal::Hart]).map(|g| (*g, format!("{g:?}"))) {
-            let of: Vec<&&Note> = notes.iter().filter(|n| n.goal == Some(g)).collect();
-            if of.is_empty() { continue }
-            let c = |o| 100 * of.iter().filter(|n| n.outcome == Some(o)).count() / of.len();
-            println!("   {name:9} n={:3}  goal {:3}%  dead {:3}%  turns {:.1}  lost {:.1}", of.len(), c(Outcome::Goal), c(Outcome::Dead), of.iter().map(|n| n.turns as f32).sum::<f32>() / of.len() as f32, of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
-        }
-        for (name, on) in [("middle", [6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19].as_slice()), ("elder 1", &[5]), ("elder 2", &[10]), ("elder 3", &[15])] {
-            let of: Vec<&&Note> = notes.iter().filter(|n| on.contains(&n.hunt)).collect();
-            if of.is_empty() { continue }
-            let c = |o| 100. * of.iter().filter(|n| n.outcome == Some(o)).count() as f32 / of.len() as f32;
-            println!("   {name:8} n={:3}  dead {:.0}%  lost {:.1}", of.len(), c(Outcome::Dead), of.iter().map(|n| n.lost as f32).sum::<f32>() / of.len() as f32);
-        }
-        for h in [2, 5, 8, 11, 14, 17, 20] {
-            let of: Vec<&&Note> = notes.iter().filter(|n| n.hunt == h).collect();
-            if of.is_empty() { continue }
-            let mut g = [0; 7];
-            of.iter().flat_map(|n| &n.pack).for_each(|h| g[h.gift.map_or(6, |g| g as usize)] += 1);
-            let who: Vec<usize> = BODIES.iter().map(|b| of.iter().flat_map(|n| &n.pack).filter(|h| h.body == *b).count()).collect();
-            println!("   hunt {h:2}: bodies fox, shell, moth, boar, toad, newt {:?} of {}   killed {:?}", who, who.iter().sum::<usize>(), BODIES.map(|b| of.iter().flat_map(|n| &n.kills).filter(|k| k.1 == b).count()));
-            println!("   hunt {h:2}: n={:3} dead {:3}%  hp {:.1}->{:.1}  oldest {:.1}  kinds {:.1}  stages {:.1}  gifts {}", of.len(), 100 * of.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count() / of.len(), of.iter().map(|n| n.hp.0 as f32).sum::<f32>() / of.len() as f32,
-                of.iter().map(|n| n.hp.1 as f32).sum::<f32>() / of.len() as f32, of.iter().filter_map(|n| n.pack.iter().map(|h| h.age).max()).sum::<i32>() as f32 / of.len() as f32, of.iter().map(|n| BODIES.iter().filter(|b| n.pack.iter().any(|h| h.body == **b)).count()).sum::<usize>() as f32 / of.len() as f32, of.iter().flat_map(|n| &n.pack).map(|h| h.stage() as f32).sum::<f32>() / of.iter().map(|n| n.foes).sum::<usize>() as f32,
-                GIFTS.iter().map(|g| format!("{g:?}")).chain(["none".into()]).zip(g).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(" "));
+        let all = many(n, bot, Rules { still: name == "hstill", rash: name.starts_with("rash"), ..Default::default() }, HUNTS, only.or((bot == Bot::Shy).then_some(Class::Lal)));
+        line(name, &all, t0.elapsed().as_secs_f32());
+        if long {
+            // Does one fall bring the next?
+            let dead = |n: &Note| n.outcome == Some(Outcome::Dead);
+            let after = |fell: bool| { let m: Vec<bool> = all.iter().flat_map(|t| t.notes.windows(2)).filter(|w| dead(&w[0]) == fell && w[1].hunt % 5 != 0).map(|w| dead(&w[1])).collect(); pc(m.iter().filter(|d| **d).count(), m.len()) };
+            println!("        ordinary hunts end in a fall {}% after a fall, {}% otherwise", after(true), after(false));
+            CLASSES.into_iter().for_each(|c| deep(c, &all));
         }
     }
+}
+fn pc(a: usize, b: usize) -> usize {
+    100 * a / b.max(1)
+}
+fn line(name: &str, all: &[Trip], secs: f32) {
+    let notes: Vec<&Note> = all.iter().flat_map(|t| &t.notes).collect();
+    let of = |c: Class| all.iter().filter(move |t| t.run.hero.class == c);
+    let falls = |on: &[i32], c: Option<Class>| { let m: Vec<_> = all.iter().filter(|t| c.is_none_or(|c| t.run.hero.class == c)).flat_map(|t| &t.notes).filter(|n| on.contains(&n.hunt)).collect(); pc(m.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count(), m.len()) };
+    let mid = [6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19];
+    let avg = |f: &dyn Fn(&Note) -> f32| notes.iter().map(|n| f(n)).sum::<f32>() / notes.len().max(1) as f32;
+    let curve = |c| format!("2-4 {:2} mid {:2} E {:2} {:2} {:2} H {:2}", falls(&[2, 3, 4], c), falls(&mid, c), falls(&[5], c), falls(&[10], c), falls(&[15], c), falls(&[20], c));
+    let mut t = [0; 5];
+    notes.iter().flat_map(|n| &n.toll).for_each(|(k, v)| t[match k.as_str() { "the dark" => 0, "your own step" => 1, "a burst" => 2, "poison" | "the scene" => 3, _ => 4 }] += v);
+    let s: i32 = t.iter().sum::<i32>().max(1);
+    println!("{name:7} won {:3}% {:?}  falls: {}  lost {:.1} turns {:.1} kills {:.1}  HP to dark {} step {} burst {} poison/scene {} beasts {}  old {}%  level {:.1}  ({secs:.0} s)", pc(all.iter().filter(|t| t.won).count(), all.len()), CLASSES.map(|c| pc(of(c).filter(|t| t.won).count(), of(c).count())), curve(None),
+        avg(&|n| n.lost as f32), avg(&|n| n.turns as f32), avg(&|n| n.kills.len() as f32), 100 * t[0] / s, 100 * t[1] / s, 100 * t[2] / s, 100 * t[3] / s, 100 * t[4] / s,
+        pc(notes.iter().filter(|n| n.hunt > 5).flat_map(|n| &n.pack).filter(|h| h.stage() == 2).count(), notes.iter().filter(|n| n.hunt > 5).map(|n| n.pack.len()).sum()), all.iter().map(|t| t.run.hero.level as f32).sum::<f32>() / all.len() as f32);
+    for c in CLASSES { if of(c).count() > 0 && of(c).count() < all.len() { println!("        {:6} {}", c.name(), curve(Some(c))) } }
+}
+/// What one hero met and did.
+fn deep(c: Class, all: &[Trip]) {
+    let ns: Vec<&Note> = all.iter().filter(|t| t.run.hero.class == c).flat_map(|t| &t.notes).collect();
+    if ns.is_empty() { return }
+    let share = |of: &[&Hunter], f: &dyn Fn(&Hunter) -> bool| pc(of.iter().filter(|h| f(h)).count(), of.len());
+    let mut w = [0; 6];
+    ns.iter().flat_map(|n| &n.kills).for_each(|k| w[k.0 as usize] += 1);
+    println!("   {:6} kills by {}", c.name(), WAYS.map(|k| format!("{} {}", k.name(), pc(w[k as usize], w.iter().sum()))).join(" "));
+    let way = Known::plain(c.kit()[0]).way();
+    for on in [2..=4, 6..=9, 11..=19] {
+        let p: Vec<&Hunter> = ns.iter().filter(|n| on.contains(&n.hunt)).flat_map(|n| &n.pack).collect();
+        println!("          hunts {on:?}: {}  your attack: nothing {}% double {}%  fast {}%", GIFTS.map(|g| format!("{} {:2}", g.name(), share(&p, &|h| h.gift == Some(g) || h.second == Some(g)))).join(" "), share(&p, &|h| h.takes(way) == 0), share(&p, &|h| h.takes(way) == 2), share(&p, &fast));
+    }
+    for h in [2, 5, 10, 15, 20] {
+        let of: Vec<_> = ns.iter().filter(|n| n.hunt == h).collect();
+        let a = |f: &dyn Fn(&Note) -> f32| of.iter().map(|n| f(n)).sum::<f32>() / of.len().max(1) as f32;
+        println!("          hunt {h:2}: hp {:.1} -> {:.1}  oldest {:.1}  turns {:.1}  kills {:.1}", a(&|n| n.hp.0 as f32), a(&|n| n.hp.1 as f32), a(&|n| n.pack.iter().map(|h| h.age).max().unwrap_or(0) as f32), a(&|n| n.turns as f32), a(&|n| n.kills.len() as f32));
+    }
+    for (what, on) in [("all", 1..=20), ("Elder 1", 5..=5), ("Elder 3", 15..=15), ("the Hart", 20..=20)] {
+        let mut toll = std::collections::BTreeMap::<&str, i32>::new();
+        ns.iter().filter(|n| on.contains(&n.hunt)).flat_map(|n| &n.toll).for_each(|(k, v)| *toll.entry(k).or_default() += v);
+        let sum = toll.values().sum::<i32>().max(1);
+        let mut toll: Vec<_> = toll.into_iter().map(|(k, v)| (100 * v / sum, k)).collect();
+        toll.sort_by_key(|k| -k.0);
+        println!("          {what}: lost HP to {:?}", &toll[..toll.len().min(9)]);
+    }
+    for g in GOALS.into_iter().chain([Goal::Elder, Goal::Hart]) {
+        let of: Vec<_> = ns.iter().filter(|n| n.goal == Some(g)).collect();
+        print!("          {g:?} {}% {:.1} turns", pc(of.iter().filter(|n| n.outcome == Some(Outcome::Dead)).count(), of.len()), of.iter().map(|n| n.turns as f32).sum::<f32>() / of.len().max(1) as f32);
+    }
+    println!();
 }

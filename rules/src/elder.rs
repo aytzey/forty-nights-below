@@ -1,4 +1,4 @@
-//! What an Elder does once, when half its blood is gone. Nobody else can. It marks it first, like any blow, and stunning it only puts it off.
+//! What an Elder does once, when half its blood is gone, and the Hart every other turn from then on. Nobody else can. It marks it first, like any blow, and stunning it only puts it off.
 use crate::*;
 
 impl Body {
@@ -11,14 +11,14 @@ impl Body {
             ("It breaks out", "It strikes all six ways, to the end."),
             ("It calls the swamp", "Water comes up where the ground is marked."),
             ("It sheds its skin", "The ring around it burns all night."),
-            ("It shakes its crown", "Only right beside it are you safe."),
+            ("It shakes its crown", "Only right beside it are you safe. It does so every other turn."),
         ][self as usize]
     }
 }
 impl Unit {
     /// It has marked what only an Elder can do.
     pub fn rages(&self) -> bool {
-        self.reared == 1 && self.blow.is_some()
+        matches!(self.reared, 1 | 4) && self.blow.is_some()
     }
 }
 impl Fight {
@@ -27,13 +27,13 @@ impl Fight {
         matches!(self.board.goal, Goal::Elder | Goal::Hart)
     }
     pub(crate) fn rears(&self, u: &Unit) -> bool {
-        self.great_hunt() && u.foe() && u.crowned && u.reared < 2 && !u.rages() && u.hp * 2 <= u.max_hp
+        self.great_hunt() && u.foe() && u.crowned && !u.rages() && (u.reared < 2 && u.hp * 2 <= u.max_hp || u.reared > 2)
     }
     /// It shakes off whatever holds it and marks what only it can do.
     pub(crate) fn rear(&mut self, id: u32, ev: &mut Vec<Event>) -> bool {
         if !self.unit(id).is_some_and(|u| self.rears(u)) { return false }
         let u = self.get(id);
-        (u.blow, u.reared, u.dazed) = (Some(Blow { skill: None, dir: 0, far: 0, aim: None }), 1, false);
+        (u.blow, u.reared, u.dazed) = (Some(Blow { skill: None, dir: 0, far: 0, aim: None }), if u.reared < 2 { 1 } else { 4 }, false);
         let marks = self.marks(self.unit(id).unwrap());
         ev.push(Event::Rear(id, marks));
         true

@@ -493,7 +493,7 @@ impl Game {
                     let spots = spots(f, i);
                     return match f.hero.tools.get(i - TOOL) {
                         None => {}
-                        Some(Tool::Snare) if spots.is_empty() => self.refuse("A snare holds only somebody with 3 HP or less."),
+                        Some(Tool::Snare) if spots.is_empty() => self.refuse("A snare holds only somebody with 5 HP or less."),
                         Some(Tool::Cake) if spots.is_empty() => self.refuse("You are not hurt."),
                         _ if spots.is_empty() => self.refuse("Nobody in reach."),
                         Some(t) if !t.thrown() => self.act(Act::Tool(i - TOOL, spots[0])),
@@ -504,7 +504,7 @@ impl Game {
                     return match () {
                         _ if u.dazed => self.refuse("It is stunned."),
                         _ if u.sent => self.refuse("It has had its go."),
-                        _ if f.ap < 1 => self.refuse("Not enough action points."),
+                        _ if f.ap < f.call() => self.refuse("Not enough action points."),
                         _ => self.aim = toggle,
                     };
                 }
