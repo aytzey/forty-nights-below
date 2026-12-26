@@ -13,7 +13,6 @@ pub mod fx {
     pub const DROP: u8 = 7;
     pub const CROWN: u8 = 10;
     pub const DUST: u8 = 11;
-    pub const MOON: u8 = 12;
     pub const SMOKE: u8 = 13;
     pub const CRACK: u8 = 14;
     pub const WHIRL: u8 = 15;
@@ -53,6 +52,8 @@ pub struct Float {
     pub at: Vec2,
     /// Where it leaves to: away from whoever struck.
     pub go: Vec2,
+    /// A word goes along with its body, on this line over the head.
+    pub line: usize,
     pub text: String,
     pub icon: Option<String>,
     /// The body took only half of it.
@@ -66,8 +67,6 @@ pub struct Float {
 pub struct Pop {
     pub id: u32,
     pub perk: Perk,
-    /// Which one of a chain.
-    pub n: usize,
     pub age: f32,
     /// Beside the others of its chain.
     pub x: f32,
@@ -225,7 +224,7 @@ pub fn air_layer(p: &mut Canvas, s: &Show) {
         }
     }
     if let Some((id, held, t)) = s.coin && let Some(a) = s.actor(id) { lamp(p, a.at - vec2(0., 218.), held, t) }
-    for x in &s.floats { float(p, x) }
+    for x in &s.floats { float(p, s, x) }
     for x in s.pops.iter().filter(|x| x.age >= 0.) { if let Some(a) = s.actor(x.id) { pop(p, x, a) } }
     // Words are read on the page, however close the camera is.
     let (lens, off) = (std::mem::replace(&mut p.lens, (Vec2::ZERO, 1.)), std::mem::take(&mut p.off));
@@ -238,7 +237,7 @@ fn curtain(p: &mut Canvas, s: &Show) {
     if s.night < 0.01 { return }
     let (at, k) = far(s.light());
     p.lie = Lie::Page;
-    p.stamp("gen/hole", None, at.x, at.y - 60. * k, 4200., 3400., 0., 0x02060a, 0.86 * s.night);
+    p.stamp("gen/hole", None, at.x, at.y - 60. * k, 4200., 3400., 0., 0x02060a, 0.9 * s.night);
 }
 /// What is wrong with somebody, on the body itself.
 fn ailing(p: &mut Canvas, a: &Actor) {
@@ -290,7 +289,7 @@ fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
     let turn = dir.to_angle();
     match b.kind {
         Shot::Arrow | Shot::Low | Shot::Rain | Shot::Rope => {
-            if b.kind == Shot::Rope { cord(p, hand, at - dir * 50., 5., 0x5a4326, 0xd8b87a) } else { p.line(at - dir * 150., at - dir * 50., 4., 0xfff0c8, 0.3) }
+            if b.kind == Shot::Rope { cord(p, hand, at - dir * 50., (5., 0x5a4326), (2.5, 0xd8b87a)) } else { p.line(at - dir * 150., at - dir * 50., 4., 0xfff0c8, 0.3) }
             shot(p, 0, at - dir * 44., 108., turn, 1.);
         }
         Shot::Fire => {
@@ -302,7 +301,7 @@ fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
             p.line(at - dir * 90., at, 5., 0xfff6d8, 1.);
         }
         Shot::Hook => {
-            cord(p, hand, at - dir * 60., 9., 0x2a1c14, 0x9a6a48);
+            cord(p, hand, at - dir * 60., (9., 0x2a1c14), (4.5, 0x9a6a48));
             shot(p, 3, at - dir * 30., 92., turn, 1.);
         }
         Shot::Hammer => {
@@ -339,17 +338,20 @@ fn bolt(p: &mut Canvas, s: &Show, b: &Bolt) {
             }
         }
         Shot::Tongue => {
-            p.line(hand, at, 13., 0x4a1722, 1.);
-            p.line(hand, at, 9., 0xef7f8e, 1.);
+            cord(p, hand, at, (13., 0x4a1722), (0., 0));
+            cord(p, hand, at, (9., 0xef7f8e), (0., 0));
             p.glyph(Icon::Dot, at.x, at.y, 24., 24., 0xf492a0, 1.);
         }
     }
 }
-/// A rope or a chain, two colours by turns.
-fn cord(p: &mut Canvas, a: Vec2, b: Vec2, w: f32, dark: u32, pale: u32) {
+/// A rope, a chain or a tongue, from one body to another: each end as deep in the picture as its body. Links of another colour if they have a width.
+fn cord(p: &mut Canvas, a: Vec2, b: Vec2, (w, dark): (f32, u32), (thin, pale): (f32, u32)) {
+    let end = |q: Vec2| { let (foot, k) = far(q + AIR); foot - AIR * k };
+    let (a, b, lie) = (end(a), end(b), std::mem::replace(&mut p.lie, Lie::Page));
     p.line(a, b, w, dark, 1.);
-    let n = (a.distance(b) / 15.) as i32;
-    for i in 0..n { p.line(a.lerp(b, (i as f32 + 0.2) / n as f32), a.lerp(b, (i as f32 + 0.75) / n as f32), w * 0.5, pale, 1.) }
+    let n = if thin > 0. { (a.distance(b) / 15.) as i32 } else { 0 };
+    for i in 0..n { p.line(a.lerp(b, (i as f32 + 0.2) / n as f32), a.lerp(b, (i as f32 + 0.75) / n as f32), thin, pale, 1.) }
+    p.lie = lie;
 }
 /// The lamp over somebody on the Edge: it flickers, and then it burns or it doesn't.
 fn lamp(p: &mut Canvas, at: Vec2, held: bool, t: f32) {
@@ -398,17 +400,19 @@ pub fn under(p: &mut Canvas, s: &Show) {
     for &g in &s.graves {
         p.lie = Lie::Foot(g);
         p.pic("gen/glow", g.x, g.y + 22., 70., 24., 0x030608, 0.7);
-        p.pic("props/lantern", g.x, g.y - 12., 34., 67., WHITE, 1.);
+        p.pic("props/lantern", g.x, g.y - 20., 46., 90., WHITE, 1.);
     }
     for x in s.puffs.iter().filter(|x| x.under) { puff(p, x) }
     p.lie = Lie::Ground;
 }
-fn float(p: &mut Canvas, x: &Float) {
+fn float(p: &mut Canvas, s: &Show, x: &Float) {
     if x.age < 0. { return }
     let pop = 1. + 0.9 * (1. - (x.age / 0.13).min(1.)).powi(2);
     let k = 1. - (1. - (x.age / 0.5).min(1.)).powi(3);
-    let mut at = x.at + x.go * k;
-    p.lie = Lie::Foot(x.at + vec2(0., 80.));
+    let body = s.actor(x.id).filter(|_| x.sum == 0);
+    // Over the head is what a beast is up to, and over that whatever has just jumped out of it.
+    let mut at = body.map_or(x.at + x.go * k, |a| a.at - vec2(0., a.tall() + a.lift + 46. + 42. * x.line as f32));
+    p.lie = Lie::Foot(body.map_or(x.at + vec2(0., 80.), |a| a.at));
     let a = 1. - span(x.age, x.life - 0.3, 0.3);
     let px = (x.px * pop / 6.).round() * 6.;
     let wide = x.text.chars().count() as f32 * px * 0.27;
@@ -427,7 +431,9 @@ fn float(p: &mut Canvas, x: &Float) {
 /// Over the body it is about, but never off the page or under the row of turns.
 fn word(p: &mut Canvas, s: &Show, x: &Word, (eye, zoom): (Vec2, f32)) {
     let a = s.actor(x.id);
-    let (foot, k) = far(a.map_or(x.at, |a| a.at));
+    // It stands where the camera is going to, and does not swim with it.
+    let (eye, zoom) = if s.push.to.1 > 1.09 { s.push.to } else { (eye, zoom) };
+    let (foot, k) = far(x.at);
     let at = eye + (foot - vec2(0., (a.map_or(150., Actor::tall) + 62.) * k) - eye) * zoom;
     let wide = x.text.len() as f32 * x.px * 0.27;
     let grow = 1. + 0.5 * (1. - (x.age / 0.14).min(1.)).powi(2);

@@ -52,6 +52,12 @@ fn body(t: &Tex, p: &Piece, u: f32, v: f32, level: f32) -> [f32; 4] {
     let (a, b) = (cell(u, v, f[1]), if f[2] > 0. { cell(u, v, f[0]) } else { [0.; 4] });
     std::array::from_fn(|i| mix(a[i], b[i], f[2]))
 }
+fn cloud(x: f32, y: f32) -> f32 {
+    let hash = |x: f32, y: f32| ((x * 127.1 + y * 311.7).sin() * 43758.547).rem_euclid(1.);
+    let (i, j) = (x.floor(), y.floor());
+    let (a, b) = (step(0., 1., x - i), step(0., 1., y - j));
+    mix(mix(hash(i, j), hash(i + 1., j), a), mix(hash(i, j + 1.), hash(i + 1., j + 1.), a), b)
+}
 /// `one` pixel of the screen, in parts of the cell.
 fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32, one: [f32; 2]) -> [f32; 4] {
     let (warp, flash, glow) = (&p.coat.warp, &p.coat.flash, &p.coat.glow);
@@ -73,14 +79,21 @@ fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32
         rgb[i] += [1., 0.8, 0.5][i] * (c[3] - away).clamp(0., 1.) * 0.3 * tint[i];
         rgb[i] = mix(rgb[i], flash[i], flash[3]);
     }
-    let mut a = c[3];
+    // The dead burn away.
+    let left = if warp[3] <= 0. { 1. } else {
+        let (ash, burn) = (cloud(u * 11., v * 9.) * 0.7 + cloud(u * 31., v * 31.) * 0.3 + (1. - v) * 0.12, warp[3] * 1.25);
+        let left = step(burn - 0.12, burn - 0.06, ash);
+        for i in 0..3 { rgb[i] = mix(rgb[i], [1.6, 0.62, 0.16][i], left * (1. - step(burn, burn + 0.1, ash))) }
+        left
+    };
+    let mut a = c[3] * left;
     if glow[3] > 0. {
         let halo = (0..12).map(|i| {
             let (turn, big) = (i as f32 * 0.5236, i % 2 == 0);
             let far = if big { 3.2 } else { 1.8 };
             body(t, p, u + turn.cos() * one[0] * far, v + turn.sin() * one[1] * far, level)[3] * if big { 0.6 } else { 1. }
         }).fold(0., f32::max);
-        let edge = halo * (1. - a) * glow[3];
+        let edge = halo * (1. - a) * glow[3] * left;
         for i in 0..3 { rgb[i] = mix(rgb[i], glow[i], edge / (a + edge).max(0.001)) }
         a += edge;
     }

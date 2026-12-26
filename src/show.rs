@@ -147,7 +147,8 @@ impl Show {
         self.graves = f.units.iter().filter(|u| u.man() && !u.up && !u.away).map(|u| spot(u.at)).collect();
         self.tiles.clone_from(&f.board.tiles);
         self.flames = Hex::all().filter(|h| f.fire[h.idx()] > 0).collect();
-        (self.turn, self.round, self.rush) = (f.who_acts(), f.round, false);
+        (self.round, self.rush) = (f.round, false);
+        if f.over.is_none() { self.turn = f.who_acts() }
         if self.over.is_none() { self.over = f.over.map(|o| (o, 0.)) }
     }
     pub fn play(&mut self, events: Vec<Event>) {
@@ -230,6 +231,8 @@ impl Show {
     /// Dark all round, and this one in the light.
     fn alone(&mut self, id: u32, secs: f32) {
         self.lone = (id, secs);
+        // What was before is over.
+        self.floats.iter_mut().for_each(|f| f.age = f.age.max(f.life - 0.3));
         let at = self.at(id);
         for a in self.units.iter_mut().filter(|a| a.id != id && a.stands()) { a.glance(at, secs) }
     }
@@ -291,16 +294,17 @@ impl Show {
         let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or(0, |f| f.sum);
         self.floats.retain(|f| f.id != id || f.sum == 0);
         let sum = old + n;
-        let px = (42. + 5. * sum.abs().min(9) as f32) * if big { 1.35 } else { 1. };
-        self.floats.push(Float { id, sum, at, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life: 1.1 });
+        let px = (38. + 3.5 * sum.abs().min(10) as f32) * if big { 1.25 } else { 1. };
+        self.floats.push(Float { id, sum, at, line: 0, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life: 1.1 });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
         let Some(a) = self.actor(id) else { return };
-        let at = a.at - vec2(0., a.tall() + 22.);
+        let at = a.at;
         // One above the other, so that none hides another.
-        let n = self.floats.iter().filter(|x| x.id == id && x.sum == 0 && x.age < 0.8).count() as f32;
-        self.floats.push(Float { id, sum: 0, at: at - vec2(0., 42. * n), go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
+        let first = if self.pops.iter().any(|x| x.id == id && x.age < 0.7) { 3 } else { 0 };
+        let line = (first..).find(|&n| !self.floats.iter().any(|x| x.id == id && x.sum == 0 && x.line == n)).unwrap();
+        self.floats.push(Float { id, sum: 0, at, line, go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
     }
     /// The word of a great moment.
     fn word(&mut self, secs: f32, id: u32, text: impl Into<String>, col: u32, px: f32, life: f32) {

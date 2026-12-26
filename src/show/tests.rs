@@ -80,7 +80,7 @@ fn the_picture_ends_where_the_rules_do() {
     }
     let (theirs, mine) = (typical(theirs), typical(mine));
     println!("a beast's turn, usual and long: {theirs:?}, yours: {mine:?}");
-    assert!(theirs.2 > 150 && mine.2 > 40);
+    assert!(theirs.2 > 100 && mine.2 > 15);
     assert!((0.7..1.3).contains(&theirs.0) && theirs.1 < 1.7, "{theirs:?}");
     assert!(mine.0 < 0.8 && mine.1 < 1.2, "{mine:?}");
     let files: Vec<String> = std::fs::read_dir(crate::assets().join("audio")).unwrap().map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();

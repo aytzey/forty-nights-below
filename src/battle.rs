@@ -236,7 +236,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if let Some(q) = plan { after(p, g, f, s, q) }
     p.lie = Lie::Page;
     let shown = s.over.is_none() && (s.round > 0 || play);
-    let places = if shown { plates(p, g, f, s, plan, look) } else { vec![] };
+    let places = if shown && s.night < 0.4 { plates(p, g, f, s, plan, look) } else { vec![] };
     air_layer(p, s);
     p.lie = Lie::Page;
     // While somebody acts the rules are ahead of the picture, so the signs wait.

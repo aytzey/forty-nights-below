@@ -115,7 +115,7 @@ impl Show {
                 if let Some(u) = f.find(id) { self.later.push((0.62, Late::Grow(id, u.max / 2, u.max))) }
                 self.ring(0.62, at, CORAL, 330.);
                 self.burst_in(0.62, at + MIDDLE, 20, 280., &[CORAL, 0xffd2b8], -40.);
-                self.word(0.62, id, "Two-hearted", GOLD, 52., 1.1);
+                self.word(0.62, id, "Two-hearted", GOLD, 52., 0.8);
                 1.1
             }
             Event::Burst(id) => {
@@ -315,8 +315,9 @@ impl Show {
                 self.ail(id, "Wakes up", "icons/is-asleep", GRAY, |e| matches!(e, Event::Wakes(_)))
             }
             Event::Skips(id) => {
+                let wet = self.actor(id).is_some_and(|a| self.tiles[a.hex.idx()] == Tile::Water);
                 if let Some(a) = self.of(id) { a.asleep = false; a.spring = 2. }
-                self.say(id, "Wakes up", "icons/is-asleep", GRAY);
+                self.say(id, if wet { "Climbs out" } else { "Wakes up" }, "icons/is-asleep", GRAY);
                 0.35
             }
             Event::Over(won) => self.end(won),
@@ -500,7 +501,7 @@ impl Show {
         let Some(a) = self.of(id) else { return 0. };
         a.hp = 0;
         // It burns away once it lies there.
-        a.gone = Some((true, if pit { 0.1 } else { -0.24 }));
+        a.gone = Some((true, if pit { 0.3 } else { -0.24 }));
         a.act(&[(0., Hurt), (0.2, Down)]);
         a.spring = -2.4;
         let (at, face, old) = (a.at, a.look, a.heavy());
@@ -566,7 +567,7 @@ impl Show {
         self.later.push((BREAK, Late::Grow(id, hp, max)));
         self.part();
         self.alone(id, BREAK + 0.75);
-        self.close_in(at, 1.4, 0.55, BREAK + 0.1);
+        self.close_in(at, 1.55, 0.55, BREAK + 0.1);
         // The painted sound breaks open after just as long.
         self.cue("evolve", 0.7, 1.);
         self.puff(DUST, at + vec2(0., 10.), (60., 150.), 0.5, 0., 0.5);
@@ -605,7 +606,7 @@ impl Show {
     fn toss(&mut self, id: u32, held: bool) -> f32 {
         const FLICKER: f32 = 0.6;
         let Some(a) = self.of(id) else { return 0. };
-        a.act(&[(0., Down), (FLICKER, if held { Rest } else { Down })]);
+        a.act(&[(0., Down), (if held { FLICKER } else { 9. }, Rest)]);
         let at = a.at;
         self.coin = Some((id, held, 0.));
         self.alone(id, if held { FLICKER + 0.5 } else { FLICKER + 0.3 });
@@ -670,7 +671,7 @@ impl Show {
         // This one is torn off for good.
         if perk == Perk::Part(Part(Body::Newt, Place::Tail)) && let Kind::Person(p) = &mut a.kind { p.parts[Place::Tail as usize] = None }
         let over = a.at - vec2(0., a.tall() + 60.);
-        self.pops.push(Pop { id, perk, n: self.chain, age: -late, x: 0. });
+        self.pops.push(Pop { id, perk, age: -late, x: 0. });
         self.cue_in(late, "turned", 0.42 + 0.05 * n as f32, LADDER[n]);
         if n > 1 { self.cue_in(late, "short-bell", 0.2 + 0.06 * n as f32, LADDER[n]) }
         let read = if first { 0.42 } else { 0.24 };
