@@ -45,6 +45,7 @@ pub fn night(herd: &mut Vec<Beast>, harm: [i32; 5], room: usize, home: bool, nex
         let seen = b.today != Today::Unmet;
         b.age += (home || seen) as i32;
         if b.today == Today::Away {
+            b.scar = b.sore().or(b.scar);
             // It has learnt what hurt it most. Whoever was born with the answer learns nothing new.
             if let Some(g) = b.sore().map(Way::answer).filter(|&g| g != b.body.gift()) { b.gift = Some(g) }
         }

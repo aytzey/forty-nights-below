@@ -1,6 +1,6 @@
 //! Skeletons under the painted figures. A sheet has a handful of painted moments; everything between two of them,
 //! and every breath, look and swing on top, is one of them bent at its joints. tools/rig.py makes the skeletons.
-use crate::{kit::*, paint::Puppet};
+use crate::{kit::*, paint::{Puppet, Shown}};
 use std::{collections::HashMap, f32::consts::PI};
 
 /// The painted skin of one pose, cut into small squares: corner of the grid, the four bones that hold it, and how firmly.
@@ -306,11 +306,14 @@ impl Rig {
         let q = at[i].extend(1.).extend(0.);
         vec2(bones[bone * 2].dot(q), bones[bone * 2 + 1].dot(q))
     }
-    /// How much of a corner belongs to the head, 0 to 1. The neck fades out.
-    pub fn of_head(&self, c: &[u8; 10]) -> f32 {
-        let head = if self.kind == Kind::Hero { [0.; 4] } else { [0., 0.45, 1., 1.] };
-        let share = (0..4).map(|i| head.get(c[2 + i] as usize).unwrap_or(&0.) * c[6 + i] as f32 / 255.).sum::<f32>();
-        ((share - 0.45) / 0.2).clamp(0., 1.)
+    /// How much of a corner is left when only this much of the body shows.
+    pub fn shows(&self, show: Shown, c: &[u8; 10]) -> f32 {
+        let of = |bones: &[(u8, f32)]| (0..4).map(|i| bones.iter().find(|b| b.0 == c[2 + i]).map_or(0., |b| b.1) * c[6 + i] as f32 / 255.).sum::<f32>();
+        match show {
+            Shown::All => 1.,
+            Shown::Head => ((of(&[(1, 0.45), (2, 1.), (3, 1.)]) - 0.45) / 0.2).clamp(0., 1.),
+            Shown::Bare => ((0.75 - of(&[(6, 1.), (8, 1.)])) / 0.25).clamp(0., 1.),
+        }
     }
     pub fn skin(&self, frame: u32) -> &Skin {
         &self.frames[frame as usize].skin

@@ -406,13 +406,16 @@ pub struct Beast {
     /// It leads the wood and wears the crown.
     #[serde(default)]
     pub elder: bool,
+    /// What you did to it on the last day it got away: it carries the mark.
+    #[serde(default)]
+    pub scar: Option<Way>,
 }
 /// Nights until a beast is grown, and until it is old.
 pub const GROWN: i32 = 1;
 pub const OLD: i32 = 3;
 impl Beast {
     pub fn new(id: u32, body: Body) -> Self {
-        Self { id, body, gift: None, wild: None, age: 0, away: 0, today: Today::Unmet, hurt: [0; 5], mother: None, killed: None, elder: false }
+        Self { id, body, gift: None, wild: None, age: 0, away: 0, today: Today::Unmet, hurt: [0; 5], mother: None, killed: None, elder: false, scar: None }
     }
     /// 0 young, 1 grown, 2 old.
     pub fn stage(&self) -> usize {

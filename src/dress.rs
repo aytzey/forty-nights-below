@@ -96,7 +96,7 @@ pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32
     let air = soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2));
     f.y -= 34. * air;
     f.drag = vec2(0., -46. * soft(k(-0.6, 0.3)) * (1. - k(0., 0.12))) + vec2(0., 60. * k(0.08, 0.1) * (1. - k(0.27, 0.2)));
-    scene(f, false, bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
+    scene(f, human(&f.sheet), bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (0.78, 0.22, Pose::Rest)]);
     f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.42)));
     f.glow = (BONE, (0.5 + 0.5 * k(-0.6, 0.5)) * (1. - k(0.5, 0.4)));
     f.grey = 0.;
@@ -153,7 +153,7 @@ fn stick(f: &Puppet, sheet: &str, cell: u32, at: Vec2, hold: Vec2, size: f32, wi
     let away = Vec2::from_angle(turn).rotate((Vec2::splat(0.5) - hold) * vec2(wide.signum(), 1.) * size * vec2(wide.abs(), 1.));
     Puppet {
         sheet: sheet.into(), now: cell, was: cell, mix: 1., x: at.x + away.x * side, y: at.y + away.y, h: size, face: f.face * wide, lean: turn * side,
-        squash: 1., sway: 0., breath: 0., feet: Vec2::ZERO, drag: Vec2::ZERO, fat: 0., head: false, ..f.clone()
+        squash: 1., sway: 0., breath: 0., feet: Vec2::ZERO, drag: Vec2::ZERO, fat: 0., show: Shown::All, ..f.clone()
     }
 }
 /// How a person wears a part: the spot of its painting that is held, its size in pixels of a pose cell, and how far it is turned.
@@ -171,8 +171,8 @@ fn fit(w: Part) -> (f32, f32, f32, f32) {
         Place::Tail => match w.0 { Fox => (0.95, 0.55, 185., 0.), Shell => (0.95, 0.5, 185., 0.), Moth => (0.9, 0.35, 165., 0.), Boar => (0.95, 0.45, 165., 0.), Toad => (0.95, 0.42, 185., 0.), Newt => (0.95, 0.86, 190., 0.) },
     }
 }
-/// What somebody wears: what the body hides, what lies on it, and where nothing is left of the body itself.
-fn worn(p: &Canvas, f: &Puppet, q: &Person, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>, bare: &mut Vec<(Vec2, f32)>) {
+/// What somebody wears: what the body hides, and what lies on it.
+fn worn(p: &Canvas, f: &Puppet, q: &Person, behind: &mut Vec<Puppet>, front: &mut Vec<Puppet>) {
     let Some([hip, chest, neck, eye, chin, cape]) = p.joints(f, [HIP, CHEST, NECK, EYE, CHIN, TAIL + 1]) else { return };
     let side = if f.face < 0. { -1. } else { 1. };
     let k = f.h / 512. * [1., 1.18, 1.][q.class as usize];
@@ -195,10 +195,6 @@ fn worn(p: &Canvas, f: &Puppet, q: &Person, behind: &mut Vec<Puppet>, front: &mu
             Place::Leg => for (a, b) in LEGS {
                 let Some([knee, foot]) = p.joints(f, [a, b]) else { continue };
                 front.push(put(foot, way(knee, foot) - turn, size, 1.));
-                // The boot is gone.
-                let toes = from(foot, way(knee, foot) - 1.57, 12., 0.);
-                bare.push((toes, 42. * k));
-                if q.class != Class::Witch { bare.push((foot.lerp(knee, 0.42), 34. * k)) }
             },
             Place::Tail => {
                 let swing = 0.09 * live * (f.t * 1.9).sin() - trail.y - trail.x * 0.4;
@@ -288,7 +284,7 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
         }
         Some(Wild::TwoHeaded) => {
             let (up, look) = [(0.34, 0.5), (0.3, 0.5), (0., 0.), (0., 0.), (0.38, 0.42), (0.3, 0.42)][b.body as usize];
-            let mut other = Puppet { head: true, look: f.look + look + nod, x: f.x - 0.22 * l * side, y: f.y - up * l, ..f.clone() };
+            let mut other = Puppet { show: Shown::Head, look: f.look + look + nod, x: f.x - 0.22 * l * side, y: f.y - up * l, ..f.clone() };
             // Flat on the ground the first head hides the other one of these two.
             let flat = |pose: u32| if matches!(b.body, Body::Shell | Body::Newt) && pose == 3 { 0. } else { 1. };
             other.fade *= flat(f.was) + (flat(f.now) - flat(f.was)) * f.mix;
@@ -300,11 +296,11 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
         Some(Wild::Leeching) => front.push(put(2, chin, 0.62, brow)),
         _ => {}
     }
-    if b.named() && let Some(w) = b.sore() {
+    if b.named() && let Some(w) = b.sore().or(b.scar) {
         front.push(match w {
-            Way::Arrow => put(4, from(middle, back, -0.25, -0.42), 0.6, back - 0.5),
-            Way::Fire => put(6, from(middle, back, -0.1, -0.05), 0.6, back),
-            _ => put(5, from(middle, back, -0.25, 0.), 0.6, back),
+            Way::Arrow => put(4, from(middle, back, -0.25, -0.46), 0.85, back - 0.5),
+            Way::Fire => put(6, from(middle, back, -0.1, -0.05), 0.8, back),
+            _ => put(5, from(middle, back, -0.25, 0.), 0.85, back),
         });
     }
     if b.elder {
@@ -341,9 +337,9 @@ fn gleam(p: &mut Canvas, f: &Puppet, b: &Beast) {
 }
 /// Draws somebody with everything on the body. `f` is the figure `wear` gives for `k`; the same everywhere, on the board and off it.
 pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
-    let (mut behind, mut front, mut bare) = (vec![], vec![], vec![]);
+    let (mut behind, mut front) = (vec![], vec![]);
     let body = match k {
-        Kind::Person(q) => { worn(p, f, q, &mut behind, &mut front, &mut bare); f.clone() }
+        Kind::Person(q) => { worn(p, f, q, &mut behind, &mut front); Puppet { show: if q.parts[Place::Leg as usize].is_some() { Shown::Bare } else { Shown::All }, ..f.clone() } }
         Kind::Beast(b) => {
             let plain = (f.tint, f.grey, f.light, f.fade);
             let f = hide(f, b);
@@ -357,10 +353,7 @@ pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
     for x in &behind { p.puppet(x) }
     // The rim around a body must not run across it: what lies on the body gets its rim from behind it.
     if f.glow.1 > 0. { for x in &front { p.puppet(x) } }
-    let holes = p.holes.len();
-    for (at, r) in bare { p.pierce(at, r) }
     p.puppet(&body);
-    p.holes.truncate(holes);
     if let Kind::Beast(b) = k { gleam(p, &body, b) }
     for x in &mut front { x.glow.1 = 0.; p.puppet(x) }
 }
@@ -397,4 +390,43 @@ pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
     (f.x, f.y) = (x - at.x, y - at.y);
     dressed(p, &f, k);
     p.trim(from, Rect::from_center_size(vec2(x, y), Vec2::splat(s)));
+}
+
+/// A sheet without joints would silently show nobody's parts, and a wrong one lets them fly beside the body.
+#[test]
+fn everything_hangs_on_every_body() {
+    let mut art = Art::new();
+    let mut p = Canvas::new(&mut art, Vec2::ZERO, vec2(1600., 900.), 1.);
+    let mut bad = vec![];
+    let mut near = |f: &Puppet, all: &[Puppet], what: String| {
+        for x in all { let far = vec2(x.x - f.x, x.y - f.y + 0.4 * f.h).length() / f.h; if !(far < 0.7) { bad.push(format!("{what}: {} {} {far:.2}", x.sheet, x.now)) } }
+    };
+    for (class, look) in CLASSES.iter().flat_map(|&c| (0..3).map(move |l| (c, l))) {
+        for &body in BODIES.iter() {
+            let mut q = Person::new(FOLK, 0, class, look, &mut Dice(1));
+            q.parts = [Some(body); 6];
+            let (sheet, h) = wear(&Kind::Person(q), p.art);
+            for now in 0..12 {
+                let f = Puppet { sheet: sheet.clone(), was: now, now, h, ..default() };
+                let (mut behind, mut front) = (vec![], vec![]);
+                worn(&p, &f, &q, &mut behind, &mut front);
+                assert!(behind.len() + front.len() >= 7, "{sheet} {now}");
+                near(&f, &[behind, front].concat(), format!("{sheet} {now}"));
+            }
+        }
+    }
+    for &body in BODIES.iter() {
+        for (age, gift) in [0, GROWN, OLD].into_iter().flat_map(|a| std::iter::once(None).chain(GIFTS.iter().copied().map(Some)).map(move |g| (a, g))) {
+            let b = Beast { age, gift, wild: Some(Wild::TwoHeaded), elder: true, away: 1, scar: Some(Way::Arrow), ..Beast::new(1, body) };
+            let (sheet, h) = wear(&Kind::Beast(b), p.art);
+            for now in 0..10 {
+                let f = Puppet { sheet: sheet.clone(), was: now, now, h, ..default() };
+                let (mut behind, mut front) = (vec![], vec![]);
+                grown(&p, &f, &b, &mut behind, &mut front);
+                assert_eq!(behind.len() + front.len(), 3, "{sheet} {now}");
+                near(&f, &front, format!("{sheet} {now}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }

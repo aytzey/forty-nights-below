@@ -102,7 +102,9 @@ impl Art {
         let id = self.enter(name, sized(&path).unwrap_or(Vec2::ONE));
         let _ = self.ask.send((id, path));
         let shape = format!("relief/{name}");
-        let path = crate::assets().join(format!("{shape}.png"));
+        // The other looks of a person are painted over the first one and have its shape.
+        let first = name.strip_suffix("-b").or(name.strip_suffix("-c")).unwrap_or(name);
+        let path = crate::assets().join(format!("relief/{first}.png"));
         if !plain() && path.exists() {
             let relief = self.enter(&shape, Vec2::ONE);
             self.all[id as usize].relief = relief;
@@ -246,6 +248,15 @@ impl Sheet {
     }
 }
 
+/// What is drawn of a body.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Shown {
+    All,
+    /// The head and the neck, for whoever has two.
+    Head,
+    /// All but the shins and the boots, for whoever has other ones.
+    Bare,
+}
 /// A painted figure cut from a pose sheet.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Puppet {
@@ -285,22 +296,25 @@ pub struct Puppet {
     pub feet: Vec2,
     /// How much thicker the trunk is than its painting.
     pub fat: f32,
-    /// Only the head and the neck of it, for whoever has two.
-    pub head: bool,
+    pub show: Shown,
 }
 impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
             tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE, lamp: Lamp::default(),
-            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, fat: 0., head: false,
+            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, fat: 0., show: Shown::All,
         }
     }
+}
+/// A sheet of one of the three people, whatever they look like.
+pub fn human(sheet: &str) -> bool {
+    ["units/lal", "units/boran", "units/saye"].iter().any(|n| sheet.starts_with(n))
 }
 /// Poses on a sheet, cell width over height, and where the feet stand in the cell.
 fn cut(sheet: &str) -> (f32, f32, f32) {
     match sheet {
-        s if ["units/lal", "units/boran", "units/saye"].iter().any(|n| s.starts_with(n)) => (12., 560. / 512., 0.961),
+        s if human(s) => (12., 560. / 512., 0.961),
         "units/hart" => (7., 1., 0.98),
         // Trees, tufts and flames bend in the wind like everybody else.
         "props/flame" => (1., 116. / 50., 0.96),
@@ -350,7 +364,7 @@ struct Body {
     bones: limb::Bones,
     /// The painted pose whose skin this is. A stiff card has none.
     pose: Option<u32>,
-    head: bool,
+    show: Shown,
     at: Vec2,
     angle: f32,
     scale: Vec2,
@@ -364,7 +378,7 @@ fn bend(art: &Art, p: &Puppet, b: &mut Body) {
     (b.size.x, b.size.y) = (rig.wide, limb::CELL);
     b.grid = vec4(limb::STEP / rig.wide, limb::STEP / limb::CELL, 0., 0.);
     b.pose = Some(shown);
-    b.head = p.head;
+    b.show = p.show;
 }
 
 /// The hour and every lamp of a valley: place, reach, strength, colour.
@@ -758,7 +772,7 @@ impl<'a> Canvas<'a> {
             vec2(f.x, if f.y < 0. { f.y.min(-0.1) } else { f.y.max(0.1) })
         };
         Body {
-            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None, head: false,
+            coat: Coat { frame, ..default() }, tint: [0., 0., 0., a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: fall * vec2(h / w, 1.), bones: limb::STILL, pose: None, show: Shown::All,
             at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
         }
     }
@@ -870,7 +884,7 @@ impl<'a> Canvas<'a> {
         if lamp != Lamp::default() {
             let coat = Coat { frame: [0., 0., 1., if flip { -1. } else { 1. }], lamp: lamp.from.extend(lamp.sun).extend(0.).to_array(), hue: lamp.hue.extend(0.).to_array(), warp: [sway, 0., 0., 0.], ..default() };
             let body = Body {
-                coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None, head: false,
+                coat, tint: l.extend(1.).to_array(), grid: CARD_GRID, size: vec3(1., 1., 1.), fall: Vec2::ZERO, bones: limb::STILL, pose: None, show: Shown::All,
                 at: self.place(x, y), angle: 0., scale: vec2(w, h) * self.size(y),
             };
             return self.lay(Layer::Figure, name, body);
@@ -883,11 +897,6 @@ impl<'a> Canvas<'a> {
     pub fn paper(&mut self, x: f32, y: f32, w: f32, h: f32, flip: bool, a: f32) {
         let image = self.art.get("ui/bubble");
         self.paint(image, if flip { MIRRORED } else { WHOLE }, x, y, w, h, 0., [1., 1., 1., a]);
-    }
-    /// A window in the next bodies around `at`, a place for `place`.
-    pub fn pierce(&mut self, at: Vec2, r: f32) {
-        let hole = (self.place(at.x, at.y), Vec2::splat(r * self.size(at.y)), 0.);
-        self.holes.push(hole);
     }
     pub fn puppet(&mut self, p: &Puppet) {
         if p.fade <= 0. {
@@ -910,7 +919,7 @@ impl<'a> Canvas<'a> {
                 lamp: p.lamp.from.extend(p.lamp.sun).extend(0.).to_array(),
                 hue: p.lamp.hue.extend(0.).to_array(),
             },
-            tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None, head: false,
+            tint: [r * p.light.x * hot, g * p.light.y * hot, b * p.light.z * hot, a], grid: CARD_GRID, size: vec3(1., 1., feet), fall: Vec2::ZERO, bones: limb::STILL, pose: None, show: Shown::All,
             at: self.place(p.x, p.y) - Vec2::from_angle(p.lean).rotate(vec2(0., (feet - 0.5) * p.h * p.squash * k)),
             angle: p.lean,
             scale: vec2(p.h * aspect * wide, p.h * p.squash) * k,
@@ -938,7 +947,7 @@ impl<'a> Canvas<'a> {
         let image = self.art.get(sheet);
         let rig = self.art.rigs.get(sheet);
         let skin = b.pose.and_then(|i| Some(rig?.skin(i))).unwrap_or(&self.art.card);
-        let head = rig.filter(|_| b.head);
+        let cut = rig.filter(|_| b.show != Shown::All);
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
         self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat);
@@ -959,7 +968,7 @@ impl<'a> Canvas<'a> {
             }
             let at = b.at + turn.rotate(q * b.scale);
             let [r, g, blue, a] = b.tint;
-            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at) * head.map_or(1., |r| r.of_head(c))] }
+            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * seen(&self.holes, at) * cut.map_or(1., |r| r.shows(b.show, c))] }
         }));
         let Sheet { corners, faces, pieces } = &mut self.sheet;
         let first = faces.len();
@@ -993,7 +1002,7 @@ impl<'a> Canvas<'a> {
                 }
             }
             if !turned.is_empty() { faces.truncate(keep) }
-        } else if head.is_some() {
+        } else if cut.is_some() {
             faces.extend(skin.faces.chunks_exact(3).map(|f| [n + f[0], n + f[1], n + f[2]]).filter(|f| f.iter().any(|&i| corners[i as usize].col[3] > 0.)).flatten())
         } else { faces.extend(skin.faces.iter().map(|i| n + i)) }
         pieces.last_mut().unwrap().count += (faces.len() - first) as u32;
