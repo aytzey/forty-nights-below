@@ -454,6 +454,13 @@ impl Fight {
         (f, ev)
     }
 
+    /// Nobody is about to run into its own kind yet, but on three hexes or more one of yours would make it so.
+    pub(crate) fn turns(&self) -> bool {
+        let kin = |f: &Self| f.signs().iter().any(|n| matches!(&n.does, Does::Hits { hits, deed: Deed::Trick(Trick::Charge), .. } if hits.first().is_some_and(|&h| f.find(h).is_some_and(|u| !u.man()))));
+        let after = |id: u32, h: Hex| { let mut f = self.clone(); f.place(id, h) && kin(&f) };
+        !kin(self) && self.side(true).into_iter().map(|i| self.units[i].id).flat_map(|id| Hex::all().filter(|h| h.0 < 3).map(move |h| (id, h))).filter(|&(id, h)| after(id, h)).nth(2).is_some()
+    }
+
     // ---- before the first round
     /// Puts one of yours on a hex of the three left columns. Whoever of yours stands there takes the old place.
     pub fn place(&mut self, id: u32, to: Hex) -> bool {

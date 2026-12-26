@@ -314,13 +314,20 @@ impl Run {
         idle.sort_by_key(|b| std::cmp::Reverse(b.age));
         pack.extend(idle.into_iter().take(std::mem::take(&mut self.more)));
         let elder = pack.iter().any(|b| b.id == self.elder).then_some(self.elder);
-        let mut board = if self.layer == LAYERS - 1 { self.den.clone() } else { Board::make(self.shape, PLACE[self.layer], &mut self.dice) };
-        self.shape = board.shape;
         let gentle = self.trip == 1 && self.layer == 0;
-        // The first room of all has nothing in it but thorns.
-        if gentle { for t in &mut board.tiles { if !matches!(t, Tile::Rock | Tile::Ground) { *t = Tile::Thorn } } }
-        let cast = Cast { board, party: self.people.clone(), pack, elder, stakes: self.stakes, extra: self.extra(), seen: self.seen, gentle, drowsy: std::mem::take(&mut self.drowsy) };
-        let (f, ev) = Fight::new(cast, &mut self.dice);
+        let drowsy = std::mem::take(&mut self.drowsy);
+        let (mut tries, extra) = (0, self.extra());
+        let (f, ev) = loop {
+            let mut board = if self.layer == LAYERS - 1 { self.den.clone() } else { Board::make(self.shape, PLACE[self.layer], &mut self.dice) };
+            // The first room of all has nothing in it but thorns.
+            if gentle { for t in &mut board.tiles { if !matches!(t, Tile::Rock | Tile::Ground) { *t = Tile::Thorn } } }
+            let cast = Cast { board, party: self.people.clone(), pack: pack.clone(), elder, stakes: self.stakes, extra, seen: self.seen, gentle, drowsy: drowsy.clone() };
+            let (f, ev) = Fight::new(cast, &mut self.dice);
+            tries += 1;
+            // And in it a beast can be turned on a friend by moving one of yours. Nothing else shows that they can be.
+            if !gentle || tries == 60 || f.turns() { break (f, ev) }
+        };
+        self.shape = f.board.shape;
         self.stage = Stage::Fight(Box::new(f));
         ev
     }

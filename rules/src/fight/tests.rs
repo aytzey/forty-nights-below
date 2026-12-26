@@ -913,3 +913,12 @@ mod ruses {
         assert!(x.hp('b') < 30);
     }
 }
+/// The very first room teaches the game's best idea without a word: one of yours moves, and the Boar runs into a friend.
+#[test]
+fn in_the_first_room_of_all_a_beast_can_be_turned_on_a_friend() {
+    for seed in 0..30 {
+        let mut run = Run::new(seed);
+        run.go();
+        assert!(run.fight().unwrap().turns(), "{seed}");
+    }
+}
