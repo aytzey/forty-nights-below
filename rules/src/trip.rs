@@ -1,38 +1,43 @@
-//! One expedition: six rooms and a camp, three people, one lantern. And what is kept for the next one.
+//! One expedition: a room, two doors, a camp, two doors, and the Elder's den. Three people. And what is kept for the next one.
 use crate::*;
 use serde::{Deserialize, Serialize};
 
-/// Layers of the way down. The fourth is the camp, the last is the Elder's.
-pub const LAYERS: usize = 7;
-pub const CAMP: usize = 3;
+/// Layers of the way down. The third is the camp, the last is the Elder's den.
+pub const LAYERS: usize = 5;
+pub const CAMP: usize = 2;
 /// The land of each layer. The deeper, the stranger the ground.
-pub const PLACE: [usize; LAYERS] = [0, 0, 1, 1, 2, 3, 3];
-/// Flames of the lantern when you start. Every room takes one. Without any it is dark.
-pub const LIGHT: i32 = 4;
-pub const OIL: i32 = 3;
-pub const SLEEP: i32 = 4;
+pub const PLACE: [usize; LAYERS] = [0, 1, 1, 2, 3];
+/// How many beasts wait in a room before the camp and after it. In the den as many as before it, with the Elder.
+pub const PACK: usize = 4;
+/// How many the wood feeds.
+pub const FEEDS: usize = 18;
+/// HP that every beast has more, by expedition. The one screw for how hard it is.
+pub const EXTRA: [i32; 8] = [8, 8, 9, 9, 10, 10, 11, 11];
 pub const FIRE: i32 = 11;
+/// What somebody gets up with who went down in a fight that was won: this part of their HP.
+pub const RISE: i32 = 4;
 
-/// How many parts one may take after a fight. One more when nobody got away, one more in the dark.
-const TAKE: usize = 2;
+/// How many parts one may take after a fight. One more when nobody got away.
+const TAKE: usize = 1;
 /// Parts that somebody new wears already, at most: one for every expedition before.
 pub const NEW: usize = 3;
+/// What the first three can do, so that the pieces of the tricks lie at hand.
+pub const FIRST: [[Skill; 3]; 3] = [[Skill::Shoot, Skill::Pin, Skill::RopeArrow], [Skill::Hammer, Skill::Heave, Skill::Stomp], [Skill::Moonfire, Skill::Blaze, Skill::Dust]];
 /// Something strange. What it does depends on who touches it, and is written on them before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Thing {
     Fruit,
     Grave,
     Ring,
-    Water,
     Rope,
 }
-pub const THINGS: &[Thing] = &[Thing::Fruit, Thing::Grave, Thing::Ring, Thing::Water, Thing::Rope];
+pub const THINGS: &[Thing] = &[Thing::Fruit, Thing::Grave, Thing::Ring, Thing::Rope];
 impl Thing {
     pub fn name(self) -> &'static str {
-        ["Red Fruit", "Open Grave", "Mushroom Ring", "Black Water", "Bell Rope"][self as usize]
+        ["Red Fruit", "Open Grave", "Mushroom Ring", "Bell Rope"][self as usize]
     }
     pub fn text(self) -> &'static str {
-        ["It hums when you look at it.", "You know the name on the board.", "Somebody has slept here.", "You look older in it.", "It goes up into the dark."][self as usize]
+        ["It hums when you look at it.", "You know the name on the board.", "Somebody has slept here.", "It goes up into the dark."][self as usize]
     }
 }
 /// What touching something does. Everything of it is certain.
@@ -40,12 +45,9 @@ impl Thing {
 pub enum Deal {
     /// A part grows, in this place.
     Grows(Part),
-    /// Learns this instead of the skill in that slot.
-    Learns(Skill, usize),
-    /// Loses the flaw and gets this good one instead.
-    Sheds(Quirk),
+    /// Learns this, in the fourth place.
+    Learns(Skill),
     Heals(i32),
-    Bleeds(i32),
     Fear(i32),
     /// Fear for everybody.
     All(i32),
@@ -58,10 +60,8 @@ impl Deal {
     pub fn text(self) -> String {
         match self {
             Deal::Grows(p) => format!("Grows {}", p.name()),
-            Deal::Learns(s, _) => format!("Learns {}", s.name()),
-            Deal::Sheds(q) => format!("Becomes {}", q.name()),
+            Deal::Learns(s) => format!("Learns {}", s.name()),
             Deal::Heals(n) => format!("Heals {n}"),
-            Deal::Bleeds(n) => format!("Loses {n} HP"),
             Deal::Fear(n) => if n > 0 { format!("Gets {n} fear") } else { format!("Loses {} fear", -n) },
             Deal::All(n) => if n > 0 { format!("Everybody gets {n} fear") } else { format!("Everybody loses {} fear", -n) },
             Deal::Wakes => "One more beast in the next fight".into(),
@@ -82,28 +82,12 @@ pub fn goes<'a>(people: impl IntoIterator<Item = &'a Person>, who: &Person, part
     let mut all = vec![];
     for p in people.into_iter().filter(|p| !p.dead) {
         let fits = |t: Tie| p.id == who.id || t.shared();
-        for s in p.skills { if part.wants().is_some_and(|t| fits(t) && s.makes().contains(&t)) { all.push((p.id, Perk::Skill(s))) } }
+        for s in p.skills.into_iter().flatten() { if part.wants().is_some_and(|t| fits(t) && s.makes().contains(&t)) { all.push((p.id, Perk::Skill(s))) } }
         for q in p.worn().filter(|q| q.1 != part.1 || p.id != who.id) {
             if part.wants().is_some_and(|t| fits(t) && q.makes() == Some(t)) || part.makes().is_some_and(|t| fits(t) && q.wants() == Some(t)) { all.push((p.id, Perk::Part(q))) }
         }
     }
     all
-}
-/// One thing for everybody at the camp.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Rest {
-    Sleep,
-    Talk,
-    Light,
-}
-pub const RESTS: &[Rest] = &[Rest::Sleep, Rest::Talk, Rest::Light];
-impl Rest {
-    pub fn name(self) -> &'static str {
-        ["Sleep", "Talk", "Feed the lantern"][self as usize]
-    }
-    pub fn text(self) -> &'static str {
-        ["Everybody heals 4 more", "Everybody loses 6 fear", "3 flames more"][self as usize]
-    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Stage {
@@ -158,10 +142,15 @@ pub struct Run {
     pub rooms: Vec<Vec<Room>>,
     /// Which of them you took.
     pub taken: Vec<usize>,
-    pub light: i32,
+    /// Where the Elder lives. It stays the same as long as it does.
+    pub den: Board,
+    /// What lies before each at the camp: one of all these is learnt.
+    pub offers: Vec<(u32, [Skill; 2])>,
+    /// Hexes you may turn into thorns before every fight.
+    pub stakes: u8,
     pub stage: Stage,
     /// Damage your people did since the last night, by way.
-    pub harm: [i32; 5],
+    pub harm: [i32; 6],
     /// Wild things you have seen, a bit each.
     pub seen: u16,
     /// Beasts that join the next fight, and people who start it asleep.
@@ -195,12 +184,9 @@ impl Run {
         let boar = herd.iter().position(|b| b.body == Body::Boar && b.age > 0).unwrap();
         (herd[boar].wild, herd[boar].age, herd[boar].elder) = (Some(Wild::TwoHeaded), 2, true);
         let elder = herd[boar].id;
-        // And three of its wood: an old one that never runs, so that it has to change before your eyes, and two golden ones that run at the first scratch.
-        let [old, fox, moth] = [Body::Shell, Body::Fox, Body::Moth].map(|b| herd.iter().position(|o| o.body == b && o.age > 0).unwrap());
-        (herd[old].wild, herd[old].age) = (None, OLD);
-        for gold in [fox, moth] { (herd[gold].wild, herd[gold].gift) = (Some(Wild::Golden), Some(Gift::Swift)) }
+        let den = Board::make(SHAPES, PLACE[LAYERS - 1], &mut dice);
         let mut run = Self {
-            dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
+            dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], den, offers: vec![], stakes: 0, stage: Stage::Party, harm: [0; 6], seen: 0, more: 0, drowsy: vec![],
             kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], gone: vec![], next, folk: FOLK, shape: SHAPES,
         };
         run.recruit();
@@ -221,8 +207,9 @@ impl Run {
             };
             self.folk += 1;
             let mut p = Person::new(self.folk, name, c, look, &mut self.dice);
-            // Three people, three natures and no quirk twice.
-            while self.people.iter().any(|o| o.nature == p.nature || o.good == p.good || o.flaw == p.flaw) { p = Person::new(self.folk, name, c, look, &mut self.dice) }
+            // Three people, three natures and no flaw twice.
+            while self.people.iter().any(|o| o.nature == p.nature || o.flaw == p.flaw) { p = Person::new(self.folk, name, c, look, &mut self.dice) }
+            if first { p.skills = FIRST[c as usize].map(Some).into_iter().chain([None]).collect::<Vec<_>>().try_into().unwrap() }
             // Whoever comes later has met the wood already.
             let mut places = PLACES.to_vec();
             self.dice.shuffle(&mut places);
@@ -238,43 +225,39 @@ impl Run {
     pub fn pack(&self, r: &Room) -> Vec<Beast> {
         if let Room::Beasts(all) = r { all.iter().filter_map(|&id| self.beast(id)).copied().collect() } else { vec![] }
     }
-    /// How large a pack is, before the camp and after it. One more once an Elder has fallen: the wood answers whoever wins, not whoever loses.
-    fn size(&self, late: bool) -> usize {
-        3 + (self.elders > 0) as usize + late as usize
+    /// HP that every beast has more on this expedition.
+    pub fn extra(&self) -> i32 {
+        EXTRA[(self.trip as usize - 1).min(EXTRA.len() - 1)] - EXTRA[0] + knob::of(0, EXTRA[0])
     }
-    /// How many the wood feeds: enough for all the rooms ahead.
-    fn room(&self, late: bool) -> usize {
-        if late { 3 * self.size(true) + self.size(false) } else { 4 * self.size(false) }
-    }
-    /// The first half of the way: the Elder's room, then two doors twice.
+    /// The first half of the way: a room, then two doors.
     fn lay(&mut self) {
-        let n = self.size(false);
         let others: Vec<Beast> = self.herd.iter().filter(|b| b.id != self.elder).copied().collect();
         let mut lead: Vec<u32> = others.iter().filter(|b| b.away > 0).map(|b| b.id).collect();
-        lead.truncate(3);
-        // The ones that stand with the Elder are not the ones you know, those have packs of their own.
-        let old = others.iter().find(|b| self.trip == 1 && b.stage() == 2).map_or(u32::MAX, |b| b.id);
-        // Behind both doors of the third room waits one that gets away.
-        if self.trip == 1 { lead = std::iter::once(u32::MAX).chain(others.iter().filter(|b| b.wild == Some(Wild::Golden)).map(|b| b.id)).collect() }
-        let mut packs = deal(&others, &[&[old], &lead[..]].concat(), &[n - 1, n, n, n], &mut self.dice);
-        packs[0].insert(0, self.elder);
-        let mut packs = packs.into_iter().map(Room::Beasts);
+        lead.truncate(2);
+        let mut packs = deal(&others, &lead, &[PACK, PACK], &mut self.dice);
+        if self.trip == 1 {
+            // The first room of all is always the same four.
+            let four = [(Body::Boar, true), (Body::Shell, true), (Body::Fox, false), (Body::Newt, false)];
+            let ids: Vec<u32> = four.iter().filter_map(|&(b, grown)| others.iter().find(|o| o.body == b && (o.stage() > 0) == grown).map(|o| o.id)).collect();
+            for b in &mut self.herd { if ids.contains(&b.id) { b.wild = None } }
+            let rest: Vec<Beast> = others.iter().filter(|b| !ids.contains(&b.id)).copied().collect();
+            packs = vec![ids, deal(&rest, &[], &[PACK], &mut self.dice).remove(0)];
+        }
         let odd = self.odd(&[]);
-        self.rooms = vec![vec![packs.next().unwrap()], vec![packs.next().unwrap(), odd], vec![packs.next().unwrap(), packs.next().unwrap()]];
+        self.rooms = vec![vec![Room::Beasts(packs.remove(0))], vec![Room::Beasts(packs.remove(0)), odd]];
         for r in &mut self.rooms { self.dice.shuffle(r) }
-        (self.layer, self.taken, self.light) = (0, vec![], LIGHT);
+        (self.layer, self.taken) = (0, vec![]);
     }
     /// The second half, after the wood had its night: those who got away stand in front, the Elder at the end.
     fn lay_on(&mut self, dusk: &Dusk) {
-        let n = self.size(true);
         let others: Vec<Beast> = self.herd.iter().filter(|b| b.id != self.elder).copied().collect();
-        let lead: Vec<u32> = dusk.grown.iter().map(|g| g.1.id).filter(|&id| id != self.elder).take(4).collect();
-        let packs = deal(&others, &lead, &[n, n, n, n - 2], &mut self.dice);
-        let [a, b, c, mut last]: [Vec<u32>; 4] = packs.try_into().unwrap();
+        let lead: Vec<u32> = dusk.grown.iter().map(|g| g.1.id).filter(|&id| id != self.elder).take(3).collect();
+        // On the last expedition there is one more.
+        let friends = PACK - 1 + (self.trip as usize >= EXTRA.len()) as usize;
+        let [a, b, mut last]: [Vec<u32>; 3] = deal(&others, &lead, &[PACK + 1, PACK + 1, friends], &mut self.dice).try_into().unwrap();
         last.insert(0, self.elder);
-        let odd = self.odd(&self.rooms[1].clone());
         self.rooms.push(vec![]);
-        for mut r in [vec![Room::Beasts(a), Room::Beasts(b)], vec![Room::Beasts(c), odd], vec![Room::Beasts(last)]] {
+        for mut r in [vec![Room::Beasts(a), Room::Beasts(b)], vec![Room::Beasts(last)]] {
             self.dice.shuffle(&mut r);
             self.rooms.push(r);
         }
@@ -291,9 +274,6 @@ impl Run {
     /// The rooms you can choose from now.
     pub fn doors(&self) -> &[Room] {
         if matches!(self.stage, Stage::Path) { self.rooms.get(self.layer).map_or(&[], |r| r) } else { &[] }
-    }
-    pub fn dark(&self) -> bool {
-        self.light <= 0
     }
     pub fn alive(&self) -> impl Iterator<Item = &Person> {
         self.people.iter().filter(|p| !p.dead)
@@ -314,15 +294,14 @@ impl Run {
             }
         }
         self.taken.push(door);
-        self.light = (self.light - 1).max(0);
         match room {
             Room::Beasts(_) => return self.meet(&room),
             Room::Strange(t) => self.stage = Stage::Strange(t),
             Room::Chest => {
                 let mut all: Vec<Part> = Part::all().collect();
                 self.dice.shuffle(&mut all);
-                all.truncate(4 + self.dark() as usize);
-                self.stage = Stage::Spoils { parts: all, take: 1 + self.dark() as usize, away: vec![] };
+                all.truncate(4);
+                self.stage = Stage::Spoils { parts: all, take: 1, away: vec![] };
             }
         }
         vec![]
@@ -334,11 +313,13 @@ impl Run {
         let mut idle: Vec<Beast> = self.herd.iter().filter(|b| !placed.contains(&b.id) || b.today == Today::Passed).filter(|b| !pack.iter().any(|o| o.id == b.id)).copied().collect();
         idle.sort_by_key(|b| std::cmp::Reverse(b.age));
         pack.extend(idle.into_iter().take(std::mem::take(&mut self.more)));
-        let last = self.layer == LAYERS - 1;
-        let elder = pack.iter().any(|b| b.id == self.elder).then_some((self.elder, if last { Role::Boss } else if self.layer == 0 { Role::Leaves } else { Role::Plain }));
-        let board = Board::make(self.shape, PLACE[self.layer], &mut self.dice);
+        let elder = pack.iter().any(|b| b.id == self.elder).then_some(self.elder);
+        let mut board = if self.layer == LAYERS - 1 { self.den.clone() } else { Board::make(self.shape, PLACE[self.layer], &mut self.dice) };
         self.shape = board.shape;
-        let cast = Cast { board, party: self.people.clone(), pack, elder, dark: self.dark(), seen: self.seen, gentle: self.trip == 1 && self.layer == 0, drowsy: std::mem::take(&mut self.drowsy) };
+        let gentle = self.trip == 1 && self.layer == 0;
+        // The first room of all has nothing in it but thorns.
+        if gentle { for t in &mut board.tiles { if !matches!(t, Tile::Rock | Tile::Ground) { *t = Tile::Thorn } } }
+        let cast = Cast { board, party: self.people.clone(), pack, elder, stakes: self.stakes, extra: self.extra(), seen: self.seen, gentle, drowsy: std::mem::take(&mut self.drowsy) };
         let (f, ev) = Fight::new(cast, &mut self.dice);
         self.stage = Stage::Fight(Box::new(f));
         ev
@@ -348,6 +329,10 @@ impl Run {
     }
     pub fn act(&mut self, a: Act) -> Result<Vec<Event>, &'static str> {
         if let Stage::Fight(f) = &mut self.stage { f.act(a) } else { Err("Nothing to fight here.") }
+    }
+    /// Yours stand where you want them: the first round begins.
+    pub fn open(&mut self) -> Vec<Event> {
+        if let Stage::Fight(f) = &mut self.stage { f.open() } else { vec![] }
     }
     pub fn step(&mut self) -> Vec<Event> {
         if let Stage::Fight(f) = &mut self.stage { f.step() } else { vec![] }
@@ -364,13 +349,19 @@ impl Run {
                 Kind::Person(p) => {
                     let Some(q) = self.people.iter_mut().find(|q| q.id == p.id) else { continue };
                     let by = u.hurt_by.and_then(|id| f.find(id)).and_then(|o| o.beast()).copied();
-                    let told = [(u.up && u.hp <= 0, Feat::Edge), (u.broken && !q.broken, Feat::Broke), (u.risen, Feat::Rose), (!u.up, Feat::Fell(self.layer, by))];
+                    let told = [(u.up && u.hp <= 0, Feat::Edge), (u.broken && !q.broken, Feat::Broke), (u.risen, Feat::Rose), (!won && f.last == Some(p.id), Feat::Fell(self.layer, by))];
                     self.feats.extend(told.into_iter().filter(|t| t.0).map(|t| (p.id, t.1)));
-                    // Whoever stands, stands up. That is all.
-                    *q = Person { hp: u.hp.max(1), fear: u.fear.min(TERROR - 1), broken: u.broken, dead: !u.up, ..p };
+                    // The first of these that ever happens to them stays for life.
+                    let grudge = u.hurt_by.and_then(|id| f.find(id)).is_some_and(|o| o.away);
+                    let marks = [(!u.up && grudge, Quirk::Grudge), (u.risen, Quirk::Hums), (won && u.up && u.hp <= 0, Quirk::LuckyCoin), (u.earned >> Quirk::BigHands as u8 & 1 == 1, Quirk::BigHands), (u.earned >> Quirk::Poacher as u8 & 1 == 1, Quirk::Poacher)];
+                    // In a fight that was won nobody dies. In a lost one whoever went down last holds the stairs for the others.
+                    let mut x = Person { hp: u.hp.max(1), fear: u.fear.min(TERROR - 1), broken: u.broken, wound: p.wound || !u.up, dead: !won && f.last == Some(p.id), mark: p.mark.or(marks.iter().find(|m| m.0).map(|m| m.1)), ..p };
+                    if !u.up { x.hp = x.max_hp() / RISE }
+                    x.hp = x.hp.min(x.max_hp());
+                    *q = x;
                 }
                 Kind::Beast(b) => {
-                    for k in 0..5 { self.harm[k] += u.hurt[k] }
+                    for k in 0..6 { self.harm[k] += u.hurt[k] }
                     // Fallen, or gone and alive.
                     if !u.up && !u.away {
                         self.kills += 1;
@@ -387,13 +378,13 @@ impl Run {
             }
         }
         for p in self.people.iter().filter(|p| p.dead) { if self.graves.iter().all(|g| g.0.id != p.id) { self.graves.push((*p, self.trip)) } }
-        if !won || self.alive().next().is_none() {
+        if !won {
+            for p in self.people.iter_mut().filter(|p| !p.dead && p.mark.is_none()) { p.mark = Some(Quirk::OtherHalf) }
             self.stage = Stage::End(Fate::Lost);
             return;
         }
         // Every dead one leaves a part of its body, and one of whatever it had learnt. A golden one leaves everything.
-        // The Elder of the first room can't be stopped, so nobody counts it.
-        let clean = away.iter().all(|b| b.id == self.elder && self.layer == 0);
+        let clean = away.is_empty();
         let mut all: Vec<Part> = vec![];
         let add = |body: Body, all: &mut Vec<Part>, dice: &mut Dice| {
             let free: Vec<Place> = PLACES.iter().copied().filter(|&p| !all.contains(&Part(body, p))).collect();
@@ -409,8 +400,7 @@ impl Run {
         }
         all.truncate(5);
         let greedy = clean && self.alive().any(|p| p.nature == Nature::Greedy);
-        // Nobody counts in the dark.
-        let take = (TAKE + clean as usize + greedy as usize + f.dark as usize).min(all.len());
+        let take = (TAKE + clean as usize + greedy as usize).min(all.len());
         self.stage = Stage::Spoils { parts: all, take, away };
     }
     /// Sews part `i` of those on the ground onto somebody. What was there before is gone.
@@ -447,25 +437,20 @@ impl Run {
                 out.push(Deal::Fear(scare(3)));
             }
             Thing::Grave => {
-                let all: Vec<Skill> = SKILLS.iter().copied().filter(|s| s.class() != p.class && !p.skills.contains(s)).collect();
-                out.push(Deal::Learns(all[dice.pick(all.len())], 1 + dice.pick(3)));
+                let all: Vec<Skill> = SKILLS.iter().copied().filter(|s| s.class() != p.class && !p.skills.contains(&Some(*s))).collect();
+                out.push(Deal::Learns(all[dice.pick(all.len())]));
                 out.push(Deal::Fear(scare(2)));
             }
             Thing::Ring => {
                 out.push(Deal::Heals(p.max_hp() - p.hp));
                 if !p.is(Quirk::LightSleeper) { out.push(Deal::Drowsy) }
             }
-            Thing::Water => {
-                let good: Vec<Quirk> = QUIRKS[..8].iter().copied().filter(|&q| !p.is(q)).collect();
-                out.push(Deal::Sheds(good[dice.pick(good.len())]));
-                out.push(Deal::Bleeds((p.hp / 2).max(1).min(p.hp - 1)));
-            }
             Thing::Rope => {
                 out.push(Deal::All(-4));
-                if !p.is(Quirk::BellDeaf) { out.push(Deal::Wakes) }
+                out.push(Deal::Wakes);
             }
         }
-        out.retain(|d| !matches!(d, Deal::Fear(0) | Deal::Heals(0) | Deal::Bleeds(0)));
+        out.retain(|d| !matches!(d, Deal::Fear(0) | Deal::Heals(0)));
         Some(out)
     }
     /// Somebody touches it.
@@ -475,10 +460,8 @@ impl Run {
             let who = self.people.iter_mut().find(|p| p.id == person).unwrap();
             match d {
                 Deal::Grows(p) => who.parts[p.1 as usize] = Some(p.0),
-                Deal::Learns(s, slot) => who.skills[slot] = s,
-                Deal::Sheds(q) => who.flaw = q,
+                Deal::Learns(s) => who.skills[3] = Some(s),
                 Deal::Heals(n) => who.hp = (who.hp + n).min(who.max_hp()),
-                Deal::Bleeds(n) => who.hp = (who.hp - n).max(1),
                 Deal::Fear(n) => who.fear = (who.fear + n).clamp(0, TERROR - 1),
                 Deal::All(n) => for p in &mut self.people { p.fear = (p.fear + n).clamp(0, TERROR - 1) },
                 Deal::Wakes => self.more += 1,
@@ -493,6 +476,7 @@ impl Run {
     fn on(&mut self) {
         self.layer += 1;
         if self.layer == LAYERS - 1 { self.follow() }
+        if self.layer == CAMP { self.offer() }
         self.stage = if self.layer == CAMP { Stage::Camp } else if self.layer >= LAYERS { self.wins() } else { Stage::Path };
     }
     /// Whoever got away on this expedition and wasn't met again stands with the Elder at the end, in the place of a stranger.
@@ -510,28 +494,34 @@ impl Run {
         self.elders += 1;
         Stage::End(Fate::Won)
     }
-    /// What everybody would heal at the fire if you chose this.
-    pub fn heals(&self, person: &Person, r: Rest) -> i32 {
+    /// What somebody heals at the fire.
+    pub fn heals(&self, person: &Person) -> i32 {
         let sweet = self.alive().any(|p| p.is(Quirk::SweetTooth) && p.id != person.id);
-        let sleep = if r == Rest::Sleep && !person.is(Quirk::LightSleeper) { SLEEP } else { 0 };
-        (FIRE - if sweet { 3 } else { 0 } + sleep).min(person.max_hp() - person.hp)
+        (FIRE - if sweet { 3 } else { 0 } - if person.is(Quirk::LightSleeper) { 4 } else { 0 }).min(person.max_hp() - person.hp)
     }
-    /// The fire, one thing for everybody, and then the wood has its night.
-    pub fn rest(&mut self, r: Rest) {
-        if !matches!(self.stage, Stage::Camp) { return }
-        let heal: Vec<i32> = self.people.iter().map(|p| self.heals(p, r)).collect();
-        for (p, n) in self.people.iter_mut().zip(heal) {
-            p.hp += n;
-            p.broken = false;
-            if r == Rest::Talk { p.fear = (p.fear - 6).max(0) }
+    /// Two skills of their own class lie before each of the three.
+    fn offer(&mut self) {
+        self.offers = vec![];
+        for p in self.people.clone().iter().filter(|p| !p.dead) {
+            let mut all: Vec<Skill> = p.class.skills().iter().copied().filter(|&s| !p.skills.contains(&Some(s))).collect();
+            self.dice.shuffle(&mut all);
+            self.offers.push((p.id, [all[0], all[1]]));
         }
-        if r == Rest::Light { self.light += OIL }
-        let room = self.room(true);
-        let dusk = night(&mut self.herd, std::mem::take(&mut self.harm), room, false, &mut self.next, &mut self.dice);
+    }
+    /// The fire, one skill for one of them, and then the wood has its night.
+    pub fn learn(&mut self, person: u32, s: Skill) -> bool {
+        if !matches!(self.stage, Stage::Camp) || !self.offers.iter().any(|o| o.0 == person && o.1.contains(&s)) { return false }
+        let heal: Vec<i32> = self.people.iter().map(|p| self.heals(p)).collect();
+        for (p, n) in self.people.iter_mut().zip(heal) {
+            (p.hp, p.broken, p.fear) = (p.hp + n, false, (p.fear - 3).max(0));
+            if p.id == person { p.skills[3] = Some(s) }
+        }
+        let dusk = night(&mut self.herd, std::mem::take(&mut self.harm), FEEDS, false, &mut self.next, &mut self.dice);
         self.lay_on(&dusk);
         self.taken.push(0);
         self.layer = CAMP + 1;
         self.stage = Stage::Night(Box::new(dusk));
+        true
     }
     /// Home, with everybody who still walks. The wood keeps the rest.
     pub fn turn_back(&mut self) {
@@ -545,16 +535,17 @@ impl Run {
             Stage::End(_) => {
                 // Whoever came home is well again and keeps what has grown.
                 self.people.retain(|p| !p.dead);
-                for p in &mut self.people { (p.hp, p.fear, p.broken, p.trips) = (p.max_hp(), 0, false, p.trips.saturating_add(1)) }
+                for p in &mut self.people { (p.wound, p.fear, p.broken, p.trips) = (false, 0, false, p.trips.saturating_add(1)); p.hp = p.max_hp() }
                 self.trip += 1;
                 self.recruit();
                 (self.kills, self.fled, self.more, self.drowsy) = (0, 0, 0, vec![]);
-                let room = self.room(false);
-                let dusk = night(&mut self.herd, std::mem::take(&mut self.harm), room, true, &mut self.next, &mut self.dice);
+                let dusk = night(&mut self.herd, std::mem::take(&mut self.harm), FEEDS, true, &mut self.next, &mut self.dice);
                 // The one you know best leads the wood now.
                 if self.beast(self.elder).is_none() {
                     let heir = self.herd.iter_mut().max_by_key(|b| (b.away, b.killed.is_some(), b.age, b.wild.is_some(), std::cmp::Reverse(b.id))).unwrap();
                     (heir.elder, self.elder) = (true, heir.id);
+                    let land = self.dice.pick(4);
+                    self.den = Board::make(self.den.shape, land, &mut self.dice);
                 }
                 self.lay();
                 self.stage = Stage::Night(Box::new(dusk));

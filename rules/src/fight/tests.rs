@@ -1,4 +1,4 @@
-//! Every skill, trick, part, quirk, nature, wild thing, gift and ground in a small fight of its own.
+//! Every skill, trick, part, quirk, nature, wild thing, gift and ground in a small fight of its own. And every ruse, played turn by turn.
 use super::*;
 
 /// A field of a few letters: A, W and H are an archer, a warden and a witch, f s m b t n young beasts of each body, # rock, ~ water, ^ thorns, * ice, o a pit.
@@ -8,8 +8,8 @@ const LETTERS: &str = "AWHfsmbtn";
 /// Rows from the top, parted by spaces, and who acts in which order this round.
 fn field(rows: &str, order: &str) -> Field {
     let mut f = Fight {
-        fire: vec![0; CELLS], board: Board { tiles: vec![Tile::Ground; CELLS], start: Hex(0, 2), shape: 0, place: 0, view: 0 }, units: vec![], round: 1, queue: vec![], dark: false, lost: false, again: false,
-        more: false, seen: 0, gentle: false, over: None, dice: Dice(7), luck: Luck::Set(0), ev: vec![], slain: vec![],
+        fire: vec![0; CELLS], board: Board { tiles: vec![Tile::Ground; CELLS], start: Hex(0, 2), shape: 0, place: 0, view: 0 }, units: vec![], round: 1, queue: vec![], stakes: 0, lost: false, again: false,
+        more: false, seen: 0, gentle: false, over: None, ruses: vec![], last: None, dice: Dice(7), luck: Luck::Set(0), ev: vec![], slain: vec![],
     };
     for (y, row) in rows.split(' ').enumerate() {
         for (x, c) in row.chars().enumerate() {
@@ -19,7 +19,7 @@ fn field(rows: &str, order: &str) -> Field {
             let u = if k < 3 {
                 let class = CLASSES[k];
                 let s = class.skills();
-                let p = Person { id: FOLK + k as u32, name: k as u8, class, look: 0, nature: Nature::Brave, good: Quirk::LuckyCoin, flaw: Quirk::SweetTooth, skills: [s[0], s[1], s[2], s[3]], parts: [None; 6], hp: 30, fear: 0, broken: false, dead: false, trips: 0, kills: 0 };
+                let p = Person { id: FOLK + k as u32, name: k as u8, class, look: 0, nature: Nature::Brave, mark: Some(Quirk::LuckyCoin), flaw: Quirk::SweetTooth, skills: [Some(s[0]), Some(s[1]), Some(s[2]), None], parts: [None; 6], hp: 30, fear: 0, broken: false, wound: false, dead: false, trips: 0, kills: 0 };
                 Figure { max: 30, lo: 4, hi: 4, ..Figure::of_person(&p, at) }
             } else {
                 Figure { max: 30, hp: 30, lo: 3, hi: 3, ..Figure::of_beast(&Beast::new(k as u32, BODIES[k - 3]), Role::Plain, at) }
@@ -27,7 +27,9 @@ fn field(rows: &str, order: &str) -> Field {
             f.units.push(u);
         }
     }
-    f.queue = order.chars().map(|c| Slot { id: id(c), second: false }).collect();
+    // Yours act before theirs. Whoever of yours comes after one of theirs acts in the next round.
+    let end = order.chars().zip(order.chars().skip(1)).position(|(a, b)| id(a) < FOLK && id(b) > FOLK - 1).map_or(order.len(), |k| k + 1);
+    f.queue = order[..end].chars().map(|c| Slot { id: id(c), second: false }).collect();
     let mut all = Field(f);
     let first = all.no(order.chars().next().unwrap());
     all.0.begin(first, false);
@@ -68,7 +70,7 @@ impl Field {
     }
     /// Uses this skill from where they stand on a hex.
     fn on(&mut self, c: char, s: Skill, h: Hex) -> Result<Vec<Event>, &'static str> {
-        self.p(c).skills[1] = s;
+        self.p(c).skills[1] = Some(s);
         self.u(c).rest[1] = 0;
         let at = self.u(c).at;
         self.0.act(Act::Do(at, Some((1, h))))
@@ -78,13 +80,19 @@ impl Field {
         self.on(c, s, h).unwrap()
     }
     fn walks(&mut self, c: char, x: i32, y: i32) -> Vec<Event> {
-        assert_eq!(self.0.next(), Next::You(id(c)));
+        assert!(self.0.pick(id(c)));
         self.0.act(Act::Do(Hex(x, y), None)).unwrap()
     }
     /// The beast whose turn it is does what it wants.
     fn step(&mut self, c: char) -> Vec<Event> {
         assert_eq!(self.0.next(), Next::Other(id(c)));
         self.0.step()
+    }
+    /// Everybody of theirs has their turn.
+    fn theirs(&mut self) -> Vec<Event> {
+        let (mut all, round) = (vec![], self.0.round);
+        while self.0.round == round && let Next::Other(_) = self.0.next() { all.extend(self.0.step()) }
+        all
     }
     fn wants(&mut self, c: char, t: char) -> &mut Self {
         self.u(c).want = Some(id(t));
@@ -112,12 +120,6 @@ mod skills {
         x.walks('A', 1, 0);
         x.step('b');
         assert_eq!(x.hp('A'), 27);
-        // Tumble: over it, 2 harder.
-        let mut x = field(".Ab.", "Ab");
-        x.does('A', Skill::Tumble, 'b');
-        assert_eq!((x.at('A'), x.hp('b')), ((3, 0), 24));
-        let mut x = field(".Ab#", "Ab");
-        assert!(x.on('A', Skill::Tumble, Hex(2, 0)).is_err());
         // Watch: shot where it comes near, and its turn is over. Only the first.
         let mut x = field("A......b .......s", "Abs");
         x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
@@ -128,26 +130,20 @@ mod skills {
         // It lost one turn, not two.
         x.walks('A', 0, 0);
         assert!(x.step('b').iter().any(|e| matches!(e, Event::Walk(..))));
-        // A leap is seen too.
+        // A swift one is shot and comes all the same.
         let mut x = field("A....f", "Af");
         x.b('f').age = 1;
-        x.wants('f', 'A').on('A', Skill::Watch, Hex(0, 0)).unwrap();
+        x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
         x.step('f');
-        assert_eq!((x.hp('f'), x.hp('A')), (27, 30));
+        assert_eq!((x.hp('f'), x.hp('A')), (27, 26));
         // Volley: it and whoever is beside it.
         let mut x = field("A..bs..n", "Absn");
         x.does('A', Skill::Volley, 'b');
         assert_eq!((x.hp('b'), x.hp('s'), x.hp('n')), (26, 26, 30));
-        // Mark: three hits, whoever's.
-        let mut x = field("A....... .Wb..H", "AHWb");
-        x.does('A', Skill::Mark, 'b');
-        x.does('H', Skill::Moonfire, 'b');
-        x.does('W', Skill::Hammer, 'b');
-        assert_eq!((x.hp('b'), x.u('b').marked), (30 - 8 - 8, 1));
-        // Fire Arrow: burns the beast and the ground, and it goes on burning for two turns.
+        // Fire Arrow: it burns once, when its turn begins.
         let mut x = field("A..b", "Ab");
         x.does('A', Skill::FireArrow, 'b');
-        assert_eq!((x.hp('b'), x.u('b').burning), (30 - 4 - BURN, true));
+        assert_eq!((x.hp('b'), x.u('b').burning), (30 - 4 - SLAM, false));
         // Rope Arrow.
         let mut x = field("A...b", "Ab");
         x.does('A', Skill::RopeArrow, 'b');
@@ -158,19 +154,10 @@ mod skills {
         let mut x = field("Wb..", "Wb");
         x.does('W', Skill::Hammer, 'b');
         assert_eq!((x.at('b'), x.hp('b')), ((2, 0), 26));
-        // Shield: blows at a neighbour hit him for half, arrows don't care.
-        let mut x = field(".WA..b", "Wb");
-        x.wants('b', 'A').on('W', Skill::Shield, Hex(1, 0)).unwrap();
-        x.step('b');
-        assert_eq!((x.hp('A'), x.hp('W')), (30, 28));
-        let mut x = field("WA..t", "Wt");
-        x.wants('t', 'A').on('W', Skill::Shield, Hex(0, 0)).unwrap();
-        x.step('t');
-        assert_eq!((x.hp('A'), x.hp('W')), (30 - 3 - VENOM, 30), "and what its spit leaves");
         // Heave: over the shoulder, and hurt.
         let mut x = field("..Wb", "Wb");
         x.does('W', Skill::Heave, 'b');
-        assert_eq!((x.at('b'), x.hp('b')), ((0, 0), 24));
+        assert_eq!((x.at('b'), x.hp('b')), ((0, 0), 30 - SLAM));
         // A friend isn't hurt.
         let mut x = field("..WA", "Wb");
         x.0.units.push(Figure { hp: 30, ..Figure::of_beast(&Beast::new(6, Body::Boar), Role::Plain, Hex(7, 4)) });
@@ -179,7 +166,7 @@ mod skills {
         // Roar beats every other wish.
         let mut x = field("........ ........ .WsA", "Ws");
         x.wants('s', 'A').on('W', Skill::Roar, Hex(1, 2)).unwrap();
-        assert_eq!(x.0.intent(id('s')).unwrap().on, id('W'));
+        assert!(matches!(&x.0.signs()[0].does, Does::Hits { on, most: 2, .. } if *on == id('W')));
         x.step('s');
         assert_eq!((x.hp('A'), x.hp('W')), (30, 28));
         // Stomp: everybody beside him, and away with them.
@@ -187,16 +174,12 @@ mod skills {
         x.on('W', Skill::Stomp, Hex(2, 0)).unwrap();
         assert_eq!((x.hp('b'), x.hp('s'), x.at('b'), x.at('s')), (26, 28, (0, 0), (4, 0)));
         // Brace: half, and firm.
-        let mut x = field("W.b", "WbW");
+        let mut x = field("W.b", "Wb");
         x.wants('b', 'W').on('W', Skill::Brace, Hex(0, 0)).unwrap();
         x.step('b');
         assert_eq!((x.hp('W'), x.at('W')), (28, (0, 0)));
         x.does('W', Skill::Hammer, 'b');
         assert_eq!(x.hp('b'), 23, "3 harder");
-        // Hammer Throw: two or three hexes.
-        let mut x = field("W.b..", "Wb");
-        x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!((x.at('b'), x.hp('b')), ((3, 0), 27));
         // Drag: foes hurt, friends not.
         let mut x = field("W..b", "Wb");
         x.does('W', Skill::Drag, 'b');
@@ -227,6 +210,7 @@ mod skills {
         assert_eq!(x.hp('H'), 27);
         let mut x = field("H..b", "HHb");
         x.does('H', Skill::Dust, 'b');
+        assert_eq!(x.0.odds(id('H'), id('b')), 100);
         assert!(x.does('H', Skill::Moonfire, 'b').contains(&Event::Wakes(id('b'))));
         // Switch.
         let mut x = field("H..b", "Hb");
@@ -237,24 +221,11 @@ mod skills {
         x.does('H', Skill::Frost, 'b');
         assert_eq!((x.hp('b'), x.at('b').0), (27, 5));
         assert_eq!(x.0.board.tile(Hex(4, 0)), Tile::Ice);
-        // Unname.
-        let mut x = field("H..b", "Hb");
-        (x.b('b').gift, x.b('b').wild) = (Some(Gift::Swift), Some(Wild::TwoHeaded));
-        x.does('H', Skill::Unname, 'b');
-        assert_eq!((x.b('b').gift, x.b('b').wild), (Some(Gift::Swift), None));
-        x.0.queue.insert(0, Slot { id: id('H'), second: false });
-        x.does('H', Skill::Unname, 'b');
-        assert_eq!(x.b('b').gift, None);
         // Hex: poison, and 2 more from every hit.
         let mut x = field("H..b.... W", "HHb");
         x.does('H', Skill::Hex, 'b');
         x.does('H', Skill::Moonfire, 'b');
         assert_eq!(x.hp('b'), 30 - 6 - VENOM - 1);
-        // Mirror: the next hit goes back, once.
-        let mut x = field("H.A.b", "Hb");
-        x.wants('b', 'A').does('H', Skill::Mirror, 'A');
-        x.step('b');
-        assert_eq!((x.hp('A'), x.hp('b')), (30, 27));
     }
 }
 
@@ -264,8 +235,7 @@ fn tricks() {
     let mut x = field(".A..#f", "fA");
     x.b('f').age = 1;
     x.wants('f', 'A');
-    let said = x.0.intent(id('f')).unwrap();
-    assert_eq!((said.deed, said.most), (Deed::Trick(Trick::Pounce), 4));
+    assert!(matches!(x.0.signs()[0].does, Does::Hits { deed: Deed::Trick(Trick::Pounce), most: 4, .. }));
     x.step('f');
     assert_eq!((x.hp('A'), x.u('f').at.dist(Hex(1, 0))), (26, 1));
     // Quake: everybody beside it, 1 less, and away with them.
@@ -294,15 +264,15 @@ fn tricks() {
     let mut x = field(".AW.n", "nAW");
     x.b('n').age = 1;
     x.wants('n', 'W').step('n');
-    assert_eq!((x.hp('A'), x.hp('W')), (30 - 3 - BURN, 27));
+    assert_eq!((x.hp('A'), x.hp('W')), (27 - SCRAPE, 27 - SCRAPE));
     // A trick rests for two turns after it, and the sign knows.
     let mut x = field(".A..m", "mA");
     x.b('m').age = 1;
     x.wants('m', 'A').step('m');
     for deed in [Deed::Bite, Deed::Bite, Deed::Trick(Trick::Dust)] {
-        x.u('A').asleep = false;
-        assert_eq!(x.0.intent(id('m')).unwrap().deed, deed);
-        x.walks('A', 1, 0);
+        assert!(matches!(x.0.signs()[0].does, Does::Hits { deed: d, .. } if d == deed));
+        // Whoever was put to sleep has no turn in between.
+        if x.0.hands().contains(&id('A')) { x.walks('A', 1, 0); }
         x.step('m');
     }
 }
@@ -321,8 +291,8 @@ fn wild_things() {
     // Glass: double, both ways.
     let mut x = bites(Glass);
     assert_eq!(x.hp('A'), 24);
-    x.does('A', Skill::Tumble, 's');
-    assert_eq!(x.hp('s'), 30 - 6, "6 halved by the shell and doubled by the glass");
+    x.does('A', Skill::Pin, 's');
+    assert_eq!(x.hp('s'), 30 - 8);
     // Moonmad: whoever is nearest, a friend too.
     let mut x = field(".A.sb", "sAb");
     x.b('s').wild = Some(Moonmad);
@@ -362,9 +332,9 @@ fn gifts() {
     assert_eq!((given(Gift::Tusks).lo, given(Gift::Tusks).hi), (plain.lo + 1, plain.hi + 1));
     assert!(given(Gift::Wings).firm() && given(Gift::Wings).flies());
     // What halves what.
-    for (g, s, much) in [(Gift::Swift, Skill::Shoot, 2), (Gift::Shell, Skill::HammerThrow, 2), (Gift::Ember, Skill::Moonfire, 2), (Gift::Venom, Skill::Shoot, 4)] {
+    for (g, s, much) in [(Gift::Swift, Skill::Shoot, 2), (Gift::Shell, Skill::Hammer, 2), (Gift::Ember, Skill::Moonfire, 2), (Gift::Venom, Skill::Shoot, 4)] {
         let c = ['A', 'W', 'H'][s.class() as usize];
-        let mut x = field(&format!("{c}.b"), &format!("{c}b"));
+        let mut x = field(&if c == 'W' { "Wb".into() } else { format!("{c}.b") }, &format!("{c}b"));
         x.b('b').gift = Some(g);
         x.does(c, s, 'b');
         assert_eq!(x.hp('b'), 30 - much, "{g:?}");
@@ -372,7 +342,7 @@ fn gifts() {
     // What a bite leaves behind.
     let bitten = |g: Gift| { let mut x = field("....As", "sAs"); x.b('s').gift = Some(g); x.step('s'); x };
     assert_eq!(bitten(Gift::Venom).u('A').poison, VENOM - 1);
-    assert_eq!(bitten(Gift::Ember).hp('A'), 27 - BURN);
+    assert_eq!(bitten(Gift::Ember).hp('A'), 27 - SCRAPE);
     assert_eq!(bitten(Gift::Tusks).at('A'), (3, 0));
     // Nobody burns or poisons those who were born with it.
     let mut x = field("A..n....", "An");
@@ -409,7 +379,7 @@ fn natures() {
     let rises = |n: Nature| (0..600).filter(|&k| { let mut x = field("A..b", "Ab"); x.p('A').nature = n; (x.0.luck, x.u('A').fear) = (Luck::Real, 9); x.0.reseed(k); let i = x.no('A'); x.0.dread(i, 1); x.u('A').risen }).count();
     assert!((160..240).contains(&rises(Nature::Loyal)) && (360..440).contains(&rises(Nature::Brave)));
     // What they do when they have broken.
-    let broken = |n: Nature| { let mut x = field("...AW..s", "AWs"); x.p('A').nature = n; (x.u('A').broken, x.0.lost, x.u('W').hp) = (true, true, 20); let ev = x.step('A'); (x, ev) };
+    let broken = |n: Nature| { let mut x = field("...AW..s", "AWs"); x.p('A').nature = n; (x.u('A').broken, x.u('W').hp) = (true, 20); let i = x.no('A'); x.0.nature(i); let ev = std::mem::take(&mut x.0.ev); (x, ev) };
     assert_eq!(broken(Nature::Coward).0.at('A').0, 0);
     let (mut x, _) = broken(Nature::Hothead);
     assert_eq!(x.hp('W'), 15);
@@ -420,30 +390,26 @@ fn natures() {
 #[test]
 fn quirks() {
     use Quirk::*;
-    let with = |q: Quirk, dark: bool| { let mut x = field("W.b", "Wb"); (x.p('W').good, x.0.dark) = (q, dark); x };
-    assert_eq!(with(LeftHanded, false).0.odds(id('W'), id('b')), CRITICAL + 10);
-    // Night Eyes.
-    let mut x = with(NightEyes, true);
-    x.does('W', Skill::HammerThrow, 'b');
-    assert_eq!(x.hp('b'), 25);
+    let with = |q: Quirk| { let mut x = field("Wb", "Wb"); x.p('W').mark = Some(q); x };
+    assert_eq!(with(BigHands).0.odds(id('W'), id('b')), CRITICAL);
     // Big Hands.
-    let mut x = with(BigHands, false);
-    x.does('W', Skill::HammerThrow, 'b');
-    assert_eq!(x.at('b'), (4, 0));
+    let mut x = with(BigHands);
+    x.does('W', Skill::Hammer, 'b');
+    assert_eq!(x.at('b'), (3, 0));
     // A grudge against whoever got away, a poacher's hand for whoever runs.
-    let mut x = with(Grudge, false);
+    let mut x = with(Grudge);
     x.b('b').away = 1;
-    x.does('W', Skill::HammerThrow, 'b');
-    assert_eq!(x.hp('b'), 24);
-    let mut x = with(Poacher, false);
+    x.does('W', Skill::Hammer, 'b');
+    assert_eq!(x.hp('b'), 22);
+    let mut x = with(Poacher);
     x.u('b').runs = Some(1);
-    x.does('W', Skill::HammerThrow, 'b');
-    assert_eq!(x.hp('b'), 24);
-    // Last of Nine, while a friend is down.
-    let mut x = field("W.b....A", "Wb");
-    (x.p('W').good, x.u('A').hp) = (LastOfNine, 0);
-    x.does('W', Skill::HammerThrow, 'b');
-    assert_eq!(x.hp('b'), 24);
+    x.does('W', Skill::Hammer, 'b');
+    assert_eq!(x.hp('b'), 22);
+    // The Other Half, while a friend is down.
+    let mut x = field("Wb.....A", "Wb");
+    (x.p('W').mark, x.u('A').hp) = (Some(OtherHalf), 0);
+    x.does('W', Skill::Hammer, 'b');
+    assert_eq!(x.hp('b'), 23);
     // Lucky Coin: the first blow on the Edge never kills.
     for k in 0..200 {
         let mut x = field("..As", "sA");
@@ -452,8 +418,8 @@ fn quirks() {
         assert!(x.step('s').contains(&Event::Coin(id('A'), true)));
     }
     // Hums: friends beside them.
-    let mut x = field("WA.....s", "WsWA");
-    (x.p('W').good, x.u('A').fear) = (Hums, 5);
+    let mut x = field("WA.....s", "Ws");
+    (x.p('W').mark, x.u('A').fear) = (Some(Hums), 5);
     x.walks('W', 0, 0);
     x.step('s');
     assert_eq!(x.u('A').fear, 4);
@@ -470,7 +436,7 @@ fn quirks() {
     // In numbers.
     let of = |q| { let mut p = *field("A.b", "A").p('A'); p.flaw = q; (p.max_hp(), Figure::of_person(&p, Hex(0, 0))) };
     let (hp, plain) = of(SweetTooth);
-    assert_eq!((of(OldWound).0, of(BellDeaf).1.speed < plain.speed, of(WeakLungs).1.steps), (hp - 4, true, plain.steps - 1));
+    assert_eq!((of(OldWound).0, of(WeakLungs).1.steps), (hp - 4, plain.steps - 1));
 }
 #[test]
 fn ground() {
@@ -480,16 +446,15 @@ fn ground() {
     assert_eq!(x.hp('b'), 26 - SLAM);
     let mut x = field("Wbs", "Wbs");
     x.does('W', Skill::Hammer, 'b');
-    assert_eq!((x.hp('b'), x.hp('s')), (26 - SLAM, 30 - SLAM));
+    assert_eq!((x.hp('b'), x.hp('s'), x.at('s')), (26 - SLAM, 30 - SLAM, (3, 0)), "and pushed on");
     // Thorns, walked into and pushed into. Nobody walks through them who can go round.
     let mut x = field("Wb^", "Wb");
     x.does('W', Skill::Hammer, 'b');
-    assert_eq!(x.hp('b'), 26 - THORN);
+    assert_eq!(x.hp('b'), 26 - SLAM);
     let mut x = field("A^......", "A");
-    x.0.queue.push(Slot { id: id('A'), second: false });
     assert_eq!(x.0.path(id('A'), Hex(2, 0)).len(), 4);
     x.walks('A', 1, 0);
-    assert_eq!(x.hp('A'), 30 - THORN);
+    assert_eq!(x.hp('A'), 30 - SCRAPE);
     // Deep water: out of the fight for a turn.
     let mut x = field("Wb~", "Wbs");
     x.0.units.push(Figure { hp: 30, ..Figure::of_beast(&Beast::new(4, Body::Shell), Role::Plain, Hex(7, 4)) });
@@ -512,12 +477,13 @@ fn ground() {
     x.does('W', Skill::Hammer, 'n');
     assert_eq!((x.at('n'), x.hp('n')), ((1, 0), 26));
     // Fire on the ground catches whoever steps in.
-    let mut x = field("A......s", "AAs");
+    let mut x = field("A......s", "As");
     x.0.light(&[Hex(1, 0)], 2);
     x.walks('A', 1, 0);
-    assert_eq!(x.hp('A'), 30 - BURN);
+    x.step('s');
+    assert_eq!(x.hp('A'), 30 - SCRAPE);
     // On the Edge about one blow in four is the last.
-    let dead = (0..800).filter(|&k| { let mut x = field("..As...W", "sAW"); x.p('A').good = Quirk::Hums; (x.u('A').hp, x.0.luck) = (0, Luck::Real); x.0.reseed(k); x.step('s'); !x.u('A').up }).count();
+    let dead = (0..800).filter(|&k| { let mut x = field("..As...W", "sAW"); x.p('A').mark = None; (x.u('A').hp, x.0.luck) = (0, Luck::Real); x.0.reseed(k); x.step('s'); !x.u('A').up }).count();
     assert!((160..250).contains(&dead), "{dead} of 800");
     // Two in three run at half their HP, the others change. Old ones never run.
     let half = |age: i32| { let mut n = (0, 0); for k in 0..600 { let mut x = field("A..b", "Ab"); (x.u('b').hp, x.b('b').age, x.0.luck) = (16, age, Luck::Real); x.0.reseed(k); x.does('A', Skill::Shoot, 'b'); n.0 += x.u('b').runs.is_some() as i32; n.1 += x.b('b').wild.is_some() as i32 } n };
@@ -533,17 +499,17 @@ mod parts {
     #[test]
     fn fox() {
         // Ears: the first hit only.
-        let mut x = field("W.b", "WWb");
+        let mut x = field("Wb", "WWb");
         x.wear('W', Fox, Head);
         assert_eq!(x.0.odds(id('W'), id('b')), 100);
-        x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.hp('b'), 30 - 6);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!(x.hp('b'), 30 - 8);
         assert_eq!(x.0.odds(id('W'), id('b')), CRITICAL);
         // Eyes: below half.
-        let mut x = field("W.b", "Wb");
+        let mut x = field("Wb", "Wb");
         x.wear('W', Fox, Eyes).u('W').hp = 14;
-        x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.hp('b'), 30 - 6);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!(x.hp('b'), 30 - 7);
         // Mane.
         let mut x = field("Wb.....s", "Wbs");
         x.wear('W', Fox, Back);
@@ -564,7 +530,7 @@ mod parts {
         x.does('W', Skill::Hammer, 'b');
         assert!(x.0.again && x.u('W').rest == [0; 4]);
         // Tail: after two hexes.
-        let burns = |row: &str| { let mut x = field(row, "Wb"); x.wear('W', Fox, Tail).u('W').steps = 3; x.0.act(Act::Do(Hex(3, 0), Some((0, Hex(4, 0))))).unwrap(); x.u('b').burning };
+        let burns = |row: &str| { let mut x = field(row, "Wb"); x.wear('W', Fox, Tail).u('W').steps = 3; x.0.act(Act::Do(Hex(3, 0), Some((0, Hex(4, 0))))).unwrap(); x.hp('b') < 30 - 6 };
         assert_eq!((burns(".W..b"), burns("..W.b")), (true, false));
     }
     #[test]
@@ -616,8 +582,8 @@ mod parts {
         x.step('b');
         assert_eq!((x.hp('A'), x.hp('W')), (27, 28));
         // Eyes.
-        let mut x = field("W.b", "Wb");
-        x.wear('W', Moth, Eyes).wear('W', Fox, Head).does('W', Skill::HammerThrow, 'b');
+        let mut x = field("Wb", "Wb");
+        x.wear('W', Moth, Eyes).wear('W', Fox, Head).does('W', Skill::Hammer, 'b');
         assert!(x.0.next() == Next::You(id('W')) || x.u('b').asleep);
         // Wings: over a wall of rock.
         let mut p = *field("A.b", "A").p('A');
@@ -626,9 +592,9 @@ mod parts {
         let f = Figure::of_person(&p, Hex(0, 0));
         assert!(f.steps == steps + 1 && f.flies());
         // Hand: half of the next bite.
-        let mut x = field(".W.b", "WbW");
-        x.wear('W', Moth, Arm).wants('b', 'W').does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.0.intent(id('b')).unwrap().most, 2);
+        let mut x = field(".Wb", "Wb");
+        x.wear('W', Moth, Arm).wants('b', 'W').does('W', Skill::Hammer, 'b');
+        assert!(matches!(x.0.signs()[0].does, Does::Hits { most: 2, .. }));
         x.step('b');
         assert_eq!((x.hp('W'), x.u('b').weak), (28, false));
         // Feet: away from whoever hit.
@@ -636,10 +602,10 @@ mod parts {
         x.wear('A', Moth, Leg).step('s');
         assert!(x.u('A').at.dist(Hex(3, 0)) == 2 && x.hp('A') == 27);
         // Tail.
-        let mut x = field("W.b", "Wb");
+        let mut x = field("Wb", "Wb");
         x.wear('W', Moth, Tail).u('b').pinned = true;
-        x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.hp('b'), 30 - 9);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!(x.hp('b'), 30 - 12);
     }
     #[test]
     fn boar() {
@@ -648,10 +614,10 @@ mod parts {
         x.wear('A', Boar, Head).does('A', Skill::Shoot, 'b');
         assert_eq!(x.at('b'), (4, 0));
         // Eyes: whoever hurt last.
-        let mut x = field(".Ws.b", "sWb");
+        let mut x = field(".sWb", "s");
         x.wear('W', Boar, Eyes).step('s');
-        x.does('W', Skill::HammerThrow, 'b');
-        assert_eq!(x.hp('b'), 27);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!(x.hp('b'), 26);
         let mut x = field(".Wfs", "fWs");
         x.wear('W', Boar, Eyes).step('f');
         x.does('W', Skill::Hammer, 'f');
@@ -663,16 +629,16 @@ mod parts {
         // Fist, for a push and for a pull.
         let mut x = field(".Wb", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Hammer, 'b');
-        assert_eq!(x.hp('b'), 30 - 4 - 5);
+        assert_eq!(x.hp('b'), 30 - 4 - SLAM);
         let mut x = field("W..b", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Drag, 'b');
-        assert_eq!(x.hp('b'), 30 - 3 - 5);
+        assert_eq!(x.hp('b'), 30 - 3 - SLAM);
         // Hooves: after two hexes in a line.
         let mut x = field("W..b....", "Wb");
         x.wear('W', Boar, Leg).u('W').steps = 3;
         x.0.act(Act::Do(Hex(2, 0), Some((0, Hex(3, 0))))).unwrap();
         assert_eq!((x.at('b'), x.hp('b')), ((6, 0), 24));
-        // Tail: first next round, and 4 harder.
+        // Tail: 4 harder next round.
         let mut x = field("Wb.....s", "Wbs");
         x.wear('W', Boar, Tail).does('W', Skill::Hammer, 'b');
         while x.0.round == 1 { x.0.step(); }
@@ -723,12 +689,12 @@ mod parts {
         assert_eq!(x.hp('b'), 30 - 6);
         let b = x.no('b');
         x.0.kindle(b);
-        assert_eq!(x.u('b').embers, 3);
+        assert_eq!(x.u('b').embers, 2);
         // Scales.
         let mut x = field("A..b", "A");
         x.wear('A', Newt, Back).u('A').hp = 20;
         let i = x.no('A');
-        x.0.hurt(i, BURN, Some(Way::Fire), None, false, false);
+        x.0.hurt(i, SCRAPE, Some(Way::Fire), None, false, false);
         assert_eq!(x.hp('A'), 20);
         // Hand: a burning one bursts, whoever killed it.
         let mut x = field("A..bs..H", "AAsH");
@@ -740,11 +706,199 @@ mod parts {
         let mut x = field("A...... .s.....b", "AAsb");
         x.wear('A', Newt, Leg).u('A').steps = 3;
         x.walks('A', 3, 0);
-        assert!(x.u('s').burning && x.hp('s') == 27 && !x.u('b').burning);
+        assert!(x.u('s').burning && !x.u('b').burning);
         // Tail: once.
         let mut x = field(".As....W", "sAsA");
         x.wear('A', Newt, Tail).u('A').hp = 0;
         for _ in 0..40 { if !x.u('A').up || x.p('A').parts[Tail as usize].is_none() { break } x.0.luck = Luck::Real; let (a, s) = (x.no('A'), x.no('s')); x.0.strike(s, a, 3, 3, Way::Blow); }
         assert!(x.u('A').up && x.p('A').parts[Tail as usize].is_none());
+    }
+}
+
+/// Every ruse as it is played: round by round, all by orders you can give and signs you can see.
+mod ruses {
+    use super::*;
+    impl Field {
+        /// Whether this has happened, and who did it.
+        fn named(&self, r: Ruse) -> Option<char> {
+            self.0.ruses.iter().find(|x| x.0 == r).map(|x| LETTERS.chars().find(|&c| id(c) == x.1).unwrap())
+        }
+        /// What the sign over a beast says: its deed, and who is hit.
+        fn sign(&self, c: char) -> (Deed, String) {
+            let s = self.0.signs().into_iter().find(|s| s.id == id(c)).unwrap();
+            let Does::Hits { hits, deed, .. } = s.does else { panic!("{c}: {:?}", s.does) };
+            (deed, hits.iter().map(|&h| LETTERS.chars().find(|&c| id(c) == h).unwrap()).collect())
+        }
+        fn grown(&mut self, c: char) -> &mut Self {
+            self.b(c).age = 1;
+            self
+        }
+    }
+    #[test]
+    fn landslide() {
+        // The one that wants you comes and stands between you and the pit. Then one blow, whatever HP it has.
+        let mut x = field("W.o..b #.......", "Wb");
+        for _ in 0..2 { x.walks('W', 0, 0); x.step('b'); }
+        assert_eq!(x.at('b'), (1, 0));
+        x.does('W', Skill::Hammer, 'b');
+        assert!(!x.u('b').up);
+        assert_eq!((x.named(Ruse::Landslide), x.0.over), (Some('W'), Some(true)));
+        // Winged: not that way. But whoever is pinned can't fly.
+        let mut x = field("Wbo....A", "AWb");
+        x.b('b').gift = Some(Gift::Wings);
+        let mut y = Field(x.0.clone());
+        x.0.pick(id('W'));
+        x.does('W', Skill::Hammer, 'b');
+        assert!(x.u('b').up && x.named(Ruse::Landslide).is_none());
+        y.p('A').skills[1] = Some(Skill::Pin);
+        y.u('b').pinned = true;
+        y.0.pick(id('W'));
+        y.does('W', Skill::Hammer, 'b');
+        assert!(!y.u('b').up);
+    }
+    #[test]
+    fn goad() {
+        // A Charge hits the first body on its line. You stand so that it is one of its own.
+        let mut x = field(".A...s.b", "Asb");
+        x.grown('b').wants('b', 'A');
+        assert_eq!(x.sign('b').1.chars().next(), Some('s'));
+        let ev = x.walks('A', 0, 0);
+        assert!(!ev.is_empty());
+        x.theirs();
+        // Three and two harder, critical.
+        assert_eq!((x.named(Ruse::Goad), x.hp('s')), (Some('A'), 30 - 10));
+        // Tusked: half.
+        let mut x = field(".A...s.b", "Asb");
+        x.grown('b').b('s').gift = Some(Gift::Tusks);
+        x.walks('A', 0, 0);
+        x.theirs();
+        assert_eq!(x.hp('s'), 25);
+    }
+    #[test]
+    fn avalanche() {
+        // Bram braces beside the big one, the others come for him, and it quakes under all of them.
+        let mut x = field(".Ws..... ....f...", "Wfs");
+        x.grown('s').on('W', Skill::Brace, Hex(1, 0)).unwrap();
+        x.theirs();
+        assert_eq!(x.named(Ruse::Avalanche), Some('W'));
+        // One less than it bites, critical for the Fox, half and half for him.
+        assert_eq!((x.hp('f'), x.hp('W')), (30 - 4, 30 - 2 - 1));
+    }
+    #[test]
+    fn backfire() {
+        // Two stand together, so it wants one of them, and one of its own is between.
+        let mut x = field("A.Ws.n ########", "AWn");
+        x.grown('n');
+        x.walks('A', 1, 0);
+        assert_eq!(x.sign('n').0, Deed::Trick(Trick::Blaze));
+        assert!(x.sign('n').1.starts_with('s'));
+        x.walks('W', 2, 0);
+        x.theirs();
+        assert!(x.named(Ruse::Backfire).is_some() && x.u('s').burning);
+        assert_eq!(x.hp('s'), 30 - 6);
+    }
+    #[test]
+    fn lullaby() {
+        // Whoever the Moth wants stands among its friends: its dust puts them to sleep, and every hit on them is critical.
+        let mut x = field("A.Wsm", "AWms");
+        x.grown('m').u('W').fear = 5;
+        x.walks('A', 0, 0);
+        x.walks('W', 2, 0);
+        assert_eq!(x.sign('m'), (Deed::Trick(Trick::Dust), "Ws".into()));
+        x.theirs();
+        assert!(x.u('s').asleep && x.named(Ruse::Lullaby).is_none());
+        // Bram sleeps too, and Wren has her turn.
+        assert_eq!(x.0.hands(), [id('A')]);
+        x.does('A', Skill::Shoot, 's');
+        assert_eq!((x.named(Ruse::Lullaby), x.hp('s')), (Some('A'), 30 - 8));
+    }
+    #[test]
+    fn domino() {
+        // Three in a row: one blow, eight for each, and each goes on by one.
+        let mut x = field("Wbsf....", "Wb");
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!((x.hp('b'), x.hp('s'), x.hp('f')), (30 - 4 - SLAM, 30 - SLAM, 30 - SLAM));
+        assert_eq!((x.named(Ruse::Domino), x.at('f')), (Some('W'), (4, 0)));
+        // Two, and the pit behind them.
+        let mut x = field("Wbso....", "Wb");
+        x.does('W', Skill::Hammer, 'b');
+        assert!(!x.u('s').up && x.named(Ruse::Domino) == Some('W'));
+    }
+    #[test]
+    fn pyre() {
+        // Hazel burns the ground behind it, Bram hammers it in: the hit, and eight when its turn begins.
+        let mut x = field("Wb...H", "HWb");
+        x.on('H', Skill::Blaze, Hex(4, 0)).unwrap();
+        assert!(!x.u('b').burning);
+        x.does('W', Skill::Hammer, 'b');
+        assert!(x.u('b').burning && x.named(Ruse::Pyre) == Some('W'));
+        x.step('b');
+        assert_eq!(x.hp('b'), 30 - 4 - SLAM);
+    }
+    #[test]
+    fn undertow() {
+        // Into the pond: its turn is lost, and whoever hits it meanwhile hits twice as hard.
+        let mut x = field("Wb~..A ....H", "WAHb");
+        x.does('W', Skill::Hammer, 'b');
+        x.does('A', Skill::Shoot, 'b');
+        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8, None));
+        assert_eq!(x.0.signs()[0].does, Does::Skips);
+        x.does('H', Skill::Moonfire, 'b');
+        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8 - 8, Some('H')));
+    }
+    #[test]
+    fn sleepwalk() {
+        // Dust on the one that never came near the pit, and a friend carries it there.
+        let mut x = field("H.Wbo", "HWb");
+        x.does('H', Skill::Dust, 'b');
+        x.does('W', Skill::Hammer, 'b');
+        assert!(!x.u('b').up && x.named(Ruse::Sleepwalk) == Some('W'));
+        // An Elder is never moved.
+        let mut x = field("H.Wbo", "HWb");
+        x.u('b').role = Role::Boss;
+        x.does('H', Skill::Dust, 'b');
+        assert_eq!(x.0.odds(id('W'), id('b')), 100);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!((x.at('b'), x.hp('b')), ((3, 0), 22));
+        // A winged one wakes at the blow and flies. Whoever changes places with it doesn't wake it.
+        let mut x = field("H.Wbo", "HWb");
+        x.b('b').gift = Some(Gift::Wings);
+        x.does('H', Skill::Dust, 'b');
+        x.does('W', Skill::Hammer, 'b');
+        assert!(x.u('b').up && x.named(Ruse::Sleepwalk).is_none());
+    }
+    #[test]
+    fn sitting_duck() {
+        // Pinned: the two others hit it as hard as they can, and it can't come.
+        let mut x = field("A..b...W H", "AHWb");
+        x.does('A', Skill::Pin, 'b');
+        let hp = x.hp('b');
+        x.does('H', Skill::Moonfire, 'b');
+        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 8, None));
+        x.u('W').at = Hex(4, 0);
+        x.does('W', Skill::Hammer, 'b');
+        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 8 - 8, Some('W')));
+    }
+    #[test]
+    fn feint() {
+        // The only way to Wren leads through thorns, and it wants her all the same.
+        let mut x = field("A^.b #......", "Ab");
+        x.walks('A', 0, 0);
+        x.theirs();
+        assert_eq!((x.named(Ruse::Feint), x.at('b')), (Some('A'), (1, 0)));
+        // It bites, and its tusks push her against the edge.
+        assert_eq!((x.hp('b'), x.hp('A')), (30 - SLAM, 30 - 3 - SCRAPE));
+    }
+    #[test]
+    fn ambush() {
+        // Wren looks at the gap. The Boar never arrives.
+        let mut x = field("AW...b", "WAb");
+        x.grown('b').wants('b', 'W').walks('W', 1, 0);
+        assert_eq!(x.sign('b').0, Deed::Trick(Trick::Charge));
+        x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
+        assert!(matches!(x.0.signs()[0].does, Does::Comes));
+        x.theirs();
+        assert_eq!((x.named(Ruse::Ambush), x.hp('W')), (Some('A'), 30));
+        assert!(x.hp('b') < 30);
     }
 }

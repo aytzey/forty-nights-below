@@ -180,13 +180,16 @@ impl Board {
         let start = Hex(1, 1 + rng.pick(3) as i32);
         let top = rng.pick(2) == 0;
         // Every land has one kind of ground of its own, so the same shape is another valley in each.
-        let own = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit][place % 4];
+        const OWN: [Tile; 4] = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit];
+        let own = OWN[place % 4];
+        // And a bit of another's: a third of it.
+        let other = OWN[(place + 1 + rng.pick(3)) % 4];
         let half = ['1', '2'][rng.pick(2)];
         for (y, row) in SHAPE[shape as usize].iter().enumerate() {
             for (x, c) in row.chars().enumerate() {
                 tiles[Hex(x as i32, if top { y as i32 } else { ROWS - 1 - y as i32 }).idx()] = match c {
                     '#' => Tile::Rock,
-                    'o' => own,
+                    'o' => if rng.pick(3) == 0 { other } else { own },
                     '?' if rng.pick(2) == 0 => own,
                     c if c == half => own,
                     _ => Tile::Ground,

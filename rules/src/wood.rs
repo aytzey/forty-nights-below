@@ -22,12 +22,12 @@ pub struct Dusk {
 /// No body is more than this part of the wood.
 const SHARE: usize = 3;
 
-/// The wood of the first winter: two of each body, one of them grown, a third of them wild.
+/// The wood of the first winter: three of each body, half of them grown, a third of them wild.
 pub fn wood(next: &mut u32, rng: &mut Dice) -> Vec<Beast> {
     let mut all = vec![];
-    for k in 0..12 {
+    for k in 0..FEEDS {
         *next += 1;
-        let mut b = Beast { age: (k >= 6) as i32, ..Beast::new(*next, BODIES[k % 6]) };
+        let mut b = Beast { age: (k >= FEEDS / 2) as i32, ..Beast::new(*next, BODIES[k % 6]) };
         if rng.pick(3) == 0 { b.wild = Some(anything(rng)) }
         all.push(b);
     }
@@ -38,7 +38,7 @@ fn anything(rng: &mut Dice) -> Wild {
 }
 /// One night. `room` is how many the wood feeds next, `home` a whole night that makes everybody older.
 /// `harm` is what your people did to all of them since the last one, by way.
-pub fn night(herd: &mut Vec<Beast>, harm: [i32; 5], room: usize, home: bool, next: &mut u32, rng: &mut Dice) -> Dusk {
+pub fn night(herd: &mut Vec<Beast>, harm: [i32; 6], room: usize, home: bool, next: &mut u32, rng: &mut Dice) -> Dusk {
     let mut dusk = Dusk { lesson: WAYS.iter().copied().filter(|&w| harm[w as usize] > 0).max_by_key(|&w| (harm[w as usize], std::cmp::Reverse(w))), ..Default::default() };
     for b in herd.iter_mut() {
         let was = *b;
@@ -49,9 +49,10 @@ pub fn night(herd: &mut Vec<Beast>, harm: [i32; 5], room: usize, home: bool, nex
             // It has learnt what hurt it most. Whoever was born with the answer learns nothing new.
             if let Some(g) = b.sore().map(Way::answer).filter(|&g| g != b.body.gift()) { b.gift = Some(g) }
         }
-        if b.today == Today::Passed && b.gift.is_none() && b.body != Body::Boar { b.gift = Some(Gift::Tusks) }
+        // The Elder learns without having been there.
+        if b.elder && let Some(g) = dusk.lesson.map(Way::answer).filter(|&g| g != b.body.gift()) { b.gift = Some(g) }
         if seen { dusk.grown.push((was, *b)) }
-        (b.today, b.hurt) = (Today::Unmet, [0; 5]);
+        (b.today, b.hurt) = (Today::Unmet, [0; 6]);
     }
     dusk.grown.sort_by_key(|g| (g.0.today != Today::Away, std::cmp::Reverse(g.0.away), std::cmp::Reverse(g.0.age)));
     let away = |id: u32| dusk.grown.iter().any(|g| g.0.id == id && g.0.today == Today::Away);

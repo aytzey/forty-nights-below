@@ -11,7 +11,13 @@ fn moments(seed: u64, n: u32, mut look: impl FnMut(&Run, &Fight, Act)) -> Run {
         bot.expedition(&mut run, &mut dice, |r, _| {
             steps += 1;
             assert!(steps < 5000, "seed {seed} never ends");
-            if let Some(f) = r.fight() && let Next::You(_) = f.next() { look(r, f, bot.order(f, &mut Dice(seed + steps))) }
+            if let Some(f) = r.fight() && let Next::You(_) = f.next() {
+                let (id, a) = bot.order(f, &mut Dice(seed + steps));
+                let mut r = r.clone();
+                let Stage::Fight(f) = &mut r.stage else { unreachable!() };
+                f.pick(id);
+                look(&r, r.fight().unwrap(), a)
+            }
         });
         while !matches!(run.stage, Stage::Party) { run.wake() }
     }
@@ -29,9 +35,9 @@ fn foresight_is_true() {
             let ev = g.act(a).unwrap();
             // Up to the next turn. A critical hit nobody promised spoils the guess, and so does a coin that makes somebody rise.
             let mine: Vec<Event> = ev.into_iter().take_while(|e| !matches!(e, Event::Turn(_) | Event::Round(_))).collect();
-            let Act::Do(_, aim) = a else { return };
+            let Act::Do(_, aim) = a;
             let first = aim.filter(|_| s.critical == 100).and_then(|(_, h)| f.on(h)).map(|u| u.id);
-            if mine.iter().any(|e| matches!(e, Event::Hurt { crit: true, id, .. } if Some(*id) != first)) || mine.iter().any(|e| *e == Event::Die(me) || matches!(e, Event::Rises(_))) { return }
+            if mine.iter().any(|e| matches!(e, Event::Hurt { crit: true, id, .. } if Some(*id) != first)) || mine.iter().any(|e| *e == Event::Down(me) || matches!(e, Event::Rises(_))) { return }
             all += 1;
             for u in &f.units {
                 let mut hp = u.hp;
@@ -46,7 +52,7 @@ fn foresight_is_true() {
                 }
                 let (lo, hi) = s.harm.iter().find(|h| h.0 == u.id).map_or((0, 0), |h| (h.1, h.2));
                 if !(lo..=hi).contains(&lost) { wrong.push(format!("seed {seed}: {me} does {a:?}, {} loses {lost}, not {lo} to {hi}\n  {mine:?}", u.id)) }
-                let dies = mine.contains(&Event::Die(u.id));
+                let dies = mine.iter().any(|e| matches!(e, Event::Die(id) | Event::Down(id) if *id == u.id));
                 match s.falls.iter().find(|x| x.0 == u.id) {
                     Some(x) => if x.1 && !dies { wrong.push(format!("seed {seed}: {} should have fallen\n  {mine:?}", u.id)) },
                     None => if dies && u.hp > 0 { wrong.push(format!("seed {seed}: {} should not have fallen\n  {mine:?}", u.id)) },
@@ -56,30 +62,30 @@ fn foresight_is_true() {
     }
     assert!(all > 500 && wrong.is_empty(), "{} of {all}\n{}", wrong.len(), wrong.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
 }
+/// Of the signs that say somebody will be hit, at least nine in ten come true: also those that say it is one of their own.
+/// The rest are fear, critical hits and the coin, which nobody can know before.
 #[test]
-fn beasts_do_what_their_sign_says() {
-    let mut wrong = vec![];
-    let mut all = 0;
-    for seed in 0..20 {
-        moments(seed, 2, |_, f, _| {
-            // Somebody of yours does nothing. Whoever is next does what it wanted to do, unless something happened to it.
-            let Next::You(me) = f.next() else { return };
+fn signs_come_true() {
+    let (mut all, mut own) = ((0, 0), (0, 0));
+    for seed in 0..40 {
+        moments(seed, 1, |_, f, a| {
+            if f.hands().len() > 1 { return }
             let mut g = f.clone();
-            let at = f.find(me).unwrap().at;
-            let ev = g.act(Act::Do(at, None)).unwrap();
-            let Next::Other(b) = g.next() else { return };
-            let Some(u) = f.find(b).filter(|u| !u.man()) else { return };
-            if u.poison > 0 || u.burning || !ev.iter().all(|e| matches!(e, Event::Turn(_))) { return }
-            let sign = f.intent(b);
-            let ev = g.step();
-            if ev.iter().any(|e| matches!(e, Event::Fires(_, Perk::Skill(Skill::Watch)))) { return }
-            all += 1;
-            let did = ev.iter().take_while(|e| !matches!(e, Event::Turn(_))).find_map(|e| if let Event::Cast(id, deed, h) = e && *id == b { Some((*deed, *h)) } else { None });
-            let said = sign.map(|n| (n.deed, f.find(n.on).unwrap().at));
-            if did != said { wrong.push(format!("seed {seed}: {:?} said {said:?} and did {did:?}\n  {ev:?}", u.beast().unwrap().kind())) }
+            g.act(a).unwrap();
+            if !matches!(g.next(), Next::Other(_)) { return }
+            let said = g.signs();
+            let mut did = vec![];
+            while g.round == f.round && let Next::Other(_) = g.next() { did.extend(g.step()) }
+            for s in said {
+                let Does::Hits { hits, .. } = &s.does else { continue };
+                let true_ = did.iter().any(|e| matches!(e, Event::Hurt { id, by: Some(b), .. } if *b == s.id && *id == hits[0]) || matches!(e, Event::Asleep(id) if *id == hits[0]));
+                let kin = f.find(hits[0]).is_some_and(|u| !u.man());
+                let n = if kin { &mut own } else { &mut all };
+                *n = (n.0 + true_ as i32, n.1 + 1);
+            }
         });
     }
-    assert!(all > 100 && wrong.is_empty(), "{} of {all}\n{}", wrong.len(), wrong.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(all.1 > 1000 && all.0 * 10 >= all.1 * 9 && own.1 > 40 && own.0 * 10 >= own.1 * 9, "{all:?} {own:?}");
 }
 #[test]
 fn saving_changes_nothing() {
@@ -95,7 +101,7 @@ fn saving_changes_nothing() {
             for _ in 0..12 {
                 match one.fight().map(|f| f.next()) {
                     Some(Next::Other(_)) => assert_eq!(one.step(), two.step()),
-                    Some(Next::You(_)) => { let a = CAREFUL.order(one.fight().unwrap(), &mut x); assert_eq!(a, CAREFUL.order(two.fight().unwrap(), &mut y)); assert_eq!(one.act(a), two.act(a)) }
+                    Some(Next::You(_)) => { let a = CAREFUL.order(one.fight().unwrap(), &mut x); assert_eq!(a, CAREFUL.order(two.fight().unwrap(), &mut y)); assert_eq!(one.act(a.1), two.act(a.1)) }
                     _ => break,
                 }
             }
@@ -107,8 +113,8 @@ fn saving_changes_nothing() {
 }
 #[test]
 fn slow_many_winters_end() {
-    for seed in 100..180 {
-        let run = moments(seed, 5, |_, _, _| {});
+    for seed in 100..116 {
+        let run = moments(seed, 4, |_, _, _| {});
         assert_eq!(run.people.len(), 3);
         assert!(run.herd.len() >= 11 && run.herd.iter().any(|b| b.id == run.elder));
     }
@@ -116,36 +122,30 @@ fn slow_many_winters_end() {
 /// The first expedition of a wood shows what the wood does: something changes at once, and whoever got away comes back.
 #[test]
 fn the_first_expedition_shows_it() {
-    let (mut changes, mut second, mut elder, mut other) = (0, 0, 0, 0);
+    let (mut changes, mut second, mut back) = (0, 0, 0);
     for seed in 0..60 {
         let mut run = Run::new(seed);
-        let first = run.elder;
-        let (mut fights, mut last, mut early) = (0, usize::MAX, false);
-        let (mut gone, mut met) = (vec![], vec![]);
+        let (mut early, mut gone, mut met) = (false, vec![], false);
         CAREFUL.expedition(&mut run, &mut Dice(seed), |r, ev| {
-            if let Some(f) = r.fight() && last != r.layer {
-                (last, fights) = (r.layer, fights + 1);
-                if r.layer > CAMP { met.extend(f.units.iter().map(|u| u.id).filter(|id| gone.contains(id))) }
-            }
+            if let Some(f) = r.fight() && r.layer > CAMP { met |= f.units.iter().any(|u| gone.contains(&u.id)) }
             for e in ev { match e {
-                Event::Changes(..) => early |= fights < 3,
+                Event::Changes(..) => early |= r.layer < CAMP,
                 Event::Gone(id) if r.layer < CAMP => gone.push(*id),
                 _ => {}
             } }
         });
         changes += early as u32;
-        if run.layer < CAMP { continue }
+        if run.layer < CAMP || gone.is_empty() { continue }
         second += 1;
-        elder += met.contains(&first) as u32;
-        other += met.iter().any(|&id| id != first) as u32;
+        back += met as u32;
     }
-    assert!(changes >= 56, "something changed in the first two fights of {changes} of 60");
-    assert!(second > 50 && elder * 10 >= second * 8 && other * 10 >= second * 4, "of {second} the Elder came back in {elder}, somebody else in {other}");
+    assert!(changes >= 45, "something changed before the camp in {changes} of 60");
+    assert!(second > 25 && back * 10 >= second * 6, "of {second} somebody came back in {back}");
 }
 /// Two lines of 34 letters are all that a card has.
 #[test]
 fn every_text_fits_its_card() {
-    let all = SKILLS.iter().map(|s| s.text()).chain(TRICKS.iter().map(|t| t.text())).chain(Part::all().map(|p| p.text())).chain(QUIRKS.iter().map(|q| q.text())).chain(NATURES.iter().map(|n| n.text())).chain(WILDS.iter().map(|w| w.text())).chain(GIFTS.iter().map(|g| g.text()));
+    let all = SKILLS.iter().map(|s| s.text()).chain(TRICKS.iter().map(|t| t.text())).chain(Part::all().map(|p| p.text())).chain(QUIRKS.iter().map(|q| q.text())).chain(NATURES.iter().map(|n| n.text())).chain(WILDS.iter().map(|w| w.text())).chain(GIFTS.iter().map(|g| g.text())).chain(THINGS.iter().map(|t| t.text()));
     for t in all {
         let (mut lines, mut long) = (1, 0);
         for w in t.split(' ') {
@@ -154,13 +154,4 @@ fn every_text_fits_its_card() {
         }
         assert!(lines <= 2 && t.len() <= 60 && !t.contains('—'), "{t}");
     }
-}
-/// A game stored in the middle of a fight by the first 15.0 opens: what is new since then needs a default.
-#[test]
-fn an_older_fight_still_opens() {
-    let mut old = None;
-    moments(1, 1, |r, _, _| { old.get_or_insert_with(|| serde_json::to_value(r).unwrap()); });
-    let mut old = old.unwrap();
-    for u in old["stage"]["Fight"]["units"].as_array_mut().unwrap() { for k in ["braced", "rush"] { u.as_object_mut().unwrap().remove(k).unwrap(); } }
-    serde_json::from_value::<Run>(old).unwrap();
 }

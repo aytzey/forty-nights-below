@@ -1,14 +1,18 @@
-//! Hands that play by themselves, so that thousands of expeditions can be counted. They see what a player sees: signs, odds and damage, never the dice.
+//! Hands that play by themselves, so that thousands of expeditions can be counted. They see what a player sees: what an order does, and the signs as they would be after it. Never the dice.
 use crate::*;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bot {
-    /// So many turns in a hundred are not the best it sees.
+    /// So many orders in a hundred are not the best it sees.
     pub slips: i32,
     pub picks: Picks,
     pub style: Style,
-    /// Thinks of what the next friend could make of it.
-    pub ahead: bool,
+    /// Thinks the orders of all three through before it gives the first. Otherwise it takes the best click there is now.
+    pub plans: bool,
+    /// Knows this one and does it whenever it is no worse than its best click.
+    pub hunts: Option<Ruse>,
+    /// So many ways to stand at the start it looks at. None: it takes the places as they are dealt.
+    pub places: usize,
 }
 /// What it fights with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,8 +20,6 @@ pub enum Style {
     Mixed,
     /// Only the first skill of everybody.
     First,
-    /// Only from two hexes away and more, whoever can.
-    Far,
 }
 /// How it chooses among parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,54 +29,38 @@ pub enum Picks {
     /// Takes nothing at all.
     None,
 }
-pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good, style: Style::Mixed, ahead: false };
-pub const CLUMSY: Bot = Bot { slips: 40, ..CAREFUL };
+pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good, style: Style::Mixed, plans: false, hunts: None, places: 6 };
+pub const CLUMSY: Bot = Bot { slips: 40, places: 0, ..CAREFUL };
+pub const PLANNER: Bot = Bot { plans: true, ..CAREFUL };
 
-/// How good a field looks for the people on it.
-fn worth(f: &Fight, signs: bool) -> f32 {
+/// How good a field looks for the people on it, as it is.
+fn worth(f: &Fight) -> f32 {
     let mut sum = 0.;
-    let mut coming = [0f32; 8];
-    let acts = |id: u32| f.queue.iter().any(|s| s.id == id);
-    if signs {
-        for b in f.units.iter().filter(|u| u.up && !u.man()) {
-            if let Some(n) = f.intent(b.id) && let Some(m) = f.units.iter().position(|u| u.id == n.on).filter(|&m| m < 8) {
-                // Whoever has acted already comes again only next round.
-                let much = if n.most == 0 { 3. } else { n.most as f32 * 0.8 } * if acts(b.id) { 1. } else { 0.6 };
-                let shield = f.units[m].guard.filter(|_| b.way == Way::Blow).and_then(|g| f.units.iter().position(|u| u.id == g && u.hp > 0 && u.at.dist(f.units[m].at) == 1)).filter(|&g| g < 8 && g != m);
-                match shield { Some(g) => coming[g] += much * 0.5, None => coming[m] += much }
-            }
-        }
-    }
     let ours = |b: Body, p: Place| f.units.iter().any(|u| u.up && u.has(b, p)) as i32 as f32;
-    let (triples, burns, jumps, bleeds) = (ours(Body::Moth, Place::Tail), ours(Body::Newt, Place::Eyes), ours(Body::Newt, Place::Arm), ours(Body::Toad, Place::Eyes));
-    for (m, u) in f.units.iter().enumerate() {
+    let (burns, jumps, bleeds) = (ours(Body::Newt, Place::Eyes), ours(Body::Newt, Place::Arm), ours(Body::Toad, Place::Eyes));
+    let on = |x: bool| x as i32 as f32;
+    for u in &f.units {
         if u.man() {
             if !u.up { sum -= 45.; continue }
             let hp = u.hp as f32;
             sum += 12. + 14. * (hp / u.max as f32).max(0.).sqrt() + 0.25 * hp - if hp <= 0. { 10. } else { 0. };
             sum -= u.fear as f32 * 0.5 + if u.broken { 6. } else { 0. };
-            let mut c = if m < 8 { coming[m] } else { 0. } + BURN as f32 * u.burning as i32 as f32 + u.poison as f32 * 1.5;
-            if u.brace || f.behind_plate(u.at).is_some() { c *= 0.7 }
-            if u.mirror { c = c * 0.5 - 3. }
-            sum += 1.5 * u.brace as i32 as f32;
-            sum -= c * if hp <= 0. { 2.2 } else if c >= hp { 1.3 } else { 0.55 };
-            // What only the signs can show has to be thought of at all.
-            if !signs { sum += 2. * (u.watch || u.guard.is_some()) as i32 as f32 }
-            sum += 0.8 * u.watch as i32 as f32 - 3. * (u.asleep || u.wet) as i32 as f32;
+            sum -= (SCRAPE as f32 * on(u.burning) + u.poison as f32 * 1.5) * if hp <= 3. { 1.5 } else { 0.55 };
+            sum += 1.5 * on(u.brace) - 5. * on(u.asleep || u.wet);
             sum -= 0.12 * u.rest.iter().sum::<i32>() as f32;
             // Nobody hides in a corner.
             let near = f.units.iter().filter(|o| o.up && !o.man()).map(|o| o.at.dist(u.at)).min().unwrap_or(0);
             sum -= 0.15 * (near - u.reach).max(0) as f32;
         } else if u.up {
-            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - BURN as f32 * 1.6 * u.burning as i32 as f32).max(0.2);
+            let hp = (u.hp as f32 - u.poison as f32 * 1.4 - SLAM as f32 * on(u.burning)).max(0.2);
             let bite = (u.lo + u.hi) as f32 * 0.5 * if u.wild(Wild::TwoHeaded) { 1.8 } else { 1. } * if u.role == Role::Boss { 1.7 } else { 1. };
-            let k = if u.runs.is_some() { 0.45 } else { 1. };
+            // Two in three of those that are torn will run.
+            let k = if u.runs.is_some() { 0.45 } else if u.torn() { 0.75 } else { 1. };
             sum -= k * (6. + bite * 1.5 + hp * 0.8);
-            sum += (u.asleep || u.wet) as i32 as f32 * bite * 1.1 + u.pinned as i32 as f32 * if u.reach > 1 { 0.3 } else { bite * 0.4 };
-            // What friends will make of it.
-            let on = |x: bool| x as i32 as f32;
-            let more = u.marked as f32 * 3.5 + u.hexed as f32 * 2. + on(u.asleep || u.pinned) * triples * 7. + on(u.burning) * (burns * 4. + jumps * 3.) + on(u.poison > 0) * bleeds * 4.;
+            let more = u.hexed as f32 * 2. + on(u.burning) * (burns * 4. + jumps * 3.) + on(u.poison > 0) * bleeds * 4.;
             sum += (more * 0.6).min(hp * 0.7) * k + on(u.weak) * bite * 0.35;
+            // Critical, whoever hits it next.
+            sum += (on(u.held()) * 5.).min(hp * 0.8) * k + on(u.asleep || u.wet) * bite;
         } else if u.away && u.role == Role::Plain {
             sum -= 6.;
         }
@@ -82,6 +68,28 @@ fn worth(f: &Fight, signs: bool) -> f32 {
     if f.over == Some(true) { sum += 10. }
     if f.more { sum += 5. }
     sum
+}
+/// The same when they have had their turn, as their signs say. And that field.
+fn look(f: &Fight) -> (f32, Fight) {
+    let (_, g) = f.forecast();
+    // On the Edge a hit is the last one time in four.
+    let coins = g.told().iter().filter(|e| matches!(e, Event::Coin(..))).count() as f32;
+    // Whoever of yours still has a turn can make use of what is held now.
+    let left = f.hands().len() as f32;
+    let use_of: f32 = f.units.iter().filter(|u| u.up && !u.man() && u.held()).map(|u| (u.hp as f32 * 0.8).min(5. * left.min(if u.asleep { 1. } else { 2. }))).sum();
+    (worth(&g) - 11. * coins + if left > 0. { use_of } else { 0. }, g)
+}
+/// What an order is about, wherever it is given from.
+fn idea(a: Act) -> (usize, Hex) {
+    let Act::Do(_, s) = a;
+    s.unwrap_or((9, Hex(0, 0)))
+}
+/// A round that has been thought through up to here.
+struct Line {
+    first: (u32, Act),
+    f: Fight,
+    v: f32,
+    done: bool,
 }
 impl Bot {
     /// Everything this one could do now, few hexes for each target: the safest.
@@ -94,46 +102,108 @@ impl Bot {
         if f.again { return all }
         let bites = |h: Hex| f.units.iter().filter(|o| o.up && !o.man() && !o.asleep && !o.wet && o.runs.is_none() && o.at.dist(h) <= if o.pinned { 0 } else { o.steps } + o.reach).count();
         spots.sort_by_cached_key(|&h| (map[h.idx()].unwrap().0, bites(h), map[h.idx()].unwrap().1, h));
-        let skills = u.person().unwrap().skills;
-        for (slot, s) in skills.into_iter().enumerate() {
-            let far = |s: Skill| s.reach().1 >= 3 && s.reach().1 > 0;
-            if match self.style { Style::Mixed => false, Style::First => slot > 0, Style::Far => if skills.iter().any(|&s| far(s)) { !far(s) } else { slot > 0 } } { continue }
+        for (slot, s) in u.person().unwrap().skills.into_iter().enumerate() {
+            let Some(s) = s else { continue };
+            if self.style == Style::First && slot > 0 { continue }
             if s.aim() == Aim::Me { all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, h)).map(|&h| Act::Do(h, Some((slot, h))))); continue }
             for at in Hex::all().filter(|&h| s.aim() == Aim::Line || f.on(h).is_some()) {
-                all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, at)).take(if s.reach().1 <= 1 { 6 } else { 5 }).map(|&h| Act::Do(h, Some((slot, at)))));
+                all.extend(spots.iter().filter(|&&h| f.can(i, slot, h, at)).take(6).map(|&h| Act::Do(h, Some((slot, at)))));
             }
         }
         all
     }
-    /// The best things to do now, the best first, and how good each looks.
-    pub fn plans(&self, f: &Fight) -> Vec<(f32, Act)> {
-        let Next::You(id) = f.next() else { return vec![] };
-        let sort = |all: &mut Vec<(f32, Act)>| all.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut all: Vec<(f32, Act)> = self.acts(f, id).into_iter().filter_map(|a| Some((worth(&f.after(a, 1)?, false), a))).collect();
-        sort(&mut all);
-        all.truncate(14);
-        for t in &mut all { t.0 = (0..2).filter_map(|k| f.after(t.1, k * 3)).map(|g| worth(&g, true)).sum::<f32>() * 0.5 }
-        sort(&mut all);
-        if self.ahead && let Some(next) = f.queue[1..].iter().find(|s| f.find(s.id).is_some_and(|u| u.man() && u.up && !u.asleep && !u.wet && !u.broken)).map(|s| s.id) {
-            all.truncate(6);
-            for t in &mut all {
-                let Some(mut g) = f.after(t.1, 1) else { continue };
-                g.queue.retain(|s| s.id != next);
-                g.queue.insert(0, Slot { id: next, second: false });
-                if g.over.is_some() || g.next() != Next::You(next) { t.0 += worth(&g, true); continue }
-                let mut then: Vec<(f32, Act)> = self.acts(&g, next).into_iter().filter_map(|a| Some((worth(&g.after(a, 1)?, false), a))).collect();
-                sort(&mut then);
-                t.0 += then.iter().take(4).filter_map(|x| g.after(x.1, 1)).map(|h| worth(&h, true)).fold(f32::MIN, f32::max);
-            }
-            sort(&mut all);
+    /// The orders of whoever can act that look best at first sight, `wide` of each, two hexes for each idea at most and the walks apart. And the field after each.
+    fn ideas(&self, f: &Fight, wide: usize) -> Vec<(u32, Act, Fight)> {
+        let mut out = vec![];
+        for id in f.hands() {
+            let mut g = f.clone();
+            g.pick(id);
+            let had = f.ruses.len();
+            let mut all: Vec<(f32, Act, Fight)> = self.acts(&g, id).into_iter().filter_map(|a| {
+                let h = g.after(a, 2)?;
+                let new = self.hunts.is_some_and(|r| h.ruses[had..].iter().any(|x| x.0 == r));
+                Some((worth(&h) + if new { 30. } else { 0. }, a, h))
+            }).collect();
+            all.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let mut seen: Vec<(usize, Hex)> = vec![];
+            let (mut n, mut walks) = (0, 0);
+            all.retain(|(_, a, _)| {
+                let i = idea(*a);
+                if i.0 == 9 { walks += 1; return walks <= wide }
+                if n >= wide || seen.iter().filter(|x| **x == i).count() >= 3 { return false }
+                seen.push(i);
+                n += 1;
+                true
+            });
+            out.extend(all.into_iter().map(|(_, a, h)| (id, a, h)));
         }
+        out
+    }
+    /// The best things to do now, whoever does them, the best first, and how good each looks.
+    pub fn clicks(&self, f: &Fight) -> Vec<(f32, u32, Act)> {
+        let mut all: Vec<(f32, u32, Act)> = self.ideas(f, 14).into_iter().map(|(id, a, g)| (look(&g).0, id, a)).collect();
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
         all
     }
-    /// What it does with this turn.
-    pub fn order(&self, f: &Fight, dice: &mut Dice) -> Act {
-        let all = self.plans(f);
+    /// The best round there is for all who can still act: how good it looks, and the first order of it.
+    fn round(&self, f: &Fight) -> Option<(f32, u32, Act)> {
+        let had = f.ruses.len();
+        let mut open: Vec<Line> = vec![];
+        let mut done: Vec<Line> = vec![];
+        let hands = f.hands().len();
+        let judge = |h: Fight, first: (u32, Act)| {
+            let (v, g) = look(&h);
+            let new = self.hunts.is_some_and(|r| g.ruses[had..].iter().any(|x| x.0 == r));
+            Line { first, done: h.hands().is_empty(), f: h, v: v + if new { 30. } else { 0. } }
+        };
+        for depth in 0..hands.max(1) {
+            let mut next: Vec<Line> = vec![];
+            if depth == 0 {
+                next.extend(self.ideas(f, 14).into_iter().map(|(id, a, h)| judge(h, (id, a))));
+            } else {
+                for l in &open { next.extend(self.ideas(&l.f, 6).into_iter().map(|(_, _, h)| judge(h, l.first))) }
+            }
+            next.sort_by(|a, b| b.v.total_cmp(&a.v));
+            // The best few after every first order, so that a plan which begins with a poor one lives.
+            let mut firsts: Vec<(u32, Act)> = vec![];
+            open = vec![];
+            for l in next {
+                if l.done { done.push(l); continue }
+                if open.len() >= 24 || firsts.iter().filter(|x| **x == l.first).count() >= 4 { continue }
+                firsts.push(l.first);
+                open.push(l);
+            }
+        }
+        done.extend(open);
+        done.into_iter().max_by(|a, b| a.v.total_cmp(&b.v)).map(|l| (l.v, l.first.0, l.first.1))
+    }
+    /// What it does now, and who does it.
+    pub fn order(&self, f: &Fight, dice: &mut Dice) -> (u32, Act) {
+        let stay = || { let id = f.hands()[0]; (id, Act::Do(f.find(id).unwrap().at, None)) };
+        if self.plans { return self.round(f).map_or_else(stay, |x| (x.1, x.2)) }
+        let all = self.clicks(f);
+        if self.hunts.is_some() && let Some((v, id, a)) = self.round(f) && v > 30. + all.first().map_or(f32::MIN, |x| x.0) { return (id, a) }
         let k = if (dice.pick(100) as i32) < self.slips { 1 + dice.pick(6) } else { 0 };
-        all.get(k.min(all.len().saturating_sub(1))).map_or(Act::Wait, |t| t.1)
+        all.get(k.min(all.len().saturating_sub(1))).map_or_else(stay, |t| (t.1, t.2))
+    }
+    /// Where the three stand at the start: the best of some ways, each judged by a careful first round.
+    pub fn settle(&self, f: &mut Fight, dice: &mut Dice) {
+        let men: Vec<u32> = f.units.iter().filter(|u| u.man()).map(|u| u.id).collect();
+        let spots: Vec<Hex> = Hex::all().filter(|h| h.0 <= 2 && f.board.tile(*h) == Tile::Ground).collect();
+        let judge = |f: &Fight| {
+            let mut f = f.clone();
+            f.quiet();
+            while let Some((_, id, a)) = CAREFUL.clicks(&f).first().copied().filter(|_| !f.hands().is_empty()) { f.pick(id); f = f.after(a, 2).unwrap() }
+            look(&f).0
+        };
+        let mut best: Option<(f32, Fight)> = None;
+        for k in 0..self.places {
+            let mut g = f.clone();
+            if k > 0 { let mut at = spots.clone(); dice.shuffle(&mut at); for (&id, h) in men.iter().zip(at) { g.place(id, h); } }
+            let v = judge(&g);
+            if best.as_ref().is_none_or(|b| v > b.0) { best = Some((v, g)) }
+        }
+        if let Some((_, g)) = best { *f = g }
     }
     /// How much a part is worth on somebody among these people: what all their parts are worth with it, less what they are worth now.
     pub fn likes(people: &[Person], p: &Person, part: Part) -> f32 {
@@ -164,11 +234,13 @@ impl Bot {
                     let ev = run.enter(k);
                     see(run, &ev);
                 }
-                Stage::Fight(f) => {
+                Stage::Fight(_) => {
+                    let Stage::Fight(f) = &mut run.stage else { unreachable!() };
                     let ev = match f.next() {
                         Next::Over(_) => { run.leave(); vec![] }
-                        Next::Other(_) => run.step(),
-                        Next::You(_) => { let a = self.order(f, dice); run.act(a).expect("a bot only gives orders that can be given") }
+                        Next::Other(_) => f.step(),
+                        Next::Place => { self.settle(f, dice); f.open() }
+                        Next::You(_) => { let (id, a) = self.order(f, dice); f.pick(id); f.act(a).expect("a bot only gives orders that can be given") }
                     };
                     see(run, &ev);
                 }
@@ -187,11 +259,7 @@ impl Bot {
                     let who = run.alive().map(|p| p.id).filter(|&id| run.deal(id).is_some()).nth(0);
                     match who { Some(id) => { run.touch(id); } None => run.pass() }
                 }
-                Stage::Camp => {
-                    let lost: i32 = run.alive().map(|p| p.max_hp() - p.hp).sum();
-                    let fear = run.alive().map(|p| p.fear).max().unwrap_or(0);
-                    run.rest(if lost > 24 { Rest::Sleep } else if fear > 6 { Rest::Talk } else { Rest::Light });
-                }
+                Stage::Camp => { let (id, two) = run.offers[dice.pick(run.offers.len())]; run.learn(id, two[dice.pick(2)]); }
                 Stage::Night(_) => run.wake(),
                 Stage::End(f) => return *f == Fate::Won,
             }
