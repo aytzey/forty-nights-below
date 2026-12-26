@@ -1,88 +1,158 @@
-# Forty Nights Below 15 · design
+# Forty Nights Below 16 · design
 
 The code in `rules/src` is the truth, and its tests keep it. Names, texts and numbers of everything are in `rules/src/kind.rs`, one line each. This page says what they are for.
 
 ## What it is
 
-You send three people down into a wood, room by room, with a lantern that burns down. You never kill everything, and that is the point: **whatever gets away comes back with an answer to what you did to it.** The one question of the game: whom do I let go, and what will it have learned?
+You send three people down into a wood, room by room. You never kill everything, and that is the point: **whatever gets away comes back with an answer to what you did to it.** The question of the game: which trick do I play tonight, and what will the wood have learnt from it tomorrow?
 
-Version 14 got 5 out of 10 from its player: no random mutations, still no fun, nothing of Darkest Dungeon. So 15 is about three things.
+Version 15 got 6 out of 10 in nine minutes: "it is like a demo", "I can't cheese, I can't make a strategy in fights", nothing to come home to. So 16 is about two things.
 
-1. **Three people, not one hero.** They have a nature, something they are good at and a flaw. They are afraid, they break or rise, and they die for good.
-2. **Anything can grow, on anybody.** On beasts by chance in the middle of a fight, on their young by blood, on your people by needle and thread.
-3. **One turn sets up the next.** Skills and parts wait for what others do: fire, poison, sleep, a push, a kill. Whoever finds two that fit has built something.
+1. **A fight one can plan.** Yours act first and in any order, every beast tells the truth about what it will do, and a beast's trick hits its own kind three times as hard. Twelve tricks come out of that, and the game never says so beforehand.
+2. **A home.** Not in it yet: the village, wounds that last, graves with a line on them, forty nights. It is being built on this fight.
+
+What stays from 15: three people with a nature and a flaw who are afraid and can die, parts that grow on beasts and are sewn on people, a wood that has young.
 
 ## An expedition
 
 | room | what is there |
 | --- | --- |
-| 1 | the Elder with some of its own. It only looks at you: it can't fall, and at half its HP it leaves |
-| 2 and 3 | two doors each, and you see what is behind both |
-| camp | one thing for everybody: sleep, talk or feed the lantern. Then the wood has its night |
-| 4 and 5 | two doors each. Whoever got away stands in front, a night wiser |
-| 6 | the same Elder, changed. It acts twice and nothing moves it |
+| 1 | four beasts. On the first expedition always a grown Boar, a grown Shellback, a young Fox and a young Newt, on ground with thorns only, and one of yours can always be moved so that the Boar runs into a friend |
+| 2 | two doors: four beasts, or something strange or a chest |
+| camp | all heal 11 and lose 3 fear. **One of the three learns one of two skills.** Then the wood has its night |
+| 3 | two doors, five beasts each. Whoever got away stands in front, a night wiser |
+| the den | the Elder and three more. Whoever got away tonight is among them. The board stays the same as long as this Elder lives |
 
-- **The lantern** burns one flame a room and starts with too few. In the dark you can't see whom the beasts go for, and everybody is more afraid, but there is more to take.
-- **The other door.** Whoever stood behind it was left in peace, and grows a night older for it.
-- **Something strange**, or a chest, stands behind some doors. What touching it does is certain, depends on who touches it, and is written on them before.
-- **You may turn round** at every door. Whoever walks out keeps what they wear.
-- **After it** the wood has a whole night. Next time the three are whoever came home, with their parts, and somebody new for every grave. New people wear a part for every expedition before them, so losing somebody hurts and never ends the game. If the Elder fell, the beast you know best leads the wood, and packs are larger.
+- **Down is not dead.** After a fight that was won everybody gets up, with a quarter of their HP and a wound (4 HP less until the expedition is over). In a lost one whoever fell last stays behind, and the other two come home.
+- **A mark, one for life,** comes from what happened to somebody (the first six `Quirk`s). The seven others are flaws they are born with.
+- **After a fight** you take one part, one more if nothing got away.
+- **Something strange** does what is written on whoever would touch it, and nothing else.
+- **You may turn round** at every door.
+- **After it** the wood has a whole night. If the Elder fell, the beast you know best leads the wood, in a den of its own. Beasts have more HP every time: `EXTRA` in `trip.rs`, the one screw for how hard the game is.
 
 ## A fight
 
-Everybody has their own turn, in the order of speed. A turn is one click: whom to strike, and if you care, where to stand first. The page shows what the click would do before you do it: the odds, the damage, where somebody pushed will end up.
+A round is yours, then theirs.
 
-- **Beasts say what they want.** The sign over a beast shows whom it goes for and how hard. Every body wants something else: the weakest, the nearest, the most afraid, whoever stands in line, alone, or with friends. So where you stand decides who is bitten.
-- **Friends beside the target** make critical hits more likely.
-- **The ground** does half of the work: rock and bodies hurt whoever is pushed into them, thorns too, water costs a turn, ice slides on, a pit takes whoever falls.
-- **Half its HP**: a beast runs, two times in three, or it changes, once in three. Whoever runs is gone in a round or two if nobody stops it. Old ones never run.
-- **The Edge.** Somebody at 0 HP still stands and still fights. From there on every hit is a coin, and one in four is the end.
-- **Fear** comes from critical hits, from the dark, from friends who fall. At 10 they break, and their nature takes the turn, or they rise.
+1. **Placing.** Before the first round you put your three on any free hex of the first three columns. Signs and threads are there already.
+2. **Yours, in any order.** Click one of yours, then a beast, or the ground first to choose where to stand. One order each: a walk, a skill, or both. Before you click the page shows what comes of it: damage, who falls, where somebody pushed ends up, and every sign that changes.
+3. **Theirs, one after the other,** in the order of the numbers over their heads. The Elder acts twice.
+
+### Signs
+
+`Fight::signs()` plays the whole round of the beasts on a copy, each roll in the middle. So a sign knows what the beasts before it will have done. It says what it does, the most it can do, whom it hits **first** (that is where the thread ends) and whom it throws into a pit. 94 of 100 come true, 93 of 100 among those that hit their own kind; the rest is luck with the dice. A test watches this. A sign must never lie on purpose: nothing about a beast's wish is hidden.
+
+Each body wants somebody else: the Fox the weakest, the Shellback the nearest, the Moth the most afraid, the Boar whoever stands in a straight line, the Toad whoever stands alone, the Newt whoever stands with friends.
+
+Only grown beasts have their trick: Pounce, Quake, Dust, Charge, Tongue, Blaze. **It hits the first body in its way, its own kind critically.** That one rule is most of the game.
+
+### Damage
+
+- A plain order does 3 to 6. A **critical** one three times as much to a beast (twice to a person): one hit in ten by chance, every hit of Watch, and **every hit on a beast that is held**.
+- **Held** is asleep, pinned or in the water. Whoever is held can't fly either.
+- **A push goes on through the body it meets,** by one hex. Whatever stops a beast hurts it: 12.
+- An answer of the wood halves damage of its kind, critical or not. It never forbids it.
+- **Half its HP**: a beast runs, two times in three, or it changes. Whoever runs is gone in a round or two if nobody stops it. Old ones never run.
+- **The Edge.** Somebody at 0 HP still stands and still fights. From there on one hit in four brings them down.
+- **Fear** comes from critical hits and from friends who fall. At 10 they break, and their nature takes the turn, or they rise.
 - **Long fights end by themselves**: from round 12 on whatever can run runs.
+
+### Ground
+
+Two kinds on every board: that of the land, and a second one drawn from the other three. People lose 3 where a beast loses 12.
+
+| | a beast | one of yours |
+| --- | --- | --- |
+| rock, or a body in the way | 12 when pushed against it | 3 |
+| thorns | 12 for each hex it walks or is pushed through. It goes round if it can | 3 |
+| deep water | 12 when pushed in, and held for two turns. It puts out a fire | 3, and one turn |
+| pit | gone, whatever its HP. Not the Elder: nothing moves it | climbs out, on the Edge |
+| fire | burns: 12, once, when its turn begins | 3 |
+| ice | slides on | slides on |
+
+### Skills
+
+Eighteen, six for each class. Everybody has the first of theirs and two more, and a fourth from the camp or a grave: never more than four buttons.
+
+| Archer | Warden | Witch |
+| --- | --- | --- |
+| **Shoot**, Pin, Watch, Volley, Fire Arrow, Rope Arrow | **Hammer**, Heave, Roar, Stomp, Brace, Drag | **Moonfire**, Blaze, Dust, Switch, Frost, Hex |
+
+### The twelve tricks
+
+In code `Ruse`, because `Trick` is what beasts do. Each counts in one place in `fight.rs` or `mind.rs`, where its event is written. **The game gives no hint.** When one has happened, its name, its picture (`icons/<name>`) and the face of whoever did it stand on the page. An accident counts.
+
+| | what happens | the wood answers |
+| --- | --- | --- |
+| Landslide | an order of yours ends in a pit for a beast | Wings |
+| Goad | a Boar charges a beast | Tusks |
+| Avalanche | a Shellback's quake hits a beast | Tusks |
+| Backfire | a Newt's blaze hits a beast | Tusks, Ember |
+| Lullaby | a Moth's dust puts a beast to sleep | by what you hit it with |
+| Domino | one push hurts three, or two and the last one falls | Wings |
+| Pyre | a beast is moved onto a burning hex | Ember |
+| Undertow | you hit a beast in the water | Wings |
+| Sleepwalk | a sleeping beast is moved into a pit or the water | Wings |
+| Sitting Duck | the second hit on a pinned one leaves it with half its HP or less | by what you hit it with |
+| Feint | a beast walks through thorns to one of yours | Wings |
+| Ambush | Watch ends the turn of a beast that had a trick in mind | Swift |
+
+What each is worth, and how often it can be done: `meter -- possible`, `lost`, `best`. Five of the twelve win ten points or more of the fights that plain play loses (Landslide, Avalanche, Undertow, Backfire, Sleepwalk), three nine to ten. Ambush hardly ever happens by itself.
+
+### What went out with 15
+
+- Speed, the bar with everybody's turn, waiting, beasts that act between yours.
+- Critical hits from friends beside the target. Hidden wishes. Places dealt by the game.
+- Tumble, Mark, Shield, Hammer Throw, Unname and Mirror: they belonged to no trick. Good quirks at birth, Left-handed, Night Eyes, Bell-deaf, Last of Nine.
+- The lantern, oil, dark rooms: in the dark one can't see the signs, and the signs are the game. The three buttons of the camp. Black Water.
+- The first room with an Elder that can't fall. Two of the six rooms. Three dead at once.
 
 ## What grows
 
 | | on whom | from where |
 | --- | --- | --- |
-| 6 gifts | beasts | every body is born with one. A second is learned from what hurt it: arrows make it swift, blows give it a shell, pushes wings, fire embers, poison venom |
+| 6 gifts | beasts | every body is born with one. A second is learned from what hurt it: arrows make it swift, blows give it a shell, pushes and ground wings, fire embers, poison venom, its own kind tusks |
 | 8 wild things | beasts | by chance: at half its HP in a fight, at birth, or from a parent. Two heads, two hearts, glass, a giant |
 | 36 parts | people | six bodies, six places. What lies on the ground after a fight. Sewn on for good |
-| 24 skills | people | eight for each class. Everybody has the first of theirs and three by chance |
-| 7 natures, 16 quirks | people | born with them. A nature also decides what they do when they break |
+| 18 skills | people | three from the start, one from the camp or a grave |
+| 7 natures, 7 flaws | people | born with them. A nature also decides what they do when they break |
+| 6 marks | people | from what happened to them, one for life |
 
-**The night** (`wood.rs`): whoever lives and has met you is a night older. Whoever got away learns the answer to what hurt it most. Mothers are those who got away first, then the oldest, and they look for a father who has the answer the wood needs. Young ones have their gift and perhaps their wild thing from a parent, and the page of the night shows from which. No body is ever more than a third of the wood.
+**The night** (`wood.rs`): whoever lives and has met you is a night older. Whoever got away learns the answer to what hurt it most. **The Elder learns without having been there:** it takes the answer to what hurt the wood most since the last night. So what you show in the first two rooms is what the den can do. Mothers are those who got away first, then the oldest, and they look for a father who has the answer the wood needs. Young ones have their gift and perhaps their wild thing from a parent, and the page of the night shows from which. No body is ever more than a third of the wood.
 
 **Parts that go together** (`Tie`): every part makes something, waits for something, or both. `goes` finds the pairs, and the page where you sew shows them, before you do.
 
 ## Is it fun, and is the idea true?
 
-`meter` plays with bots (`rules/src/bot.rs`): `careful` looks at everything, `ahead` also thinks of the next turn, `clumsy` errs like a person, `first` takes the first thing there is, `far` keeps away, `random` sews at random, `none` sews nothing.
+`meter` plays with bots (`rules/src/bot.rs`): `careful` looks at every order, `planner` thinks the orders of all three through before the first, `clumsy` errs like a person, `first` takes the first thing there is, `random` sews at random, `none` sews nothing.
 
-600 runs, 26 December 2026. The numbers move with the rules, so measure again before you trust them.
+First expeditions, 27 December 2026, on seeds nobody had tuned on. The numbers move with the rules, so measure again before you trust them.
 
 | question | measured |
 | --- | --- |
-| the Elder falls: careful, clumsy, first | 69, 49, 32% |
-| the same careful hand, but parts at random, or none at all | 53, 29% |
-| changes in the middle of a fight, an expedition | 2 to 3 |
-| beasts that get away, an expedition | 2 |
-| people on the Edge, and dead | 4.2, and 1.3 |
+| the Elder falls: planner, careful, clumsy | 77, 57 to 59, 36 to 38% |
+| what thinking ahead is worth | 17.8 ±1.8 points. In version 15 it was 0 to 1.4, with a bot that thought less far |
+| orders until a beast falls: planner, careful, clumsy | 3.1, 3.6, 4.2 |
+| rounds a fight, orders an expedition | 4 to 5, about 42 |
+| a hand that knows none of the twelve tricks, and all of them | 35, 59% |
+| lost before the den, and in it (careful) | 0 to 2, 42% |
 
-So parts are worth 40 points, and choosing them well 15. What no bot can say is whether he starts a second one by himself. That is the only test that counts.
+What no bot can say: whether he sees that the Boar's thread ends on the Fox, and whether he starts a second one by himself.
 
 ## Tried and dropped
 
 - **One hunter, forty nights, twenty hunts** (14): right numbers, no people. Nobody to be afraid for.
 - **Children that can't be hurt by what killed their mother** (14): true to the idea, and a lock that needs a key. Now an answer halves, and it belongs to whoever got away.
 - **Everything visible, nothing by chance** (14): a puzzle with one best answer three turns in four. Now there are odds, and you see them first.
-- **A village to come home to**: left out of this slice. One expedition has to be good first.
+- **An Elder that only looks at you in the first room** (15): a fight one can't win teaches nothing.
+- **A bar with everybody's turn** (15): with your turns torn apart no order prepared the next one.
 - **Items, levels, money**: what grows on somebody is all three.
 
 ## How to measure
 
 In `rules/`, `cargo run --release --example`:
 
-- `meter -- 1200 1 bots trips lineups folk parts worth` how expeditions end, and what every part is worth.
+- `meter -- 1200 1 band signs possible lost best folk trios worth trips` how expeditions end, whether signs come true, and what every trick, mark and part is worth.
 - `watch -- 7` one expedition as text, turn by turn.
 - `saves -- <folder> <seed> <expeditions>` a save of every page, for pictures.
 
