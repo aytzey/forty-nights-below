@@ -125,36 +125,46 @@ Every dead one leaves a part of what it had learned. Three parts make a piece fo
 
 | question | wanted | measured | Lal, Boran, Saye |
 | --- | --- | --- | --- |
-%ROWS%
+| human wins (768) | 45 to 60%, each 40 to 62 | 54% | 59, 53, 51 |
+| think wins | 80 to 93% | 96% | 97, 94, 96 |
+| human, children learn nothing | 25 points easier | 96% | 97, 94, 96 |
+| rash wins (768) | | 78% | 81, 72, 82 |
+| **habit wins** (768) | 20 points less than rash | 54% | 54, 46, 62 |
+| a habit that turns to the next way after every Elder | better than staying | 63% | 60, 64, 66 |
+| never notices what a child has learned | under a third | 0% | |
+| human falls: hunts 2 to 4, ordinary, Elders, Hart | 5 to 12 ordinary, 10 to 18, 12 to 22, 25 to 35 | 1, 5, 12, 16, 13, 30% | |
+| HP lost to the dark | at most a third | 25% | |
+| the archer who avoids the fast and shoots the slow | meets 60% fast, wins 40 to 55% | 70% fast; wins 37% as she is, 68% when she dresses for them | |
+| never leaves its hex, never attacks, never looks at the red | no way to win | 0% each | |
+| turns 4 to 6 with a second plan as good as the best (4 HP) | more | 26%, was 19% | |
+| a winter that starts with one more boon, relic, skill or tool | 4 points more | relics +5 to +11, boons +2 to +15, skills +1 to +14, tools +3 to +7. Dust, Goad, Daze and the Snare are the weak ones | |
 
 By hand, from saves: the first hunt with every hero, a second hunt, a hunt of the third week, two first Elders, and the Hart with Saye to the end.
 
 - **The first hunt** is a trick you can see. Boran ends it in two turns, the others in three, and nobody by hitting what stands beside them.
 - **The second hunt** already asked for something else: fire was closed on three of four, the goal needed the Shellback's own blow, and changing places with a moth killed it and put the stone in the way.
 - **An Elder** trampled two of its own and Lal's newt before her knife and a line of fire brought it down in the sixth turn. In between it reared, and rocks cut the valley in two. Saye's fell in the second: she stepped aside, and it charged into the wall behind her.
-- **The Hart** came with a wood that could only be Saye's: wings, shells and embers, nothing that burns and nobody who would hurt a friend. One hit too many before it reared cost 7 HP. She won on her last life with 6 HP left, by throwing it. That was a close thing you could count out.
+- **The Hart** came with a wood that could only be Saye's: wings, shells and embers, nothing that burns and nobody who would hurt a friend. One hit too many before it reared cost 7 HP. She won on her last life with 6 HP left, by trading places with it. It was close, and she could count it out beforehand.
 
 **What is still weak.**
 
 - Three turns in four have one best plan. The good ones are a puzzle more than a choice.
 - Saye's trade costs 1 AP and never rests, so her best turn is sometimes the same trade three times over.
 - One hero's Elder can be much easier than another's: what an old boar can't take, an old moth can.
-- Whoever falls in an ordinary hunt falls more often in the next one, too. Most of that is the weak build that made her fall, not the rule.
-- Against the Hart a third to a half of the HP you lose go to the dark. In the other hunts it is a fifth.
+- Whoever falls in an ordinary hunt falls more often in the next one, too. Healing her fully and keeping the pack young that night hardly changed it.
+- Against the Hart the dark takes a third or more of what you lose. Over the whole winter it is a quarter.
 
 ## Tried and dropped
 
 - **Half damage instead of none** for a child: too little to change what you do.
-- **Weak spots in two short circles**: harder to keep in mind. One wheel is one thing to learn.
 - **A flat Elder**: leaving everything alive won up to 75% of the winters. Now its HP grow with the oldest beast.
 - **More HP for Elders** as the way to make them harder: it feeds the dark, not the fight. Bites and numbers do the work.
-- **More XP for old beasts**: whoever was ahead ran away with it. At one each, a careful winter fell from 98 to 94%.
-- **Grown strangers from the start**: only a better harvest.
+- **More XP for old beasts**: whoever was ahead ran away with it, and a careful winter was all but safe (98%).
 - **Whoever never got to you learns venom**, and **the rarer parent gives the body**: rules nobody could see. The archer's fast pack got clearer without them.
 - **A leap without a knife** for Lal: with one way to hurt she had nothing to change to and won 21%.
-- **Rest for Saye's trade**: her second way was closed every other turn, and habit was as good as sense.
+- **Rest for Saye's trade**: her second way was closed every other turn, and habit was nearly as good as sense.
 - **Moths that keep as far away as they can**: for Boran that was a walk, not a fight. Two hexes are enough.
-- **Elders you can stun**: with the right card Boran threw the Hart over his shoulder for four turns and it never moved.
+- **Elders you can stun**: with the right card Boran could throw the Hart over his shoulder turn after turn, and it never got to strike.
 - **Cards that only add a little** (free steps, 1 more damage, fire that comes a turn late): nobody would have noticed them. Now each one changes what you try.
 - Before 14: balance, finish or spare, tales, names for deeds, houses, salt, smoke, the Stag Tooth, the way home at any time. All gone.
 
