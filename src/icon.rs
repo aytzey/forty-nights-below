@@ -12,12 +12,16 @@ pub fn quirk(q: Quirk) -> String {
 }
 pub fn wild(w: Wild) -> String { file(&format!("wild-{}", w.name())) }
 pub fn gift(g: Gift) -> String { file(["swift", "shell", "wings", "tusks", "venom", "ember"][g as usize]) }
+/// The twelve tricks he can find, in the order of `Ruse`.
+pub fn ruse(r: Ruse) -> String {
+    file(["boon-landslide", "boon-goad", "avalanche", "blaze", "boon-nightmare", "boon-domino", "boon-pyre", "undertow", "boon-sleepwalk", "pin", "boon-feint", "watch"][r as usize])
+}
 /// Conditions: asleep, pinned, poisoned, burning, hexed, frozen.
 pub fn is(name: &str) -> String { format!("icons/is-{name}") }
 
 #[test]
 fn every_icon_is_painted() {
-    let all = SKILLS.iter().map(|&s| skill(s)).chain(TRICKS.iter().map(|&t| trick(t))).chain(NATURES.iter().map(|&n| nature(n))).chain(QUIRKS.iter().map(|&q| quirk(q))).chain(WILDS.iter().map(|&w| wild(w))).chain(GIFTS.iter().map(|&g| gift(g)))
+    let all = SKILLS.iter().map(|&s| skill(s)).chain(TRICKS.iter().map(|&t| trick(t))).chain(NATURES.iter().map(|&n| nature(n))).chain(QUIRKS.iter().map(|&q| quirk(q))).chain(WILDS.iter().map(|&w| wild(w))).chain(GIFTS.iter().map(|&g| gift(g))).chain(RUSES.iter().map(|&r| ruse(r)))
         .chain(["asleep", "pinned", "poisoned", "burning", "hexed", "frozen"].map(is)).chain(["runs", "fear"].map(|n| format!("icons/{n}")));
     let missing: Vec<String> = all.filter(|n| !crate::assets().join(format!("{n}.png")).exists()).collect();
     assert!(missing.is_empty(), "{missing:?}");
