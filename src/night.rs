@@ -6,6 +6,10 @@ use nights_rules::*;
 pub fn cues(_: &Dusk) -> Vec<(f32, Cue)> {
     vec![(0.3, ("evolve", 0.6, 1.)), (1.6, ("born", 0.5, 1.))]
 }
+/// Where a click leads: to a later moment of the night. None: it is over.
+pub fn next(_: &Dusk, _: f32) -> Option<f32> {
+    None
+}
 pub fn draw(p: &mut Canvas, g: &Game, d: &Dusk) {
     desk(p, "fields/wood", "The wood's turn", &d.lesson.map_or("They saw nobody.".into(), |w| format!("{} hurt them most. Their young have {}.", w.name(), w.answer().name())));
     let row = |p: &mut Canvas, all: &[(Beast, String)], y: f32| for (i, (b, t)) in all.iter().take(7).enumerate() {

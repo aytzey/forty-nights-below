@@ -4,6 +4,7 @@ mod battle;
 pub mod bridge;
 mod card;
 mod dress;
+mod end;
 mod field;
 mod film;
 mod game;

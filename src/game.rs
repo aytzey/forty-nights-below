@@ -1,5 +1,5 @@
 //! The page you are on, the expedition you are in, and what your clicks mean.
-use crate::{battle, dress::*, kit::*, night, pages, paint::*, road, show::Show};
+use crate::{battle, dress::*, end, kit::*, night, pages, paint::*, road, show::Show};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
 use std::{io::ErrorKind, path::{Path, PathBuf}};
@@ -299,6 +299,8 @@ impl Game {
             Cmd::No(why) => self.refuse(why),
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Party) => self.advance(Run::go),
+                // A click leads to the next moment of the night, and out of it after the last.
+                Some(Stage::Night(d)) if let Some(t) = night::next(d, self.t) => self.t = t,
                 _ => self.advance(|r| { r.wake(); vec![] }),
             },
             Cmd::Door(i) => self.advance(|r| r.enter(i)),
@@ -319,8 +321,9 @@ impl Game {
             if r.1 > 1.6 { self.refusal = None }
         }
         if self.page != Page::Run || self.menu.is_some() { return }
-        if let Some(Stage::Night(d)) = self.save.run.as_ref().map(|r| &r.stage) {
-            self.cues.extend(night::cues(d).into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
+        if let Some(run) = &self.save.run {
+            let due = match &run.stage { Stage::Night(d) => night::cues(d), Stage::End(f) => end::cues(run, *f), _ => vec![] };
+            self.cues.extend(due.into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
         }
         let (Some(run), Some(show)) = (&mut self.save.run, &mut self.show) else { return };
         let Stage::Fight(f) = &run.stage else { return };
@@ -424,7 +427,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
             Stage::Strange(t) => road::strange(&mut page, g, run, *t),
             Stage::Camp => road::camp(&mut page, g, run),
             Stage::Night(d) => night::draw(&mut page, g, d),
-            Stage::End(f) => road::end(&mut page, g, run, *f),
+            Stage::End(f) => end::draw(&mut page, g, run, *f),
         },
         _ => pages::title(&mut page, g),
     }
