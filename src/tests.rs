@@ -169,7 +169,7 @@ fn the_notebook_teaches_every_hero_to_hunt() {
             std::fs::remove_dir_all(dir).unwrap();
         }
         println!("{:?}: {well} home, {kills} with a kill of their own, {bare} meet a beast they taught, {again} home again, {lost} HP lost", CLASSES[class]);
-        assert!(well >= 38 && kills >= 30 && bare >= 24 && again >= 32 && lost < 60, "{:?}: only {well}, {kills}, {bare} and {again} of 40, {lost} HP lost", CLASSES[class]);
+        assert!(well >= 38 && kills >= 24 && bare >= 38 && again >= 32 && lost < 60, "{:?}: only {well}, {kills}, {bare} and {again} of 40, {lost} HP lost", CLASSES[class]);
     }
 }
 

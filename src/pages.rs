@@ -510,9 +510,9 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             let rows = [
                 ("ui/gem", "Three flames a turn. A step costs one, a skill one or two, and a kill gives one back."),
                 ("", "Red hexes are hit when you end your turn. Push a beast into one."),
-                ("icons/swift", "What you did to it last is what its child knows. That can't hurt it any more."),
-                ("icons/young", "Whoever you leave alive grows up and has the children."),
-                ("icons/shell", "Look at them: most have a weak spot too. Hit it there, and it hurts double."),
+                ("icons/swift", "What you did to a beast last can't hurt its child any more."),
+                ("icons/young", "Whoever you leave alive grows up and has children."),
+                ("icons/shell", "Look at them: most have a weak spot. Hit it there, and it hurts double."),
                 ("icons/boots", "The way home opens once you have done what you came for."),
                 ("goods/part-0", "Three parts of a kind make something to wear."),
                 ("icons/elder", "Every fifth hunt is an Elder's. Your third fall is the last."),

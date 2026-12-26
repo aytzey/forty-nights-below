@@ -260,11 +260,11 @@ pub fn night(alive: Vec<Hunter>, dead: Vec<Death>, room: usize, next: &mut u32, 
         *next += 1;
         let many = |b: Body| dusk.grown.iter().filter(|g| g.1.body == b).count() + dusk.born.iter().filter(|o| o.cub.body == b).count();
         let full = |b: Body| many(b) >= (room * SHARE.0 / SHARE.1).max(1);
-        // The oldest has children first, then everybody in turn.
+        // The oldest has children first, then everybody in turn. But whoever was born knowing it can teach a child nothing new.
         let pick = |not: Option<usize>, births: &[i32], fit: &dyn Fn(&Hunter) -> bool| {
             (0..dusk.grown.len()).filter(|&k| Some(k) != not).min_by_key(|&k| (!fit(&dusk.grown[k].1), births[k], -dusk.grown[k].1.age, k))
         };
-        let mother = pick(None, &births, &|h| !full(h.body)).filter(|&k| !full(dusk.grown[k].1.body));
+        let mother = pick(None, &births, &|h| !full(h.body) && Some(h.body.gift()) != lesson).filter(|&k| !full(dusk.grown[k].1.body));
         let birth = if let (Some(a), Some(lesson)) = (mother, lesson) {
             let b = pick(Some(a), &births, &|h| h.body != dusk.grown[a].1.body);
             births[a] += 1;
