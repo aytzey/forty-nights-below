@@ -667,7 +667,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     g.left = if g.show.as_ref().is_some_and(|s| s.busy()) { true } else { g.left && there };
     g.peek = if !g.idle() { 0. } else if look { g.peek.max(REST_ON) + dt } else if there && !g.left { g.peek + dt } else { 0. };
     // Holding the button hurries the pack along.
-    let haste = hands.left && g.show.as_ref().is_some_and(|s| s.busy());
+    let haste = hands.left && (g.show.as_ref().is_some_and(|s| s.busy()) || g.page == Page::Run && g.run().is_some_and(|r| matches!(r.stage, Stage::Dusk(_))));
     g.update(if haste { dt * 2.5 } else { dt });
     let size = Vec2::from(hands.size).max(Vec2::ONE);
     let scale = (size.x / 1600.).min(size.y / 900.).max(0.01);
@@ -701,12 +701,18 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         && let Some(run) = g.run()
     {
         // Fetch every figure of the scene before it steps up.
+        let extra = match &run.stage {
+            Stage::Mercy => vec![run.hart()],
+            Stage::Relic(_) => run.trophy.clone().into_iter().collect(),
+            Stage::End(false) => run.killer.as_ref().map_or(vec![], |k| pages::lineage(&run.tree, k)),
+            _ => vec![],
+        };
         let cast: Vec<&Hunter> = match &run.stage {
             Stage::Fight(f) => f.units.iter().map(|u| &u.hunter).chain(&f.coming).chain(&f.cub).collect(),
             Stage::Dusk(d) => d.dead.iter().map(|x| &x.0).chain(d.grown.iter().flat_map(|g| [&g.0, &g.1])).chain(d.born.iter().map(|b| &b.cub)).chain(&run.spoils.kin).collect(),
             _ => run.wood.iter().chain(run.beasts.iter().map(|b| &b.0)).chain(&run.camp.den).collect(),
         };
-        let mut worn: Vec<String> = cast.into_iter().map(|h| wear(h, art).0).collect();
+        let mut worn: Vec<String> = cast.into_iter().chain(&extra).map(|h| wear(h, art).0).collect();
         worn.push(hero_sheet(run.hero.class));
         art.keep(&worn);
         for w in &worn {
@@ -717,6 +723,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
             for n in village::FACES { art.get(&format!("folk/{n}-figure")); art.get(&format!("folk/{n}-large")); }
             for n in ["straw", "cart", "soup", "den-1", "market-1", "forge-1", "tower-1"] { art.get(&format!("village/{n}")); }
             art.get("fields/village");
+            art.get("fields/wood");
         }
         if matches!(run.stage, Stage::Home) {
             ["in-den", "in-market", "in-forge", "wood"].iter().for_each(|n| { art.get(&format!("fields/{n}")); });
