@@ -271,7 +271,7 @@ fn the_wood_is_said_in_one_sentence() {
 /// A whole winter by a careful hand: what a door shows is what is there, whoever got away waits in the den and nowhere else, and after eight expeditions it is spring.
 /// Whatever page it is stored on, it opens the same.
 #[test]
-fn a_winter_from_the_first_evening_to_spring() {
+fn slow_a_winter_from_the_first_evening_to_spring() {
     for seed in 0..4 {
         let (mut run, mut dice) = (Run::new(seed), Dice(seed));
         let (mut ends, mut waits, mut pages): (u32, Vec<u32>, std::collections::BTreeSet<String>) = (0, vec![], Default::default());
