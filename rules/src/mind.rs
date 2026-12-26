@@ -167,9 +167,9 @@ impl Fight {
         let trick = if p.trick { self.tricks(i) } else { None };
         let on = self.units[p.on].id;
         let near = if trick == Some(Trick::Charge) { self.rush(i, p.on).map_or(p.on, |x| x.1) } else { p.on };
-        let through = map[p.to.idx()].is_some_and(|x| x.0 > 0);
+        // Over thorns to one of yours, because there is no other way.
+        if trick != Some(Trick::Pounce) && self.pricks(i, p.to) { self.ruse(Ruse::Feint, on) }
         let there = if trick == Some(Trick::Pounce) { let Some(h) = self.lands(i, self.units[p.on].at) else { return Does::Comes }; self.leap(i, h) } else { self.go(i, p.to) };
-        if through && trick != Some(Trick::Pounce) { self.ruse(Ruse::Feint, on) }
         if !there {
             let by = self.ev.iter().rev().find_map(|e| match e { Event::Fires(id, Perk::Skill(Skill::Watch)) => Some(*id), _ => None });
             if trick.is_some() && let Some(by) = by { self.ruse(Ruse::Ambush, by) }
@@ -183,7 +183,7 @@ impl Fight {
         let mut all = vec![near];
         match trick {
             Some(Trick::Quake) => all.extend(self.beside(from).into_iter().filter(|&o| o != p.on)),
-            Some(Trick::Dust) => all.extend(self.side(u.man()).into_iter().filter(|&o| o != i && o != p.on && self.units[o].at.dist(at) <= 2)),
+            Some(Trick::Dust) => all.extend(self.side(u.man()).into_iter().filter(|&o| o != i && o != p.on && !self.units[o].asleep && self.units[o].at.dist(at) <= 2)),
             Some(Trick::Tongue) => all = vec![from.line(at).find_map(|h| self.who(h).filter(|&o| o != i)).unwrap_or(p.on)],
             Some(Trick::Blaze) => {
                 let d = from.closest(at);
@@ -203,14 +203,14 @@ impl Fight {
         self.ev.push(Event::Cast(u.id, deed, at));
         if let Some(t) = trick {
             self.units[i].rest[1] = 3;
-            let name = match t { Trick::Charge | Trick::Tongue => Some(Ruse::Goad), Trick::Quake => Some(Ruse::Avalanche), Trick::Blaze => Some(Ruse::Backfire), _ => None };
+            let name = match t { Trick::Charge => Some(Ruse::Goad), Trick::Quake => Some(Ruse::Avalanche), Trick::Blaze => Some(Ruse::Backfire), Trick::Dust => Some(Ruse::Lullaby), _ => None };
             if own && let Some(r) = name { self.ruse(r, on) }
         }
         let (more, push) = match trick { Some(Trick::Pounce) => (1, 0), Some(Trick::Quake) => (-1, 1), Some(Trick::Charge) => (2, 1), _ => (0, 0) };
         let mut struck: Vec<usize> = vec![];
         for o in all {
             match trick {
-                Some(Trick::Dust) => { self.sleep(o); if !self.units[o].man() { self.units[o].lulled = self.units[o].asleep } }
+                Some(Trick::Dust) => self.sleep(o),
                 Some(Trick::Blaze) => { self.strike(i, o, 3, 3, Way::Fire); self.kindle(o) }
                 Some(Trick::Tongue) => { self.pull(o, from, 3, i); self.strike(i, o, lo, hi, Way::Blow); }
                 _ => {
@@ -223,6 +223,11 @@ impl Fight {
         self.knock(i, struck, push);
         does
     }
+    /// Whether its way there leads over thorns.
+    fn pricks(&self, i: usize, to: Hex) -> bool {
+        let u = &self.units[i];
+        !u.flies() && self.path(u.id, to)[1..].iter().any(|&h| self.board.tile(h) == Tile::Thorn)
+    }
     /// Nobody can be reached: the shortest way to the one it wants.
     fn close_in(&mut self, i: usize) {
         let u = self.units[i];
@@ -232,7 +237,7 @@ impl Fight {
         let map = self.reach(u.id);
         let best = Hex::all().filter(|h| map[h.idx()].is_some_and(|x| x.0 < u.hp)).min_by_key(|&h| (far.steps(h).unwrap_or(99) * 10 + map[h.idx()].unwrap().0 * 5, h));
         let Some(h) = best else { return };
-        if map[h.idx()].is_some_and(|x| x.0 > 0) { let on = self.units[t].id; self.ruse(Ruse::Feint, on) }
+        if self.pricks(i, h) { let on = self.units[t].id; self.ruse(Ruse::Feint, on) }
         self.go(i, h);
     }
 }

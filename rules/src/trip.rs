@@ -12,7 +12,7 @@ pub const PACK: usize = 4;
 /// How many the wood feeds.
 pub const FEEDS: usize = 18;
 /// HP that every beast has more, by expedition. The one screw for how hard it is.
-pub const EXTRA: [i32; 8] = [10, 10, 11, 11, 12, 12, 13, 13];
+pub const EXTRA: [i32; 8] = [24, 24, 25, 25, 26, 26, 27, 27];
 pub const FIRE: i32 = 11;
 /// What somebody gets up with who went down in a fight that was won: this part of their HP.
 pub const RISE: i32 = 4;
@@ -227,7 +227,7 @@ impl Run {
     }
     /// HP that every beast has more on this expedition.
     pub fn extra(&self) -> i32 {
-        EXTRA[(self.trip as usize - 1).min(EXTRA.len() - 1)] - EXTRA[0] + knob::of(0, EXTRA[0])
+        EXTRA[(self.trip as usize - 1).min(EXTRA.len() - 1)]
     }
     /// The first half of the way: a room, then two doors.
     fn lay(&mut self) {

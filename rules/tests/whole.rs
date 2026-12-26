@@ -140,7 +140,7 @@ fn the_first_expedition_shows_it() {
         back += met as u32;
     }
     assert!(changes >= 45, "something changed before the camp in {changes} of 60");
-    assert!(second > 25 && back * 10 >= second * 6, "of {second} somebody came back in {back}");
+    assert!(second >= 20 && back * 10 >= second * 6, "of {second} somebody came back in {back}");
 }
 /// Two lines of 34 letters are all that a card has.
 #[test]

@@ -1,4 +1,5 @@
-//! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] [band] [signs] [ruses] [kits] [folk] [worth] [trips] [k0=10 ...]
+//! Plays many expeditions with bots and prints what happened: meter [expeditions=1200] [seed=1] and any of
+//! `band` with careful, clumsy, planner, first, random, none (and rooms, dealt, stake); `signs`; `possible`, `lost`, `best` for the ruses; `folk`, `trios`, `worth`, `trips`.
 use nights_rules::{bot::*, *};
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -74,14 +75,13 @@ fn dealt(r: &mut Run) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    for a in &args { if let Some((k, v)) = a.strip_prefix('k').and_then(|a| a.split_once('=')) && let (Ok(k), Ok(v)) = (k.parse::<usize>(), v.parse()) { knob::K[k].store(v, Relaxed) } }
     let nums: Vec<u64> = args.iter().filter_map(|v| v.parse().ok()).collect();
     let (n, seed) = (nums.first().copied().unwrap_or(1200), nums.get(1).copied().unwrap_or(1));
     let on = |w: &str| args.iter().any(|a| a == w);
     let clock = std::time::Instant::now();
     if on("band") {
-        let set: fn(&mut Run) = if on("dealt") { dealt } else { |_| {} };
-        for (name, bot, part) in [("careful", CAREFUL, 1), ("clumsy", CLUMSY, 1), ("planner", PLANNER, 1), ("first", Bot { style: Style::First, ..CAREFUL }, 1), ("random", Bot { picks: Picks::Random, ..CAREFUL }, 1), ("none", Bot { picks: Picks::None, ..CAREFUL }, 1)] { if on(name) { band(name, bot, n / part, seed, set, on("rooms")) } }
+        let set: fn(&mut Run) = if on("dealt") { dealt } else if on("stake") { |r| r.stakes = 1 } else { |_| {} };
+        for (name, bot, part) in [("careful", CAREFUL, 1), ("clumsy", CLUMSY, 1), ("planner", PLANNER, 1), ("plain", PLAIN, 1), ("first", Bot { style: Style::First, ..CAREFUL }, 1), ("random", Bot { picks: Picks::Random, ..CAREFUL }, 1), ("none", Bot { picks: Picks::None, ..CAREFUL }, 1)] { if on(name) { band(name, bot, n / part, seed, set, on("rooms")) } }
     }
     if on("signs") { signs(n, seed) }
     if on("possible") { possible(n, seed) }
@@ -194,8 +194,8 @@ fn some_fight(seed: u64, from: usize) -> Option<Fight> {
     if all.is_empty() { return None }
     Some(all.swap_remove(Dice(seed ^ 3).pick(all.len())))
 }
-/// One that knows a trick, and may lose so much for it.
-fn hunter(r: Ruse, much: f32) -> Bot { Bot { hunts: Some((r, much)), ..CAREFUL } }
+/// One that knows this ruse and no other, and may lose so much for it.
+fn hunter(r: Ruse, much: f32) -> Bot { Bot { hunts: Some((r, much)), ..PLAIN } }
 /// In how many of a hundred fights somebody who goes for it does it, and how often it happens to a hand that thinks a round ahead and doesn't know the name.
 fn possible(n: u64, seed: u64) {
     let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 0).map(|f| {
@@ -211,38 +211,38 @@ fn possible(n: u64, seed: u64) {
         println!("{:12} {:4} fights   {:5.1}% {:5.1}%   {:5.1}% {:5.1}%", r.name(), v.len(), m(&|x| x.0), m(&|x| x.1), m(&|x| x.2), m(&|x| x.3));
     }
 }
-/// The same fight with stronger beasts, until the best click has lost it twice.
+/// The same fight, with stronger beasts if need be, until plain play has lost it twice.
 fn lost_one(f: &Fight) -> Option<Fight> {
     let mut f = f.clone();
     for _ in 0..12 {
-        if (0..2).all(|k| fight(CAREFUL, &f, k + 50, None).1 == 0.) { return Some(f) }
+        if (0..2).all(|k| fight(PLAIN, &f, k + 50, None).1 == 0.) { return Some(f) }
         for u in f.units.iter_mut().filter(|u| !u.man()) { (u.hp, u.max) = (u.hp + 6, u.max + 6) }
     }
     None
 }
-/// Fights that the best click has lost twice, played again with other dice: by the same hand, by a planner, and, where it can be done, by one that knows one trick.
+/// Fights that plain play has lost twice, played again with other dice: by the same hand, by a careful one, by a planner, and, where it can be done, by one that knows one trick.
 fn lost(n: u64, seed: u64) {
     const TRIES: u64 = 4;
     let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 1).and_then(|f| lost_one(&f)).map(|f| {
         let wins = |b: Bot| (0..TRIES).filter(|k| fight(b, &f, k + 10, None).1 > 0.).count() as f32 / TRIES as f32;
-        (wins(CAREFUL), wins(PLANNER), RUSES.iter().map(|&r| (fit(r, &f) && fight(hunter(r, 8.), &f, i + 99, Some(r)).0.ruses.iter().any(|x| x.0 == r)).then(|| wins(hunter(r, 0.)))).collect::<Vec<_>>())
+        (wins(PLAIN), wins(CAREFUL), wins(PLANNER), RUSES.iter().map(|&r| (fit(r, &f) && fight(hunter(r, 8.), &f, i + 99, Some(r)).0.ruses.iter().any(|x| x.0 == r)).then(|| wins(hunter(r, 0.)))).collect::<Vec<_>>())
     })).into_iter().flatten().collect::<Vec<_>>();
     let mean = |v: &[f32]| 100. * v.iter().sum::<f32>() / v.len().max(1) as f32;
-    let base = |v: &dyn Fn(&(f32, f32, Vec<Option<f32>>)) -> f32| mean(&rows.iter().map(v).collect::<Vec<_>>());
-    println!("{} fights lost twice by the best click. Again: {:.1}% won, by the planner {:.1}%", rows.len(), base(&|x| x.0), base(&|x| x.1));
+    let base = |v: &dyn Fn(&(f32, f32, f32, Vec<Option<f32>>)) -> f32| mean(&rows.iter().map(v).collect::<Vec<_>>());
+    println!("{} fights lost twice by plain play. Again: {:.1}% won, by the best click {:.1}%, by the planner {:.1}%", rows.len(), base(&|x| x.0), base(&|x| x.1), base(&|x| x.2));
     for (k, r) in RUSES.iter().enumerate() {
-        let v: Vec<_> = rows.iter().filter_map(|x| x.2[k].map(|y| (y, x.0))).collect();
+        let v: Vec<_> = rows.iter().filter_map(|x| x.3[k].map(|y| (y, x.0))).collect();
         let d: Vec<f32> = v.iter().map(|x| x.0 - x.1).collect();
         let (m, k2) = (mean(&d), d.len().max(1) as f32);
         let sd = (d.iter().map(|x| (100. * x - m).powi(2)).sum::<f32>() / k2).sqrt() / k2.sqrt();
-        println!("{:12} {:4} where it can be done: best click wins {:5.1}%, with it {:5.1}%: {m:+5.1} ±{sd:.1}", r.name(), v.len(), mean(&v.iter().map(|x| x.1).collect::<Vec<_>>()), mean(&v.iter().map(|x| x.0).collect::<Vec<_>>()));
+        println!("{:12} {:4} where it can be done: plain play wins {:5.1}%, with it {:5.1}%: {m:+5.1} ±{sd:.1}", r.name(), v.len(), mean(&v.iter().map(|x| x.1).collect::<Vec<_>>()), mean(&v.iter().map(|x| x.0).collect::<Vec<_>>()));
     }
 }
 /// Who does best in a fight, among those who know one trick each and one who knows none.
 fn best(n: u64, seed: u64) {
     let rows = par(n, |i| some_fight(seed * 1_000_003 + i, 0).map(|f| {
         let score = |b: Bot| (0..3).map(|k| fight(b, &f, k + 10, None).1).sum::<f32>();
-        let mut all = vec![score(CAREFUL)];
+        let mut all = vec![score(PLAIN)];
         all.extend(RUSES.iter().map(|&r| if fit(r, &f) { score(hunter(r, 0.)) } else { 0. }));
         all
     })).into_iter().flatten().collect::<Vec<_>>();

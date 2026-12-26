@@ -215,10 +215,10 @@ impl Part {
         [
             ["Your first hit each fight is critical", "Below half HP: 3 more damage", "After a kill, all heal 1 and lose 1 fear", "After a kill, act again", "After a kill, walk again. Your skills are ready", "Walk 2 hexes: your hit burns"],
             ["The first hit each fight does only 1", "Walk 1 hex at most: 2 more damage, 1 farther", "Walk 2 at most: you and neighbours take half", "First bite each round: hit back for 2", "Nothing moves you", "First hit each round: 2 to all beside you"],
-            ["A friend is hit: the next hit on you does half", "Critical hits put it and all within 2 to sleep", "Fly over all but rock, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Asleep, pinned or wet: triple, not double"],
+            ["A friend is hit: the next hit on you does half", "Critical hits put it and all within 2 to sleep", "Fly over all but rock, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Asleep, pinned or wet: hits do four times, not three"],
             ["Your hits push 1", "4 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push or pull loses 8", "Walk 2 in a line: hit 2 harder and push 2 more", "After a push or pull, hit 4 harder next round"],
             ["Your hits pull 1", "Your hits on poisoned ones are critical", "Whoever bites you is poisoned", "Whoever you push or pull is poisoned", "When poison hurts, everybody's skills are ready", "When poison hurts, everybody heals 2"],
-            ["Your hits do 1 more and set on fire", "Burning ones take double from all, and burn a turn longer", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 to all others", "Beasts you walk past burn", "1 hex slower. Once: lose this, not your life"],
+            ["Your hits set on fire", "Burning ones take double from all, and burn a turn longer", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 to all others", "Beasts you walk past burn", "1 hex slower. Once: lose this, not your life"],
         ][self.0 as usize][self.1 as usize]
     }
 }
@@ -283,7 +283,7 @@ impl Skill {
         [
             "Not at a neighbour",
             "It can't walk next turn",
-            "Shoots the first beast that comes near, and stops it",
+            "The first beast that comes near: critical, and it stops",
             "Hits it and every beast beside it",
             "It burns",
             "Pulls it 3 hexes to you",
@@ -332,7 +332,7 @@ impl Skill {
     /// How near and how far.
     pub fn reach(self) -> (i32, i32) {
         [
-            (2, 4), (1, 4), (0, 0), (2, 4), (2, 4), (2, 4),
+            (2, 4), (1, 3), (0, 0), (2, 4), (2, 4), (2, 4),
             (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (2, 3),
             (1, 4), (1, 1), (1, 3), (1, 4), (1, 4), (1, 4),
         ][self as usize]
@@ -352,9 +352,8 @@ impl Skill {
         let (a, b) = match self {
             Shoot | Hammer | Moonfire | FireArrow => (lo, hi),
             Stomp => (lo, hi - 1),
-            Volley => (lo + 1, hi + 1),
-            Watch => (lo + 2, hi + 2),
-            Heave => (SLAM, SLAM),
+            Volley | Watch => (lo + 1, hi + 1),
+            Heave => (FIST, FIST),
             Blaze => (lo + 2, lo + 2),
             Pin | Frost => (lo - 1, hi - 1),
             RopeArrow => (lo - 1, lo),

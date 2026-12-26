@@ -33,11 +33,3 @@ impl Dice {
         }
     }
 }
-/// TRIAL ONLY, goes out again: numbers that can be changed from outside while the rules are measured.
-pub mod knob {
-    use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
-    pub static K: [AtomicI32; 40] = [const { AtomicI32::new(i32::MIN) }; 40];
-    pub fn of(i: usize, plain: i32) -> i32 {
-        match K[i].load(Relaxed) { i32::MIN => plain, n => n }
-    }
-}

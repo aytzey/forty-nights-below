@@ -11,6 +11,8 @@ pub struct Bot {
     pub plans: bool,
     /// Knows this one and does it whenever the round ends no more than so much worse than by its best clicks.
     pub hunts: Option<(Ruse, f32)>,
+    /// Plays plainly: it knows none of the twelve but the one it hunts. It gives no order that is one of them, and doesn't see what beasts will do to each other or to themselves.
+    pub plain: bool,
     /// So many ways to stand at the start it looks at. None: it takes the places as they are dealt.
     pub places: usize,
 }
@@ -29,9 +31,10 @@ pub enum Picks {
     /// Takes nothing at all.
     None,
 }
-pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good, style: Style::Mixed, plans: false, hunts: None, places: 6 };
+pub const CAREFUL: Bot = Bot { slips: 0, picks: Picks::Good, style: Style::Mixed, plans: false, hunts: None, plain: false, places: 6 };
 pub const CLUMSY: Bot = Bot { slips: 40, places: 0, ..CAREFUL };
 pub const PLANNER: Bot = Bot { plans: true, ..CAREFUL };
+pub const PLAIN: Bot = Bot { plain: true, ..CAREFUL };
 
 /// How good a field looks for the people on it, as it is.
 fn worth(f: &Fight) -> f32 {
@@ -69,16 +72,6 @@ fn worth(f: &Fight) -> f32 {
     if f.more { sum += 5. }
     sum
 }
-/// The same when they have had their turn, as their signs say. And that field.
-fn look(f: &Fight) -> (f32, Fight) {
-    let (_, g) = f.forecast();
-    // On the Edge a hit is the last one time in four.
-    let coins = g.told().iter().filter(|e| matches!(e, Event::Coin(..))).count() as f32;
-    // Whoever of yours still has a turn can make use of what is held now.
-    let left = f.hands().len() as f32;
-    let use_of: f32 = f.units.iter().filter(|u| u.up && !u.man() && u.held()).map(|u| (u.hp as f32 * 0.8).min(5. * left.min(if u.asleep { 1. } else { 2. }))).sum();
-    (worth(&g) - 11. * coins + if left > 0. { use_of } else { 0. }, g)
-}
 /// What an order is about, wherever it is given from.
 fn idea(a: Act) -> (usize, Hex) {
     let Act::Do(_, s) = a;
@@ -92,6 +85,20 @@ struct Line {
     done: bool,
 }
 impl Bot {
+    /// How good it looks when they have had their turn, as their signs say. And that field.
+    fn look(&self, f: &Fight) -> (f32, Fight) {
+        let (_, mut g) = f.forecast();
+        let known = |r: &(Ruse, u32)| self.hunts.is_some_and(|h| h.0 == r.0);
+        if self.plain && !g.ruses[f.ruses.len()..].iter().any(known) {
+            for u in g.units.iter_mut().filter(|u| !u.man()) { if let Some(was) = f.find(u.id) { *u = *was } }
+        }
+        // On the Edge a hit is the last one time in four.
+        let coins = g.told().iter().filter(|e| matches!(e, Event::Coin(..))).count() as f32;
+        // Whoever of yours still has a turn can make use of what is held now.
+        let left = f.hands().len() as f32;
+        let use_of: f32 = f.units.iter().filter(|u| u.up && !u.man() && u.held()).map(|u| (u.hp as f32 * 0.8).min(5. * left.min(if u.asleep { 1. } else { 2. }))).sum();
+        (worth(&g) - 11. * coins + if left > 0. { use_of } else { 0. }, g)
+    }
     /// Everything this one could do now, `few` hexes for each target: the safest.
     fn acts(&self, f: &Fight, id: u32, few: usize) -> Vec<Act> {
         let map = f.reach(id);
@@ -121,6 +128,7 @@ impl Bot {
             let had = f.ruses.len();
             let mut all: Vec<(f32, Act, Fight)> = self.acts(&g, id, few).into_iter().filter_map(|a| {
                 let h = g.after(a, 2)?;
+                if self.plain && h.ruses.len() > had && !h.ruses[had..].iter().any(|x| self.hunts.is_some_and(|(r, _)| r == x.0)) { return None }
                 let new = self.hunts.is_some_and(|(r, _)| h.ruses[had..].iter().any(|x| x.0 == r));
                 Some((worth(&h) + if new { 30. } else { 0. }, a, h))
             }).collect();
@@ -144,7 +152,7 @@ impl Bot {
         self.glance(f, 14, 6)
     }
     fn glance(&self, f: &Fight, wide: usize, few: usize) -> Vec<(f32, u32, Act)> {
-        let mut all: Vec<(f32, u32, Act)> = self.ideas(f, wide, few).into_iter().map(|(id, a, g)| (look(&g).0, id, a)).collect();
+        let mut all: Vec<(f32, u32, Act)> = self.ideas(f, wide, few).into_iter().map(|(id, a, g)| (self.look(&g).0, id, a)).collect();
         all.sort_by(|a, b| b.0.total_cmp(&a.0));
         all
     }
@@ -155,9 +163,8 @@ impl Bot {
         let mut done: Vec<Line> = vec![];
         let hands = f.hands().len();
         let judge = |h: Fight, first: (u32, Act)| {
-            let (v, g) = look(&h);
-            // What a Moth has put to sleep is hit in the round after.
-            let new = self.hunts.is_some_and(|(r, _)| g.ruses[had..].iter().any(|x| x.0 == r) || r == Ruse::Lullaby && g.units.iter().any(|u| u.up && !u.man() && u.asleep && u.lulled));
+            let (v, g) = self.look(&h);
+            let new = self.hunts.is_some_and(|(r, _)| g.ruses[had..].iter().any(|x| x.0 == r));
             Line { first, done: h.hands().is_empty(), f: h, v: v + if new { 30. } else { 0. } }
         };
         for depth in 0..hands.max(1) {
@@ -180,10 +187,10 @@ impl Bot {
         }
         done.extend(open);
         // The best few are played on: the next round as the best click would play it.
-        if self.plans && knob::of(2, 6) > 0 {
+        if self.plans {
             done.sort_by(|a, b| b.v.total_cmp(&a.v));
-            done.truncate(knob::of(2, 6) as usize);
-            for l in &mut done { l.v += Bot::quick(&look(&l.f).1) }
+            done.truncate(6);
+            for l in &mut done { l.v += self.quick(&self.look(&l.f).1) }
         }
         done.into_iter().max_by(|a, b| a.v.total_cmp(&b.v)).map(|l| (l.v, l.first.0, l.first.1))
     }
@@ -194,19 +201,19 @@ impl Bot {
         let all = self.clicks(f);
         if let Some((_, much)) = self.hunts && let Some((v, id, a)) = self.round(f) {
             // The rest of the round by best clicks, to compare it with.
-            let mut g = f.clone();
-            while !g.hands().is_empty() && let Some(&(_, id, a)) = CAREFUL.clicks(&g).first() { g.pick(id); g = g.after(a, 2).unwrap() }
-            if v - 30. >= look(&g).0 - much { return (id, a) }
+            let (mut g, plain) = (f.clone(), Bot { hunts: None, ..*self });
+            while !g.hands().is_empty() && let Some(&(_, id, a)) = plain.clicks(&g).first() { g.pick(id); g = g.after(a, 2).unwrap() }
+            if v - 30. >= plain.look(&g).0 - much { return (id, a) }
         }
         let k = if (dice.pick(100) as i32) < self.slips { 1 + dice.pick(6) } else { 0 };
         all.get(k.min(all.len().saturating_sub(1))).map_or_else(stay, |t| (t.1, t.2))
     }
     /// How good the coming round ends for the best click, at a glance.
-    fn quick(f: &Fight) -> f32 {
-        let mut f = f.clone();
+    fn quick(&self, f: &Fight) -> f32 {
+        let (mut f, plain) = (f.clone(), Bot { hunts: None, ..*self });
         f.quiet();
-        while !f.hands().is_empty() && let Some(&(_, id, a)) = CAREFUL.glance(&f, 5, 2).first() { f.pick(id); f = f.after(a, 2).unwrap() }
-        look(&f).0
+        while !f.hands().is_empty() && let Some(&(_, id, a)) = plain.glance(&f, 5, 2).first() { f.pick(id); f = f.after(a, 2).unwrap() }
+        plain.look(&f).0
     }
     /// Where the three stand at the start: the best of some ways, each judged by a careful first round.
     pub fn settle(&self, f: &mut Fight, dice: &mut Dice) {
@@ -218,7 +225,9 @@ impl Bot {
             if k > 0 { let mut at = spots.clone(); dice.shuffle(&mut at); for (&id, h) in men.iter().zip(at) { g.place(id, h); } }
             // Thorns where they are of use, if there are any to set.
             if k > 0 && g.stakes > 0 { let all: Vec<Hex> = Hex::all().filter(|h| (1..5).contains(&h.0) && g.free(*h)).collect(); g.stake(all[dice.pick(all.len())]); }
-            let v = Bot::quick(&g);
+            let mut v = self.quick(&g);
+            // Whoever knows a trick stands where it can be done at once.
+            if self.hunts.is_some() { let mut h = g.clone(); h.quiet(); if let Some(x) = self.round(&h) { v = v.max(x.0 - 27.) } }
             if best.as_ref().is_none_or(|b| v > b.0) { best = Some((v, g)) }
         }
         if let Some((_, g)) = best { *f = g }
@@ -289,10 +298,10 @@ pub fn fed(people: &[Person], who: &Person, part: Part) -> bool {
     part.wants().is_some_and(|t| goes(people, who, part).iter().any(|g| match g.1 { Perk::Skill(s) => s.makes().contains(&t), Perk::Part(q) => q.makes() == Some(t), _ => false }))
 }
 /// How much more a part is worth when something feeds what it waits for, in the order of `TIES`.
-pub const FED: [f32; 8] = [0.0, 6.6, 0.0, 0.3, 2.6, 3.1, 1.4, 0.0];
+pub const FED: [f32; 8] = [0.0, 2.6, 0.0, 0.0, 1.6, 0.0, 0.0, 3.0];
 /// What each part alone has been worth on an archer, a warden and a witch, in the order of `Part::number`. Measured by `meter`.
 pub const PARTS: [[f32; 36]; 3] = [
-    [4.2, 8.4, 3.3, 4.9, 2.2, 6.9, 4.7, 5.6, 4.3, 4.4, 4.2, 2.2, 3.1, 8.0, 5.9, 2.4, 2.6, 6.0, 6.4, 6.2, 2.8, 2.0, 7.3, 2.8, 5.6, 0.1, 6.0, 1.6, 1.4, 3.7, 7.9, 2.1, 3.1, 9.1, 4.4, 3.8],
-    [5.7, 7.7, 3.6, 4.4, 0.7, 6.0, 3.4, 7.0, 5.4, 5.1, 3.9, 3.7, 3.8, 8.1, 7.2, 4.5, 1.7, 6.0, 4.5, 5.2, 2.1, 3.8, 3.8, 1.6, 5.7, 1.1, 7.9, 0.9, 1.5, 1.9, 9.2, 2.9, 4.1, 9.5, 5.6, 3.1],
-    [4.7, 7.5, 3.6, 3.4, 2.0, 7.0, 2.6, 5.5, 5.0, 6.3, 2.1, 3.9, 3.6, 8.5, 6.7, 3.3, 2.3, 7.2, 6.9, 5.3, 2.5, 2.0, 5.4, 0.5, 4.5, 1.5, 7.6, 1.2, 0.8, 4.1, 9.7, 2.2, 2.9, 8.2, 5.2, 2.7],
+    [4.8, 6.5, 3.2, 4.5, 2.7, 10.1, 1.5, 5.9, 6.0, 2.1, 2.1, 3.1, 3.1, 9.5, 3.9, 6.5, 3.6, 6.4, 5.2, 7.2, 3.5, 1.6, 5.6, 1.6, 4.2, 2.8, 5.5, 3.1, 0.7, 1.9, 12.1, 4.5, 2.9, 7.7, 7.4, 4.1],
+    [4.6, 7.0, 2.7, 2.7, 1.8, 8.9, 2.1, 7.1, 6.3, 3.8, 1.7, 4.1, 3.2, 9.6, 4.9, 5.4, 3.5, 7.4, 3.6, 7.7, 3.4, 2.7, 3.6, 2.3, 3.2, 2.5, 6.7, 2.3, 1.2, 2.5, 11.2, 4.0, 3.3, 8.5, 9.7, 3.2],
+    [4.4, 7.3, 3.8, 2.7, 2.4, 10.1, 0.5, 6.1, 6.2, 3.1, 0.5, 2.6, 2.7, 9.2, 3.9, 6.2, 2.8, 7.1, 5.4, 7.1, 2.7, 1.2, 5.5, 1.1, 2.8, 1.6, 8.1, 2.1, 1.0, 2.9, 11.7, 4.7, 2.1, 8.4, 8.4, 4.2],
 ];

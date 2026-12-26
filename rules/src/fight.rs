@@ -3,9 +3,11 @@ use crate::*;
 use serde::{Deserialize, Serialize};
 
 /// What stops a beast that was pushed hurts it so much: a wall, a body, thorns. And fire, at the start of its turn.
-pub const SLAM: i32 = 8;
+pub const SLAM: i32 = 12;
 /// The same for a person.
 pub const SCRAPE: i32 = 3;
+/// What Heave and the Boar Fist do.
+pub const FIST: i32 = 8;
 /// A bite that poisons, a part that poisons.
 pub const VENOM: i32 = 2;
 pub const BURST: i32 = 4;
@@ -58,11 +60,9 @@ pub struct Figure {
     // What is wrong with it.
     /// Loses its turns until something hurts it, two at most.
     pub asleep: bool,
-    /// Its own kind did that.
-    pub(crate) lulled: bool,
     /// Was asleep until this very order.
     woken: bool,
-    /// Fell into the water: loses its next turn and climbs out.
+    /// Fell into the water: loses its next turn, a beast two, and climbs out.
     pub wet: bool,
     pub pinned: bool,
     /// Hits of yours on it since it lies in the water or can't walk.
@@ -140,7 +140,7 @@ impl Figure {
     fn blank(id: u32, kind: Kind, at: Hex) -> Self {
         Self {
             id, kind, role: Role::Plain, at, hp: 0, max: 0, lo: 0, hi: 0, speed: 0, steps: 0, reach: 1, way: Way::Blow, up: true, away: false, rest: [0; 4], fear: 0, broken: false, risen: false,
-            asleep: false, lulled: false, woken: false, wet: false, nap: 0, embers: 0, pinned: false, stung: 0, burning: false, poison: 0, hexed: 0, watch: false, brace: false, braced: false, roar: None, want: None, runs: None,
+            asleep: false, woken: false, wet: false, nap: 0, embers: 0, pinned: false, stung: 0, burning: false, poison: 0, hexed: 0, watch: false, brace: false, braced: false, roar: None, want: None, runs: None,
             asked: false, beat: false, fresh: false, stub: 0, coin: false, cap: false, dodge: false, still: true, weak: false, struck: false, walked: (0, false), pushed: false, rush: false, hurt_by: None, fired: 0, hurt: [0; 6], earned: 0,
         }
     }
@@ -614,12 +614,12 @@ impl Fight {
     /// Shoots whoever came near. False: its turn is over. Only a swift one goes on.
     fn shot(&mut self, i: usize, by: Option<usize>) -> bool {
         let Some(w) = by.filter(|_| self.units[i].up) else { return self.units[i].up };
-        self.units[w].watch = false;
         self.fires(w, Perk::Skill(Skill::Watch));
         if let Some((lo, hi)) = Skill::Watch.harm(self.units[w].lo, self.units[w].hi) {
             let hit = self.strike(w, i, lo, hi, Way::Arrow);
             self.knock(w, hit, 0);
         }
+        self.units[w].watch = false;
         let on = self.units[i].up && self.units[i].gift(Gift::Swift);
         self.settle();
         on
@@ -694,7 +694,7 @@ impl Fight {
     pub fn odds(&self, s: u32, t: u32) -> i32 {
         let (Some(a), Some(b)) = (self.find(s), self.find(t)) else { return 0 };
         // Beasts don't look where they hit each other.
-        if !a.man() && !b.man() || a.man() && !b.man() && b.held() || a.has(Body::Toad, Place::Eyes) && b.poison > 0 || a.has(Body::Fox, Place::Head) && !a.struck { return 100 }
+        if !a.man() && !b.man() || a.man() && !b.man() && (b.held() || a.watch) || a.has(Body::Toad, Place::Eyes) && b.poison > 0 || a.has(Body::Fox, Place::Head) && !a.struck { return 100 }
         if b.man() && self.gentle { 0 } else { CRITICAL }
     }
     /// One hit of `s` on `t`, with everything that hangs on it, and who took it in the end. Kills are settled by whoever calls.
@@ -739,7 +739,6 @@ impl Fight {
             (b.is(Quirk::TooTall) && way == Way::Arrow, 1, None),
             (a.has(Fox, Eyes) && a.hp * 2 < a.max, 3, Some(Perk::Part(Part(Fox, Eyes)))),
             (a.has(Boar, Eyes) && a.hurt_by == Some(b.id), 4, Some(Perk::Part(Part(Boar, Eyes)))),
-            (a.has(Newt, Head) && foes, 1, None),
             (a.has(Shell, Eyes) && a.walked.0 <= 1, 2, Some(Perk::Part(Part(Shell, Eyes)))),
             (a.has(Boar, Leg) && a.walked.0 >= 2 && a.walked.1, 2, None),
             (a.rush, 4, Some(Perk::Part(Part(Boar, Tail)))),
@@ -764,9 +763,10 @@ impl Fight {
         }
         if foes && b.man() && let Some(m) = self.behind_plate(b.at) { half |= self.part(m, Shell, Back) }
         // What one of you wears and everybody has something of.
-        let mut hard = 2;
+        // A critical hit: twice as hard on people, three times on beasts.
+        let mut hard = if b.man() { 2 } else { 3 };
         if b.burning && a.man() && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(Newt, Eyes)) { n *= 2; self.fires(m, Perk::Part(Part(Newt, Eyes))) }
-        if b.held() && a.man() && foes && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(Moth, Tail)) { hard = 3; self.fires(m, Perk::Part(Part(Moth, Tail))) }
+        if b.held() && a.man() && foes && let Some(m) = self.side(true).into_iter().find(|&m| self.units[m].has(Moth, Tail)) { hard = 4; self.fires(m, Perk::Part(Part(Moth, Tail))) }
         half |= a.weak || b.brace || match way {
             Way::Arrow => b.gift(Gift::Swift),
             Way::Blow => b.gift(Gift::Shell),
@@ -779,7 +779,6 @@ impl Fight {
         if cap { n = 1 }
         self.hurt(t, n, Some(way), Some(s), crit, half);
         if a.man() && foes && b.held() {
-            if b.lulled { self.ruse(Ruse::Lullaby, a.id) }
             self.units[t].stung += !b.asleep as u8;
             if b.wet { self.ruse(Ruse::Undertow, a.id) } else if b.pinned && b.stung == 1 { self.ruse(Ruse::SittingDuck, a.id) }
         }
@@ -860,7 +859,7 @@ impl Fight {
         self.units[t].hp = left;
         self.ev.push(Event::Hurt { id: f.id, by: by.map(|b| self.units[b].id), much: n, left, crit, half, way });
         if std::mem::take(&mut self.units[t].asleep) {
-            (self.units[t].woken, self.units[t].lulled) = (true, false);
+            self.units[t].woken = true;
             self.ev.push(Event::Wakes(f.id));
         }
         if f.man() {
@@ -1036,8 +1035,8 @@ impl Fight {
         for &h in &path[1..] { if self.board.tile(h).stands() { self.tread(t, h) } }
         match crash {
             Crash::Rock | Crash::Body(_) => if slam { self.hurt(t, was.bruise(), Some(Way::Push), by, false, false) },
-            // It climbs out at its next turn.
-            Crash::Water => self.douse(t),
+            // It climbs out after a turn, a beast after two.
+            Crash::Water => { self.douse(t); self.hurt(t, was.bruise(), Some(Way::Push), by, false, false) }
             Crash::Pit if !self.units[t].up => {}
             Crash::Pit if self.units[t].man() => {
                 self.shore(t);
@@ -1054,7 +1053,7 @@ impl Fight {
         }
         // What hangs on every push and pull of somebody.
         if let Some(b) = by.filter(|&b| self.units[b].man() && !self.units[t].man()) {
-            if self.units[t].up && self.part(b, Body::Boar, Place::Arm) { self.hurt(t, SLAM, Some(Way::Push), by, false, false) }
+            if self.units[t].up && self.part(b, Body::Boar, Place::Arm) { self.hurt(t, FIST, Some(Way::Push), by, false, false) }
             if self.units[t].up && !self.units[t].gift(Gift::Venom) && self.part(b, Body::Toad, Place::Arm) { self.venom(t, VENOM + 1) }
             if self.units[b].has(Body::Boar, Place::Tail) && !self.units[b].pushed { self.units[b].pushed = true; self.fires(b, Perk::Part(Part(Body::Boar, Place::Tail))) }
         }
@@ -1064,13 +1063,13 @@ impl Fight {
         if was.man() || !self.units[by].man() { return }
         let by = self.units[by].id;
         let hot = !was.flies() && !was.gift(Gift::Ember) && over.iter().any(|h| self.fire[h.idx()] > 0);
-        let sharp = !was.flies() && over.iter().any(|&h| self.board.tile(h) == Tile::Thorn);
         if crash == Crash::Pit { self.ruse(Ruse::Landslide, by) }
         if hot { self.ruse(Ruse::Pyre, by) }
-        if (was.asleep || was.woken) && (hot || sharp || matches!(crash, Crash::Water | Crash::Pit)) { self.ruse(Ruse::Sleepwalk, by) }
+        if (was.asleep || was.woken) && matches!(crash, Crash::Water | Crash::Pit) { self.ruse(Ruse::Sleepwalk, by) }
     }
     fn douse(&mut self, t: usize) {
-        (self.units[t].burning, self.units[t].wet) = (false, true);
+        let u = &mut self.units[t];
+        (u.burning, u.wet, u.nap) = (false, true, u.nap.max(if u.man() { 1 } else { 2 }));
     }
     /// Out of the water or the pit, to the nearest free hex.
     fn shore(&mut self, t: usize) {
@@ -1260,11 +1259,10 @@ impl Fight {
         }
         if self.units[i].asleep || self.units[i].wet {
             self.ev.push(Event::Skips(id));
-            self.shore(i);
             let u = &mut self.units[i];
             u.nap -= 1;
-            (u.wet, u.asleep) = (false, u.asleep && u.nap > 0);
-            u.lulled &= u.asleep;
+            (u.wet, u.asleep) = (u.wet && u.nap > 0, u.asleep && u.nap > 0);
+            if !u.wet { self.shore(i) }
             return false;
         }
         if self.units[i].broken && (std::mem::take(&mut self.units[i].fresh) || self.chance(33)) { self.lost = true }
@@ -1458,7 +1456,7 @@ impl Fight {
                         let foe = !self.units[t].man();
                         let crash = match self.board.tile(h) { Tile::Water => Crash::Water, Tile::Pit => Crash::Pit, _ => Crash::Free };
                         self.land(t, vec![at, h], if self.units[t].flies() { Crash::Free } else { crash }, false, Some(i), false);
-                        if foe && self.units[t].up { self.hurt(t, SLAM, Some(Way::Push), Some(i), false, false) }
+                        if foe && self.units[t].up { self.hurt(t, FIST, Some(Way::Push), Some(i), false, false) }
                     }
                     Drag => {
                         if !self.units[t].man() { self.strike(i, t, lo, hi, way); }

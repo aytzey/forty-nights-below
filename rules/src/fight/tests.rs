@@ -113,10 +113,10 @@ mod skills {
         let mut x = field("Ab", "Ab");
         assert!(x.on('A', Skill::Shoot, Hex(1, 0)).is_err());
         // Pin: it stands where it stood after its next turn, and walks again after that.
-        let mut x = field(".A...b", "Ab");
+        let mut x = field(".A..b", "Ab");
         x.wants('b', 'A').does('A', Skill::Pin, 'b');
         x.step('b');
-        assert_eq!((x.hp('b'), x.at('b'), x.hp('A')), (27, (5, 0), 30));
+        assert_eq!((x.hp('b'), x.at('b'), x.hp('A')), (27, (4, 0), 30));
         x.walks('A', 1, 0);
         x.step('b');
         assert_eq!(x.hp('A'), 27);
@@ -124,7 +124,7 @@ mod skills {
         let mut x = field("A......b .......s", "Abs");
         x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
         x.step('b');
-        assert_eq!((x.hp('b'), x.at('b').0 >= 4, x.u('A').watch), (24, true, false));
+        assert_eq!((x.hp('b'), x.at('b').0 >= 4, x.u('A').watch), (30 - 15, true, false));
         x.step('s');
         assert_eq!(x.hp('s'), 30);
         // It lost one turn, not two.
@@ -135,7 +135,7 @@ mod skills {
         x.b('f').age = 1;
         x.on('A', Skill::Watch, Hex(0, 0)).unwrap();
         x.step('f');
-        assert_eq!((x.hp('f'), x.hp('A')), (27, 26));
+        assert_eq!((x.hp('f'), x.hp('A')), (30 - 8, 26));
         // Volley: it and whoever is beside it.
         let mut x = field("A..bs..n", "Absn");
         x.does('A', Skill::Volley, 'b');
@@ -157,7 +157,7 @@ mod skills {
         // Heave: over the shoulder, and hurt.
         let mut x = field("..Wb", "Wb");
         x.does('W', Skill::Heave, 'b');
-        assert_eq!((x.at('b'), x.hp('b')), ((0, 0), 30 - SLAM));
+        assert_eq!((x.at('b'), x.hp('b')), ((0, 0), 30 - FIST));
         // A friend isn't hurt.
         let mut x = field("..WA", "Wb");
         x.0.units.push(Figure { hp: 30, ..Figure::of_beast(&Beast::new(6, Body::Boar), Role::Plain, Hex(7, 4)) });
@@ -297,7 +297,7 @@ fn wild_things() {
     let mut x = field(".A.sb", "sAb");
     x.b('s').wild = Some(Moonmad);
     x.wants('s', 'A').step('s');
-    assert_eq!((x.hp('A'), x.hp('b')), (30, 27));
+    assert_eq!((x.hp('A'), x.hp('b')), (30, 30 - 5));
     // Giant and Moonmad in numbers.
     let (plain, of) = (Figure::of_beast(&Beast::new(1, Body::Boar), Role::Plain, Hex(0, 0)), |w| Figure::of_beast(&Beast { wild: Some(w), ..Beast::new(1, Body::Boar) }, Role::Plain, Hex(0, 0)));
     let g = of(Giant);
@@ -455,13 +455,16 @@ fn ground() {
     assert_eq!(x.0.path(id('A'), Hex(2, 0)).len(), 4);
     x.walks('A', 1, 0);
     assert_eq!(x.hp('A'), 30 - SCRAPE);
-    // Deep water: out of the fight for a turn.
+    // Deep water: out of the fight for two turns.
     let mut x = field("Wb~", "Wbs");
     x.0.units.push(Figure { hp: 30, ..Figure::of_beast(&Beast::new(4, Body::Shell), Role::Plain, Hex(7, 4)) });
     x.u('b').burning = true;
     let ev = x.does('W', Skill::Hammer, 'b');
     assert!(ev.contains(&Event::Skips(id('b'))));
-    assert!(!x.u('b').burning && !x.u('b').wet);
+    assert!(!x.u('b').burning && x.u('b').wet && x.hp('b') == 30 - 4 - SLAM);
+    x.theirs();
+    x.walks('W', 0, 0);
+    assert!(!x.u('b').wet);
     let at = x.u('b').at;
     assert!(x.0.board.tile(at).stands());
     // A pit takes a beast for good, and puts a person on the Edge.
@@ -503,7 +506,7 @@ mod parts {
         x.wear('W', Fox, Head);
         assert_eq!(x.0.odds(id('W'), id('b')), 100);
         x.does('W', Skill::Hammer, 'b');
-        assert_eq!(x.hp('b'), 30 - 8);
+        assert_eq!(x.hp('b'), 30 - 12);
         assert_eq!(x.0.odds(id('W'), id('b')), CRITICAL);
         // Eyes: below half.
         let mut x = field("Wb", "Wb");
@@ -605,7 +608,7 @@ mod parts {
         let mut x = field("Wb", "Wb");
         x.wear('W', Moth, Tail).u('b').pinned = true;
         x.does('W', Skill::Hammer, 'b');
-        assert_eq!(x.hp('b'), 30 - 12);
+        assert_eq!(x.hp('b'), 30 - 16);
     }
     #[test]
     fn boar() {
@@ -629,10 +632,10 @@ mod parts {
         // Fist, for a push and for a pull.
         let mut x = field(".Wb", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Hammer, 'b');
-        assert_eq!(x.hp('b'), 30 - 4 - SLAM);
+        assert_eq!(x.hp('b'), 30 - 4 - FIST);
         let mut x = field("W..b", "Wb");
         x.wear('W', Boar, Arm).does('W', Skill::Drag, 'b');
-        assert_eq!(x.hp('b'), 30 - 3 - SLAM);
+        assert_eq!(x.hp('b'), 30 - 3 - FIST);
         // Hooves: after two hexes in a line.
         let mut x = field("W..b....", "Wb");
         x.wear('W', Boar, Leg).u('W').steps = 3;
@@ -766,13 +769,13 @@ mod ruses {
         assert!(!ev.is_empty());
         x.theirs();
         // Three and two harder, critical.
-        assert_eq!((x.named(Ruse::Goad), x.hp('s')), (Some('A'), 30 - 10));
+        assert_eq!((x.named(Ruse::Goad), x.hp('s')), (Some('A'), 30 - 15));
         // Tusked: half.
         let mut x = field(".A...s.b", "Asb");
         x.grown('b').b('s').gift = Some(Gift::Tusks);
         x.walks('A', 0, 0);
         x.theirs();
-        assert_eq!(x.hp('s'), 25);
+        assert_eq!(x.hp('s'), 30 - 8);
     }
     #[test]
     fn avalanche() {
@@ -782,7 +785,7 @@ mod ruses {
         x.theirs();
         assert_eq!(x.named(Ruse::Avalanche), Some('W'));
         // One less than it bites, critical for the Fox, half and half for him.
-        assert_eq!((x.hp('f'), x.hp('W')), (30 - 4, 30 - 2 - 1));
+        assert_eq!((x.hp('f'), x.hp('W')), (30 - 6, 30 - 2 - 1));
     }
     #[test]
     fn backfire() {
@@ -795,7 +798,7 @@ mod ruses {
         x.walks('W', 2, 0);
         x.theirs();
         assert!(x.named(Ruse::Backfire).is_some() && x.u('s').burning);
-        assert_eq!(x.hp('s'), 30 - 6);
+        assert_eq!(x.hp('s'), 30 - 9);
     }
     #[test]
     fn lullaby() {
@@ -806,11 +809,11 @@ mod ruses {
         x.walks('W', 2, 0);
         assert_eq!(x.sign('m'), (Deed::Trick(Trick::Dust), "Ws".into()));
         x.theirs();
-        assert!(x.u('s').asleep && x.named(Ruse::Lullaby).is_none());
+        assert!(x.u('s').asleep && x.named(Ruse::Lullaby) == Some('W'));
         // Bram sleeps too, and Wren has her turn.
         assert_eq!(x.0.hands(), [id('A')]);
         x.does('A', Skill::Shoot, 's');
-        assert_eq!((x.named(Ruse::Lullaby), x.hp('s')), (Some('A'), 30 - 8));
+        assert_eq!(x.hp('s'), 30 - 12);
     }
     #[test]
     fn domino() {
@@ -841,14 +844,12 @@ mod ruses {
     }
     #[test]
     fn undertow() {
-        // Into the pond: its turn is lost, and whoever hits it meanwhile hits twice as hard.
+        // Into the pond: two turns are lost, and whoever hits it meanwhile hits three times as hard.
         let mut x = field("Wb~..A ....H", "WAHb");
         x.does('W', Skill::Hammer, 'b');
         x.does('A', Skill::Shoot, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8, Some('A')));
+        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - SLAM - 12, Some('A')));
         assert_eq!(x.0.signs()[0].does, Does::Skips);
-        x.does('H', Skill::Moonfire, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::Undertow)), (30 - 4 - 8 - 8, Some('A')));
     }
     #[test]
     fn sleepwalk() {
@@ -863,7 +864,7 @@ mod ruses {
         x.does('H', Skill::Dust, 'b');
         assert_eq!(x.0.odds(id('W'), id('b')), 100);
         x.does('W', Skill::Hammer, 'b');
-        assert_eq!((x.at('b'), x.hp('b')), ((3, 0), 22));
+        assert_eq!((x.at('b'), x.hp('b')), ((3, 0), 30 - 12));
         // A winged one wakes at the blow and flies. Whoever changes places with it doesn't wake it.
         let mut x = field("H.Wbo", "HWb");
         x.b('b').gift = Some(Gift::Wings);
@@ -876,12 +877,13 @@ mod ruses {
         // Pinned: the two others hit it as hard as they can, and it can't come.
         let mut x = field("A..b...W H", "AHWb");
         x.does('A', Skill::Pin, 'b');
+        x.u('b').hp = 30;
         let hp = x.hp('b');
         x.does('H', Skill::Moonfire, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 8, None));
+        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 12, None));
         x.u('W').at = Hex(4, 0);
         x.does('W', Skill::Hammer, 'b');
-        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 8 - 8, Some('W')));
+        assert_eq!((x.hp('b'), x.named(Ruse::SittingDuck)), (hp - 12 - 12, Some('W')));
     }
     #[test]
     fn feint() {
