@@ -125,16 +125,16 @@ Every dead one leaves a part of what it had learned. Three parts make a piece fo
 
 | question | wanted | measured | Lal, Boran, Saye |
 | --- | --- | --- | --- |
-| human wins (768) | 45 to 60%, each 40 to 62 | 54% | 59, 53, 51 |
-| think wins | 80 to 93% | 96% | 97, 94, 96 |
-| human, children learn nothing | 25 points easier | 96% | 97, 94, 96 |
-| rash wins (768) | | 78% | 81, 72, 82 |
-| **habit wins** (768) | 20 points less than rash | 54% | 54, 46, 62 |
-| a habit that turns to the next way after every Elder | better than staying | 63% | 60, 64, 66 |
-| never notices what a child has learned | under a third | 0% | |
-| human falls: hunts 2 to 4, ordinary, Elders, Hart | 5 to 12 ordinary, 10 to 18, 12 to 22, 25 to 35 | 1, 5, 12, 16, 13, 30% | |
-| HP lost to the dark | at most a third | 25% | |
-| the archer who avoids the fast and shoots the slow | meets 60% fast, wins 40 to 55% | 70% fast; wins 37% as she is, 68% when she dresses for them | |
+| human wins (768) | 45 to 60%, each 40 to 62 | 56% | 65, 50, 53 |
+| think wins | 80 to 93% | 95% | 93, 93, 97 |
+| human, children learn nothing | 25 points easier | 95% | 99, 92, 94 |
+| rash wins (768) | | 79% | 80, 76, 81 |
+| **habit wins** (768) | 20 points less than rash | 60% | 64, 48, 69 |
+| a habit that turns to the next way after every Elder | better than staying | 67% | 67, 70, 63 |
+| never notices what a child has learned | under a third | 1% | |
+| human falls: hunts 2 to 4, ordinary, Elders, Hart | 5 to 12 ordinary, 10 to 18, 12 to 22, 25 to 35 | 1, 5, 8, 14, 14, 26% | |
+| HP lost to the dark | at most a third | 23% | |
+| the archer who avoids the fast and shoots the slow | meets 60% fast, wins 40 to 55% | 77% fast; wins 50% as she is, 74% when she dresses for them | |
 | never leaves its hex, never attacks, never looks at the red | no way to win | 0% each | |
 | turns 4 to 6 with a second plan as good as the best (4 HP) | more | 26%, was 19% | |
 | a winter that starts with one more boon, relic, skill or tool | 4 points more | relics +5 to +11, boons +2 to +15, skills +1 to +14, tools +3 to +7. Dust, Goad, Daze and the Snare are the weak ones | |

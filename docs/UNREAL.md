@@ -46,8 +46,8 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 
 ## Where it stands (26 December 2026, version 14)
 
-Version 14 rebuilt the rules around one idea, the wood learns your hand, and the fights, the night and the first half hour with them. It exists only in Unreal; `main` still holds the Bevy version. In 288 winters each: a bot that errs like a person wins 52%, one that holds on to its favourite way wins 26 points less than the same bot taking what works, a careful one wins 95%.
+Version 14 rebuilt the rules around one idea, the wood learns your hand, and the fights, the night and the first half hour with them. It exists only in Unreal; `main` still holds the Bevy version. In 768 winters each: a bot that errs like a person wins 56%, one that holds on to its favourite way wins 19 points less than the same bot taking what works, a careful one wins 95%.
 
-On the laptop's Vega at 1920x1080 the graphics card draws half of a fight's frames in 10 ms and 99 of 100 in 12.6, while the machine was busy with other work. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
+On the laptop's Vega at 1920x1080 the graphics card draws half of a fight's frames in 10 ms and 99 of 100 in 11.4. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
 
 Never done: sound judged by ear, other computers than these two, Windows, a whole winter played by a person.
