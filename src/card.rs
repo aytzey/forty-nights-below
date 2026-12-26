@@ -173,10 +173,10 @@ pub fn half(u: &Figure) -> Option<&'static str> {
         _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
     }
 }
-/// One of the round emblems: jaws for a bite, an arrow for whatever flies.
+/// One of the round emblems: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
-    let i = if way == Way::Arrow { 0. } else { 1. };
-    p.stamp("ui/ways", Some(Rect::from_corners(vec2(i * 256. + 20., i * 256. + 20.), vec2(i * 256. + 236., i * 256. + 236.))), x, y, s, s, 0., WHITE, a);
+    let at = match way { Way::Arrow => Vec2::ZERO, Way::Kin => vec2(512., 256.), _ => vec2(256., 256.) };
+    p.stamp("ui/ways", Some(Rect::from_corners(at + 20., at + 236.)), x, y, s, s, 0., WHITE, a);
 }
 
 #[cfg(test)]
