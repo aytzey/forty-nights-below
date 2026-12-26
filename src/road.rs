@@ -218,7 +218,7 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
 }
 /// Far from everything that leads on: nobody clicks there by habit.
 fn turn_round(p: &mut Canvas) {
-    if p.button(130., 858., 200., 54., "Turn round", Cmd::Back, false) { p.tip = Some(("Turn round".into(), "Go home with everything that has grown on you.".into())) }
+    if p.button(130., 858., 200., 54., "Turn back", Cmd::Back, false) { p.tip = Some(("Turn back".into(), "Go home with everything that has grown on you.".into())) }
 }
 /// What the next room does to the lantern, or what the dark does to you.
 fn cost(p: &mut Canvas, run: &Run, at: Vec2) {
@@ -295,7 +295,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
     let got = g.waits().and_then(|t| Some((run.people.iter().find(|q| q.id == t.who)?, t.all.first()?)));
     let line = match got {
         Some((q, Deal::Grows(w))) => format!("{} has the {} now.", q.name(), w.name()),
-        _ if g.held.is_some() => "Now point at somebody.".into(),
+        _ if g.held.is_some() => "Now click who will wear it.".into(),
         _ if parts.is_empty() => "They will be back, and older.".into(),
         _ if g.save.took => format!("Take {} more.", number(take)),
         _ if chest => format!("You may take {}.", number(take)),
@@ -385,7 +385,7 @@ fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
         Deal::Grows(w) => (GOLD, match q.parts[w.1 as usize] { None => format!("Grows {}", w.name()), Some(b) if b == w.0 => format!("Grows {} again", w.name()), Some(b) => format!("Grows {}, loses {}", w.name(), Part(b, w.1).name()) }, (w.name(), w.text())),
         Deal::Learns(s, slot) => (GOLD, format!("Learns {}, forgets {}", s.name(), q.skills[*slot].name()), (s.name(), s.text())),
         Deal::Sheds(k) => (GOLD, format!("Gets {}, loses {}", k.name(), q.flaw.name()), (k.name(), k.text())),
-        Deal::Wakes => (CORAL, "Wakes one beast more".into(), ("The bell is loud", "One beast more in the next fight")),
+        Deal::Wakes => (CORAL, "Wakes one more beast".into(), ("The bell is loud", "One more beast in the next fight")),
         Deal::Heals(_) => (TEAL, d.text(), none),
         Deal::Fear(n) | Deal::All(n) if *n < 0 => (TEAL, d.text(), none),
         _ => (CORAL, d.text(), none),

@@ -233,7 +233,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
     match fall {
         Some(true) => lines.insert(0, (22., c, if man { "Dies" } else { "Falls" }.into())),
         Some(false) => lines.push((18., col, if man { "May die" } else { "May fall" }.into())),
-        None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "Then the Edge" } else { "Perhaps the Edge" }.into())),
+        None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "To the Edge" } else { "Maybe the Edge" }.into())),
         None => if let Some(what) = card::half(u) {
             let half = |n: i32| (u.hp - n) * 2 <= u.max || what == "Runs";
             if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, match what { "Leaves" => "May leave", "Changes" => "May change", "Runs or changes" => "May run or change", _ => "May run" }.into())) }

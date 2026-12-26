@@ -31,7 +31,7 @@ pub enum Cmd {
     /// Past the pictures of the story.
     Skip,
     Door(usize),
-    /// Turn round and go home.
+    /// Turn back and go home.
     Back,
     /// A part you hold, and the one it is sewn onto.
     Take(usize),
@@ -320,7 +320,7 @@ impl Game {
         match f.on(h) {
             Some(o) if o.id != u.id => Cmd::No(match u.person().map(|p| p.skills[self.slot]) {
                 Some(s) if u.rest[self.slot] > 0 && s.rest() > 0 => "Not ready yet.",
-                Some(Skill::Switch) if u.firm() => "You stand too firm to switch.",
+                Some(Skill::Switch) if u.firm() => "You stand too firm to trade places.",
                 Some(Skill::Heave | Skill::Drag | Skill::Switch) if o.firm() => "Nothing moves that one.",
                 Some(Skill::Dust) if !o.man() && o.role != Role::Plain => "That one never sleeps.",
                 Some(s) => blocked(f, u, s, o),

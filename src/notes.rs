@@ -91,5 +91,5 @@ pub fn all(p: &mut Canvas) {
         p.badge(icon, 366., y, 40., WHITE);
         p.left(406., y, 21., MILK, text);
     }
-    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes back.");
+    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill. E waits. Tab shows what all of them want. Right click takes it back.");
 }

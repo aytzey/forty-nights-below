@@ -95,7 +95,7 @@ impl Gift {
         ["Swift", "Shelled", "Winged", "Tusked", "Venomous", "Burning"][self as usize]
     }
     pub fn text(self) -> &'static str {
-        ["2 more steps, acts early. Arrows hurt half", "Blows hurt half", "Flies over everything. Nothing pushes it", "1 more damage, and its bite pushes 1", "Its bite poisons. Poison can't hurt it", "Its bite burns. Fire hurts half"][self as usize]
+        ["2 more steps, acts early. Arrows do half damage", "Blows do half damage", "Flies over all but rock. Nothing moves it", "1 more damage, and its bite pushes 1", "Its bite poisons. Poison can't hurt it", "Its bite burns. Fire does half damage"][self as usize]
     }
 }
 impl Way {
@@ -113,14 +113,14 @@ impl Wild {
     }
     pub fn text(self) -> &'static str {
         [
-            "Strikes twice, two different ones if it can",
-            "8 HP and 1 damage more, 1 step less",
-            "Runs when first hurt. Leaves all its parts",
+            "Bites twice, two different people if it can",
+            "8 more HP, 1 more damage, 1 step less",
+            "Runs when first hurt. Leaves three parts",
             "Bursts when it falls: 4 to all beside it",
             "Falls once, and gets up with half its HP",
             "Heals half of what it bites",
             "Deals double. Takes double",
-            "2 more damage. Strikes whoever is nearest",
+            "2 more damage. Bites whoever is nearest, friend or not",
         ][self as usize]
     }
 }
@@ -142,7 +142,7 @@ impl Nature {
     }
     /// Every day.
     pub fn text(self) -> &'static str {
-        ["1 more step", "1 more damage to a neighbour", "After their kill all lose 1 fear", "Takes the blow for a neighbour on the Edge", "Takes one part more after a fight nobody fled", "The first 2 fear of a fight don't count", "Rises 2 times in 3"][self as usize]
+        ["1 more step", "1 more damage to a neighbour", "When they kill, everybody loses 1 fear", "Takes the hit for a neighbour on the Edge", "One more part when nobody got away", "The first 2 fear of a fight don't count", "At 10 fear, rises 2 times in 3"][self as usize]
     }
     /// And when they break.
     pub fn broken(self) -> &'static str {
@@ -161,22 +161,22 @@ impl Quirk {
     }
     pub fn text(self) -> &'static str {
         [
-            "1 in 10 more critical hits",
-            "In the dark: 2 more damage and no fear",
+            "10% more critical hits",
+            "2 more damage in the dark, and it doesn't scare them",
             "Pushes go 1 hex farther",
-            "The first blow on the Edge never kills",
+            "The first hit on the Edge never kills",
             "Double damage to whatever got away once",
             "Double damage to whatever runs",
             "Friends beside them lose 1 fear a turn",
-            "3 more damage while a friend is down",
+            "3 more damage while a friend is dead or on the Edge",
             "Starts every fight in the middle",
-            "Arrows and spit hurt 1 more",
+            "Moths and toads hit them for 1 more",
             "4 HP less",
             "At the camp the others heal 3 less",
             "Acts later",
             "1 step less",
-            "1 fear for every wild beast in a fight",
-            "Can't be put to sleep. Not at the camp either",
+            "1 fear for each beast that has changed",
+            "Nothing puts them to sleep, not even the camp",
         ][self as usize]
     }
 }
@@ -210,7 +210,7 @@ impl Part {
         [
             ["Your first hit each fight is critical", "Below half HP: 3 more damage", "After a kill, all heal 1 and lose 1 fear", "After a kill, act again", "After a kill, walk again. Your skills are ready", "Walk 2 hexes: your hit burns"],
             ["The first hit each fight does only 1", "Walk 1 hex at most: 2 more damage, 1 farther", "Walk 2 at most: you and neighbours take half", "First bite each round: hit back for 2", "Nothing moves you", "First hit each round: 2 to all beside you"],
-            ["A friend is hit: the next hit on you does half", "Critical hits put it and all within 2 to sleep", "Fly over everything, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Pinned or asleep: triple from all of you"],
+            ["A friend is hit: the next hit on you does half", "Critical hits put it and all within 2 to sleep", "Fly over all but rock, 1 hex farther", "Whoever you hit bites for half next turn", "When you are hit, flutter 1 hex away", "Pinned or asleep: triple from all of you"],
             ["Your hits push 1", "4 more on whoever hurt you last", "Whoever bites you is pushed 2", "Whoever you push or pull loses 5", "Walk 2 in a line: hit 2 harder and push 2 more", "After a push or pull, act first next round, 4 harder"],
             ["Your hits pull 1", "Your hits on poisoned ones are critical", "Whoever bites you is poisoned", "Whoever you push or pull is poisoned", "When poison hurts, everybody's skills are ready", "When poison hurts, everybody heals 2"],
             ["Your hits do 1 more and set on fire", "Burning ones take double from all, and burn longer", "Fire can't hurt you, whoever lit it", "Burning beasts burst when they fall: 8 to all others", "Beasts you walk past lose 3 and burn", "1 hex slower. Once: lose this, not your life"],
@@ -280,28 +280,28 @@ impl Skill {
         [
             "Not at a neighbour",
             "It can't walk next turn",
-            "Leap over a neighbour and cut it",
-            "The first beast to come near is shot and stops",
-            "Hits it and everybody beside it",
+            "Leaps over a neighbour and cuts it",
+            "Shoots the first beast that comes near, and stops it",
+            "Hits it and every beast beside it",
             "The next 3 hits on it are critical",
             "It burns for 2 turns",
             "Pulls it 3 hexes to you",
             "Pushes 1",
             "Blows at your neighbours hit you, for half",
-            "Throw a neighbour 2 hexes over your shoulder",
+            "Throws a neighbour 2 hexes over your shoulder",
             "Beasts within 3 want you, for half",
             "Hits every beast beside you and pushes 1",
             "Take half. Next turn you hit 3 harder",
-            "Two or three hexes far, and pushes 1",
-            "Pull somebody from 3 hexes to your side",
-            "And 2 to everybody beside it",
-            "Three hexes in a line burn",
+            "Pushes 1",
+            "Pulls somebody to your side",
+            "And 2 to everybody beside it, friends too",
+            "Three hexes in a line burn, friends too",
             "It sleeps until it is hurt, 2 turns at most",
             "Trade places. A beast then can't walk",
-            "The ground there turns to ice. It slips",
+            "Pushes 1. The ground there turns to ice",
             "It forgets the last thing it grew",
             "Poison, and 2 more from every hit for 2 rounds",
-            "The next hit on a friend goes back",
+            "The next hit on them goes back",
         ][self as usize]
     }
     pub fn makes(self) -> &'static [Tie] {

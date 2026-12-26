@@ -66,10 +66,10 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
         Menu::Turn => {
             let elder = g.run().and_then(|r| r.herd.iter().find(|b| b.id == r.elder)).map(|b| b.name()).unwrap_or_default();
             p.card(800., 440., 580., 380., true);
-            p.title(800., 330., 36., BONE, "Turn round?");
+            p.title(800., 330., 36., BONE, "Turn back?");
             p.prose(800., 394., 20., MILK, 40, 0, &format!("You go home with all that has grown on you. {elder} stays down here, and so does everybody you let go."));
             p.button(670., 538., 230., 68., "Go on down", Cmd::Close, true);
-            p.button(930., 538., 230., 68., "Turn round", Cmd::Back, false);
+            p.button(930., 538., 230., 68., "Turn back", Cmd::Back, false);
         }
         Menu::Bury => {
             p.card(800., 440., 620., 480., true);

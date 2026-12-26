@@ -119,7 +119,7 @@ fn who(p: &mut Canvas, a: &Actor) {
     p.pic(if edge { "ui/heart-broken" } else { "ui/heart" }, 142., 846., 24., 24., WHITE, 1.);
     p.bar(254., 846., 190., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, if a.man() { 0x3fb3a6 } else { 0xd8483c });
     p.loud(254., 845., 19., BONE, 1., if edge { "On the Edge".to_string() } else { format!("{} of {}", a.hp.max(0), a.max_hp) });
-    if edge && p.inside(230., 846., 240., 26.) { p.tip = Some(("On the Edge".into(), "Every hurt now is a coin. One in four dies. Whoever still stands at the end lives.".into())) }
+    if edge && p.inside(230., 846., 240., 26.) { p.tip = Some(("On the Edge".into(), "Every hit now can kill: one in four does. Whoever still stands at the end lives.".into())) }
     let mut icons: Vec<(String, String, String)> = vec![];
     match &a.kind {
         Kind::Person(q) => {

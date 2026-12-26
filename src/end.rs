@@ -119,7 +119,7 @@ fn heads(run: &Run, fate: Fate) -> (&'static str, String) {
         (Fate::Lost, None) => ("Nobody came back", format!("{} stands where they fell. That makes {} graves.", e.name(), count(run.graves.len()).to_lowercase())),
         // The last fight can end without an end.
         (Fate::Back, _) if run.layer >= LAYERS => ("It is still alive", format!("So are you. {} remembers both.", e.name())),
-        (Fate::Back, _) => ("You turned round", format!("{} heard you leave. It has all night.", e.name())),
+        (Fate::Back, _) => ("You turned back", format!("{} heard you leave. It has all night.", e.name())),
     }
 }
 
@@ -296,8 +296,8 @@ fn still_there(p: &mut Canvas, run: &Run, then: &Run, fate: Fate, a: f32) -> Opt
     // What hurt them most is what the night is about.
     let about = match &then.stage { Stage::Night(d) => d.lesson, _ => None }.map(|w| w.name().to_lowercase());
     let head = match (all.len(), fate, about) {
-        (0, Fate::Won, _) => format!("Nobody got away. {} still live there, and {leads} leads them now.", count(run.herd.len())),
-        (0, ..) => format!("Nobody got away. {} still live there.", count(run.herd.len())),
+        (0, Fate::Won, _) => format!("Nobody got away. {} still live down there, and {leads} leads them now.", count(run.herd.len())),
+        (0, ..) => format!("Nobody got away. {} still live down there.", count(run.herd.len())),
         (n, Fate::Won, w) => format!("You will meet {} again. {leads} leads the wood now{}.", if n == 1 { "it" } else { "them" }, w.map_or(String::new(), |w| format!(", and thinks about {w}"))),
         (n, _, w) => {
             let (it, thinks) = if n == 1 { ("it", "it thinks") } else { ("them", "they think") };

@@ -108,18 +108,19 @@ impl Fight {
         let i = self.units.iter().position(|u| u.id == id && u.up && !u.man())?;
         let u = self.units[i];
         // The Elder of the first room bites until it goes.
-        let goes = u.runs.is_some_and(|since| u.role == Role::Plain || self.round > since || !self.queue.iter().any(|s| s.id == id));
+        let goes = if u.role == Role::Plain { u.runs.is_some() } else { self.goes(id) };
         if goes || u.asleep || u.wet { return None }
         let p = self.plan(i)?;
         let trick = if p.trick { self.tricks(i) } else { None };
         let twice = if u.wild(Wild::Glass) { 2 } else { 1 } * if u.wild(Wild::TwoHeaded) && !p.trick { 2 } else { 1 };
+        let tall = (u.way == Way::Arrow && self.units[p.on].is(Quirk::TooTall)) as i32;
         let most = match trick {
-            None => u.hi,
+            None => u.hi + tall,
             Some(Trick::Pounce) => u.hi + 1,
             Some(Trick::Quake) => u.hi - 1,
             Some(Trick::Dust) => 0,
             Some(Trick::Charge) => u.hi + 2,
-            Some(Trick::Tongue) => u.hi,
+            Some(Trick::Tongue) => u.hi + tall,
             Some(Trick::Blaze) => 3,
         };
         Some(Intent { on: self.units[p.on].id, deed: trick.map_or(Deed::Bite, Deed::Trick), from: p.to, most: if u.weak { (most * twice + 1) / 2 } else { most * twice } })

@@ -111,7 +111,7 @@ fn full(p: &mut Canvas, f: Option<&Fight>, u: &Figure, x: f32) {
             add(Mark::Pic(icon::nature(q.nature)), q.nature.name(), &format!("{}{more}", q.nature.text()));
             for k in [q.good, q.flaw] { add(Mark::Pic(icon::quirk(k)), k.name(), k.text()) }
             for w in q.worn() { add(Mark::Part(w), w.name(), w.text()) }
-            let trips = match q.trips { 0 => String::new(), 1 => ", down here once before".into(), n => format!(", {n} trips") };
+            let trips = match q.trips { 0 => String::new(), 1 => ", down here once before".into(), n => format!(", {n} expeditions") };
             let kills = match q.kills { 0 => String::new(), 1 => "\n1 beast killed".into(), n => format!("\n{n} beasts killed") };
             format!("{}{trips}{kills}", q.class.name())
         }

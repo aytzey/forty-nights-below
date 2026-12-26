@@ -413,7 +413,9 @@ impl Fight {
             if all.is_empty() { all = Hex::all().filter(|&h| h.0 >= 3 && f.free(h)).collect() }
             f.dice.shuffle(&mut all);
             let back = b.body.base().5 > 1;
-            let at = all.iter().enumerate().min_by_key(|(i, h)| if back { -h.0 } else { h.0 } * 3 + *i as i32 % 5).map_or(Hex(7, 2), |x| *x.1);
+            // Nobody stands straight behind somebody else, or you couldn't tell them apart.
+            let behind = |h: &Hex| f.units.iter().filter(|u| !u.man() && u.at.1 != h.1 && u.at.dist(*h) == 1).count() as i32;
+            let at = all.iter().enumerate().min_by_key(|(i, h)| if back { -h.0 } else { h.0 } * 3 + *i as i32 % 5 + 6 * behind(h)).map_or(Hex(7, 2), |x| *x.1);
             f.units.push(Figure::of_beast(b, role, at));
         }
         for i in f.side(false) {

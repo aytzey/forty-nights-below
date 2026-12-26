@@ -49,7 +49,7 @@ pub enum Deal {
     Fear(i32),
     /// Fear for everybody.
     All(i32),
-    /// One beast more in the next fight.
+    /// One more beast in the next fight.
     Wakes,
     /// Starts the next fight asleep.
     Drowsy,
@@ -62,10 +62,10 @@ impl Deal {
             Deal::Sheds(q) => format!("Becomes {}", q.name()),
             Deal::Heals(n) => format!("Heals {n}"),
             Deal::Bleeds(n) => format!("Loses {n} HP"),
-            Deal::Fear(n) => if n > 0 { format!("{n} fear") } else { format!("{} fear less", -n) },
-            Deal::All(n) => if n > 0 { format!("Everybody {n} fear") } else { format!("Everybody {} fear less", -n) },
-            Deal::Wakes => "One beast more in the next fight".into(),
-            Deal::Drowsy => "Sleeps into the next fight".into(),
+            Deal::Fear(n) => if n > 0 { format!("Gets {n} fear") } else { format!("Loses {} fear", -n) },
+            Deal::All(n) => if n > 0 { format!("Everybody gets {n} fear") } else { format!("Everybody loses {} fear", -n) },
+            Deal::Wakes => "One more beast in the next fight".into(),
+            Deal::Drowsy => "Starts the next fight asleep".into(),
         }
     }
 }
@@ -102,7 +102,7 @@ impl Rest {
         ["Sleep", "Talk", "Feed the lantern"][self as usize]
     }
     pub fn text(self) -> &'static str {
-        ["Everybody heals 4 more", "Everybody has 6 fear less", "3 flames more"][self as usize]
+        ["Everybody heals 4 more", "Everybody loses 6 fear", "3 flames more"][self as usize]
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -126,7 +126,7 @@ pub enum Fate {
     Won,
     /// Nobody came back.
     Lost,
-    /// You turned round.
+    /// You turned back.
     Back,
 }
 /// What is worth telling about somebody when it is over.
