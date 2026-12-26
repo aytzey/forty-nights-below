@@ -4,18 +4,27 @@ use super::*;
 /// The middle of the bar at the bottom.
 const Y: f32 = 842.;
 
-/// The height of your people's faces, over the bar.
-pub(super) const SEAT: f32 = 726.;
-/// Your people, and where each has a face to click on.
-pub(super) fn seats(f: &Fight, s: &Show) -> Vec<(u32, f32)> {
+/// Where the bar tells about whoever acts, right of the faces.
+const TELL: f32 = 286.;
+/// Whoever acts in the picture: the one you have picked, or whose turn is shown.
+fn acts(f: &Fight, s: &Show) -> Option<u32> {
+    s.turn.filter(|_| s.busy()).or(f.who_acts())
+}
+/// Your people, and the square in the bar where each has a face. Whoever acts comes last and has a large one, beside what is told about them.
+pub(super) fn seats(f: &Fight, s: &Show) -> Vec<(u32, Rect)> {
     let all = s.units.iter().filter(|a| a.man() && a.stands() && f.find(a.id).is_some_and(|u| u.up));
     let mut all: Vec<u32> = all.map(|a| a.id).collect();
-    all.sort();
-    all.into_iter().enumerate().map(|(i, id)| (id, 66. + 104. * i as f32)).collect()
+    all.sort_by_key(|&id| (acts(f, s) == Some(id), id));
+    let mut x = 16.;
+    all.into_iter().map(|id| {
+        let w = if acts(f, s) == Some(id) { 100. } else { 68. };
+        x += w + 8.;
+        (id, Rect::from_center_size(vec2(x - 8. - w * 0.5, Y), Vec2::splat(w)))
+    }).collect()
 }
 /// Where the skills lie.
 fn place_of(i: usize) -> f32 {
-    694. + 94. * i as f32
+    774. + 94. * i as f32
 }
 pub(super) fn pointed(p: &Canvas, i: usize) -> bool {
     p.inside(place_of(i), Y, 88., 88.)
@@ -28,82 +37,86 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, loo
     p.rect(800., 1076., 5000., 500., 0x070f14, 0.82);
     faces(p, g, f, s, play, look);
     if f.next() == Next::Place {
-        p.title_left(130., 830., 30., BONE, "Before it begins");
-        p.left(130., 864., 19., MILK, "They stand as you see them.");
+        p.title_left(TELL, 830., 30., BONE, "Before it begins");
+        p.left(TELL, 864., 19., MILK, "They stand as you see them.");
         p.button(1440., Y, 230., 66., "Begin", Cmd::Begin, true);
         return;
     }
-    let Some(a) = s.turn.filter(|_| !play).or(f.who_acts()).and_then(|id| s.actor(id)) else { return };
+    let Some(a) = acts(f, s).and_then(|id| s.actor(id)) else { return };
     who(p, a);
     let Some(u) = f.find(a.id) else { return };
     match f.next() {
         Next::You(id) if id == u.id => things(p, g, f, u, play, s.night > 0.4),
         Next::Other(id) if id == u.id && let Some(q) = u.person() => {
-            p.title_left(640., 830., 30., CORAL, format!("{} takes over", q.nature.name()));
-            p.left(640., 864., 19., MILK, q.nature.broken());
+            p.title_left(place_of(0) - 40., 830., 30., CORAL, format!("{} takes over", q.nature.name()));
+            p.left(place_of(0) - 40., 864., 19., MILK, q.nature.broken());
         }
         _ => {}
     }
 }
-/// Your three: whoever can still act can be clicked, whoever is done is grey.
+/// Your three: whoever acts is large, whoever can still act can be clicked, whoever is done is grey.
 fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option<u32>) {
     let hands = f.hands();
-    for (id, x) in seats(f, s) {
+    for (id, r) in seats(f, s) {
         let Some(a) = s.actor(id) else { continue };
-        let (mine, can) = (f.who_acts() == Some(id), hands.contains(&id) || f.round == 0);
-        let rim = if mine && play { GOLD } else if look == Some(id) { BONE } else { 0x57b5ab };
-        p.rect(x, SEAT, 86., 87., 0x04090d, 0.9);
-        p.rect(x, SEAT, 82., 82., if can { rim } else { 0x3a4a4c }, 1.);
-        bust(p, &a.kind, x, SEAT, 76., 1.);
-        if !can { p.rect(x, SEAT, 76., 76., INK, 0.55) }
+        let (c, w) = (r.center(), r.width());
+        let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0);
+        let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { 0x57b5ab } else { 0x3a4a4c };
+        p.rect(c.x, c.y, w, w, 0x04090d, 0.9);
+        p.rect(c.x, c.y, w - 3., w - 3., rim, 1.);
+        bust(p, &a.kind, c.x, c.y, w - 9., 1.);
+        if mine { continue }
+        if !can { p.rect(c.x, c.y, w - 9., w - 9., INK, 0.6) }
         // What your click changes is here at once.
         let then = g.plan.as_ref().filter(|_| play).and_then(|q| q.then.find(id));
         let (edge, broken) = then.map_or((a.hp <= 0, is_broken(a)), |u| (u.edge() || !u.up, u.broken));
-        if edge || broken { p.pic(if edge { "ui/heart-broken" } else { "icons/fear" }, x + 28., SEAT + 28., 30., 30., WHITE, 1.) }
-        if play && can && !mine { p.hit(x, SEAT, 88., 88., Cmd::Pick(id)); }
+        if edge || broken { p.pic(if edge { "ui/heart-broken" } else { "icons/fear" }, r.max.x - 14., r.max.y - 14., 28., 28., WHITE, 1.) }
+        if play && can { p.hit(c.x, c.y, w, w, Cmd::Pick(id)); }
     }
 }
 /// As far as the picture has got.
 fn is_broken(a: &Actor) -> bool {
     a.marks.iter().any(|m| m == "icons/fear")
 }
-/// Whoever acts: the face, HP, fear, and everything they are, in small pictures that explain themselves.
-fn who(p: &mut Canvas, a: &Actor) {
-    p.rect(66., Y, 101., 101., if a.man() { 0x57b5ab } else { 0xc0432e }, 1.);
-    bust(p, &a.kind, 66., Y, 94., if a.man() { 1. } else { -1. });
-    let name = card::called(&a.kind, a.role);
-    p.title_left(130., 814., if name.len() > 18 { 22. } else { 30. }, if a.man() { BONE } else { 0xffb0a0 }, &name);
-    let edge = a.man() && a.hp <= 0;
-    p.pic(if edge { "ui/heart-broken" } else { "ui/heart" }, 142., 846., 24., 24., WHITE, 1.);
-    p.bar(254., 846., 190., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, if a.man() { 0x3fb3a6 } else { 0xd8483c });
-    p.loud(254., 845., 19., BONE, 1., if edge { "On the Edge".to_string() } else { format!("{} of {}", a.hp.max(0), a.max_hp) });
-    if edge && p.inside(230., 846., 240., 26.) { p.tip = Some(("On the Edge".into(), "From here one hit in four brings them down.".into())) }
-    let mut icons: Vec<(String, String, String)> = vec![];
-    match &a.kind {
-        Kind::Person(q) => {
-            p.pic("icons/fear", 142., 876., 24., 24., WHITE, 1.);
-            for i in 0..TERROR {
-                let x = 168. + 18.6 * i as f32;
-                p.glyph(Icon::Dot, x, 876., 15., 15., 0x04090d, 1.);
-                p.glyph(Icon::Dot, x, 876., 12., 12., if i < a.fear { 0xb48cff } else { 0x333a44 }, 1.);
-            }
-            if p.inside(240., 876., 230., 26.) { p.tip = Some((format!("{} of {TERROR} fear", a.fear), if is_broken(a) { "Broken already. At ten again they fall to the Edge." } else { "At ten they break, or they rise above it." }.into())) }
-            icons.push((icon::nature(q.nature), q.nature.name().into(), format!("{}.\nBroken: {}.", q.nature.text(), card::low(q.nature.broken()))));
-            icons.extend(q.mark.into_iter().chain([q.flaw]).map(|k| (icon::quirk(k), k.name().into(), format!("{}.", k.text()))));
-        }
-        Kind::Beast(b) => icons.extend(card::words(b).into_iter().map(|(i, n, t)| (i, n.into(), format!("{t}.")))),
-    }
-    for (i, (pic, name, text)) in icons.into_iter().enumerate() {
-        let x = 384. + 42. * i as f32;
-        let y = if a.man() { 824. } else { Y };
+/// A row of small pictures that explain themselves.
+fn row(p: &mut Canvas, x: f32, y: f32, all: Vec<(String, String, String)>) {
+    for (i, (pic, name, text)) in all.into_iter().enumerate() {
+        let x = x + 40. * i as f32;
         p.pic(&pic, x, y, 36., 36., WHITE, 1.);
         if p.inside(x, y, 40., 40.) { p.tip = Some((name, text)) }
     }
-    let Some(q) = a.person() else { return };
+}
+/// Whoever acts: HP, fear and everything they are. A beast has its HP on the board and only shows its face.
+fn who(p: &mut Canvas, a: &Actor) {
+    let name = card::called(&a.kind, a.role);
+    let q = match &a.kind {
+        Kind::Beast(b) => {
+            p.rect(TELL + 46., Y, 97., 97., if a.heavy() { GOLD } else { 0xc0432e }, 1.);
+            bust(p, &a.kind, TELL + 46., Y, 91., -1.);
+            p.title_left(TELL + 108., 822., 30., 0xffb0a0, &name);
+            return row(p, TELL + 126., 864., card::words(b).into_iter().map(|(i, n, t)| (i, n.into(), format!("{t}."))).collect());
+        }
+        Kind::Person(q) => q,
+    };
+    p.title_left(TELL, 814., if name.len() > 12 { 22. } else { 30. }, BONE, &name);
+    let edge = a.hp <= 0;
+    p.pic(if edge { "ui/heart-broken" } else { "ui/heart" }, TELL + 11., 846., 24., 24., WHITE, 1.);
+    p.bar(TELL + 112., 846., 170., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, 0x3fb3a6);
+    p.loud(TELL + 112., 845., 19., BONE, 1., if edge { "On the Edge".to_string() } else { format!("{} of {}", a.hp.max(0), a.max_hp) });
+    if edge && p.inside(TELL + 96., 846., 220., 26.) { p.tip = Some(("On the Edge".into(), "From here one hit in four brings them down.".into())) }
+    p.pic("icons/fear", TELL + 11., 876., 24., 24., WHITE, 1.);
+    for i in 0..TERROR {
+        let x = TELL + 34. + 17. * i as f32;
+        p.glyph(Icon::Dot, x, 876., 15., 15., 0x04090d, 1.);
+        p.glyph(Icon::Dot, x, 876., 12., 12., if i < a.fear { 0xb48cff } else { 0x333a44 }, 1.);
+    }
+    if p.inside(TELL + 96., 876., 220., 26.) { p.tip = Some((format!("{} of {TERROR} fear", a.fear), if is_broken(a) { "Broken already. At ten again they fall to the Edge." } else { "At ten they break, or they rise above it." }.into())) }
+    let nature = (icon::nature(q.nature), q.nature.name().into(), format!("{}.\nBroken: {}.", q.nature.text(), card::low(q.nature.broken())));
+    row(p, TELL + 228., 824., [nature].into_iter().chain(q.mark.into_iter().chain([q.flaw]).map(|k| (icon::quirk(k), k.name().into(), format!("{}.", k.text())))).collect());
     for (i, w) in q.worn().enumerate() {
-        let x = 384. + 42. * i as f32;
-        part_pic(p, w, x, 869., 44.);
-        if p.inside(x, 869., 42., 42.) { p.tip = Some((w.name().into(), format!("{}.", w.text()))) }
+        let x = TELL + 228. + 39. * i as f32;
+        part_pic(p, w, x, 867., 42.);
+        if p.inside(x, 867., 39., 42.) { p.tip = Some((w.name().into(), format!("{}.", w.text()))) }
     }
 }
 /// Your skills, and the ways to end a turn without one.
@@ -111,8 +124,8 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
     let q = u.person().unwrap();
     let from = g.stand.unwrap_or(u.at);
     if f.again {
-        p.title_left(652., 830., 30., GOLD, "Once more");
-        p.left(652., 864., 19., MILK, "The paws may walk again. Click a hex.");
+        p.title_left(place_of(0) - 40., 830., 30., GOLD, "Once more");
+        p.left(place_of(0) - 40., 864., 19., MILK, "The paws may walk again. Click a hex.");
     }
     for (i, k) in q.skills.iter().enumerate().filter_map(|(i, k)| Some((i, (*k)?))).filter(|_| !f.again) {
         let (x, rest, on) = (place_of(i), u.rest[i], g.slot == i);

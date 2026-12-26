@@ -5,27 +5,25 @@ use super::*;
 fn first(n: &Sign) -> Option<u32> {
     if let Does::Hits { hits, .. } = &n.does { hits.first().copied() } else { None }
 }
-/// What a beast will do, in words. For one that runs also what the wood will learn from it: the question of the game is whom you let go.
-pub fn wish(f: &Fight, id: u32) -> String {
-    let name = |id: u32| f.find(id).map_or(String::new(), |u| card::called(&u.kind, u.role));
+/// What a beast will do, a sentence for each of its signs, two lines on a card at most.
+pub fn wish(f: &Fight, signs: &[Sign], id: u32) -> String {
+    let name = |id: u32| f.find(id).map_or(String::new(), |u| match u.beast() { Some(b) if !b.named() && u.role == Role::Plain => format!("the {}", b.body.name()), _ => card::called(&u.kind, u.role) });
     let Some(u) = f.find(id).filter(|u| !u.man()) else { return String::new() };
-    let all: Vec<String> = f.signs().iter().filter(|n| n.id == id).map(|n| {
-        let what = match &n.does {
-            Does::Skips if u.wet => "In the water. It loses its turn.".into(),
-            Does::Skips => "Asleep. It loses its turn.".into(),
-            Does::Falls => "Falls before its turn.".into(),
-            Does::Half => "Half dead: it runs, or it changes.".into(),
-            Does::Runs => format!("{}\n{}", if u.pinned || u.wet { "Held. It can't run next turn." } else if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }, lesson(u)),
-            Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
-            Does::Comes => "Reaches nobody. It comes closer.".into(),
-            Does::Hits { on, hits, deed, most, .. } => {
-                let whom = crate::pages::list(&hits.iter().map(|&h| name(h)).collect::<Vec<_>>());
-                let deed = if let Deed::Trick(t) = deed { t.name() } else { "Bites" };
-                let way = if hits.contains(on) { String::new() } else { format!(" Wanted {}.", name(*on)) };
-                if *most > 0 { format!("{deed}: {whom}, up to {most}.{way}") } else { format!("{deed}: {whom}.{way}") }
-            }
-        };
-        what + &n.pit.map_or(String::new(), |t| format!(" {} falls into the pit.", name(t)))
+    let all: Vec<String> = signs.iter().filter(|n| n.id == id).map(|n| match &n.does {
+        Does::Skips if u.wet => "In the water. It loses its turn.".into(),
+        Does::Skips => "Asleep. It loses its turn.".into(),
+        Does::Falls => "Falls before its turn.".into(),
+        Does::Half => "Half dead by then. It runs, or it changes.".into(),
+        Does::Runs if u.pinned || u.wet => "Held. It can't run next turn.".into(),
+        Does::Runs => if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }.into(),
+        Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
+        Does::Comes => "Reaches nobody. It comes closer.".into(),
+        Does::Hits { on, hits, deed, most, .. } => {
+            let whom = match &hits[..] { [a] => name(*a), [a, b] => format!("{} and {}", name(*a), name(*b)), [a, more @ ..] => format!("{} and {} more", name(*a), more.len()), [] => "nobody".into() };
+            let deed = if let Deed::Trick(t) = deed { t.name() } else { "Its bite" };
+            let what = match n.pit { Some(t) if hits.contains(&t) => format!("{deed} throws {} into the pit.", name(t)), _ if *most == 0 => format!("{deed} puts {whom} to sleep."), _ => format!("{deed} hits {whom}, up to {most}.") };
+            what + &if hits.contains(on) { String::new() } else { format!(" It wanted {}.", name(*on)) }
+        }
     }).collect();
     all.join("\n")
 }

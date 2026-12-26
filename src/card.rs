@@ -36,13 +36,14 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
     let is = |n: &str| icon::is(n);
     let turns = |n: i32| if n == 1 { "1 more turn".into() } else { format!("{n} more turns") };
     let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
+    let man = u.man();
     let nature = u.person().map_or(String::new(), |q| format!("One turn in 3: {}", low(q.nature.broken())));
     let all: [(bool, Word); 12] = [
         (u.broken, ("icons/fear".into(), "Broken", nature)),
-        (u.asleep, (is("asleep"), "Asleep", "Loses its turn. A hit wakes".into())),
-        (u.wet, (is("frozen"), "In the water", "Loses the next turn".into())),
+        (u.asleep, (is("asleep"), "Asleep", if man { "Loses the turn. A hit wakes" } else { "Loses its turn. A hit wakes it and is critical" }.into())),
+        (u.wet, ("icons/undertow".into(), "In the water", if man { "Loses the next turn" } else { "Loses its turn. Every hit is critical" }.into())),
         (u.weak, (is("hexed"), "Weak", "Bites for half next turn".into())),
-        (u.pinned, (is("pinned"), "Pinned", "Can't walk next turn".into())),
+        (u.pinned, (is("pinned"), "Pinned", if man { "Can't walk next turn" } else { "Can't walk. Every hit is critical" }.into())),
         (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
         (u.burning, (is("burning"), "Burning", format!("{} a turn until it goes out", u.bruise()))),
         (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
@@ -67,32 +68,37 @@ struct Row {
 const WIDE: f32 = 340.;
 /// How high a card is at most, if it can be helped: above the skills.
 const LOW: f32 = 660.;
-/// `here`: how it stands in a fight. `x` is the middle of the card, 340 wide, from y 120 down.
-pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
-    if let Some((f, u)) = here { return full(p, Some(f), u, x) }
+/// `here`: how it stands in a fight, and what the beasts there are up to. `x` is the middle of the card, 340 wide, from y 120 down.
+pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure, &[Sign])>, x: f32) {
+    if let Some((f, u, signs)) = here { return full(p, Some((f, signs)), u, x) }
     full(p, None, &match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) }, x)
 }
 /// The Elder before the last door, with everything it will have behind it.
 pub fn boss(p: &mut Canvas, b: &Beast, x: f32) {
     full(p, None, &Figure::of_beast(b, Role::Boss, Hex(0, 0)), x)
 }
-fn full(p: &mut Canvas, f: Option<&Fight>, u: &Figure, x: f32) {
+fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
     let k = &u.kind;
     let mut rows: Vec<Row> = vec![];
     let mut add = |mark: Mark, name: &str, text: &str| rows.push(Row { mark, name: name.into(), text: text.lines().flat_map(|l| even(l, 35)).collect() });
     let mut say = |w: Word| add(Mark::Pic(w.0), w.1, &w.2);
-    let now = f.map_or(vec![], |f| state(f, u));
+    let now = f.map_or(vec![], |f| state(f.0, u));
     let states = now.len();
     now.into_iter().for_each(&mut say);
     let under = match k {
         Kind::Beast(b) => {
-            let next = f.map_or(String::new(), |f| crate::battle::wish(f, u.id));
+            let next = f.map_or(String::new(), |(f, signs)| crate::battle::wish(f, signs, u.id));
             let (pic, wants) = if u.runs.is_some() { ("icons/runs", "On its way out") } else if b.wild == Some(Wild::Moonmad) { ("icons/focus", "Wants whoever is nearest") } else { ("icons/focus", b.body.wants()) };
             add(Mark::Pic(pic.into()), wants, &next);
             if u.role == Role::Boss { add(Mark::Pic("icons/elder".into()), "Acts twice", "It never runs, and nothing moves it") }
             words(b).into_iter().for_each(|(i, n, t)| add(Mark::Pic(i), n, &t));
-            // A beast that has run or changed won't do it again.
-            if f.is_some() && !u.asked && b.wild != Some(Wild::Golden) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
+            // What the wood gets out of it, if it can still run.
+            let back = crate::battle::lesson(u);
+            match half(u).filter(|_| f.is_some()) {
+                Some("Changes") => add(Mark::Pic("icons/runs".into()), "At half its HP", "Changes"),
+                Some(what) => add(Mark::Pic("icons/runs".into()), "At half its HP", &format!("{what}.\n{back}")),
+                None => if u.runs.is_some() { add(Mark::Pic("icons/lore".into()), "If it gets away", back) }
+            }
             let age = ["Young", "Grown", "Old"][b.stage()];
             let what = if b.named() || b.elder { b.kind() } else { age.into() };
             match (u.role, story(b)) {
@@ -185,9 +191,10 @@ mod tests {
         let room = (0..9).find(|&i| { let mut r = run.clone(); r.enter(i); r.fight().is_some() }).unwrap();
         run.enter(room);
         let f = run.fight().unwrap();
+        let signs = f.signs();
         let mut look = |k: &Kind, u: &Figure| {
             let mut p = Canvas::new(&mut art, Vec2::splat(-99.), vec2(1600., 900.), 1.);
-            card(&mut p, k, Some((f, u)), 204.);
+            card(&mut p, k, Some((f, u, &signs)), 204.);
             for (i, (r, w)) in p.words.iter().enumerate() {
                 assert!(r.min.x > 40. && r.max.x < 370. && r.max.y < 895., "{w} leaves the card of {}", called(k, u.role));
                 for (o, v) in &p.words[i + 1..] { let both = r.intersect(*o); assert!(both.is_empty() || both.width() < 3. || both.height() < 4., "{w} lies on {v}") }
