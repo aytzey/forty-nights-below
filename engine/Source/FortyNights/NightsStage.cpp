@@ -42,7 +42,7 @@ namespace
 	}
 	/** The bits of NightsInput::Hit, in the order of KeyCode in src/kit.rs. */
 	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Enter, EKeys::Invalid, EKeys::SpaceBar, EKeys::Escape,
-		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11 };
+		EKeys::B, EKeys::C, EKeys::E, EKeys::H, EKeys::X, EKeys::Z, EKeys::F11, EKeys::Tab };
 	const FName SheetName("Sheet"), ReliefName("Relief"), CoatNames[] = { "Frame", "Flash", "Glow", "Warp", "Lamp", "Hue" };
 	FLinearColor Four(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
 }
@@ -157,7 +157,7 @@ NightsInput ANightsStage::Hands(float Dt) const
 	Who->GetMousePosition(In.Mouse[0], In.Mouse[1]);
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); I++)
 		if (Keys[I].IsValid() && Who->WasInputKeyJustPressed(Keys[I])) In.Hit |= 1u << I;
-	In.Look = Who->IsInputKeyDown(EKeys::Tab) || Who->IsInputKeyDown(EKeys::LeftShift) || Who->IsInputKeyDown(EKeys::RightShift);
+	In.Look = Who->IsInputKeyDown(EKeys::LeftShift) || Who->IsInputKeyDown(EKeys::RightShift);
 	In.Left = Who->IsInputKeyDown(EKeys::LeftMouseButton) || Who->IsInputKeyDown(EKeys::SpaceBar);
 	In.LeftHit = Who->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	In.RightHit = Who->WasInputKeyJustPressed(EKeys::RightMouseButton);

@@ -27,6 +27,7 @@ pub enum KeyCode {
     KeyX,
     KeyZ,
     F11,
+    Tab,
 }
 
 /// One frame of the outside world.
@@ -40,7 +41,7 @@ pub struct Input {
     pub mouse: [f32; 2],
     /// Keys that went down in this frame.
     pub hit: u32,
-    /// Tab or Shift is held.
+    /// Shift is held.
     pub look: bool,
     /// The left button or Space is held: things go faster.
     pub left: bool,

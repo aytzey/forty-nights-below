@@ -246,7 +246,7 @@ pub(super) fn after(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, q: &Plan) {
     for u in &q.then.units {
         let (Some(was), Some(a)) = (f.find(u.id), s.actor(u.id)) else { continue };
         let from = if Some(u.id) == me { to } else { was.at };
-        if !was.up || u.at == was.at { continue }
+        if !was.up || u.at == was.at || g.carried == Some(u.id) { continue }
         let (x, y) = (spot(from), spot(u.at));
         let col = if u.man() { TEAL } else { GOLD };
         if from != u.at {

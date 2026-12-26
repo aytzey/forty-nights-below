@@ -1,5 +1,5 @@
 //! Plays the game without an engine and paints what it asks for, slowly and exactly. The engine's picture has to look the same.
-//! snap <folder> [wide=1600] <step>...   steps: Return Space Escape b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, hold=1.2, look=1, snap=name,
+//! snap <folder> [wide=1600] <step>...   steps: Return Space Escape Tab b e h z x c 1..7, wait=1.5, to=x,y, click, rclick, down, up (the button stays down between them), hold=1.2, look=1, snap=name,
 //!   live=1 (from here on a second takes a second, and every painting that came too late is named with the frames it was missing in)
 //!   bot=3 (a careful player at the mouse until it has decided so many things: turns, doors, parts. The last one has just begun: wait to see it)
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
@@ -242,7 +242,7 @@ fn main() {
     let mut s = Stage { n: unsafe { nights_open(std::ptr::null()) }, page: unsafe { std::mem::zeroed() }, tex: HashMap::new(), wide: 1600, hands: Input { mouse: [-9999.; 2], ..Default::default() }, folder, tape: vec![], snaps: 0, took: 0., live: false, late: HashMap::new() };
     for step in a {
         let (what, v) = step.split_once('=').unwrap_or((&step, ""));
-        let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7)].into_iter().find(|k| k.0 == what);
+        let key = [("Return", Enter), ("Space", Space), ("Escape", Escape), ("b", KeyB), ("c", KeyC), ("e", KeyE), ("h", KeyH), ("x", KeyX), ("z", KeyZ), ("1", Digit1), ("2", Digit2), ("3", Digit3), ("4", Digit4), ("5", Digit5), ("6", Digit6), ("7", Digit7), ("Tab", Tab)].into_iter().find(|k| k.0 == what);
         match what {
             _ if key.is_some() => s.hands.hit = 1 << key.unwrap().1 as u32,
             "wide" => s.wide = v.parse().unwrap(),
@@ -250,6 +250,8 @@ fn main() {
             "to" => { let (x, y) = v.split_once(',').unwrap(); s.hands.mouse = [x, y].map(|v| v.parse::<f32>().unwrap() * s.wide as f32 / 1600.) }
             "click" => s.hands.left_hit = true,
             "rclick" => s.hands.right_hit = true,
+            "down" => (s.hands.left, s.hands.left_hit) = (true, true),
+            "up" => s.hands.left = false,
             "hold" => { s.hands.left = true; s.run(v.parse().unwrap()); s.hands.left = false }
             "live" => { s.live = v == "1"; continue }
             "bot" => {
@@ -271,7 +273,7 @@ fn main() {
                         s.hands.left = dice.pick(4) == 0;
                         s.hands.look = dice.pick(8) == 0;
                         // Every key but full screen.
-                        if dice.pick(3) == 0 { s.hands.hit = 1 << dice.pick(17) }
+                        if dice.pick(3) == 0 { s.hands.hit = 1 << [dice.pick(17), Tab as usize][dice.pick(8) / 7] }
                     }
                     s.tick();
                     took.push(s.took);

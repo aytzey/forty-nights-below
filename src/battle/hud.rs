@@ -38,7 +38,7 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, loo
     faces(p, g, f, s, play, look);
     if f.next() == Next::Place {
         p.title_left(TELL, 830., 30., BONE, "Before it begins");
-        p.left(TELL, 864., 19., MILK, "They stand as you see them.");
+        p.left(TELL, 864., 19., MILK, "Drag yours to any lit hex.");
         p.button(1440., Y, 230., 66., "Begin", Cmd::Begin, true);
         return;
     }
@@ -71,7 +71,7 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
         let then = g.plan.as_ref().filter(|_| play).and_then(|q| q.then.find(id));
         let (edge, broken) = then.map_or((a.hp <= 0, is_broken(a)), |u| (u.edge() || !u.up, u.broken));
         if edge || broken { p.pic(if edge { "ui/heart-broken" } else { "icons/fear" }, r.max.x - 14., r.max.y - 14., 28., 28., WHITE, 1.) }
-        if play && can { p.hit(c.x, c.y, w, w, Cmd::Pick(id)); }
+        if (play || g.placing()) && can { p.hit(c.x, c.y, w, w, Cmd::Pick(id)); }
     }
 }
 /// As far as the picture has got.

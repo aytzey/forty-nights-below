@@ -1,5 +1,5 @@
 //! The page you are on, the expedition you are in, and what your clicks mean.
-use crate::{battle, dress::*, end, field, kit::*, night, notes, pages, paint::*, road, show::Show, story};
+use crate::{battle, dress::*, end, field::{self, near, spot}, kit::*, night, notes, pages, paint::*, road, show::Show, story};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
 use std::{fs::{File, TryLockError}, io::ErrorKind, path::{Path, PathBuf}};
@@ -23,7 +23,7 @@ pub enum Cmd {
     Stand(Hex),
     /// Puts down whatever you had in mind: the hex, the skill, the part in your hand.
     Drop,
-    /// This one of yours acts next.
+    /// This one of yours acts next. Before the first round: you lift this one off the ground.
     Pick(u32),
     /// A whole turn.
     Order(Act),
@@ -179,6 +179,19 @@ struct Early {
 /// What the picture shows under the mouse: whom, as it is now. Beside the board, whose turn it is.
 type Under = (Option<Hex>, Option<(u32, Option<Wild>)>, Option<u32>);
 
+const SLEEPWALKS: &str = "That one sleepwalks, and starts where they woke up.";
+/// Why nobody can be put on this hex before it begins.
+fn barred(f: &Fight, h: Hex) -> Option<&'static str> {
+    match (f.on(h), f.board.tile(h)) {
+        (Some(o), _) if o.is(Quirk::Sleepwalker) => Some(SLEEPWALKS),
+        _ if h.0 > 2 => Some("Too far out. The first three columns are yours."),
+        (_, Tile::Rock) => Some("That rock was here first."),
+        (_, Tile::Water) => Some("That is deep water."),
+        (_, Tile::Pit) => Some("That is a pit."),
+        (Some(o), _) if !o.man() => Some("That place is taken."),
+        _ => None,
+    }
+}
 /// Why a skill that is ready can't be used on this one from anywhere.
 fn blocked(f: &Fight, u: &Figure, s: Skill, o: &Figure) -> &'static str {
     let (least, most) = s.reach();
@@ -220,6 +233,8 @@ pub struct Game {
     /// The skill you have chosen, and the hex you want to stand on first.
     pub slot: usize,
     pub stand: Option<Hex>,
+    /// Before the first round: the one of yours you carry.
+    pub carried: Option<u32>,
     pub plan: Option<Plan>,
     /// What the beasts will do if you do nothing more. Empty while somebody acts.
     pub signs: Vec<Sign>,
@@ -269,8 +284,8 @@ pub struct Game {
     _lock: Option<File>,
     /// You want to leave.
     pub quit: bool,
-    /// The button was down in the last frame.
-    grip: bool,
+    /// The button is down, and where it went down.
+    grip: Option<Vec2>,
     /// Where the eye leans, a little behind the cursor.
     lean: Vec2,
     path: PathBuf,
@@ -288,8 +303,8 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, signs: vec![], warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
-            quit: false, grip: false, lean: Vec2::ZERO, path,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, carried: None, plan: None, signs: vec![], warned: false, look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            quit: false, grip: None, lean: Vec2::ZERO, path,
         }
     }
     pub fn run(&self) -> Option<&Run> {
@@ -346,6 +361,35 @@ impl Game {
             _ => Cmd::Stand(h),
         }
     }
+    /// One of yours may stand here before it begins.
+    pub fn may(&self, h: Hex) -> bool {
+        self.fight().is_some_and(|f| barred(f, h).is_none())
+    }
+    /// What a click on this hex means before it begins.
+    pub fn lay(&self, h: Hex) -> Option<Cmd> {
+        let f = self.fight()?;
+        let Some(id) = self.carried else {
+            return match f.on(h) {
+                Some(u) if u.man() => Some(Cmd::Pick(u.id)),
+                Some(_) => Some(Cmd::No("That one isn't yours to move.")),
+                None => barred(f, h).is_none().then_some(Cmd::No("Click one of yours first.")),
+            };
+        };
+        Some(barred(f, h).map_or(Cmd::Place(id, h), Cmd::No))
+    }
+    /// Before it begins yours slide to where you have put them, and the one you carry hangs at the cursor.
+    fn slide(&mut self, cursor: Vec2, dt: f32) {
+        if !self.placing() { return }
+        let (Some(Stage::Fight(f)), Some(s)) = (self.save.run.as_ref().map(|r| &r.stage), &mut self.show) else { return };
+        for a in &mut s.units {
+            let Some(u) = f.find(a.id).filter(|u| u.man()) else { continue };
+            let held = self.carried == Some(a.id) && cursor.x > -900.;
+            let to = if held { near(cursor).clamp(vec2(60., 200.), vec2(1540., 700.)) } else { spot(u.at) };
+            a.hex = u.at;
+            a.at = a.at.lerp(to, 1. - (-dt * 22.).exp());
+            a.lift = if held { 14. } else { (a.at.distance(to) * 0.2).min(14.) };
+        }
+    }
     /// Seconds the cursor has rested on this.
     pub fn rests(&self, on: u32) -> f32 {
         let (was, since) = self.rest.get();
@@ -367,7 +411,7 @@ impl Game {
     }
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
-        (self.slot, self.stand, self.plan, self.warned, self.noted, self.taught) = (0, None, None, false, None, false);
+        (self.slot, self.stand, self.carried, self.plan, self.warned, self.noted, self.taught) = (0, None, None, None, false, None, false);
         self.signs.clear();
     }
     /// The walk of this order alone could kill whoever takes it. Asked once.
@@ -388,6 +432,8 @@ impl Game {
         const DOUBLE: f32 = 0.35;
         let again = |when: f32| self.pressed.0.distance(at) < 12. && when - self.pressed.1 < DOUBLE;
         let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done);
+        // Whoever you carry goes back when you click beside the board.
+        if self.placing() { return self.hot.or(self.carried.map(|_| Cmd::Drop)).filter(|_| hit) }
         if !self.idle() {
             if hit && !again(self.now) { self.early = Some(Early { at, on: self.under(), when: self.now, lone: self.early.is_none() }) }
             return self.hot.filter(|c| hit && !orders(c) && !matches!(c, Cmd::No(_)));
@@ -500,7 +546,7 @@ impl Game {
             Cmd::Aim(i) => (self.slot, self.plan) = (i, None),
             Cmd::Stand(h) => { (self.stand, self.plan) = (Some(h), None); self.sounds.push("step") }
             Cmd::Drop => {
-                (self.slot, self.stand, self.plan, self.held) = (0, None, None, None);
+                (self.slot, self.stand, self.carried, self.plan, self.held) = (0, None, None, None, None);
                 self.sounds.push("shut")
             }
             Cmd::Order(a) if let Some(why) = self.doom(a) => {
@@ -516,11 +562,18 @@ impl Game {
                 while f.round == round && let Next::You(id) = f.next() { let at = f.find(id).unwrap().at; all.extend(f.act(Act::Do(at, None)).unwrap_or_default()) }
                 all
             }),
+            Cmd::Pick(id) if self.placing() => {
+                if self.fight().and_then(|f| f.find(id)).is_some_and(|u| u.is(Quirk::Sleepwalker)) { return self.refuse(SLEEPWALKS) }
+                (self.carried, self.plan) = (Some(id), None);
+            }
             Cmd::Pick(id) => self.board(|f| { f.pick(id); vec![] }),
             Cmd::Place(id, h) => self.board(|f| { f.place(id, h); vec![] }),
             Cmd::Stake(h) => self.board(|f| { f.stake(h); vec![] }),
             Cmd::Begin => self.board(Fight::open),
-            Cmd::No(why) => self.refuse(why),
+            Cmd::No(why) => {
+                self.carried = None;
+                self.refuse(why)
+            }
             Cmd::Next if self.waits().is_some() => self.scene(),
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Party) => self.advance(Run::go),
@@ -602,7 +655,7 @@ impl Game {
     fn back(&self) -> Option<Cmd> {
         if self.menu.is_some() { return Some(Cmd::Close) }
         if matches!(self.page, Page::Story(_)) { return Some(Cmd::Skip) }
-        (self.held.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
+        (self.held.is_some() || self.carried.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
     }
     /// What a key does here.
     fn key(&self, keys: &Input) -> Option<Cmd> {
@@ -690,15 +743,25 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let scale = (size.x / 1600.).min(size.y / 900.).max(0.01);
     let at = (Vec2::from(hands.mouse) - size * 0.5) / scale + vec2(800., 450.);
 
+    g.slide(at, dt);
+
     // The cursor is on something you could do: work out where it leads, once.
     let act = match g.hot {
+        Some(Cmd::Place(_, h)) if g.placing() => Some(Act::Do(h, None)),
         _ if !g.idle() => None,
         Some(Cmd::Order(a @ Act::Do(..))) => Some(a),
         Some(Cmd::Stand(h)) => Some(Act::Do(h, None)),
         _ => g.stand.map(|h| Act::Do(h, None)),
     };
     if g.plan.as_ref().map(|p| p.act) != act {
-        g.plan = act.and_then(|act| { let f = g.fight()?; let then = f.after(act, 2)?; Some(Plan { act, sight: f.foresee(act)?, signs: then.signs(), then }) });
+        g.plan = act.and_then(|act| {
+            let (f, Act::Do(to, _)) = (g.fight()?, act);
+            let (then, sight) = match g.carried {
+                Some(id) => { let mut then = f.clone(); then.place(id, to); (then, default()) }
+                None => (f.after(act, 2)?, f.foresee(act)?),
+            };
+            Some(Plan { act, sight, signs: then.signs(), then })
+        });
     }
     if g.signs.is_empty() && (g.idle() || g.placing()) && let Some(f) = g.fight() { g.signs = f.signs() }
     let fresh = std::mem::take(&mut g.fresh);
@@ -758,11 +821,15 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let Canvas { sheet, spots, gold, over, words, cards, .. } = page;
     (g.hot, g.spots, g.gold, g.over, g.words, g.cards) = (hot, spots, gold, over, words, cards);
 
-    // A part can be carried to somebody and let go there.
-    let drop = hot.filter(|c| g.grip && !hands.left && matches!(c, Cmd::Sew(_)));
+    // A part can be carried to somebody and let go there, and one of yours to a hex. Let go where it went down it was only a click.
+    let drop = g.grip.filter(|from| !hands.left && from.distance(at) > 16.).and_then(|_| match hot {
+        Some(Cmd::Sew(_) | Cmd::Place(..)) => hot,
+        Some(Cmd::No(_)) if g.carried.is_some() => hot,
+        _ => g.carried.map(|_| Cmd::Drop),
+    });
     // Space counts as a held button, but it carries nothing.
-    g.grip = hands.left && (g.grip || hands.left_hit);
-    let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit).or(drop) };
+    g.grip = if hands.left_hit { Some(at) } else { g.grip }.filter(|_| hands.left);
+    let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit) }.or(drop);
     if matches!(click, Some(Cmd::Order(_))) { g.pressed = (at, g.now) }
     if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && g.menu.is_none() && let Some(s) = &mut g.show {
         s.skip();

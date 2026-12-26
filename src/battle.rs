@@ -120,7 +120,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // ---- whom the cursor is on: a painted body counts as its hex, head and tail too, and a portrait as its body
     // The very middle of a free hex one could stand on stays ground, whatever hangs over it.
     let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && !matches!(f.board.tile(h), Tile::Pit | Tile::Water | Tile::Rock) && s.units.iter().all(|a| !a.stands() || a.hex != h));
-    let body = s.units.iter().filter(|a| a.stands() && !open).filter_map(|a| {
+    let body = s.units.iter().filter(|a| a.stands() && !open && g.carried != Some(a.id)).filter_map(|a| {
         let (at, k) = far(a.at + vec2(apart(s, a), 0.));
         let (h, d) = (tall(a, p.art), (p.mouse - at) / k);
         // Where bodies overlap it is the one whose middle is nearest.
@@ -130,7 +130,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
     p.over = over;
     let seat = seats(f, s).into_iter().find(|r| r.1.contains(p.mouse) && g.menu.is_none()).map(|r| r.0);
-    let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat);
+    let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat).filter(|_| g.carried.is_none());
     let since = g.rests(look.or(over.map(|h| h.idx() as u32 + (1 << 30))).unwrap_or(1 << 29) + ((play as u32) << 31));
 
     // ---- your turn: where you can go, and what the skill you hold can do from there
@@ -140,13 +140,20 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let slot = (0..4).find(|&i| pointed(p, i)).unwrap_or(g.slot);
     let skill = me.and_then(|u| u.person()).and_then(|q| q.skills[slot]).filter(|_| !f.again);
     let targets = if skill.is_some() { g.aims(slot) } else { vec![] };
-    let plan = g.plan.as_ref().filter(|_| play);
+    let plan = g.plan.as_ref().filter(|_| play || set);
     // Where you will stand, or stand now.
     let from = plan.map(|q| { let Act::Do(h, _) = q.act; h }).or(g.stand).or(me.map(|u| u.at));
     let aim = plan.and_then(|q| if let Act::Do(_, Some((_, at))) = q.act { Some(at) } else { None });
 
     let light = ground_layer(p, g, f, s, &here, dark);
     let hex = |p: &mut Canvas, name: &str, h: Hex, k: f32, col: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, col, a);
+    if set {
+        // Where yours may stand before it begins.
+        let all: Vec<Hex> = Hex::all().filter(|&h| g.may(h)).collect();
+        for &h in &all { hex(p, "gen/hex", h, 1., DEEP, if g.carried.is_some() { 0.24 } else { 0.1 }) }
+        outline(p, &all, DEEP, 1.);
+        if let Some(u) = g.carried.and_then(|id| f.find(id)) { hex(p, "gen/ring", u.at, 1., BONE, 0.7) }
+    }
     if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.1) } }
     outline(p, &reach, DEEP, 1.);
     for h in Hex::all().filter(|h| s.flames.contains(h)) { flame(p, g, h) }
@@ -180,7 +187,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.pic("gen/ring", a.at.x, a.at.y, HEX.x * 1.04, HEX.y * 1.04, c, 0.8 + 0.2 * (g.now * 4.).sin());
     }
     if let Some(h) = over.filter(|&h| f.board.tile(h) != Tile::Rock) {
-        let can = play && (targets.contains(&h) || reach.contains(&h));
+        let can = play && (targets.contains(&h) || reach.contains(&h)) || g.carried.is_some() && g.may(h);
         hex(p, "gen/ring", h, 1., if can { GOLD } else { INK }, if can { 1. } else { 0.5 });
     }
     if let (Some(u), Some(to)) = (me, from) {
@@ -267,9 +274,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
+    if set && let Some(h) = over { p.hot = g.lay(h) }
     if (play || g.look) && since > 0.4 && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, look) }
-    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, &g.signs, s, u, from.filter(|_| aim.is_some())) }
+    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, &g.signs, s, u, from.filter(|_| aim.is_some())) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),

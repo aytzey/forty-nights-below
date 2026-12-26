@@ -8,7 +8,7 @@ use nights_rules::*;
 pub enum Note { Place, Strike, Sign, Held, Half, Sew, Learn, Edge }
 use Note::{Edge, Half, Held, Learn, Sew, Strike};
 pub const NOTES: [(Note, &str, &str); 8] = [
-    (Note::Place, "stride", "They stand as you see them. The threads show who goes for whom."),
+    (Note::Place, "stride", "Drag your three where you want them. The threads show who goes for whom."),
     (Strike, "hammer", "Click one of yours, then a beast. Click the ground first to choose where to stand."),
     (Note::Sign, "watch", "They act after you, in this order. A trick hits whatever stands in its way, its own kind too."),
     (Held, "is-pinned", "Asleep, pinned or in the water: every hit is critical, and wings don't help."),

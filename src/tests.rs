@@ -212,7 +212,7 @@ fn monkeys(seeds: std::ops::Range<u64>, frames: usize) {
                     0..11 => h.left_hit = true,
                     11 => h.right_hit = true,
                     12 => h.look = true,
-                    13 | 14 => h.hit = 1 << dice.pick(18),
+                    13 | 14 => h.hit = 1 << dice.pick(19),
                     15..19 => h.hit = 1 << KeyCode::Space as u32,
                     19 => h.left = true,
                     _ => {}
@@ -224,6 +224,83 @@ fn monkeys(seeds: std::ops::Range<u64>, frames: usize) {
             assert!(!t.g.unsaved && trip as usize > frames / 15_000, "only {trip} expeditions");
         });
     });
+}
+
+/// The first fight, before it begins.
+fn before(name: &str, seed: u64) -> Table {
+    let mut t = Table::sent(name, seed);
+    t.g.command(Cmd::Next);
+    for _ in 0..200 {
+        t.look(&hands());
+        if t.g.placing() && t.g.veil == 0. { return t }
+    }
+    panic!("nobody asks who stands where");
+}
+/// Yours are dragged, or clicked and clicked again. The signs show what comes of it before they are let go.
+#[test]
+fn yours_stand_where_you_put_them() {
+    let on = |h: Hex| -> [f32; 2] { far(spot(h)).0.into() };
+    let mut t = before("place", 1);
+    let men: Vec<u32> = t.board().units.iter().filter(|u| u.man()).map(|u| u.id).collect();
+    for (id, h) in men.iter().zip([Hex(0, 0), Hex(1, 2), Hex(0, 3)]) {
+        let u = t.board().units.iter_mut().find(|u| u.id == *id).unwrap();
+        u.at = h;
+        if let Kind::Person(p) = &mut u.kind { p.flaw = Quirk::TooTall }
+    }
+    t.board().board.tiles.fill(Tile::Ground);
+    t.board().board.tiles[Hex(2, 0).idx()] = Tile::Rock;
+    t.wait(1.);
+    let all = |t: &Table| men.iter().map(|&id| t.g.fight().unwrap().find(id).unwrap().at).collect::<Vec<_>>();
+    // Down on their chest, over there in steps, and up again.
+    let drag = |t: &mut Table, from: Hex, to: [f32; 2]| {
+        let from = [on(from)[0], on(from)[1] - 60.];
+        t.look(&point(from));
+        for k in [0., 0.3, 0.7, 1., 1.] { t.look(&Input { left: true, left_hit: k == 0., ..point([from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]) }) }
+        t.look(&point(to));
+    };
+    drag(&mut t, Hex(0, 0), on(Hex(2, 1)));
+    assert_eq!(all(&t), [Hex(2, 1), Hex(1, 2), Hex(0, 3)]);
+    // On a friend: they change places.
+    drag(&mut t, Hex(0, 3), on(Hex(1, 2)));
+    assert_eq!((all(&t), t.g.carried), (vec![Hex(2, 1), Hex(0, 3), Hex(1, 2)], None));
+    // Beside the board nobody meant anything by it. A rock and the far side were meant, and are answered.
+    for (to, blames) in [([800., 60.], false), (on(Hex(2, 0)), true), (on(Hex(4, 3)), true)] {
+        t.g.refusal = None;
+        drag(&mut t, Hex(2, 1), to);
+        assert_eq!((all(&t), t.g.carried, t.g.refusal.is_some()), (vec![Hex(2, 1), Hex(0, 3), Hex(1, 2)], None, blames), "let go at {to:?}");
+    }
+    // Two clicks do the same, and between them everybody can see what would come of it.
+    t.look(&point(on(Hex(2, 1))));
+    t.look(&click(on(Hex(2, 1))));
+    let mut then = t.g.fight().unwrap().clone();
+    then.place(men[0], Hex(0, 1));
+    for _ in 0..3 { t.look(&point(on(Hex(0, 1)))) }
+    assert_eq!((t.g.carried, t.g.plan.as_ref().map(|p| &p.signs)), (Some(men[0]), Some(&then.signs())));
+    t.look(&Input { right_hit: true, ..point(on(Hex(0, 1))) });
+    assert_eq!((t.g.carried, all(&t)[0]), (None, Hex(2, 1)), "a right click takes it back");
+    for h in [Hex(2, 1), Hex(0, 1)] { t.look(&point(on(h))); t.look(&click(on(h))) }
+    assert_eq!(all(&t)[0], Hex(0, 1));
+    // Who sleepwalks can't be moved, and nobody can take their place.
+    let Kind::Person(p) = &mut t.board().units.iter_mut().find(|u| u.id == men[1]).unwrap().kind else { unreachable!() };
+    p.flaw = Quirk::Sleepwalker;
+    for (from, to) in [(Hex(0, 3), Hex(0, 0)), (Hex(1, 2), Hex(0, 3))] {
+        t.g.refusal = None;
+        drag(&mut t, from, on(to));
+        assert!(t.g.refusal.is_some() && all(&t) == [Hex(0, 1), Hex(0, 3), Hex(1, 2)], "{from:?} to {to:?}");
+    }
+    t.look(&press(KeyCode::Space));
+    assert!(!t.g.placing() && t.g.fight().unwrap().round == 1);
+}
+/// What the page lights is what the rules allow.
+#[test]
+fn every_lit_hex_can_be_stood_on() {
+    for seed in 0..30 {
+        let t = before("lit", seed);
+        let f = t.g.fight().unwrap();
+        for u in f.units.iter().filter(|u| u.man() && !u.is(Quirk::Sleepwalker)) {
+            for h in Hex::all() { assert_eq!(f.clone().place(u.id, h), t.g.may(h), "{h:?}, seed {seed}") }
+        }
+    }
 }
 
 /// The first fight, right after somebody has struck, when the next turn is yours again.
