@@ -43,6 +43,8 @@ pub enum Menu {
     Help,
     /// A new wood buries the one you know.
     Bury,
+    /// Home, and leave the Elder where it is.
+    Turn,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
@@ -131,6 +133,15 @@ pub struct Plan {
     pub sight: Sight,
 }
 
+/// Something that has just happened to one of yours. It is shown before the page goes on.
+pub struct Told {
+    pub who: u32,
+    pub all: Vec<Deal>,
+    pub t: f32,
+    /// The expedition as the page showed it, if the next page is waiting.
+    pub was: Option<Run>,
+}
+
 pub struct Game {
     pub save: Save,
     pub page: Page,
@@ -142,6 +153,9 @@ pub struct Game {
     pub plan: Option<Plan>,
     /// The part in your hand.
     pub held: Option<usize>,
+    pub told: Option<Told>,
+    /// Land and view of the last fight: what lies there lies on the same ground.
+    pub ground: Option<(usize, usize)>,
     /// Seconds on this page or stage.
     pub t: f32,
     pub now: f32,
@@ -160,6 +174,8 @@ pub struct Game {
     pub unsaved: bool,
     /// You want to leave.
     pub quit: bool,
+    /// The button was down in the last frame.
+    grip: bool,
     /// Where the eye leans, a little behind the cursor.
     lean: Vec2,
     path: PathBuf,
@@ -175,8 +191,8 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, spots: vec![], fresh: true, unsaved: false,
-            quit: false, lean: Vec2::ZERO, path,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, spots: vec![], fresh: true, unsaved: false,
+            quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
     pub fn run(&self) -> Option<&Run> {
@@ -219,7 +235,9 @@ impl Game {
     }
     /// A new page or a new stage of the expedition.
     fn scene(&mut self) {
-        (self.t, self.veil, self.fresh, self.held) = (0., 1., true, None);
+        (self.t, self.veil, self.fresh, self.held, self.told) = (0., 1., true, None, None);
+        // What lies there after a fight lies on the ground of that fight.
+        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { self.ground = self.fight().map(|f| (f.board.place, f.board.view)) }
         self.show = self.fight().map(Show::new);
         self.turn();
     }
@@ -251,6 +269,20 @@ impl Game {
         self.held = None;
         self.sounds.push(sound);
         self.store();
+    }
+    /// Something grows on one of yours. If that was the last thing here, the next page waits until it has been seen.
+    fn give(&mut self, sound: &'static str, who: u32, all: Vec<Deal>, step: impl FnOnce(&mut Run) -> bool) {
+        let Some(run) = &mut self.save.run else { return };
+        let was = run.clone();
+        if !step(run) { return }
+        let gone = std::mem::discriminant(&run.stage) != std::mem::discriminant(&was.stage);
+        (self.held, self.told) = (None, Some(Told { who, all, t: 0., was: gone.then_some(was) }));
+        self.sounds.push(sound);
+        self.store();
+    }
+    /// The next page waits for something on this one.
+    pub fn waits(&self) -> Option<&Told> {
+        self.told.as_ref().filter(|t| t.was.is_some())
     }
     pub fn command(&mut self, c: Cmd) {
         self.sounds.extend(match c {
@@ -297,6 +329,7 @@ impl Game {
                 }
             }
             Cmd::No(why) => self.refuse(why),
+            Cmd::Next if self.waits().is_some() => self.scene(),
             Cmd::Next => match self.run().map(|r| &r.stage) {
                 Some(Stage::Party) => self.advance(Run::go),
                 // A click leads to the next moment of the night, and out of it after the last.
@@ -304,11 +337,26 @@ impl Game {
                 _ => self.advance(|r| { r.wake(); vec![] }),
             },
             Cmd::Door(i) => self.advance(|r| r.enter(i)),
-            Cmd::Back => self.advance(|r| { r.turn_back(); vec![] }),
+            Cmd::Back if self.menu.is_none() => self.menu = Some(Menu::Turn),
+            Cmd::Back => {
+                self.menu = None;
+                self.advance(|r| { r.turn_back(); vec![] })
+            }
             Cmd::Take(i) => self.held = if self.held == Some(i) { None } else { Some(i) },
-            Cmd::Sew(id) => if let Some(i) = self.held { self.tend("wear", |r| { r.sew(i, id); }) },
+            Cmd::Sew(id) => {
+                let (Some(i), Some(Stage::Spoils { parts, .. })) = (self.held, self.run().map(|r| &r.stage)) else { return };
+                let all = parts.get(i).map(|&w| Deal::Grows(w)).into_iter().collect();
+                self.give("wear", id, all, |r| r.sew(i, id));
+                // The page stays as it is, without the part and with it on them.
+                let (Some(run), Some(Told { was: Some(was), .. })) = (&self.save.run, &mut self.told) else { return };
+                was.people = run.people.clone();
+                if let Stage::Spoils { parts, .. } = &mut was.stage { parts.remove(i); }
+            }
             Cmd::Pass => self.tend("leave", Run::pass),
-            Cmd::Touch(id) => self.tend("ruh", |r| { r.touch(id); }),
+            Cmd::Touch(id) => {
+                let all = self.run().and_then(|r| r.deal(id)).unwrap_or_default();
+                self.give("ruh", id, all, |r| r.touch(id))
+            }
             Cmd::Rest(k) => self.advance(|r| { r.rest(k); vec![] }),
         }
     }
@@ -321,6 +369,9 @@ impl Game {
             if r.1 > 1.6 { self.refusal = None }
         }
         if self.page != Page::Run || self.menu.is_some() { return }
+        if let Some(t) = &mut self.told { t.t += dt }
+        // A part has been looked at while it was in your hand.
+        if self.waits().is_some_and(|t| t.t > 1.5 && matches!(t.was, Some(Run { stage: Stage::Spoils { .. }, .. }))) { self.scene() }
         if let Some(run) = &self.save.run {
             let due = match &run.stage { Stage::Night(d) => night::cues(d), Stage::End(f) => end::cues(run, *f), _ => vec![] };
             self.cues.extend(due.into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
@@ -362,10 +413,11 @@ impl Game {
         let go = hit(Enter) || hit(NumpadEnter) || hit(Space);
         if hit(F11) { return Some(Cmd::Full) }
         if hit(Escape) && let Some(c) = self.back() { return Some(c) }
-        if let Some(m) = self.menu { return (m != Menu::Bury && go).then_some(Cmd::Close) }
+        if let Some(m) = self.menu { return (!matches!(m, Menu::Bury | Menu::Turn) && go).then_some(Cmd::Close) }
         let run = self.run();
         if self.page == Page::Title { return go.then_some(if run.is_some() { Cmd::Resume } else { Cmd::New }) }
         if hit(Escape) { return Some(Cmd::Open(Menu::Pause)) }
+        if self.waits().is_some() { return go.then_some(Cmd::Next) }
         match &run?.stage {
             Stage::Fight(_) => {
                 let u = self.me().filter(|_| self.idle())?;
@@ -418,13 +470,13 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let mut page = Canvas::new(art, at, size / scale, scale);
     page.lean = g.lean;
     page.now = g.now;
-    match (g.page, g.run()) {
+    match (g.page, g.waits().and_then(|t| t.was.as_ref()).or(g.run())) {
         (Page::Run, Some(run)) => match &run.stage {
             Stage::Party => road::party(&mut page, g, run),
             Stage::Path => road::path(&mut page, g, run),
             Stage::Fight(f) => battle::draw(&mut page, g, f),
             Stage::Spoils { parts, take, away } => road::spoils(&mut page, g, run, parts, *take, away),
-            Stage::Strange(t) => road::strange(&mut page, g, run, *t),
+            Stage::Strange(t) => match g.waits() { Some(told) => road::touched(&mut page, g, run, *t, told), None => road::strange(&mut page, g, run, *t) },
             Stage::Camp => road::camp(&mut page, g, run),
             Stage::Night(d) => night::draw(&mut page, g, d),
             Stage::End(f) => end::draw(&mut page, g, run, *f),
@@ -449,7 +501,10 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let (sheet, spots) = (page.sheet, page.spots);
     (g.hot, g.spots) = (hot, spots);
 
-    let click = hands.left_hit.then_some(hot).flatten();
+    // A part can be carried to somebody and let go there.
+    let drop = hot.filter(|c| g.grip && !hands.left && matches!(c, Cmd::Sew(_)));
+    g.grip = hands.left;
+    let click = hands.left_hit.then_some(hot).flatten().or(drop);
     if hands.left_hit && let Some(s) = &mut g.show { s.skip() }
     let back = hands.right_hit.then(|| g.back()).flatten();
     if let Some(c) = click.or(back).or_else(|| g.key(hands)).filter(|_| hands.focused && g.veil < 0.6 && g.settled()) { g.command(c) }

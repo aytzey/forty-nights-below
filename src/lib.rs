@@ -19,6 +19,7 @@ pub mod paint;
 mod road;
 mod show;
 mod sound;
+mod talk;
 #[cfg(test)]
 mod tests;
 

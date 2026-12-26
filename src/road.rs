@@ -1,123 +1,496 @@
 //! The expedition outside of its fights: who goes, the doors, what lies on the ground, strange things and the fire.
-use crate::{dress::*, game::*, icon, kit::*, pages::*, paint::*};
+use crate::{card, dress::*, field, game::*, icon, kit::*, pages::*, paint::*, talk};
 use nights_rules::*;
 
 /// One of yours, standing, with everything that has grown.
 pub fn person(p: &mut Canvas, g: &Game, q: &Person, x: f32, y: f32, k: f32) {
-    let kind = Kind::Person(*q);
-    let (sheet, h) = wear(&kind, p.art);
-    ground_shadow(p, x, y, 110. * k, 1.);
-    dressed(p, &figure(sheet, x, y, h * k, 1., g.now), &kind);
+    stand(p, g, &Kind::Person(*q), vec2(x, y), k, 1., |_| {});
 }
 pub fn beast(p: &mut Canvas, g: &Game, b: &Beast, x: f32, y: f32, k: f32) {
-    let kind = Kind::Beast(*b);
-    let (sheet, h) = wear(&kind, p.art);
-    ground_shadow(p, x, y, 110. * k, 1.);
-    dressed(p, &figure(sheet, x, y, h * k, -1., g.now), &kind);
+    stand(p, g, &Kind::Beast(*b), vec2(x, y), k, -1., |_| {});
 }
-/// What somebody is, in few words.
-fn about(p: &mut Canvas, q: &Person, x: f32, y: f32) {
-    p.title(x, y, 30., BONE, q.name());
-    p.center(x, y + 30., 18., GRAY, format!("{}, {} of {} HP, {} fear", q.class.name(), q.hp, q.max_hp(), q.fear));
-    p.center(x, y + 56., 18., MILK, format!("{}, {}, {}", q.nature.name(), q.good.name(), q.flaw.name()));
-    for (i, w) in q.worn().enumerate() { p.center(x, y + 80. + 21. * i as f32, 17., TEAL, w.name()) }
+/// Somebody on their feet, `k` times as large as on the board. `how` is the last word on the figure. True under the cursor.
+fn stand(p: &mut Canvas, g: &Game, who: &Kind, at: Vec2, k: f32, face: f32, how: impl FnOnce(&mut Puppet)) -> bool {
+    let (sheet, h) = wear(who, p.art);
+    let mut f = figure(sheet, at.x, at.y, h * k, face, g.now);
+    if matches!(who, Kind::Beast(b) if b.body == Body::Moth) { f.y -= (12. + (g.now * 2.6 + at.x).sin() * 5.) * k }
+    how(&mut f);
+    ground_shadow(p, at.x, at.y, 110. * k, f.fade);
+    dressed(p, &f, who);
+    let high = h * k * crown(who);
+    p.inside(at.x, at.y - high * 0.5, if matches!(who, Kind::Person(_)) { 130. } else { 170. } * k, high)
 }
+/// The card of whoever is under the cursor, on the other side of the page.
+fn about(p: &mut Canvas, who: Option<Kind>) {
+    if let Some(k) = who.filter(|_| p.tip.is_none()) { card::card(p, &k, None, if p.mouse.x > 800. { 190. } else { 1410. }) }
+}
+fn times(n: u8) -> String {
+    match n { 1 => "once".into(), 2 => "twice".into(), _ => format!("{n} times") }
+}
+fn number(n: usize) -> &'static str {
+    ["nothing", "one", "two", "three", "four", "five"][n.min(5)]
+}
+
+// ---- before the stairs
 pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
     let elder = run.herd.iter().find(|b| b.id == run.elder).unwrap();
-    desk(p, "fields/stones", &format!("Expedition {}", run.trip), &format!("{} leads the wood: a {}.", elder.name(), elder.kind()));
+    p.backdrop("fields/rim", 0., WHITE);
+    let flick = 1. + 0.04 * (g.now * 8.3).sin() + 0.03 * (g.now * 13.1).sin();
+    let light = Light { room: vec3(0.92, 0.95, 1.05), sky: -999., grade: 0.15, lamps: vec![(vec2(362., 250.), 520. * flick, 0.45, 0xffb45a), (vec2(1238., 250.), 520. * flick, 0.45, 0xffb45a)], ..default() };
+    p.light(&light);
+    p.hour = Some(light);
+    let mut look = None;
+    // Whoever stayed below stands down there with it.
+    for (i, (q, trip)) in run.graves.iter().rev().take(6).enumerate() {
+        let side = if i % 2 == 0 { -1. } else { 1. };
+        let at = vec2(800. + side * (205. + 34. * (i / 2) as f32), 404. - 8. * (i / 2) as f32);
+        let on = stand(p, g, &Kind::Person(*q), at, 0.62, -side, |f| (f.grey, f.fade, f.light) = (1., 0.5, vec3(0.5, 0.8, 0.95)));
+        p.murmur(at.x, 420. + 18. * (i / 2) as f32, 16., 0xa8cfd6, 1., q.name());
+        if on { p.tip = Some((q.name().into(), format!("{}. Stayed below on expedition {trip}", q.class.name()))) }
+    }
+    if stand(p, g, &Kind::Beast(*elder), vec2(800., 414.), 1.42, -1., |f| f.light = Vec3::splat(0.66)) { look = Some(Kind::Beast(*elder)) }
+    heading(p, &format!("Expedition {}", run.trip), &below(run));
+    good_at(p, elder, vec2(800., 152.));
+    p.glyph(Icon::ShadeBottom, 800., 760., 5000., 320., INK, 0.85);
     for (i, q) in run.people.iter().enumerate() {
-        let x = 400. + 400. * i as f32;
-        person(p, g, q, x, 470., 1.4);
-        about(p, q, x, 520.);
-        for (k, s) in q.skills.iter().enumerate() {
-            let at = vec2(x - 105. + 70. * k as f32, 720.);
-            p.pic(&icon::skill(*s), at.x, at.y, 58., 58., WHITE, 1.);
-            if p.inside(at.x, at.y, 58., 58.) { p.tip = Some((s.name().into(), s.text().into())) }
+        let x = 800. + 430. * (i as f32 - 1.);
+        if stand(p, g, &Kind::Person(*q), vec2(x, 606.), 1.36, 1., |_| {}) { look = Some(Kind::Person(*q)) }
+        for (k, w) in q.worn().enumerate() { worn(p, w, vec2(x - 160., 580. - 54. * k as f32), 50.) }
+        p.whisper(x, 646., 32., BONE, 1., q.name());
+        let past = if q.trips == 0 { "new here".into() } else { format!("came back {}", times(q.trips)) };
+        p.murmur(x, 676., 18., if q.trips == 0 { TEAL } else { GOLD }, 1., format!("{}, {past}", q.class.name()));
+        for (k, (pic, name, text)) in [(icon::nature(q.nature), q.nature.name(), q.nature.text()), (icon::quirk(q.good), q.good.name(), q.good.text()), (icon::quirk(q.flaw), q.flaw.name(), q.flaw.text())].into_iter().enumerate() {
+            let x = x + 128. * (k as f32 - 1.);
+            sign(p, &pic, x, 716., 42., name, text);
+            p.center(x, 750., 16., [BONE, TEAL, 0xffa08a][k], name);
         }
+        for (k, s) in q.skills.iter().enumerate() { sign(p, &icon::skill(*s), x + 62. * (k as f32 - 1.5), 794., 50., s.name(), s.text()) }
     }
-    p.button(800., 830., 320., 78., "Go down", Cmd::Next, true);
+    // Whoever is new says something, one after the other.
+    for (i, q) in run.people.iter().filter(|q| q.trips == 0).enumerate() {
+        let (t, slot) = (g.t - 1. - 4.2 * i as f32, run.people.iter().position(|o| o.id == q.id).unwrap_or(0));
+        let side = if slot == 2 { -1. } else { 1. };
+        says(p, &talk::first(run, q), vec2(800. + 430. * (slot as f32 - 1.) + side * 70., 338.), side, span(t, 0., 0.3) * (1. - span(t, 3.9, 0.3)));
+    }
+    p.button(800., 858., 300., 66., "Go down", Cmd::Next, true);
+    about(p, look);
 }
+/// Words in a bubble whose tail ends at `at`. It opens to the right, or to the left.
+fn says(p: &mut Canvas, line: &str, at: Vec2, side: f32, a: f32) {
+    if a <= 0. { return }
+    let l = wrap(line, 28);
+    let (w, h) = (l.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 9.4 + 76., 72. + 25. * l.len() as f32);
+    let c = vec2(at.x + side * w * 0.22, at.y - h * 0.5);
+    p.paper(c.x, c.y, w, h, side < 0., a);
+    for (k, t) in l.iter().enumerate() { p.written(c.x, c.y - h * 0.09 + 25. * (k as f32 - (l.len() - 1) as f32 * 0.5), 19., 0x2a1a08, a, t) }
+}
+/// A part somebody has, with its name and what it does under the cursor.
+fn worn(p: &mut Canvas, w: Part, at: Vec2, s: f32) {
+    p.glyph(Icon::Dot, at.x, at.y, s * 1.12, s * 1.12, 0x0b1a22, 0.95);
+    p.glyph(Icon::Halo, at.x, at.y, s * 1.16, s * 1.16, 0xb48d4c, 1.);
+    part_pic(p, w, at.x, at.y, s * 0.92);
+    if p.inside(at.x, at.y, s, s) { p.tip = Some((w.name().into(), w.text().into())) }
+}
+/// Who leads the wood, and what is between the two of you.
+pub fn below(run: &Run) -> String {
+    let Some(b) = run.herd.iter().find(|b| b.id == run.elder) else { return String::new() };
+    match (b.killed, b.away) {
+        (Some(n), _) => format!("{} killed {} and is still down there.", b.name(), PEOPLE[n as usize % PEOPLE.len()]),
+        (_, 0) => format!("{}, a {}, leads the wood.", b.name(), b.kind()),
+        (_, n) => format!("{} got away from you {}, and leads the wood.", b.name(), times(n)),
+    }
+}
+
+// ---- the doors
+/// What becomes of a beast that you leave in peace.
+fn grows(b: &Beast) -> &'static str {
+    let older = Beast { age: b.age + 1, ..*b }.stage() > b.stage();
+    match (b.gift.is_none() && b.body != Body::Boar, older, b.stage()) { (true, ..) => "gets tusks", (_, true, 0) => "grows up", (_, true, _) => "gets old", _ => "gets older" }
+}
+/// Where a door is: the middle of its opening, and the ground before it.
+const DOORS: [Vec2; 2] = [vec2(307., 320.), vec2(1295., 320.)];
 pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
-    desk(p, "fields/wood", if run.doors().len() > 1 { "Which way?" } else { "The last door" }, &light(run));
-    let n = run.doors().len();
-    for (i, r) in run.doors().to_vec().iter().enumerate() {
-        let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * 660.;
-        let over = p.hit(x, 440., 600., 480., Cmd::Door(i));
-        p.card(x, 440., 600., 480., over);
+    let doors = run.doors().to_vec();
+    if doors.len() < 2 { return last_door(p, g, run, &doors) }
+    p.backdrop("fields/fork", 100., WHITE);
+    let on = (0..2).find(|&i| p.inside(DOORS[i].x, 460., 520., 720.)).filter(|_| g.menu.is_none());
+    let mut light = lit(run);
+    light.lamps = vec![(vec2(806., 90.), 760., if run.dark() { 0. } else { 0.5 }, 0xffb45a)];
+    light.lamps.extend(on.map(|i| (DOORS[i] + vec2(0., 90.), 380., 0.55, 0xffc98a)));
+    p.light(&light);
+    p.hour = Some(light);
+    let mut look = None;
+    for (i, r) in doors.iter().enumerate() {
+        let (x, y) = (DOORS[i].x, 512.);
+        let (here, gone) = (on == Some(i), on == Some(1 - i));
+        p.hit(x, y - 190., 430., 400., Cmd::Door(i));
         match r {
-            Room::Beasts(_) => {
-                let pack = run.pack(r);
-                for (k, b) in pack.iter().enumerate() {
-                    let at = x + (k as f32 - (pack.len() - 1) as f32 * 0.5) * 150.;
-                    beast(p, g, b, at, 440., 0.95);
-                    lines(p, at, 480., 17., if b.named() { GOLD } else { MILK }, &wrap(&if b.named() { format!("{} {}", b.name(), b.kind()) } else { b.kind() }, 14));
-                }
+            Room::Beasts(_) => look = look.or(pack(p, g, run, &run.pack(r), vec2(x, y), 1., 500., here, gone)),
+            Room::Strange(t) => {
+                thing(p, *t, vec2(x, y + 8.), 330., if here { 1. } else { 0.72 });
+                p.whisper(x, 566., 30., BONE, 1., t.name());
+                p.murmur(x, 600., 19., MILK, 1., t.text());
+                promise(p, x, "Safe. Something for one of you.", gone.then_some("It won't wait for you."));
             }
-            Room::Strange(t) => { p.title(x, 380., 34., BONE, t.name()); p.whisper(x, 440., 22., MILK, 1., t.text()) }
-            Room::Chest => { p.title(x, 380., 34., BONE, "A bag"); p.whisper(x, 440., 22., MILK, 1., "Somebody was here before you.") }
+            Room::Chest => {
+                prop(p, "chest-shut", vec2(x, y + 8.), 260., if here { 1. } else { 0.72 });
+                p.whisper(x, 566., 30., BONE, 1., "A chest");
+                p.murmur(x, 600., 19., MILK, 1., "Somebody was here before you.");
+                promise(p, x, "Safe. One part of three.", gone.then_some("It won't wait for you."));
+            }
+        }
+        p.button(x, 742., 230., 62., "This way", Cmd::Door(i), true);
+    }
+    lantern(p, run, vec2(806., 88.), 150., 0);
+    p.title(800., 240., 46., BONE, "Which way?");
+    p.whisper(800., 284., 22., GOLD, 1., "Whoever you leave here grows.");
+    steps(p, run, 800., 340.);
+    ours(p, g, run, vec2(800., 742.), on.map_or(0., |i| [-1., 1.][i]), &mut look);
+    p.button(1470., 858., 200., 54., "Turn round", Cmd::Back, false);
+    about(p, look);
+}
+/// What this door gives, or what it does when you take the other one.
+fn promise(p: &mut Canvas, x: f32, gain: &str, loss: Option<&str>) {
+    p.murmur(x, 668., 20., if loss.is_some() { CORAL } else { TEAL }, 1., loss.unwrap_or(gain));
+}
+/// What has grown on a beast, and its trick once it is old.
+fn good_at(p: &mut Canvas, b: &Beast, at: Vec2) {
+    let mut signs: Vec<(String, &str, &str)> = vec![];
+    if let Some(w) = b.wild { signs.push((icon::wild(w), w.name(), w.text())) }
+    if let Some(q) = b.gift { signs.push((icon::gift(q), q.name(), q.text())) }
+    if b.stage() == 2 { let t = b.body.trick(); signs.push((icon::trick(t), t.name(), t.text())) }
+    for (j, s) in signs.iter().enumerate() { sign(p, &s.0, at.x + 40. * (j as f32 - (signs.len() - 1) as f32 * 0.5), at.y, 34., s.1, s.2) }
+}
+/// Beasts in the dark. Under each what it is called and what it is good at, and what becomes of it if you go the other way.
+#[expect(clippy::too_many_arguments)]
+fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wide: f32, here: bool, gone: bool) -> Option<Kind> {
+    let n = all.len();
+    let step = wide / n as f32;
+    let mut look = None;
+    let dim = match (here, run.dark()) { (true, _) => 1., (_, true) => 0.3, _ => 0.6 };
+    // The Elder stands before its own. Without it every second one stands a step behind.
+    let lead = all.iter().any(|b| b.id == run.elder);
+    let back = |i: usize| if lead { all[i].id != run.elder } else { i % 2 == 1 };
+    for i in (0..n).filter(|&i| back(i)).chain((0..n).filter(|&i| !back(i))) {
+        let (x, far) = (at.x + (i as f32 - (n - 1) as f32 * 0.5) * step * if lead { 0.95 } else { 0.8 }, back(i));
+        let k = k * match (lead, far) { (true, false) => 1.4, (_, true) => 0.88, _ => 1. };
+        let on = stand(p, g, &Kind::Beast(all[i]), vec2(x, at.y - if far { 74. * k } else { 0. }), k, if x > at.x + 1. { -1. } else { 1. }, |f| {
+            f.light = Vec3::splat(dim * if far { 0.85 } else { 1. });
+            if here { f.glow = (GOLD, 0.8) } else if gone { f.glow = (CORAL, 0.8) }
+        });
+        if on { look = Some(Kind::Beast(all[i])) }
+    }
+    for (i, b) in all.iter().enumerate() {
+        let x = at.x + (i as f32 - (n - 1) as f32 * 0.5) * step;
+        p.murmur(x, at.y + 46., if b.named() { 22. } else { 19. }, if b.named() { GOLD } else { MILK }, 1., if b.named() { b.name() } else { b.body.name().into() });
+        good_at(p, b, vec2(x, at.y + 82.));
+        if gone {
+            let t = grows(b);
+            if t == "gets tusks" { p.pic("icons/tusks", x, at.y + 126., 40., 40., WHITE, 1.) } else { p.glyph(Icon::Up, x, at.y + 126., 30., 30., CORAL, 1.) }
+            p.murmur(x, at.y + 156., 17., CORAL, 1., t);
         }
     }
-    people_row(p, run, 790.);
-    p.button(1470., 850., 200., 56., "Turn round", Cmd::Back, false);
+    let kinds: Vec<String> = BODIES.iter().filter(|&&b| all.iter().any(|o| o.body == b)).map(|b| format!("a {}", b.name().to_lowercase())).collect();
+    if !gone { p.murmur(at.x, at.y + 156., 20., TEAL, 1., format!("Parts of {}", list(&kinds))) }
+    look
 }
-pub fn light(run: &Run) -> String {
-    match run.light { 0 => "The lantern is out.".into(), 1 => "One flame left.".into(), n => format!("{n} flames left.") }
+/// The Elder's own: no second way.
+fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
+    let Some(room) = doors.first() else { return };
+    p.backdrop("fields/down", 20., WHITE);
+    let mut light = lit(run);
+    light.lamps = vec![(vec2(408., 268.), 620., if run.dark() { 0. } else { 0.5 }, 0xffb45a), (vec2(1080., 520.), 520., 0.35, 0xffc98a)];
+    p.light(&light);
+    p.hour = Some(light);
+    let mut all = run.pack(room);
+    let mid = all.len() / 2;
+    all.swap(0, mid);
+    let elder = all.iter().find(|b| b.id == run.elder).copied();
+    let on = p.hit(1080., 440., 900., 560., Cmd::Door(0));
+    let mut look = pack(p, g, run, &all, vec2(1080., 566.), 1.45, 960., on, false);
+    lantern(p, run, vec2(408., 268.), 170., 0);
+    p.title(1080., 70., 46., BONE, "The bottom of the stairs");
+    p.whisper(1080., 114., 22., GOLD, 1., elder.map_or("They are waiting.".into(), |b| format!("{} is here. It won't run this time.", b.name())));
+    steps(p, run, 1080., 172.);
+    p.button(1080., 788., 260., 66., "Go in", Cmd::Door(0), true);
+    ours(p, g, run, vec2(330., 742.), 1., &mut look);
+    p.button(1470., 858., 200., 54., "Turn round", Cmd::Back, false);
+    about(p, look);
 }
-fn people_row(p: &mut Canvas, run: &Run, y: f32) {
+/// The hour of the way: warm while the lantern burns.
+fn lit(run: &Run) -> Light {
+    Light { room: if run.dark() { vec3(0.5, 0.62, 0.82) } else { vec3(0.95, 0.96, 1.) }, sky: -999., grade: 0.15, ..default() }
+}
+/// Your people on the way, small, with what they have left.
+fn ours(p: &mut Canvas, g: &Game, run: &Run, at: Vec2, face: f32, look: &mut Option<Kind>) {
     let all: Vec<&Person> = run.alive().collect();
     for (i, q) in all.iter().enumerate() {
-        let x = 800. + (i as f32 - (all.len() - 1) as f32 * 0.5) * 300.;
-        p.center(x, y, 22., BONE, q.name());
-        p.center(x, y + 24., 17., GRAY, format!("{} of {} HP, {} fear", q.hp, q.max_hp(), q.fear));
+        let x = at.x + (i as f32 - (all.len() - 1) as f32 * 0.5) * 138.;
+        if stand(p, g, &Kind::Person(**q), vec2(x, at.y + if i % 2 == 1 { 10. } else { 0. }), 0.86, if face != 0. { face } else if x > at.x + 1. { -1. } else { 1. }, |_| {}) { *look = Some(Kind::Person(**q)) }
+        state(p, q, x, at.y + 38., 104., 0, 0);
     }
+}
+/// A thing of the wood on its patch of ground, or hanging over it.
+fn thing(p: &mut Canvas, t: Thing, at: Vec2, h: f32, light: f32) {
+    let (name, k) = [("fruit", 1.), ("grave", 0.72), ("ring", 0.62), ("water", 0.62), ("rope", 1.)][t as usize];
+    prop(p, name, at, h * k, light);
+}
+fn prop(p: &mut Canvas, name: &str, at: Vec2, h: f32, light: f32) {
+    let name = format!("props/{name}");
+    let size = p.art.size(&name);
+    let w = h * size.x / size.y;
+    p.pic("gen/glow", at.x, at.y - h * 0.06, w * 1.35, w * 0.42, 0x030608, 0.8);
+    let c = (light * 255.) as u32;
+    p.pic(&name, at.x, at.y - h * 0.5, w, h, c << 16 | c << 8 | c, 1.);
+}
+
+// ---- where a fight was, and where strange things are
+/// The ground of the layer you are in: that of the fight, if there was one.
+fn ground(p: &mut Canvas, g: &Game, run: &Run, lamp: Vec2) -> f32 {
+    let land = [0, 0, 1, 1, 2, 3, 3][run.layer.min(6)];
+    let (land, view) = g.ground.unwrap_or((land, (run.trip as usize + run.layer) % 3));
+    let here = field::lies(land, view);
+    p.backdrop(here.plate, 0., 0x3a4048);
+    p.ground(here.plate);
+    let light = Light { room: vec3(0.62, 0.66, 0.74), lamps: vec![(lamp, 760., 0.6, 0xffc98a)], sky: 0., grade: 0.15, ..default() };
+    p.light(&light);
+    p.hour = Some(light);
+    p.vignette(0.6);
+    here.edge
+}
+fn heading(p: &mut Canvas, head: &str, line: &str) {
+    p.glyph(Icon::ShadeTop, 800., 70., 5000., 210., INK, 0.85);
+    p.title(800., 60., 46., BONE, head);
+    p.whisper(800., 108., 24., GOLD, 1., line);
 }
 pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, away: &[Beast]) {
-    let line = match away.len() { 0 => format!("Take {take}."), _ => format!("Take {take}. {} got away.", away.iter().map(|b| b.name()).collect::<Vec<_>>().join(", ")) };
-    desk(p, "fields/wood", if parts.is_empty() { "Nothing is left of them" } else { "What is left of them" }, &line);
+    let edge = ground(p, g, run, vec2(800., 380.));
+    let chest = run.taken.last().is_some_and(|&i| run.rooms[run.layer].get(i) == Some(&Room::Chest));
+    // The Elder of the first room can't be stopped, so nobody counts it.
+    let fled: Vec<String> = away.iter().filter(|b| b.id != run.elder || run.layer > 0).map(|b| b.name()).collect();
+    let greedy = run.alive().find(|q| q.nature == Nature::Greedy);
+    let first = take == 2 + greedy.is_some() as usize;
+    let got = g.waits().and_then(|t| Some((run.people.iter().find(|q| q.id == t.who)?, t.all.first()?)));
+    let line = match (fled.len(), greedy) {
+        _ if let Some((q, Deal::Grows(w))) = got => format!("{} has the {} now.", q.name(), w.name()),
+        _ if g.held.is_some() => "Now point at somebody.".into(),
+        _ if parts.is_empty() => "They will be back, and older.".into(),
+        _ if chest => "You may take one.".into(),
+        (0, Some(q)) if first => format!("Nobody got away, and {} is greedy: take {}.", q.name(), number(take)),
+        (0, _) if first => format!("Nobody got away: take {}.", number(take)),
+        (0, _) => format!("Take {} more.", number(take)),
+        _ => format!("{} got away: take {}.", list(&fled), number(take)),
+    };
+    let mut look = None;
+    // Those who got away, at the edge of the light. They have turned round once more.
+    for (i, b) in away.iter().enumerate() {
+        let (side, k) = (if i % 2 == 0 { 1. } else { -1. }, span(g.t, 0.2 + 0.25 * i as f32, 1.6));
+        let at = vec2(800. + side * (430. + 205. * k + 24. * (i / 2) as f32), edge + 62. + 74. * (i / 2) as f32);
+        let on = stand(p, g, &Kind::Beast(*b), at, 0.62, if k < 1. { side } else { -side }, |f| {
+            if k < 1. { walk(f, Some(b.body), k * 2.2) }
+            f.light = vec3(0.6, 0.66, 0.8);
+        });
+        if on { look = Some(Kind::Beast(*b)) }
+        p.murmur(at.x, at.y + 18., 18., CORAL, k, b.name());
+    }
+    if chest { prop(p, "chest-open", vec2(800., 330.), 230., 0.85) }
+    heading(p, match (parts.is_empty(), chest) { (true, _) => "They all got away", (_, true) => "Somebody's chest", _ => "What is left of them" }, &line);
+    let y = 366.;
     for (i, w) in parts.iter().enumerate() {
-        let x = 800. + (i as f32 - (parts.len() - 1) as f32 * 0.5) * 290.;
-        let over = p.hit(x, 300., 270., 260., Cmd::Take(i));
-        p.card(x, 300., 270., 260., over || g.held == Some(i));
-        part_pic(p, *w, x, 240., 110.);
-        p.title(x, 312., 24., GOLD, w.name());
-        lines(p, x, 344., 17., MILK, &wrap(w.text(), 28));
+        let x = 800. + (i as f32 - (parts.len() - 1) as f32 * 0.5) * 232.;
+        let mine = g.held == Some(i);
+        let over = p.hit(x, y + 46., 224., 270., Cmd::Take(i));
+        let up = if over && !mine { 8. } else { 0. };
+        p.pic("gen/glow", x, y + 40., 330., 380., INK, 0.7);
+        p.pic("gen/glow", x, y + 126., 380., 150., INK, 0.85);
+        if over { p.glow(x, y, 260., GOLD, 0.45) }
+        if !mine { part_pic(p, *w, x, y - up, 172.) }
+        p.murmur(x, y + 108., 24., if mine { FAINT } else { GOLD }, 1., w.name());
+        for (k, l) in wrap(w.text(), 24).iter().enumerate() { p.murmur(x, y + 138. + 23. * k as f32, 18., if mine { FAINT } else { MILK }, 1., l) }
     }
-    for (i, q) in run.alive().enumerate() {
-        let x = 400. + 400. * i as f32;
-        person(p, g, q, x, 660., 1.1);
-        about(p, q, x, 700.);
-        if g.held.is_some() { p.hit(x, 640., 260., 360., Cmd::Sew(q.id)); }
-    }
-    p.button(1470., 850., 200., 56., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
-}
-pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
-    desk(p, "fields/wood", t.name(), t.text());
-    let name = ["fruit", "grave", "ring", "water", "rope"][t as usize];
-    let size = p.art.size(&format!("props/{name}"));
-    p.pic(&format!("props/{name}"), 800., 300., 280. * size.x / size.y, 280., WHITE, 1.);
-    for (i, q) in run.alive().enumerate() {
-        let x = 400. + 400. * i as f32;
-        person(p, g, q, x, 620., 1.);
-        match run.deal(q.id) {
-            Some(all) => {
-                p.button(x, 680., 300., 60., &format!("{} touches it", q.name()), Cmd::Touch(q.id), false);
-                lines(p, x, 734., 18., MILK, &all.iter().map(|d| d.text()).collect::<Vec<_>>());
-            }
-            None => p.center(x, 680., 20., GRAY, format!("{} won't touch it", q.name())),
+    p.glyph(Icon::ShadeBottom, 800., 790., 5000., 260., INK, 0.8);
+    let held = g.held.and_then(|i| parts.get(i)).copied();
+    let all: Vec<&Person> = run.alive().collect();
+    for (i, q) in all.iter().enumerate() {
+        let at = vec2(800. + (i as f32 - (all.len() - 1) as f32 * 0.5) * 400., 752.);
+        let on = held.is_some() && p.hit(at.x, 690., 320., 420., Cmd::Sew(q.id));
+        let shown = held.filter(|_| on).map_or(**q, |w| with(q, w));
+        let k = g.told.as_ref().filter(|t| t.who == q.id).map_or(9., |t| t.t);
+        let over = stand(p, g, &Kind::Person(shown), at, 1.02, if at.x > 801. { -1. } else { 1. }, |f| {
+            if on { f.glow = (GOLD, 1.) } else if held.is_some() { f.glow = (TEAL, 0.7) }
+            bloom(f, k);
+        });
+        if over && held.is_none() { look = Some(Kind::Person(**q)) }
+        state(p, q, at.x, 784., 150., 0, 0);
+        let lost = held.filter(|_| on).and_then(|w| q.parts[w.1 as usize].map(|b| Part(b, w.1)));
+        let has: Vec<Part> = q.worn().collect();
+        for (k, w) in has.iter().enumerate() {
+            let spot = vec2(at.x + 46. * (k as f32 - (has.len() - 1) as f32 * 0.5), 856.);
+            worn(p, *w, spot, 44.);
+            if lost == Some(*w) { p.glyph(Icon::Cross, spot.x, spot.y, 40., 40., CORAL, 1.) }
+        }
+        if let Some(w) = held.filter(|_| on) {
+            let (c, t) = match lost { Some(l) if l == w => (GRAY, format!("Has {} already", l.name())), Some(l) => (CORAL, format!("Loses {}", l.name())), None => (TEAL, format!("{} was free", w.1.name())) };
+            p.murmur(at.x, if has.is_empty() { 856. } else { 886. }, 18., c, 1., t);
         }
     }
-    p.button(1470., 850., 200., 56., "Leave it", Cmd::Pass, false);
+    p.button(1490., 850., 170., 54., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
+    if let Some(w) = held.filter(|_| !p.hot.is_some_and(|c| matches!(c, Cmd::Sew(_)))) { part_pic(p, w, p.mouse.x, p.mouse.y - 20., 130.) }
+    if held.is_none() && g.told.as_ref().is_none_or(|t| t.t > 2.) { about(p, look) }
+    // It is on them. Any click leads on.
+    if g.waits().is_some() { p.hit(800., 450., 5000., 3000., Cmd::Next); }
 }
+/// Somebody with one part more.
+fn with(q: &Person, w: Part) -> Person {
+    let mut q = *q;
+    q.parts[w.1 as usize] = Some(w.0);
+    q
+}
+/// A flash and a jolt when something has grown, `t` seconds ago.
+fn bloom(f: &mut Puppet, t: f32) {
+    if t > 1.4 { return }
+    f.flash = (BONE, 0.9 * (1. - span(t, 0., 0.7)));
+    f.glow = (GOLD, 1. - span(t, 0.6, 0.8));
+    f.squash = thump(t, 0.16);
+}
+/// Somebody after all of this has happened to them, as far as one can see it.
+fn after(q: &Person, all: &[Deal]) -> Person {
+    all.iter().fold(*q, |q, d| if let Deal::Grows(w) = d { with(&q, *w) } else { q })
+}
+/// One line of what a strange thing does: a picture and few words. Gold grows, red hurts.
+fn deal(p: &mut Canvas, q: &Person, d: &Deal, x: f32, y: f32) {
+    let none = ("", "");
+    let (c, text, tip) = match d {
+        Deal::Grows(w) => (GOLD, q.parts[w.1 as usize].map_or(format!("Grows {}", w.name()), |b| format!("{} for {}", w.name(), Part(b, w.1).name())), (w.name(), w.text())),
+        Deal::Learns(s, slot) => (GOLD, format!("Learns {}, forgets {}", s.name(), q.skills[*slot].name()), (s.name(), s.text())),
+        Deal::Sheds(k) => (GOLD, format!("{} for {}", k.name(), q.flaw.name()), (k.name(), k.text())),
+        Deal::Wakes => (CORAL, "Wakes one beast more".into(), ("The bell is loud", "One beast more in the next fight")),
+        Deal::Heals(_) => (TEAL, d.text(), none),
+        Deal::Fear(n) | Deal::All(n) if *n < 0 => (TEAL, d.text(), none),
+        _ => (CORAL, d.text(), none),
+    };
+    let half = text.chars().count() as f32 * 4.6;
+    let at = vec2(x - half - 6., y);
+    let icon = match d {
+        Deal::Learns(s, _) => icon::skill(*s),
+        Deal::Sheds(k) => icon::quirk(*k),
+        Deal::Wakes => "icons/beast".into(),
+        Deal::Drowsy => icon::is("asleep"),
+        Deal::Heals(_) => "ui/heart".into(),
+        Deal::Bleeds(_) => "ui/heart-broken".into(),
+        _ => "icons/fear".into(),
+    };
+    match (d, icon.strip_prefix("icons/")) {
+        (Deal::Grows(w), _) => part_pic(p, *w, at.x, at.y, 38.),
+        (_, Some(name)) => p.badge(name, at.x, at.y, 28., WHITE),
+        _ => p.pic(&icon, at.x, at.y, 28., 26., WHITE, 1.),
+    }
+    p.left(x - half + 16., y, 18., c, text);
+    if tip != none && p.inside(x, y, half * 2. + 50., 32.) { p.tip = Some((tip.0.into(), tip.1.into())) }
+}
+/// What it does to HP and fear, for the bars.
+fn sums(all: &[Deal]) -> (i32, i32) {
+    all.iter().fold((0, 0), |(hp, fear), d| match d { Deal::Heals(n) => (hp + n, fear), Deal::Bleeds(n) => (hp - n, fear), Deal::Fear(n) | Deal::All(n) => (hp, fear + n), _ => (hp, fear) })
+}
+pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
+    let all: Vec<&Person> = run.alive().collect();
+    // They stand round it, and nobody before it.
+    let (mid, xs): (f32, &[f32]) = match all.len() { 3 => (985., &[300., 670., 1300.]), 2 => (800., &[400., 1200.]), _ => (960., &[560.]) };
+    ground(p, g, run, vec2(mid, 480.));
+    heading(p, t.name(), t.text());
+    thing(p, t, vec2(mid, 600.), 430., 1.);
+    p.glyph(Icon::ShadeBottom, 800., 780., 5000., 280., INK, 0.8);
+    let mut look = None;
+    for (i, q) in all.iter().enumerate() {
+        let at = vec2(xs[i], 636.);
+        let deals = run.deal(q.id);
+        let on = deals.is_some() && p.hit(at.x, 660., 380., 460., Cmd::Touch(q.id));
+        let shown = deals.as_ref().filter(|_| on).map_or(**q, |d| after(q, d));
+        let over = stand(p, g, &Kind::Person(shown), at, 1.2, if at.x > mid { -1. } else { 1. }, |f| if on { f.glow = (GOLD, 1.) } else if deals.is_none() { f.light = Vec3::splat(0.65) });
+        if over && !on { look = Some(Kind::Person(**q)) }
+        let (hp, fear) = deals.as_ref().filter(|_| on).map_or((0, 0), |d| sums(d));
+        state(p, q, at.x, 668., 150., hp, fear);
+        match &deals {
+            Some(all) => {
+                p.button(at.x, 748., 270., 54., &format!("{} touches it", q.name()), Cmd::Touch(q.id), on);
+                for (k, d) in all.iter().enumerate() { deal(p, q, d, at.x, 800. + 34. * k as f32) }
+            }
+            None => p.murmur(at.x, 742., 20., GRAY, 1., format!("{} won't go near it.", q.name())),
+        }
+    }
+    p.button(1490., 858., 170., 54., "Leave it", Cmd::Pass, false);
+    about(p, look);
+}
+/// It has happened: who touched it, changed, and what they got.
+pub fn touched(p: &mut Canvas, g: &Game, run: &Run, t: Thing, told: &Told) {
+    let Some(q) = run.people.iter().find(|q| q.id == told.who) else { return };
+    ground(p, g, run, vec2(800., 430.));
+    heading(p, t.name(), "");
+    const SHOWS: f32 = 0.8;
+    let k = span(told.t, 0., 0.7);
+    thing(p, t, vec2(560., 560.), 360., 1.);
+    let who = if told.t < SHOWS { *q } else { after(q, &told.all) };
+    p.shine("gen/glow", vec2(900., 480.), 620., 560., 0., GOLD, 0.5 * (1. - span((told.t - SHOWS).abs(), 0., 0.8)));
+    stand(p, g, &Kind::Person(who), vec2(1010. - 110. * k, 640.), 1.75, -1., |f| {
+        if k < 1. { walk(f, None, k * 1.5) }
+        if told.t > SHOWS { bloom(f, told.t - SHOWS) } else { f.flash = (BONE, 0.9 * span(told.t, 0.5, 0.3)) }
+    });
+    p.glyph(Icon::ShadeBottom, 800., 780., 5000., 280., INK, 0.8);
+    p.whisper(900., 684., 30., BONE, 1., q.name());
+    for (i, d) in told.all.iter().enumerate() {
+        if told.t > SHOWS + 0.3 + 0.35 * i as f32 { deal(p, q, d, 900., 726. + 34. * i as f32) }
+    }
+    p.button(1470., 850., 200., 60., "Go on", Cmd::Next, true);
+}
+
+// ---- the fire
 pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
-    desk(p, "fields/stones", "The fire", "One thing for everybody. Then it is night.");
-    for (i, q) in run.alive().enumerate() {
-        let x = 400. + 400. * i as f32;
-        person(p, g, q, x, 480., 1.2);
-        about(p, q, x, 520.);
+    p.backdrop("fields/fire", 0., WHITE);
+    let flick = 1. + 0.05 * (g.now * 8.3).sin() + 0.04 * (g.now * 13.1).sin();
+    let fire = vec2(800., 540.);
+    let light = Light { room: vec3(0.8, 0.86, 1.), sky: -999., grade: 0.15, lamps: vec![(fire, 620. * flick, 0.7, 0xffa84c)], ..default() };
+    p.light(&light);
+    // Whoever is about at night looks in.
+    for i in 0..7 {
+        let a = i as f32 * 1.618;
+        let on = ((g.now * 0.4 + a * 3.).sin() * 3.).clamp(0., 1.);
+        let at = vec2(480. + (a * 377.) % 640., 372. + (a * 91.) % 90.);
+        for d in [-7., 7.] { p.shine("gen/glow", at + vec2(d, 0.), 11., 9., 0., 0xffd05a, 0.8 * on) }
+    }
+    p.hour = Some(light);
+    prop(p, "camp", vec2(800., 742.), 470., 1.);
+    p.shine("gen/glow", vec2(782., 588.), 520. * flick, 400. * flick, 0., 0xffa040, 0.22);
+    p.embers(vec2(782., 570.), 10, g.now);
+    let on = RESTS.iter().enumerate().position(|(i, _)| p.inside(800. + 460. * (i as f32 - 1.), 816., 430., 130.)).map(|i| RESTS[i]);
+    let mut look = None;
+    let beds = [(vec2(440., 560.), 1.), (vec2(1180., 560.), -1.), (vec2(1010., 706.), -1.)];
+    for q in run.alive() {
+        let (at, face) = beds[q.class as usize];
+        if stand(p, g, &Kind::Person(*q), at, 1.1, face, |_| {}) { look = Some(Kind::Person(*q)) }
+    }
+    p.glyph(Icon::ShadeBottom, 800., 800., 5000., 250., INK, 0.9);
+    for q in run.alive() {
+        let (at, face) = beds[q.class as usize];
+        state(p, q, at.x - face * 170., at.y - 60., 130., on.map_or(0, |r| run.heals(q, r)), if on == Some(Rest::Talk) { -q.fear.min(4) } else { 0 });
+    }
+    heading(p, "The fire", "One thing for all of you. Then the wood has its night.");
+    lantern(p, run, vec2(1500., 110.), 130., if on == Some(Rest::Light) { OIL } else { 0 });
+    for (i, (who, line)) in talk::evening(run).iter().enumerate() {
+        let a = span(g.t, 0.9 + 3. * i as f32, 0.35);
+        let Some(q) = run.alive().find(|q| q.id == *who) else { continue };
+        let (at, face) = beds[q.class as usize];
+        says(p, line, vec2(at.x + face * 40., at.y - 206.), face, a);
     }
     for (i, &r) in RESTS.iter().enumerate() {
-        let x = 400. + 400. * i as f32;
-        p.button(x, 750., 340., 80., r.name(), Cmd::Rest(r), true);
-        p.center(x, 812., 19., MILK, r.text());
+        let x = 800. + 460. * (i as f32 - 1.);
+        p.button(x, 790., 330., 66., r.name(), Cmd::Rest(r), true);
+        let all: Vec<&Person> = run.alive().collect();
+        for (k, q) in all.iter().enumerate() {
+            let x = x + 128. * (k as f32 - (all.len() - 1) as f32 * 0.5);
+            bust(p, &Kind::Person(**q), x - 32., 852., 44., 1.);
+            p.left(x - 5., 852., 19., TEAL, format!("+{}", run.heals(q, r)));
+            if r == Rest::Talk && q.fear > 0 { p.left(x + 30., 852., 19., 0x8fd0ff, format!("-{}", q.fear.min(4))) }
+        }
     }
+    about(p, look);
 }

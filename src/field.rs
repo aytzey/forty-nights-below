@@ -44,14 +44,17 @@ pub struct Place {
     /// The lines of the board: dark on light ground, pale on dark ground.
     line: (u32, f32),
     /// Where the scenery ends and the ground begins, on the page.
-    edge: f32,
+    pub edge: f32,
 }
 pub fn place(b: &Board) -> Place {
+    lies(b.place, b.view)
+}
+pub fn lies(land: usize, view: usize) -> Place {
     let of = |plate, land, air, room, beam, line, edge| Place { plate, land, air, room, beam, line, edge };
     const GOLDEN: Vec3 = vec3(2.1, 1.25, 0.42);
     const MOON: Vec3 = vec3(0.8, 1.2, 1.7);
     let (dark, pale) = ((0x0b1a20, 0.5), (0xe6dcc4, 0.2));
-    match (b.place % 4, b.view % 3) {
+    match (land % 4, view % 3) {
         (0, 0) => of("kit/hollow-plate", "hollow", 0xe0a03c, vec3(1.16, 1.16, 1.1), GOLDEN, dark, 396.),
         (0, 1) => of("kit/hollow-plate2", "hollow", 0xe0a03c, vec3(1.2, 1.26, 1.28), MOON, pale, 304.),
         (0, _) => of("kit/hollow-plate3", "hollow", 0xe0a03c, vec3(1.1, 1.08, 1.1), GOLDEN, dark, 304.),
