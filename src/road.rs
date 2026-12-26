@@ -45,7 +45,7 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
         let side = if i % 2 == 0 { -1. } else { 1. };
         let at = vec2(800. + side * (205. + 34. * (i / 2) as f32), 404. - 8. * (i / 2) as f32);
         let on = stand(p, g, &Kind::Person(*q), at, 0.62, -side, |f| (f.grey, f.fade, f.light) = (1., 0.5, vec3(0.5, 0.8, 0.95)));
-        p.murmur(at.x, 420. + 18. * (i / 2) as f32, 16., 0xa8cfd6, 1., q.name());
+        p.murmur(at.x, 262. - 20. * (i / 2) as f32, 16., 0xa8cfd6, 1., q.name());
         if on { p.tip = Some((q.name().into(), format!("{}. Stayed below on expedition {trip}", q.class.name()))) }
     }
     if stand(p, g, &Kind::Beast(*elder), vec2(800., 414.), 1.42, -1., |f| f.light = Vec3::splat(0.66)) { look = Some(Kind::Beast(*elder)) }
@@ -536,5 +536,31 @@ fn the_page_waits_until_it_was_seen() {
     assert!(matches!(g.run().unwrap().stage, Stage::Path));
     g.command(Cmd::Back);
     assert!(matches!(g.run().unwrap().stage, Stage::End(_)));
+    let _ = std::fs::remove_file(path);
+}
+/// A click takes a part and a click gives it away; so does carrying it there.
+#[test]
+fn a_part_is_clicked_or_carried() {
+    let path = std::env::temp_dir().join(format!("nights-carry-{}.json", std::process::id()));
+    let (mut g, mut art) = (Game::open(path.clone()), Art::new());
+    let mut run = Run::new(3);
+    let who = run.people[1].id;
+    run.stage = Stage::Spoils { parts: vec![Part(Body::Fox, Place::Head), Part(Body::Moth, Place::Back)], take: 2, away: vec![] };
+    g.save.run = Some(run);
+    g.command(Cmd::Resume);
+    let mut go = |g: &mut Game, on: Option<Cmd>, left: bool, hit: bool| {
+        let at = on.map_or(Vec2::splat(5.), |c| g.spots.iter().find(|s| s.1 == c).unwrap_or_else(|| panic!("no {c:?} in {:?}", g.spots)).0.center());
+        frame(g, &mut art, &Input { dt: 0.05, size: [1600., 900.], mouse: at.to_array(), left, left_hit: hit, focused: true, ..default() });
+    };
+    for _ in 0..30 { go(&mut g, None, false, false) }
+    for (left, carried) in [(false, 0), (true, 1)] {
+        go(&mut g, Some(Cmd::Take(0)), true, true);
+        assert_eq!(g.held, Some(0));
+        go(&mut g, None, left, false);
+        go(&mut g, Some(Cmd::Sew(who)), left, false);
+        go(&mut g, Some(Cmd::Sew(who)), false, !left);
+        assert_eq!(g.run().unwrap().people[1].worn().count(), carried + 1);
+        go(&mut g, None, false, false);
+    }
     let _ = std::fs::remove_file(path);
 }

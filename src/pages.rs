@@ -46,7 +46,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     let toggle = |on| if on { "on" } else { "off" };
     match m {
         Menu::Pause => {
-            p.card(800., 450., 470., 700., true);
+            p.card(800., 456., 470., 724., true);
             p.title(800., 170., 42., BONE, "Paused");
             p.button(800., 252., 330., 72., "Go on", Cmd::Close, true);
             p.button(800., 336., 330., 62., "How to play", Cmd::Open(Menu::Help), false);
@@ -60,11 +60,11 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
         }
         Menu::Turn => {
             let elder = g.run().and_then(|r| r.herd.iter().find(|b| b.id == r.elder)).map(|b| b.name()).unwrap_or_default();
-            p.card(800., 440., 560., 360., true);
-            p.title(800., 336., 36., BONE, "Turn round?");
-            p.prose(800., 394., 20., MILK, 40, 0, &format!("You go home with everybody who still walks, and with all that has grown on them. {elder} stays down here, and so does everybody you let go."));
-            p.button(670., 530., 230., 68., "Go on down", Cmd::Close, true);
-            p.button(930., 530., 230., 68., "Turn round", Cmd::Back, false);
+            p.card(800., 440., 580., 380., true);
+            p.title(800., 330., 36., BONE, "Turn round?");
+            p.prose(800., 394., 20., MILK, 40, 0, &format!("You go home with all that has grown on you. {elder} stays down here, and so does everybody you let go."));
+            p.button(670., 538., 230., 68., "Go on down", Cmd::Close, true);
+            p.button(930., 538., 230., 68., "Turn round", Cmd::Back, false);
         }
         Menu::Bury => {
             p.card(800., 440., 620., 480., true);
