@@ -162,7 +162,7 @@ fn fit(r: Ruse, f: &Fight) -> bool {
     match r {
         Ruse::Landslide | Ruse::Undertow => moves,
         Ruse::Domino => has(&[Hammer, Heave, Stomp]),
-        Ruse::Pyre => moves && has(&[Blaze, FireArrow]),
+        Ruse::Pyre => moves && has(&[Blaze]),
         Ruse::Sleepwalk => moves && has(&[Dust]),
         Ruse::SittingDuck => has(&[Pin, Switch]),
         Ruse::Ambush => has(&[Watch]),
