@@ -104,7 +104,7 @@ impl Save {
         };
         let (bad, s) = parse().ok().filter(|s| s.1.version == VERSION).unwrap_or((true, Self::default()));
         if bad {
-            // Never write over something we could not read. Settings and wins stay when only the descent is broken.
+            // Never write over something we could not read. Settings and signs stay when only the descent is broken.
             let aside = (1..).map(|n| path.with_extension(format!("unread-{n}.json"))).find(|p| !p.exists()).unwrap();
             eprintln!("Can't read {}. Kept as {}.", path.display(), aside.display());
             std::fs::rename(path, aside)?;

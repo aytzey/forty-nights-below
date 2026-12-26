@@ -29,7 +29,7 @@ Linux x86-64 with X11 or XWayland, Vulkan and ALSA.
 
 That is all there is to learn. Eight short signs say it when it happens for the first time, and "How to play" in the menu shows them again.
 
-The game saves by itself, at every turn and every page, in `~/.local/share/dipkok/nights-15.json`. A file it can't read is put aside, not overwritten. Sound, music, screen and wins are taken over from versions 9 to 14. Their own files are never touched.
+The game saves by itself, at every turn and every page, in `~/.local/share/dipkok/nights-15.json`. A file it can't read is put aside, not overwritten. Sound, music and screen settings are taken over from versions 9 to 14. Their own files are never touched.
 
 ## For developers
 

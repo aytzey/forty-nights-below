@@ -136,7 +136,7 @@ const LAIR: Vec2 = vec2(1290., 580.);
 pub fn cues(run: &Run, fate: Fate) -> Vec<(f32, Cue)> {
     let cry = elder(run).map_or(("ruh", 0.4, 1.), |e| { let c = voice(&e.0, if e.1.is_some() { Mood::Hurt } else { Mood::Call }); (c.0, 0.8, c.1 * 0.8) });
     match fate {
-        Fate::Won => vec![(0.3, cry), (0.75, ("thud", 1., 0.6)), (1.1, ("zafer", 0.8, 1.)), (3.2, ("birds", 0.6, 1.))],
+        Fate::Won => vec![(0.3, cry), (0.75, ("thud", 1., 0.6)), (1.1, ("triumph", 0.8, 1.)), (6., ("birds", 0.5, 1.))],
         Fate::Lost => vec![(0.3, ("stone", 0.7, 0.9)), (0.6, ("stone", 0.7, 0.8)), (0.9, ("stone", 0.7, 0.7)), (ROAR - 0.1, cry), (ROAR, ("thud", 0.9, 0.6))],
         Fate::Back => vec![(0.2, ("step", 0.5, 1.)), (0.5, ("step", 0.5, 0.9)), (0.8, ("step", 0.5, 1.)), (ROAR, (cry.0, 0.4, cry.2))],
     }

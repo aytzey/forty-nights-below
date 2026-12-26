@@ -212,7 +212,7 @@ impl Show {
                 self.puff_in(0.34, WHIRL, at, (180., 560.), 0.9, 0., 0.8);
                 self.burst_in(0.34, at + MIDDLE, 34, 340., &[GOLD, BONE, 0xffb04a], -60.);
                 self.word(0.34, id, "Rises", GOLD, 72., 1.4);
-                self.cue("triumph", 0.5, 1.);
+                self.cue("zafer", 0.5, 1.122);
                 self.later.push((0.34, Late::Shake(0.6)));
                 1.3
             }
