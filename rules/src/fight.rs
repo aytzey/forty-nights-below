@@ -88,7 +88,7 @@ pub struct Figure {
     coin: bool,
     cap: bool,
     dodge: bool,
-    waited: bool,
+    pub waited: bool,
     /// It didn't walk in its last turn.
     still: bool,
     /// Hexes walked this turn, and whether in one line.
@@ -1379,8 +1379,12 @@ impl Fight {
         u.hp = (hp - (max - fresh.max).max(0)).clamp(1, fresh.max);
         self.ev.push(Event::Forgets(u.id));
     }
+    /// What has happened to a field out of `guess`.
+    pub fn told(&self) -> &[Event] {
+        &self.ev
+    }
     /// The field after an order, with the lowest and with the highest damage and nothing critical. Nothing if it can't be given.
-    pub(crate) fn guess(&self, a: Act) -> Option<(Self, Self)> {
+    pub fn guess(&self, a: Act) -> Option<(Self, Self)> {
         let Next::You(id) = self.next() else { return None };
         let i = self.no(id)?;
         let Act::Do(to, skill) = a else { return None };
@@ -1392,7 +1396,6 @@ impl Fight {
             f.settle();
             f.queue.remove(0);
             f.ends();
-            f.ev.clear();
             f
         };
         Some((of(LOW), of(HIGH)))

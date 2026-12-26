@@ -131,6 +131,8 @@ impl Save {
 pub struct Plan {
     pub act: Act,
     pub sight: Sight,
+    /// The field afterwards, if it does the least it can.
+    pub then: Fight,
 }
 
 /// Something that has just happened to one of yours. It is shown before the page goes on.
@@ -166,6 +168,8 @@ pub struct Game {
     /// Sounds of the board, each with its own loudness and speed.
     pub cues: Vec<crate::show::Cue>,
     pub hot: Option<Cmd>,
+    /// What the cursor rests on, and since when.
+    rest: std::cell::Cell<(u32, f32)>,
     /// Everything the page offers, and where.
     pub spots: Vec<(Rect, Cmd)>,
     /// A new scene is up: paintings of the last one can go.
@@ -191,7 +195,7 @@ impl Game {
             Err(_) => (Save::default(), path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, spots: vec![], fresh: true, unsaved: false,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, plan: None, held: None, told: None, ground: None, t: 0., now: 0., veil: 1., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], fresh: true, unsaved: false,
             quit: false, grip: false, lean: Vec2::ZERO, path,
         }
     }
@@ -210,14 +214,28 @@ impl Game {
         let f = self.fight()?;
         if let Next::You(id) = f.next() { f.find(id) } else { None }
     }
+    /// Every hex a skill can be used on this turn, from where you want to stand if it happens there.
+    pub fn aims(&self, slot: usize) -> Vec<Hex> {
+        let (Some(f), Some(u)) = (self.fight(), self.me()) else { return vec![] };
+        let from = self.stand.filter(|&h| h != u.at && !f.again);
+        match (from, u.person().map(|p| p.skills[slot].aim())) {
+            (Some(h), Some(Aim::Me)) => if u.rest[slot] == 0 { vec![h] } else { vec![] },
+            (Some(h), Some(Aim::Line)) => h.near().filter(|&at| f.foresee(Act::Do(h, Some((slot, at)))).is_some()).collect(),
+            _ => f.aims(slot),
+        }
+    }
     /// What a click on this hex means.
     pub fn click(&self, h: Hex) -> Cmd {
+        self.click_from(h, None)
+    }
+    /// The same, if you come from the side of `near`.
+    pub fn click_from(&self, h: Hex, near: Option<Hex>) -> Cmd {
         let (Some(f), Some(u)) = (self.fight(), self.me()) else { return Cmd::No("Wait.") };
         let stand = self.stand.unwrap_or(u.at);
-        if !f.again && f.aims(self.slot).contains(&h) {
+        if !f.again && self.aims(self.slot).contains(&h) {
             let act = |from| Act::Do(from, Some((self.slot, h)));
             // From where you want to stand, if it can be done from there.
-            let from = if self.stand.is_some() && f.foresee(act(stand)).is_some() { Some(stand) } else { f.stand(self.slot, h, self.stand) };
+            let from = if self.stand.is_some() && f.foresee(act(stand)).is_some() { Some(stand) } else { f.stand(self.slot, h, self.stand.or(near)) };
             if let Some(from) = from { return Cmd::Order(act(from)) }
         }
         let far = f.reach(u.id)[h.idx()].is_none();
@@ -227,6 +245,12 @@ impl Game {
             _ if self.stand == Some(h) || f.again => Cmd::Order(Act::Do(h, None)),
             _ => Cmd::Stand(h),
         }
+    }
+    /// Seconds the cursor has rested on this.
+    pub fn rests(&self, on: u32) -> f32 {
+        let (was, since) = self.rest.get();
+        if was != on { self.rest.set((on, self.now)) }
+        if was != on { 0. } else { self.now - since }
     }
     fn go(&mut self, page: Page) {
         self.page = page;
@@ -449,9 +473,14 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let at = (Vec2::from(hands.mouse) - size * 0.5) / scale + vec2(800., 450.);
 
     // The cursor is on something you could do: work out where it leads, once.
-    let act = if let Some(Cmd::Order(a @ Act::Do(..))) = g.hot.filter(|_| g.idle()) { Some(a) } else { None };
+    let act = match g.hot {
+        _ if !g.idle() => None,
+        Some(Cmd::Order(a @ Act::Do(..))) => Some(a),
+        Some(Cmd::Stand(h)) => Some(Act::Do(h, None)),
+        _ => g.stand.map(|h| Act::Do(h, None)),
+    };
     if g.plan.as_ref().map(|p| p.act) != act {
-        g.plan = act.and_then(|act| Some(Plan { act, sight: g.fight()?.foresee(act)? }));
+        g.plan = act.and_then(|act| { let f = g.fight()?; Some(Plan { act, sight: f.foresee(act)?, then: f.guess(act)?.0 }) });
     }
     let fresh = std::mem::take(&mut g.fresh);
     if fresh && let Some(run) = g.run().filter(|_| g.page == Page::Run) {

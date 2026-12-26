@@ -713,7 +713,7 @@ impl<'a> Canvas<'a> {
                     if d < 1. { c += *hue * (1. - d).powf(1.7) }
                 }
                 // The scenery above the ground only takes the hour, not the lamps.
-                let c = (l.room * 0.5 + 0.35).lerp(c, ((page.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
+                let c = (l.room * 0.5 + 0.35 * l.room.max_element().min(1.)).lerp(c, ((page.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
                 let p = self.place(page.x, page.y);
                 self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array() });
             }

@@ -1,36 +1,165 @@
 //! Everything there is to know about somebody, on one card. The same on the board and on every page.
-use crate::{kit::*, paint::*};
+use crate::{dress::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
+/// Whatever is small and has a name: its picture, its name, what it does.
+pub type Word = (String, &'static str, String);
+
+/// What everybody calls them. An Elder has a name from the beginning.
+pub fn called(k: &Kind, role: Role) -> String {
+    match k {
+        Kind::Person(q) => q.name().into(),
+        Kind::Beast(b) if b.named() || role != Role::Plain => b.name(),
+        Kind::Beast(b) => b.kind(),
+    }
+}
+/// What you and it have been through. Nothing for a stranger.
+pub fn story(b: &Beast) -> String {
+    let away = match b.away { 0 => String::new(), 1 => "Got away once.".into(), 2 => "Got away twice.".into(), n => format!("Got away {n} times.") };
+    let killed = b.killed.map_or(String::new(), |n| format!("Killed {}.", PEOPLE[n as usize % PEOPLE.len()]));
+    [away, killed].join(" ").trim().into()
+}
+/// What a beast has grown: the wild thing, what it learnt, what it is born with, its trick.
+pub fn words(b: &Beast) -> Vec<Word> {
+    let mut all: Vec<Word> = b.wild.map(|w| (icon::wild(w), w.name(), w.text().into())).into_iter().collect();
+    all.extend([b.gift, Some(b.body.gift()).filter(|&g| b.gift != Some(g))].into_iter().flatten().map(|g| (icon::gift(g), g.name(), g.text().into())));
+    let t = b.body.trick();
+    if b.stage() > 0 { all.push((icon::trick(t), t.name(), t.text().into())) }
+    all
+}
+/// The same words in the middle of a sentence.
+pub fn low(v: &str) -> String {
+    v[..1].to_lowercase() + &v[1..]
+}
+/// What is wrong with somebody just now, and what they have set up.
+pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
+    let is = |n: &str| icon::is(n);
+    let turns = |n: i32| if n == 1 { "1 more turn".into() } else { format!("{n} more turns") };
+    let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
+    let nature = u.person().map_or(String::new(), |q| format!("One turn in 3: {}", low(q.nature.broken())));
+    let all: [(bool, Word); 13] = [
+        (u.broken, ("icons/fear".into(), "Broken", nature)),
+        (u.asleep, (is("asleep"), "Asleep", "Loses the next turn. A hit wakes".into())),
+        (u.pinned, (is("pinned"), "Pinned", "Can't walk next turn".into())),
+        (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
+        (u.burning, (is("burning"), "Burning", format!("{BURN} next turn"))),
+        (u.marked > 0, (is("marked"), "Marked", if u.marked == 1 { "The next hit is critical".into() } else { format!("The next {} hits are critical", u.marked) })),
+        (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
+        (u.guard.is_some(), (icon::skill(Skill::Shield), "Shielded", format!("{} takes the blows, for half", name(u.guard)))),
+        (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near".into())),
+        (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half. Nothing moves them".into())),
+        (u.mirror, (icon::skill(Skill::Mirror), "Mirror", "The next hit goes back".into())),
+        (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Wants {}", name(u.roar)))),
+        (u.risen && !u.broken, (icon::nature(Nature::Brave), "Risen", "2 more damage, no fear".into())),
+    ];
+    all.into_iter().filter(|x| x.0).map(|x| x.1).collect()
+}
+
+/// What stands at the front of a line.
+enum Mark {
+    Pic(String),
+    Part(Part),
+}
+struct Row {
+    mark: Mark,
+    name: String,
+    text: Vec<String>,
+}
+const WIDE: f32 = 340.;
+/// Lines of about the same length, so that no single word is left over.
+fn even(v: &str, wide: usize) -> Vec<String> {
+    let least = wrap(v, wide).len();
+    (wide / 2..=wide).map(|w| wrap(v, w)).find(|l| l.len() == least).unwrap()
+}
 /// `here`: how it stands in a fight. `x` is the middle of the card, 340 wide, from y 120 down.
 pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     let fresh = match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) };
     let u = here.map_or(&fresh, |h| h.1);
-    let mut all: Vec<(String, String)> = vec![];
-    match k {
+    let mut rows: Vec<Row> = vec![];
+    let mut add = |mark: Mark, name: &str, text: &str| rows.push(Row { mark, name: name.into(), text: text.lines().flat_map(|l| even(l, 35)).collect() });
+    let mut say = |w: Word| add(Mark::Pic(w.0), w.1, &w.2);
+    if let Some((f, u)) = here { state(f, u).into_iter().for_each(&mut say) }
+    let under = match k {
         Kind::Beast(b) => {
-            all.push((if b.named() { b.name() } else { b.kind() }, format!("{} HP, {} to {} damage, {} steps", u.hp, u.lo, u.hi, u.steps)));
-            all.push((String::new(), b.body.wants().into()));
-            if let Some(w) = b.wild { all.push((w.name().into(), w.text().into())) }
-            for g in [Some(b.body.gift()), b.gift].into_iter().flatten() { all.push((g.name().into(), g.text().into())) }
-            let t = b.body.trick();
-            if b.stage() > 0 { all.push((t.name().into(), t.text().into())) }
-            if let Some((f, n)) = here.and_then(|h| Some((h.0, h.0.intent(u.id).filter(|_| !h.0.dark)?))) { all.push(("Next".into(), format!("Goes for {}", f.find(n.on).and_then(|v| v.person()).map_or("nobody", |p| p.name())))) }
+            let next = here.map_or(String::new(), |(f, u)| crate::battle::wish(f, u.id));
+            add(Mark::Pic("icons/focus".into()), b.body.wants(), &next);
+            words(b).into_iter().for_each(|(i, n, t)| add(Mark::Pic(i), n, &t));
+            // A beast that has run or changed won't do it again.
+            if let Some((_, u)) = here.filter(|h| !h.1.asked) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
+            let age = ["Young", "Grown", "Old"][b.stage()];
+            let what = if b.named() { b.kind() } else { age.into() };
+            match (u.role, story(b)) {
+                (Role::Plain, s) if s.is_empty() => what,
+                (Role::Plain, s) => format!("{what}\n{s}"),
+                (_, s) => format!("The Elder. {}\n{s}", b.kind()),
+            }
         }
         Kind::Person(q) => {
-            all.push((q.name().into(), format!("{} HP, {} fear", u.hp.max(0), u.fear)));
-            all.push((q.nature.name().into(), q.nature.text().into()));
-            for k in [q.good, q.flaw] { all.push((k.name().into(), k.text().into())) }
-            for w in q.worn() { all.push((w.name().into(), w.text().into())) }
+            // Broken already says what the nature does then.
+            let more = if u.broken { String::new() } else { format!("\nBroken: {}", low(q.nature.broken())) };
+            add(Mark::Pic(icon::nature(q.nature)), q.nature.name(), &format!("{}{more}", q.nature.text()));
+            for k in [q.good, q.flaw] { add(Mark::Pic(icon::quirk(k)), k.name(), k.text()) }
+            for w in q.worn() { add(Mark::Part(w), w.name(), w.text()) }
+            let trips = match q.trips { 0 => String::new(), 1 => ", down here once before".into(), n => format!(", {n} trips") };
+            let kills = match q.kills { 0 => String::new(), 1 => "\n1 beast killed".into(), n => format!("\n{n} beasts killed") };
+            format!("{}{trips}{kills}", q.class.name())
         }
+    };
+    drop(add);
+    let name = even(&called(k, u.role), 20);
+    let under: Vec<String> = under.lines().flat_map(|l| even(l, 32)).collect();
+    // The head ends under the portrait, or under the last of its lines.
+    let top = (132. + 24. * name.len() as f32 + 17. * under.len() as f32 + 34.).max(218.);
+    // Whatever doesn't fit goes closer together.
+    let need = |line: f32, gap: f32| top - 118. + rows.iter().map(|r| line * (1 + r.text.len()) as f32 + gap).sum::<f32>();
+    let (line, gap) = if need(19.5, 13.) < 660. { (19.5, 13.) } else { (18., 6.) };
+    let high = need(line, gap);
+    p.slab(x, 118. + high * 0.5, WIDE, high);
+    let left = x - WIDE * 0.5;
+    let man = matches!(k, Kind::Person(_));
+    p.rect(left + 52., 166., 79., 79., if man { 0x57b5ab } else { 0xc0432e }, 1.);
+    bust(p, k, left + 52., 166., 74., if man { 1. } else { -1. });
+    let mut y = 138.;
+    for l in &name { p.title_left(left + 100., y, if l.len() > 13 { 21. } else { 26. }, if man { BONE } else { 0xffb0a0 }, l); y += 24. }
+    for l in &under { p.left(left + 100., y - 1., 15., GRAY, l); y += 17. }
+    // Four numbers, and what they are is painted.
+    let harm = format!("{} to {}", u.lo, u.hi);
+    let hp = if man && u.hp <= 0 { "Edge".to_string() } else { format!("{}/{}", u.hp.max(0), u.max) };
+    let mut at = left + 108.;
+    y += 8.;
+    for (pic, text, c) in [("ui/heart", hp, BONE), ("", harm, BONE), ("icons/stride", u.steps.to_string(), BONE), ("icons/fear", u.fear.to_string(), 0xc7a4ff)] {
+        if pic == "icons/fear" && !man { continue }
+        if pic.is_empty() { emblem(p, u.way, at, y, 22., 1.) } else { p.pic(pic, at, y, 19., 19., WHITE, 1.) }
+        p.text(at + 13., y, 17., c, 1., 1, -1, &text);
+        at += 26. + text.len() as f32 * 9.;
     }
-    let lines: Vec<(String, Vec<String>)> = all.into_iter().map(|(h, t)| (h, wrap(&t, 34))).collect();
-    let high = lines.iter().map(|l| 30. + 21. * l.1.len() as f32).sum::<f32>() + 24.;
-    p.slab(x, 120. + high * 0.5, 340., high);
-    let mut y = 146.;
-    for (h, t) in lines {
-        p.left(x - 150., y, 21., GOLD, h);
-        for l in &t { y += 21.; p.left(x - 150., y, 17., MILK, l) }
-        y += 30.;
+    let mut y = top + 4.;
+    p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
+    for r in rows {
+        let mid = y + line * 0.5 * (1 + r.text.len()) as f32 - 4.;
+        match r.mark {
+            Mark::Pic(i) => p.pic(&i, left + 32., mid, 34., 34., WHITE, 1.),
+            Mark::Part(w) => part_pic(p, w, left + 32., mid, 42.),
+        }
+        p.text(left + 58., y + 7., 17.5, GOLD, 1., 1, -1, &r.name);
+        for l in &r.text { y += line; p.left(left + 58., y + 7., 16., MILK, l) }
+        y += line + gap;
     }
+}
+/// What a beast does when half its HP is gone. Nothing for one that doesn't care.
+pub fn half(u: &Figure) -> Option<&'static str> {
+    let b = u.beast().filter(|_| u.runs.is_none())?;
+    let bold = b.stage() == 2 || b.wild == Some(Wild::Moonmad);
+    match u.role {
+        Role::Boss => None,
+        Role::Leaves => Some("Leaves"),
+        _ if b.wild == Some(Wild::Golden) => Some("Runs"),
+        _ if u.asked => None,
+        _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
+    }
+}
+/// One of the round emblems: jaws for a bite, an arrow for whatever flies.
+pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
+    let i = if way == Way::Arrow { 0. } else { 1. };
+    p.stamp("ui/ways", Some(Rect::from_corners(vec2(i * 256. + 20., i * 256. + 20.), vec2(i * 256. + 236., i * 256. + 236.))), x, y, s, s, 0., WHITE, a);
 }

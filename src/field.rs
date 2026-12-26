@@ -93,7 +93,7 @@ const HIGH: f32 = 116.;
 /// The hour and every lamp of this valley.
 fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
     // The day of a place is in its paint already. Night only cools it.
-    let (day, night) = (here.room, here.room * vec3(0.72, 0.86, 1.06));
+    let (day, night) = (here.room, here.room * vec3(0.1, 0.14, 0.24));
     // While the pack acts the ground goes dark and the figures stay lit.
     let (day, night) = (day * (1. - 0.3 * s.dusk), night * (1. - 0.2 * s.dusk));
     let mut l = Light {
@@ -101,8 +101,9 @@ fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
         beam: here.beam.lerp(vec3(0.42, 0.72, 1.35), (dark * 1.6 - 0.3).clamp(0., 1.)), shine: 0.2 * (1. - 1.7 * dark).max(dark),
     };
     let flick = 1. + 0.03 * (g.now * 9.).sin() + 0.02 * (g.now * 14.3).sin();
-    // Your lantern, as long as it burns.
-    if !f.dark { l.lamps.extend(s.units.iter().filter(|a| a.man() && a.gone.is_none()).map(|a| (a.at, 330., 0.1 + 0.55 * dark, 0xffd9a8))) }
+    // Your lantern, as long as it burns. After that you see what is beside you.
+    let (wide, bright) = if f.dark { (270., 0.75) } else { (330., 0.1 + 0.75 * dark) };
+    l.lamps.extend(s.units.iter().filter(|a| a.man() && a.gone.is_none()).map(|a| (a.at, wide, bright, if f.dark { 0xd8c8b8 } else { 0xffd9a8 })));
     // Whatever flies or bursts lights up what is around it.
     l.lamps.extend(s.rings.iter().filter(|r| r.age >= 0.).map(|r| (r.at, r.size * 1.5, 1.9 * (1. - r.age / 0.5).max(0.), if r.col == GOLD { 0xff9e50 } else { r.col })));
     l.lamps.extend(s.bolts.iter().filter(|b| b.age >= 0.).map(|b| {
@@ -111,7 +112,7 @@ fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
     }));
     l.lamps.extend(s.puffs.iter().filter(|x| x.age >= 0.).filter_map(|x| Some((x.at + vec2(0., 40.), x.size.1 * 2.6, 1.8 * (1. - x.age / x.life).max(0.), burns(x.cell)?))));
     l.lamps.extend(s.flames.iter().map(|&h| (spot(h), 240. * flick, 0.3 + 0.9 * dark, 0xff9a50)));
-    l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.75 * dark, 0x3cc8c0)));
+    l.lamps.extend(Hex::all().filter(|&h| f.board.tile(h) == Tile::Water).map(|h| (spot(h), 170., 0.12 + 0.4 * dark, 0x3cc8c0)));
     l
 }
 /// What grows between the scenery and the board, another row of it on every hunt. Nothing of it stands on a hex.

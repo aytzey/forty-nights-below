@@ -5,14 +5,35 @@ mod air;
 use air::*;
 mod hud;
 use hud::*;
+mod signs;
+pub use signs::wish;
+use signs::*;
 
 /// Below this the page belongs to your skills.
-const FLOOR: f32 = 770.;
-/// Where you could go.
+const FLOOR: f32 = 784.;
+/// Where you could go. Deep, because the ground is light.
 const DEEP: u32 = 0x0e979d;
+/// What your click sets on fire, freezes or shakes.
+const HEAT: u32 = 0xf0a818;
 /// How big a body is painted.
 pub fn tall(a: &Actor, art: &Art) -> f32 {
     wear(&a.kind, art).1 * if a.man() { 1. } else if a.heavy() { 1.12 } else { 0.87 }
+}
+/// One of yours right behind a great one steps to its side of the hex, and the great one to the other, so that they stay two bodies.
+fn apart(s: &Show, a: &Actor) -> f32 {
+    let (great, mine) = (a.heavy(), a.man());
+    if !a.stands() || !great && !mine { return 0. }
+    s.units.iter().filter(|o| o.stands() && if great { o.man() } else { o.heavy() }).map(|o| {
+        let d = if great { o.at - a.at } else { a.at - o.at };
+        // Only in the row behind, and never with a jump when somebody walks by.
+        let k = ((-d.y - 20.) / 50.).clamp(0., 1.) * ((170. + d.y) / 40.).clamp(0., 1.) * ((130. - d.x.abs()) / 40.).clamp(0., 1.);
+        (d.x / 30.).clamp(-1., 1.) * k * if great { -34. } else { 50. }
+    }).sum::<f32>().clamp(-50., 50.)
+}
+/// The place on the page over somebody's head, and how large things are there.
+fn head(s: &Show, a: &Actor, art: &Art) -> (Vec2, f32) {
+    let (at, k) = far(a.at + vec2(apart(s, a), 0.));
+    (at + vec2(a.lunge.x * 0.5, 24. - tall(a, art) * crown(&a.kind) - a.lift) * k, k)
 }
 fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     let (sheet, h) = (wear(&a.kind, art).0, tall(a, art));
@@ -30,14 +51,17 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
     // The one that is hit trembles while the picture holds still.
     let shiver = if a.sting > 0.85 && a.speed.length() < 900. { (t * 190.).sin() * 3.5 } else { 0. };
     let run = (a.speed.x.abs() / 9000.).min(0.13);
+    // Whoever stands on the Edge hardly stands.
+    let edge = a.man() && a.hp <= 0 && alive;
+    let weak = edge || alive && !a.man() && a.hp * 10 <= a.max_hp * 3;
     Puppet {
         sheet, h, burn, fade, now: a.pose.frame(a.man()), was: a.was.frame(a.man()), mix: a.mix,
-        x: a.at.x + a.lunge.x + shiver, y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run),
-        lean: a.lunge.x * 0.0022 + if a.asleep { (t * 1.2 + phase).sin() * 0.03 } else { 0. },
+        x: a.at.x + a.lunge.x + shiver + g.show.as_ref().map_or(0., |s| apart(s, a)), y: a.at.y + 24. + a.lunge.y - a.lift - float, face: a.face.signum() * a.face.abs().max(0.6), squash: a.squash() * (1. - run) * if weak { 0.94 } else { 1. },
+        lean: a.lunge.x * 0.0022 + if a.asleep { (t * 1.2 + phase).sin() * 0.03 } else if edge { 0.05 * a.face + (t * 1.1).sin() * 0.025 } else { 0. },
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
-        tint: blend(WHITE, 0xff8a70, a.sting * 0.55),
+        tint: blend(if edge { 0xffc4b4 } else { WHITE }, 0xff8a70, a.sting * 0.55),
         breath: if alive { (t * 2.3 + phase).sin() * 0.034 } else { 0.012 * (1.4 * t).sin() },
-        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else { 0. },
+        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge { 0.35 } else { 0. },
         t: 1. + t + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
     }
@@ -46,6 +70,27 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
 pub fn figure_of(a: &Actor, g: &Game, art: &Art) -> Puppet {
     puppet(a, g, art)
 }
+/// Which neighbour of a hex the cursor is nearest to. Nobody when it is on the middle.
+fn beside(p: &Canvas, h: Hex, high: f32) -> Option<Hex> {
+    let (at, k) = far(spot(h));
+    let d = (p.mouse - at) / k + vec2(0., high);
+    if d.x.abs() < 15. { return None }
+    h.near().max_by(|&a, &b| { let way = |n: Hex| (spot(n) - spot(h)).normalize().dot(d); way(a).total_cmp(&way(b)) })
+}
+/// Every hex a skill does something to when it is used on this one.
+fn touched(f: &Fight, s: Skill, from: Hex, at: Hex) -> Vec<Hex> {
+    let round = |h: Hex| h.near().filter(|&n| f.board.tile(n) != Tile::Rock).collect::<Vec<_>>();
+    match s {
+        Skill::Blaze => { let d = from.closest(at); std::iter::successors(Some(at), |h| Some(h.step(d))).take(3).take_while(|&h| h.valid() && f.board.tile(h) != Tile::Rock).collect() }
+        Skill::Volley | Skill::Moonfire | Skill::Frost => [vec![at], round(at)].concat(),
+        Skill::Stomp => round(from),
+        _ => vec![],
+    }
+}
+/// How near and how far a skill reaches from where you stand, for those that need nobody to aim at too.
+fn ring(s: Skill) -> (i32, i32) {
+    match s { Skill::Roar => (1, 3), Skill::Watch => (1, 5), Skill::Shield | Skill::Stomp => (1, 1), _ => s.reach() }
+}
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let Some(s) = &g.show else { return };
     let here = place(&f.board);
@@ -53,37 +98,81 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let shake = if g.save.still { 0. } else { s.shake * s.shake * 9. };
     p.off = s.cam + vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * shake;
     p.lens = (s.eye, s.zoom);
-    let dark = if f.dark { 0.85 } else { 0.25 };
+    // Every room takes a flame, and it gets darker with each.
+    let dark = if f.dark { 1. } else { 0.5 - 0.12 * g.run().map_or(3, |r| r.light.min(3)) as f32 };
     p.backdrop(here.plate, 0., 0x3a4048);
     p.ground(here.plate);
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);
 
-    // ---- whom the cursor is on: a painted body counts as its hex, the front one first
+    // ---- whom the cursor is on: a painted body counts as its hex, the front one first, and a portrait as its body
     let mut bodies: Vec<&Actor> = s.units.iter().filter(|a| a.stands()).collect();
     bodies.sort_by(|a, b| b.at.y.total_cmp(&a.at.y));
     let on = |a: &&&Actor| {
-        let (at, k) = far(a.at);
+        let (at, k) = far(a.at + vec2(apart(s, a), 0.));
         let (h, d) = (tall(a, p.art) * crown(&a.kind), (p.mouse - at) / k);
-        d.x.abs() < 36. && (24. - h * 0.88..24.).contains(&d.y)
+        d.x.abs() < if a.heavy() { 54. } else { 36. } && (24. - h * 0.88..24.).contains(&d.y)
     };
-    let body = bodies.iter().find(on).map(|a| a.hex);
-    let over = body.or_else(|| hex_at(mouse)).filter(|_| play && (110. ..FLOOR).contains(&p.mouse.y));
-    let me = g.me();
-    let map = me.filter(|_| play).map(|u| f.reach(u.id)).unwrap_or_default();
+    let body = bodies.iter().find(on).copied();
+    // While others act you can look at everybody, but not click.
+    let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
+    let row = row(f, s);
+    let seat = row.iter().find(|r| p.inside(r.x, r.y, r.s + 6., r.s + 6.) && g.menu.is_none()).map(|r| r.id);
+    let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat);
+    let since = g.rests(look.or(over.map(|h| h.idx() as u32 + (1 << 30))).unwrap_or(u32::MAX));
+
+    // ---- your turn: where you can go, and what the skill you hold can do from there
+    let me = g.me().filter(|_| play);
+    let map = me.map(|u| f.reach(u.id)).unwrap_or_default();
     let reach: Vec<Hex> = Hex::all().filter(|h| map.get(h.idx()).is_some_and(|x| x.is_some())).collect();
-    let targets = if play && !f.again { f.aims(g.slot) } else { vec![] };
+    let slot = (0..4).find(|&i| pointed(p, i)).unwrap_or(g.slot);
+    let skill = me.and_then(|u| u.person()).map(|q| q.skills[slot]).filter(|_| !f.again);
+    let targets = if skill.is_some() { g.aims(slot) } else { vec![] };
+    let plan = g.plan.as_ref().filter(|_| play);
+    // Where you will stand, or stand now.
+    let from = plan.and_then(|q| if let Act::Do(h, _) = q.act { Some(h) } else { None }).or(g.stand).or(me.map(|u| u.at));
+    let aim = plan.and_then(|q| if let Act::Do(_, Some((_, at))) = q.act { Some(at) } else { None });
+
     let light = ground_layer(p, g, f, s, &here, dark);
     let hex = |p: &mut Canvas, name: &str, h: Hex, k: f32, col: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, col, a);
-    for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.1) }
+    if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.1) } }
     outline(p, &reach, DEEP, 1.);
-    for &h in targets.iter().filter(|&&h| f.on(h).is_some()) { hex(p, "gen/ring", h, 0.97, GOLD, 0.9) }
-    for &h in &s.flames { flame(p, g, h) }
-    if let Some(u) = me.filter(|_| play) { hex(p, "gen/ring", u.at, 1.04, BONE, 0.8 + 0.2 * (g.now * 4.).sin()) }
-    if let Some(h) = over.filter(|&h| f.board.tile(h) != Tile::Rock) { hex(p, "gen/ring", h, 1., if targets.contains(&h) || reach.contains(&h) { GOLD } else { INK }, 0.9) }
-    let from = g.plan.as_ref().and_then(|p| if let Act::Do(h, _) = p.act { Some(h) } else { None }).or(g.stand);
-    if let (Some(u), Some(to)) = (me.filter(|_| play), from) {
-        for w in f.path(u.id, to).windows(2) { dots(p, (spot(w[0]), 0.), (spot(w[1]), 0.), GOLD, 1., g.now) }
+    for h in Hex::all().filter(|h| s.flames.contains(h)) { flame(p, g, h) }
+    if let (Some(k), Some(from)) = (skill, from) {
+        // How far it reaches is only worth showing when you ask, or when it is not the everyday one.
+        if slot != 0 || slot != g.slot || g.stand.is_some() {
+            let (least, most) = ring(k);
+            let all: Vec<Hex> = Hex::all().filter(|&h| (least.max(1)..=most).contains(&from.dist(h)) && f.board.tile(h) != Tile::Rock && f.board.sees(from, h)).collect();
+            outline(p, &all, HEAT, 0.55);
+        }
+        for &h in &targets {
+            if f.on(h).is_some() { hex(p, "gen/ring", h, 0.97, GOLD, 0.95) } else { hex(p, "gen/hex", h, 0.94, HEAT, 0.16) }
+        }
+        if let Some(at) = aim { for h in touched(f, k, from, at) { hex(p, "gen/hex", h, 0.96, HEAT, 0.22) } }
+    }
+    // Whoever stands on the Edge stands on red.
+    for a in s.units.iter().filter(|a| a.man() && a.stands() && a.hp <= 0) {
+        let beat = (g.now * 2.2).sin().max(0.).powi(3);
+        p.pic("gen/soft", a.at.x, a.at.y, HEX.x, HEX.y, CORAL, 0.55 + 0.4 * beat);
+    }
+    let acting = if play { f.who_acts() } else { s.turn }.and_then(|id| s.actor(id)).filter(|a| a.stands());
+    if let Some(a) = acting {
+        let c = if a.man() { BONE } else { CORAL };
+        p.glow(a.at.x, a.at.y, 260., c, 0.22);
+        p.pic("gen/ring", a.at.x, a.at.y, HEX.x * 1.04, HEX.y * 1.04, c, 0.8 + 0.2 * (g.now * 4.).sin());
+    }
+    if let Some(h) = over.filter(|&h| f.board.tile(h) != Tile::Rock) {
+        let can = play && (targets.contains(&h) || reach.contains(&h));
+        hex(p, "gen/ring", h, 1., if can { GOLD } else { INK }, if can { 1. } else { 0.5 });
+    }
+    if let (Some(u), Some(to)) = (me, from) {
+        for w in f.path(u.id, to).windows(2) {
+            for k in [0.35, 0.7, 1.] {
+                let d = spot(w[0]).lerp(spot(w[1]), k);
+                p.glyph(Icon::Dot, d.x, d.y + 1., 17., 13., INK, 0.8);
+                p.glyph(Icon::Dot, d.x, d.y, 13., 10., GOLD, 1.);
+            }
+        }
     }
     under(p, s);
 
@@ -91,46 +180,112 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let mut stands: Vec<(f32, Result<&Actor, Hex>)> = Hex::all().filter(|&h| f.board.tile(h) == Tile::Rock).map(|h| (spot(h).y, Err(h))).collect();
     stands.extend(s.units.iter().map(|a| (s.depth(a), Ok(a))));
     stands.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Nobody hides anybody: whoever stands before somebody else lets you look through, most of all to whom it is about.
+    let seen: Vec<(Vec2, f32, f32)> = s.units.iter().filter(|a| a.stands()).map(|a| {
+        let first = look == Some(a.id) || acting.is_some_and(|o| o.id == a.id) || aim == Some(a.hex);
+        (a.at + vec2(apart(s, a), 0.), tall(a, p.art), if first { 0.2 } else { 0.42 })
+    }).collect();
+    let deep = |at: Vec2| if f.dark { gloom(s, at) } else { 0. };
     for (_, x) in stands {
         match x {
             Err(h) => {
                 let (c, k) = (spot(h), salt(h, 3));
                 let (kind, w, high) = block(here.land, k);
+                // A body has just been thrown against it.
+                let hit = if s.jolt.0.distance(c) < 60. { (-s.jolt.2 * 9.).exp() * (s.jolt.2 * 45.).cos() } else { 0. };
+                let q = c + s.jolt.1 * 10. * hit;
                 p.lie = Lie::Foot(c);
-                p.lit(&format!("kit/{}-{kind}", here.land), c.x, c.y + 40. - w * high * 0.5, w, w * high, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62), light.lamp(c), 0.);
+                p.lit(&format!("kit/{}-{kind}", here.land), q.x, q.y + 40. - w * high * 0.5, w, w * high, k / 7 % 2 == 0 && kind != "stone", light.at(c, 0.62.lerp(0.2, deep(c))), light.lamp(c), 0.);
             }
             Ok(a) => {
                 let mut fig = puppet(a, g, p.art);
-                (fig.light, fig.lamp) = (light.at(a.at, 0.95) * s.glare(a), light.lamp(a.at));
+                let gone = deep(a.at);
+                (fig.light, fig.lamp) = (light.at(a.at, 0.95.lerp(0.16, gone)) * s.glare(a), light.lamp(a.at));
                 p.lie = Lie::Foot(a.at);
                 p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade);
                 if a.stands() {
-                    if a.man() { fig.glow = (TEAL, 0.8) } else if a.heavy() { fig.glow = (0xffd873, 1.) }
-                    if over == Some(a.hex) { fig.glow = (GOLD, 1.) }
+                    if a.man() { fig.glow = if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { fig.glow = (0xffd873, 1. - gone) }
+                    if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
+                    if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
+                    p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, stays)| {
+                        let k = far(at).1 * p.lens.1;
+                        p.lie = Lie::Foot(at);
+                        (p.place(at.x, at.y + 24. - h * 0.6), vec2(h * 0.3, h * 0.34) * k, stays)
+                    }).collect();
+                    p.lie = Lie::Foot(a.at);
                 }
                 dressed(p, &fig, &a.kind);
+                p.holes.clear();
+                if gone > 0.4 && a.stands() && !a.man() && !a.asleep { eyes(p, &fig, a, gone, g.now) }
             }
         }
     }
     p.lie = Lie::Ground;
-    // Where you would stand.
-    if let (Some(u), Some(to)) = (me.filter(|_| play), from.filter(|&h| me.is_some_and(|u| u.at != h))) && let Some(a) = s.actor(u.id) {
-        let at = spot(to);
-        p.lie = Lie::Foot(at);
-        let ghost = Puppet { x: at.x, y: at.y + 24., fade: 0.6, ..puppet(a, g, p.art) };
-        dressed(p, &ghost, &a.kind);
+    if let Some(q) = plan { after(p, g, f, s, q) }
+    p.lie = Lie::Page;
+    if s.over.is_none() && (s.round > 0 || play) {
+        plates(p, g, f, s, plan, look);
+        signs(p, g, f, s, plan, look, play);
     }
     air_layer(p, s);
     p.lens = (Vec2::ZERO, 1.);
     p.off = Vec2::ZERO;
     p.lie = Lie::Page;
     weather(p, g, here.land, here.air, dark);
-    heads(p, g, f, s, play);
-    p.vignette(0.5);
+    p.vignette(0.25);
 
     // ---- your click
-    if play && let Some(h) = over { p.hot = Some(g.click(h)) }
-    hud(p, g, f, s, play, over);
+    if play && let Some(h) = over {
+        let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
+        p.hot = Some(g.click_from(h, beside(p, h, high)));
+    }
+    if since > 0.4 && g.refusal.is_none() && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    hud(p, g, f, s, play, &row, look);
+    if let Some(u) = look.filter(|_| since > if aim.is_some() { 0.9 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, s, u) }
+    match s.over {
+        Some((won, t)) => verdict(p, f, won, t),
+        None => opening(p, f, s, g.t),
+    }
+}
+/// How deep in the dark a place is, 0 beside your people.
+pub fn gloom(s: &Show, at: Vec2) -> f32 {
+    s.units.iter().filter(|a| a.man() && a.stands()).map(|a| ((at - a.at) * vec2(1., 1.5)).length()).fold(1., |k, d| span(d, 190., 170.).min(k))
+}
+/// What still shines when nothing else of it can be seen.
+fn eyes(p: &mut Canvas, fig: &Puppet, a: &Actor, k: f32, t: f32) {
+    let Some([neck, nose]) = p.joints(fig, [2, 3]) else { return };
+    let (way, side) = (nose - neck, fig.face.signum());
+    let at = neck.lerp(nose, 0.62) + vec2(0., -way.length() * 0.18);
+    // They close now and then.
+    let open = if (t * 0.6 + a.id as f32 * 0.37).fract() > 0.96 { 0. } else { k };
+    for d in [0., 1.] {
+        let q = at + vec2(side * (d - 0.5) * fig.h * 0.05, 0.);
+        p.shine("gen/glow", q, 26., 22., 0., 0xffd24a, 0.8 * open);
+        p.glyph(Icon::Dot, q.x, q.y, 5.5, 5., 0xfff6c0, open);
+    }
+}
+/// The card of somebody, on the side of the page where it hides the fewest, and never the one it is about.
+fn beside_card(p: &mut Canvas, f: &Fight, s: &Show, u: &Figure) {
+    let on = f.intent(u.id).map(|n| n.on);
+    let hides = |left: bool| s.units.iter().filter(|a| a.stands()).map(|a| {
+        let x = far(a.at).0.x;
+        if if left { x > 440. } else { x < 1160. } { 0 } else if a.id == u.id { 99 } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3 } else { 1 }
+    }).sum::<i32>();
+    card::card(p, &u.kind, Some((f, u)), if hides(true) < hides(false) { 204. } else { 1396. });
+}
+/// What the ground does, for whoever wonders.
+fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {
+    let burns = f.fire[h.idx()];
+    let (name, text) = match f.board.tile(h) {
+        _ if burns > 0 => ("Fire", format!("{BURN} to whoever walks in, and {BURN} more at the start of their turn. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
+        Tile::Thorn => ("Thorns", format!("{THORN} to whoever walks in or is pushed in.")),
+        Tile::Water => ("Deep water", "Nobody walks in. Whoever is pushed in loses a turn.".into()),
+        Tile::Pit => ("A pit", "A beast pushed in is dead. One of yours climbs out, on the Edge.".into()),
+        Tile::Ice => ("Ice", "Whoever is pushed here slides on.".into()),
+        Tile::Rock => ("Rock", format!("Stops steps and shots. {SLAM} to whoever is pushed against it.")),
+        Tile::Ground => return None,
+    };
+    Some((name.into(), text))
 }
 fn flame(p: &mut Canvas, g: &Game, h: Hex) {
     let c = spot(h);
