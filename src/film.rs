@@ -24,8 +24,8 @@ pub fn roll(art: &mut Art, script: &str, hands: &Input) -> Sheet {
                 _ if w[1] == "fight" => (f.was, f.now, f.mix) = [(0, 1, 0.4), (0, 1, 0.55), (1, 2, 0.4), (1, 2, 0.55), (0, 6, 0.4), (0, 6, 0.55), (6, 3, 0.4), (6, 3, 0.55), (0, 9, 0.55)][i % 9],
                 _ if w[1] == "walk" => {
                     use nights_rules::Body::*;
-                    let body = [("fox", Fox), ("shell", Shell), ("moth", Moth), ("boar", Boar), ("toad", Toad), ("newt", Newt), ("hart", Hart)].into_iter().find(|b| w[0].starts_with(b.0)).map(|b| b.1);
-                    crate::show::walk(&mut f, body, k * 1.99)
+                    let body = [("fox", Fox), ("shell", Shell), ("moth", Moth), ("boar", Boar), ("toad", Toad), ("newt", Newt)].into_iter().find(|b| w[0].starts_with(b.0)).map(|b| b.1);
+                    crate::dress::walk(&mut f, body, k * 1.99)
                 }
                 _ => (f.t, f.breath) = (1. + k * 3.3, ((1. + k * 3.3) * 2.3).sin() * 0.034),
             }

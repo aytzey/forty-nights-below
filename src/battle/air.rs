@@ -33,7 +33,7 @@ pub(super) fn weather(p: &mut Canvas, g: &Game, ground: &str, air: u32, dark: f3
         let x = b * 1900. - 200. + k * 260. + (g.now * (0.6 + a) + a * 9.).sin() * 34. + gust * 260.;
         let show = (k * 9.).min(1.) * ((1. - k) * 6.).min(1.);
         match ground {
-            "hollow" => p.piece(LEAF, x, 40. + k * 760., 24. + 10. * a, (24. + 10. * a) * (0.35 + 0.65 * (g.now * 2.2 + a * 20.).sin().abs()), g.now * (0.8 + a) + a * 6., 0xd8c8a8, 0.85 * show),
+            "hollow" => p.piece(fx::LEAF, x, 40. + k * 760., 24. + 10. * a, (24. + 10. * a) * (0.35 + 0.65 * (g.now * 2.2 + a * 20.).sin().abs()), g.now * (0.8 + a) + a * 6., 0xd8c8a8, 0.85 * show),
             "frost" => p.glyph(Icon::Dot, x, 40. + k * 760., 4. + 4. * a, 4. + 4. * a, air, 0.7 * show),
             "heart" | "brink" => p.glow(x, 800. - k * 760., 10. + 9. * a, air, 0.8 * show),
             _ => p.glow(x, 60. + k * 720., 9. + 8. * a, air, 0.6 * show),

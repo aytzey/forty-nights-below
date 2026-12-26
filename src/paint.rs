@@ -1,6 +1,6 @@
 //! Immediate-mode painter: a page lists what it wants on screen every frame, pooled entities follow.
 //! Everything uses a 1600 x 900 page with y pointing down.
-use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, show::{HEX, far, near}};
+use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, field::{HEX, far, near}};
 use std::{collections::HashMap, sync::{Arc, Mutex, mpsc}};
 
 pub const GOLD: u32 = 0xf4c35a;

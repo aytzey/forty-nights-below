@@ -106,6 +106,7 @@ impl Bot {
     /// Plays everything up to the end of this expedition. False when it was lost.
     pub fn expedition(&self, run: &mut Run, dice: &mut Dice, mut see: impl FnMut(&Run, &[Event])) -> bool {
         loop {
+            see(run, &[]);
             match &run.stage {
                 Stage::Party => { let ev = run.go(); see(run, &ev) }
                 Stage::Path => {

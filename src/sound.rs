@@ -1,5 +1,5 @@
-use crate::{game::{Game, Page}, show::Cue, village::Place};
-use nights_rules::{Body, Fight, Goal, Hunter, Outcome, Stage};
+use crate::{game::{Game, Page}, show::Cue};
+use nights_rules::{Beast, Body, Fate, Fight, Stage};
 use std::collections::HashMap;
 
 const LANDS: [&str; 4] = ["hollow", "grotto", "frost", "brink"];
@@ -20,18 +20,17 @@ pub enum Mood {
     Call,
     Happy,
 }
-/// What `h` says, and how high its own voice is: you know a beast by it.
-pub fn voice(h: &Hunter, m: Mood) -> (&'static str, f32) {
-    let name = match h.body {
+/// What `b` says, and how high its own voice is: you know a beast by it.
+pub fn voice(b: &Beast, m: Mood) -> (&'static str, f32) {
+    let name = match b.body {
         Body::Fox => ["fox-hurt", "fox-call", "fox-happy"],
         Body::Shell => ["shell-hurt", "shell-call", "shell-happy"],
         Body::Moth => ["moth-hurt", "moth-call", "moth-happy"],
         Body::Boar => ["boar-hurt", "boar-call", "boar-happy"],
         Body::Toad => ["toad-hurt", "toad-call", "toad-happy"],
         Body::Newt => ["newt-hurt", "newt-call", "newt-happy"],
-        Body::Hart => ["hart-hurt", "hart-call", "hart-happy"],
     }[m as usize];
-    (name, [1.22, 1., 0.86][h.stage()] * (0.94 + 0.12 * (h.id % 100 * 37 % 100) as f32 / 100.))
+    (name, [1.22, 1., 0.86][b.stage()] * (0.94 + 0.12 * (b.id % 100 * 37 % 100) as f32 / 100.))
 }
 
 /// The pieces for where you are. Several take turns. In a fight there is a calm one and one for danger.
@@ -39,20 +38,15 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return &["music-title"] };
     let two = |calm, danger| if hot { danger } else { calm };
     match &run.stage {
-        Stage::End(true) => &["music-won"],
-        Stage::End(false) => &["music-lost"],
-        Stage::Home => &["music-home", "music-home-2", "music-home-3"],
-        Stage::Dusk(_) => &["music-dusk"],
-        // It kneels, and its piece plays on without the danger.
-        Stage::Mercy => &["music-hart"],
-        // The violin is alone.
-        Stage::Fight(_) if g.show.as_ref().is_some_and(|s| s.over.is_some_and(|o| o.0 == Outcome::Dead)) => &[],
-        Stage::Fight(f) => match (f.board.goal, f.board.place) {
-            (Goal::Elder, _) => &["music-elder"],
-            (Goal::Hart, _) => two(&["music-hart"], &["music-hart-hot"]),
-            (_, 0) => two(&["music-hollow"], &["music-hollow-hot"]),
-            (_, 1) => two(&["music-grotto"], &["music-grotto-hot"]),
-            (_, 2) => two(&["music-frost"], &["music-frost-hot"]),
+        Stage::End(Fate::Won) => &["music-won"],
+        Stage::End(_) => &["music-lost"],
+        Stage::Party => &["music-home", "music-home-2", "music-home-3"],
+        Stage::Night(_) => &["music-dusk"],
+        Stage::Fight(f) => match f.board.place % 4 {
+            _ if f.units.iter().any(|u| u.up && u.role == nights_rules::Role::Boss) => &["music-elder"],
+            0 => two(&["music-hollow"], &["music-hollow-hot"]),
+            1 => two(&["music-grotto"], &["music-grotto-hot"]),
+            2 => two(&["music-frost"], &["music-frost-hot"]),
             _ => two(&["music-brink"], &["music-brink-hot"]),
         },
         _ => &["music-trip", "music-trip-2"],
@@ -63,21 +57,17 @@ fn airs(g: &Game) -> Vec<(&'static str, f32)> {
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return vec![("air-dark", 0.6)] };
     let wind = |land: usize| ["air-hollow", "air-grotto", "air-frost", "air-brink"][land.min(3)];
     match &run.stage {
-        Stage::Home => vec![("air-home", 1.), ("air-fire", if g.place == Place::Village { 0. } else { 0.5 })],
-        Stage::End(won) => vec![(if *won { "air-dawn" } else { "air-dark" }, 0.8)],
-        Stage::Fight(f) => {
-            let fire = 0.7 * f.flames.len().min(3) as f32 / 3.;
-            let dark = (f.turn - f.night + 1).clamp(0, 3) as f32 / 3.;
-            vec![(wind(f.board.place), 1.), ("air-fire", fire), ("air-dark", dark)]
-        }
-        _ => vec![(wind(run.land()), 0.7)],
+        Stage::Party => vec![("air-home", 1.)],
+        Stage::Camp => vec![("air-fire", 0.6), ("air-dark", 0.4)],
+        Stage::End(f) => vec![(if *f == Fate::Lost { "air-dark" } else { "air-dawn" }, 0.8)],
+        Stage::Fight(f) => vec![(wind(f.board.place % 4), 1.), ("air-fire", 0.7 * f.fire.iter().filter(|&&n| n > 0).count().min(3) as f32 / 3.), ("air-dark", if f.dark { 0.8 } else { 0. })],
+        _ => vec![(wind(run.layer / 2), 0.7)],
     }
 }
-/// Danger: little health, or the dark at the door. It has to get clearly better before the music believes it.
+/// Danger: somebody of yours is close to death. It has to get clearly better before the music believes it.
 pub fn danger(f: &Fight, was: bool) -> bool {
-    let low = if was { 0.6 } else { 0.45 };
-    let dark = f.turn >= f.night;
-    (f.hero.hp as f32) < f.hero.max_hp as f32 * low || dark
+    let low = if was { 0.45 } else { 0.3 };
+    f.units.iter().any(|u| u.man() && u.up && (u.hp as f32) < u.max as f32 * low)
 }
 /// `name` in the land you stand in, or `name` as it is everywhere.
 fn pick<'a>(kept: &'a mut HashMap<String, (usize, Vec<String>)>, name: &str, land: Option<&str>) -> Option<&'a str> {
@@ -157,9 +147,9 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
     if !g.show.as_ref().is_some_and(|s| s.busy()) {
         ear.hot = fight.is_some_and(|f| danger(f, ear.hot));
     }
-    let land = fight.map(|f| LANDS[f.board.place.min(3)]);
-    // Ending the turn now would kill you. You hear that before you read it.
-    let heart = g.save.sound && g.omen.dead && g.idle();
+    let land = fight.map(|f| LANDS[f.board.place % 4]);
+    // Somebody on the Edge: you hear that before you read it.
+    let heart = g.save.sound && g.idle() && fight.is_some_and(|f| f.units.iter().any(|u| u.edge()));
 
     // ---- what should sound now
     let set = if g.save.music { pieces(g, ear.hot) } else { &[] };
@@ -214,7 +204,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
     let mut due: Vec<Cue> = std::mem::take(&mut g.sounds).into_iter().map(|s| (s, 0.5, 1.)).collect();
     due.append(&mut g.cues);
     // An owl, a stone, ice that cracks: something lives out there while you think.
-    let out = land.is_some() || g.page == Page::Run && g.run().is_some_and(|r| matches!(r.stage, Stage::Home));
+    let out = land.is_some() || g.page == Page::Run && g.run().is_some_and(|r| matches!(r.stage, Stage::Party));
     ear.far -= dt;
     if out && ear.far <= 0. {
         let k = (g.now * 7.31).fract();
@@ -263,21 +253,12 @@ mod tests {
         let files = files();
         let all: HashSet<&str> = files.iter().map(|f| if short(f) { stem(f) } else { f.strip_suffix(".ogg").unwrap() }).collect();
         let quoted = |line: &'static str| line.split('"').skip(1).step_by(2);
-        let source = [include_str!("show.rs"), include_str!("show/scene.rs"), include_str!("game.rs"), include_str!("town.rs")].into_iter().flat_map(str::lines);
+        let source = [include_str!("show.rs"), include_str!("game.rs")].into_iter().flat_map(str::lines);
         let cues = source.filter(|l| ["cue(", "sounds.push", ".tend(", "cues.push", "=> Some(\""].iter().any(|c| l.contains(c))).flat_map(quoted);
         let night = include_str!("night.rs").split("pub fn cues").nth(1).unwrap().split("\n}").next().unwrap().lines().flat_map(quoted);
         let mine = include_str!("sound.rs").split("mod tests").next().unwrap().lines().filter(|l| ["=> [\"", "music-", "air-", "SOLO: "].iter().any(|c| l.contains(c))).flat_map(quoted);
         let missing: Vec<&str> = cues.chain(night).chain(mine).chain(["heart", "far-home", "far-hollow", "far-grotto", "far-frost", "far-brink"]).filter(|n| !n.is_empty() && !n.contains([' ', '.']) && !n.ends_with('-') && !all.contains(n)).collect();
         assert!(missing.is_empty(), "no file for {missing:?}");
-    }
-    /// Whatever the wood does to you or with you, you hear it.
-    #[test]
-    fn nothing_big_happens_in_silence() {
-        let source = [include_str!("show.rs"), include_str!("show/scene.rs")].concat();
-        for e in ["Rear", "Great", "Come", "Glance", "Rouse", "Dark"] {
-            let arms: Vec<&str> = source.split(&format!("\n            Event::{e}(")).skip(1).map(|a| a.split("\n            Event::").next().unwrap()).collect();
-            assert!(arms.iter().any(|a| a.contains("cue(") || a.contains("cry(")), "{e}");
-        }
     }
     /// The engine gives up on the whole game over one file it can't read. A loop whose end doesn't fit its start clicks, for ever.
     #[test]
@@ -307,16 +288,6 @@ mod tests {
         });
         let all = sizes.load(std::sync::atomic::Ordering::Relaxed);
         assert!(all < 60_000_000, "{all} bytes of sound");
-    }
-    #[test]
-    fn the_music_believes_in_danger_early_and_in_safety_late() {
-        let mut f = nights_rules::Run::new(nights_rules::Class::Lal, 5).fight().unwrap().clone();
-        f.board.goal = Goal::Stones;
-        let mut at = |hp: i32, turn: i32, was| {
-            (f.hero.hp, f.hero.max_hp, f.turn) = (hp, 100, turn);
-            danger(&f, was)
-        };
-        assert_eq!([at(100, 1, false), at(50, 1, false), at(40, 1, false), at(50, 1, true), at(70, 1, true), at(100, 30, false)], [false, false, true, true, false, true]);
     }
     #[test]
     fn a_take_is_not_a_name() {

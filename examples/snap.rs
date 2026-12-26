@@ -3,7 +3,7 @@
 //!   live=1 (from here on a second takes a second, and every painting that came too late is named with the frames it was missing in)
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
-//! The save is $XDG_DATA_HOME/dipkok/nights-14.json, as in the game.
+//! The save is $XDG_DATA_HOME/dipkok/nights-15.json, as in the game.
 use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
 use std::collections::HashMap;
 
