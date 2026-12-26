@@ -1,5 +1,5 @@
 //! The expedition outside of its fights: who goes, the doors, what lies on the ground, strange things and the fire.
-use crate::{card, dress::*, field, game::*, icon, kit::*, pages::*, paint::*, talk};
+use crate::{card, dress::*, field::{self, HEX, spot}, game::*, icon, kit::*, pages::*, paint::*, talk};
 use nights_rules::*;
 
 /// Somebody on their feet, `k` times as large as on the board. `how` is the last word on the figure. True under the cursor.
@@ -99,6 +99,104 @@ pub fn below(run: &Run) -> String {
     }
 }
 
+// ---- what the rules know before you go in
+/// The ground behind this door, hex for hex. The rules only draw it when you enter, but from the same dice every time.
+fn behind(run: &Run, door: usize) -> Option<Board> {
+    let mut then = run.clone();
+    then.enter(door);
+    then.fight().map(|f| f.board.clone())
+}
+/// Everybody who got away on this expedition and is alive.
+fn away(run: &Run) -> Vec<Beast> {
+    run.gone.iter().filter_map(|id| run.herd.iter().find(|b| b.id == *id)).copied().collect()
+}
+/// Those of them who will stand in the den, through this door or through any. Nobody knows before the camp: that is when the den is dealt.
+fn waiting(run: &Run, door: Option<usize>) -> Vec<Beast> {
+    let den = |r: &Run| -> Vec<Beast> { r.rooms.get(LAYERS - 1).map_or(vec![], |d| r.pack(&d[0])).into_iter().filter(|b| r.gone.contains(&b.id)).collect() };
+    let after = |door: Option<usize>| {
+        let mut then = run.clone();
+        if let Some(i) = door { then.stage = Stage::Strange(Thing::Ring); then.taken.push(i) }
+        then.pass();
+        den(&then)
+    };
+    match (&run.stage, door) {
+        // Whoever the bell has woken may stand behind the door instead.
+        _ if run.layer != CAMP + 1 || run.more > 0 => den(run),
+        (Stage::Path, None) => { let other = after(Some(1)); after(Some(0)).into_iter().filter(|b| other.contains(b)).collect() }
+        (_, door) => after(door),
+    }
+}
+/// Under the way down: the faces of those you let go. As soon as the den is dealt, those who stand in it.
+fn let_go(p: &mut Canvas, run: &Run, at: Vec2, door: Option<usize>, look: &mut Option<Kind>) {
+    let known = run.layer > CAMP;
+    let all = if known { waiting(run, door) } else { away(run) };
+    if all.is_empty() { return }
+    let elder = run.herd.iter().find(|b| b.id == run.elder).map(|b| b.name()).unwrap_or_default();
+    let it = if all.len() == 1 { "it" } else { "them" };
+    p.murmur(at.x, at.y - 46., 19., CORAL, 1., if known { format!("Waiting with {elder}") } else if all.len() <= SURE { format!("Got away. You'll meet {it} again.") } else { "Got away".into() });
+    faces(p, &all, at, 58., look);
+}
+/// So many that got away before the camp are all met again after it, behind the door you take or in the den.
+const SURE: usize = 4;
+/// Three faces at most, and how many more there are. Under each its name.
+fn faces(p: &mut Canvas, all: &[Beast], at: Vec2, s: f32, look: &mut Option<Kind>) {
+    let (n, step) = (all.len().min(3), s + 34.);
+    for (i, b) in all[..n].iter().enumerate() {
+        let x = at.x + (i as f32 - (n - 1) as f32 * 0.5) * step;
+        bust(p, &Kind::Beast(*b), x, at.y, s, -1.);
+        p.murmur(x, at.y + s * 0.5 + 14., 16., MILK, 1., b.name());
+        if p.inside(x, at.y, s, s) { *look = Some(Kind::Beast(*b)) }
+    }
+    if all.len() > n { p.murmur(at.x + n as f32 * 0.5 * step + 8., at.y, 20., MILK, 1., format!("+{}", all.len() - n)) }
+}
+/// The ground as the fight will show it: a small painting, `w` wide. Yours begin in the lit part.
+fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
+    // What a fight's page shows of it, from here to there.
+    const TOP: f32 = 296.;
+    const LOW: f32 = 806.;
+    let (here, mid, k) = (field::place(b), vec2(800., (TOP + LOW) * 0.5), w / 1600.);
+    let high = (LOW - TOP) * k;
+    p.rect(at.x + 2., at.y + 5., w + 8., high + 8., 0x020609, 0.5);
+    p.rect(at.x, at.y, w + 6., high + 6., 0x05090d, 1.);
+    p.rect(at.x, at.y, w + 3., high + 3., 0xb48d4c, 1.);
+    let was = (std::mem::replace(&mut p.lens, (Vec2::ZERO, k)), std::mem::replace(&mut p.off, at - mid * k));
+    let cut = p.art.size(here.plate) / PLATE;
+    p.stamp(here.plate, Some(Rect { min: (vec2(0., TOP) + EDGE) * cut, max: (vec2(1600., LOW) + EDGE) * cut }), mid.x, mid.y, 1600., LOW - TOP, 0., 0xc8ccd2, 1.);
+    p.lie = Lie::Ground;
+    let full = |p: &mut Canvas, name: &str, h: Hex, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * 1.01, HEX.y * 1.01, c, a);
+    for h in Hex::all() {
+        if h.0 < 3 { full(p, "gen/hex", h, GOLD, 0.16) }
+        full(p, "gen/groove", h, here.line.0, here.line.1);
+    }
+    for rim in [false, true] { for h in Hex::all() {
+        let (name, c) = match b.tile(h) {
+            Tile::Water => (format!("kit/{}-pool", here.land), WHITE),
+            Tile::Pit => (format!("kit/{}-pit", here.land), WHITE),
+            Tile::Ice => ("kit/frost-ice".into(), 0xb4c6dc),
+            Tile::Thorn if !rim => { full(p, "gen/hex", h, 0x1c1408, 0.42); full(p, "kit/hollow-bramble", h, WHITE, 1.); continue }
+            _ => continue,
+        };
+        // As on the board: first what fills the hole, then the shore where the neighbour is something else.
+        let shore = |i: &usize| if rim { *i > 0 && !(h.step(i - 1).valid() && b.tile(h.step(i - 1)) == b.tile(h)) } else { *i == 0 };
+        for i in (0..7).filter(shore) { p.stamp(&name, Some(Rect::new(i as f32 * 378. + 0.5, 0.5, i as f32 * 378. + 377.5, 290.5)), spot(h).x, spot(h).y, HEX.x * 1.02, HEX.y * 1.02, 0., c, 1.) }
+    } }
+    for h in Hex::all().filter(|&h| b.tile(h) == Tile::Rock) {
+        let (c, (kind, w, tall)) = (spot(h), field::block(here.land, field::salt(h, 3)));
+        p.lie = Lie::Foot(c);
+        p.pic(&format!("kit/{}-{kind}", here.land), c.x, c.y + 34. - w * tall * 0.5, w, w * tall, WHITE, 1.);
+    }
+    p.lie = Lie::Page;
+    (p.lens, p.off) = was;
+    let does = [(Tile::Thorn, "thorns", format!("Thorns: {SLAM} to a beast pushed in.")), (Tile::Water, "water", format!("Water: {SLAM} and two lost turns for a beast pushed in.")), (Tile::Ice, "ice", "Ice: whoever is pushed here slides on.".into()), (Tile::Pit, "pits", "Pits: a beast pushed in is dead.".into())];
+    let all: Vec<_> = does.into_iter().filter(|t| b.tiles.contains(&t.0)).collect();
+    let names: Vec<String> = all.iter().map(|t| t.1.into()).collect();
+    p.murmur(at.x, at.y + high * 0.5 + 20., 20., BONE, 1., if names.is_empty() { "Open ground".into() } else { crate::night::capital(&list(&names)) });
+    if p.inside(at.x, at.y, w, high) { p.tip = Some(("The ground you will fight on".into(), all.into_iter().map(|t| t.2 + "\n").collect::<String>() + "Your three start on the left.")) }
+}
+/// How large a fight's page paints its plate, and how much of that lies beside the page.
+const PLATE: Vec2 = vec2(1616., 909.6);
+const EDGE: Vec2 = vec2(8., 4.8);
+
 // ---- the doors
 /// What becomes of a beast that you leave in peace.
 fn grows(b: &Beast) -> &'static str {
@@ -123,7 +221,10 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
         let (here, gone) = (on == Some(i), on == Some(1 - i));
         p.hit(x, y - 190., 430., 400., Cmd::Door(i));
         match r {
-            Room::Beasts(_) => look = look.or(pack(p, g, run, &run.pack(r), vec2(x, y), 1., 500., here, gone)),
+            Room::Beasts(_) => {
+                if let Some(b) = behind(run, i) { map(p, &b, vec2(x + if i == 0 { 28. } else { -8. }, 206.), 350.) }
+                look = look.or(pack(p, g, run, &run.pack(r), vec2(x, y), 1., 500., here, on.filter(|_| gone)))
+            }
             Room::Strange(t) => {
                 thing(p, *t, vec2(x, y + 8.), 330., if here { 1. } else { 0.72 });
                 p.whisper(x, 566., 30., BONE, 1., t.name());
@@ -142,6 +243,7 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
     p.title(800., 256., 46., BONE, "Which way?");
     p.whisper(800., 299., 22., GOLD, 1., "The beasts you leave behind grow.");
     steps(p, run, 800., 352.);
+    let_go(p, run, vec2(800., 462.), on, &mut look);
     ours(p, g, run, vec2(800., 742.), on.map_or(0., |i| [-1., 1.][i]), &mut look);
     turn_round(p);
     about(p, look);
@@ -158,10 +260,10 @@ fn good_at(p: &mut Canvas, b: &Beast, at: Vec2) {
     if b.stage() == 2 { let t = b.body.trick(); signs.push((icon::trick(t), t.name(), t.text())) }
     for (j, s) in signs.iter().enumerate() { sign(p, &s.0, at.x + 40. * (j as f32 - (signs.len() - 1) as f32 * 0.5), at.y, 34., s.1, s.2) }
 }
-/// Beasts in the dark. Under each what it is called and what it is good at, and what becomes of it if you go the other way.
+/// Beasts in the dark. Under each what it is called and what it is good at, and what becomes of it if you go the `other` way.
 #[expect(clippy::too_many_arguments)]
-fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wide: f32, here: bool, gone: bool) -> Option<Kind> {
-    let n = all.len();
+fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wide: f32, here: bool, other: Option<usize>) -> Option<Kind> {
+    let (n, gone) = (all.len(), other.is_some());
     let step = wide / n as f32;
     let mut look = None;
     let dim = if here { 1. } else { 0.6 };
@@ -182,14 +284,16 @@ fn pack(p: &mut Canvas, g: &Game, run: &Run, all: &[Beast], at: Vec2, k: f32, wi
         let x = at.x + (i as f32 - (n - 1) as f32 * 0.5) * step;
         p.murmur(x, at.y + 46., if b.named() { 22. } else { 19. }, if b.named() { GOLD } else { MILK }, 1., if b.named() { b.name() } else { b.body.name().into() });
         good_at(p, b, vec2(x, at.y + 82.));
+        let below = gone && waiting(run, other).contains(b);
+        if !gone && run.gone.contains(&b.id) { p.murmur(x, at.y + 116., 17., CORAL, 1., "got away") }
         if gone {
-            let t = grows(b);
-            if t == "gets tusks" { p.pic("icons/tusks", x, at.y + 126., 40., 40., WHITE, 1.) } else { p.glyph(Icon::Up, x, at.y + 126., 30., 30., CORAL, 1.) }
+            let t = if below { "waits below" } else { grows(b) };
+            if below { p.pic("icons/elder", x, at.y + 126., 34., 34., WHITE, 1.) } else if t == "gets tusks" { p.pic("icons/tusks", x, at.y + 126., 40., 40., WHITE, 1.) } else { p.glyph(Icon::Up, x, at.y + 126., 30., 30., CORAL, 1.) }
             p.murmur(x, at.y + 156., 17., CORAL, 1., t);
         }
     }
     let kinds: Vec<String> = BODIES.iter().filter(|&&b| all.iter().any(|o| o.body == b)).map(|b| format!("a {}", b.name().to_lowercase())).collect();
-    if !gone { p.murmur(at.x, at.y + 156., 20., TEAL, 1., format!("Parts of {}", list(&kinds))) }
+    if !gone && !lead { p.murmur(at.x, at.y + 156., 20., TEAL, 1., format!("Parts of {}", list(&kinds))) }
     look
 }
 /// The Elder's own: no second way.
@@ -205,11 +309,13 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     all.swap(0, mid);
     let elder = all.iter().find(|b| b.id == run.elder).copied();
     let on = p.hit(1080., 440., 900., 560., Cmd::Door(0));
-    let mut look = pack(p, g, run, &all, vec2(1080., 566.), 1.45, 960., on, false);
+    let mut look = pack(p, g, run, &all, vec2(1080., 566.), 1.45, 960., on, None);
     p.title(1080., 70., 46., BONE, "The bottom of the stairs");
     p.whisper(1080., 114., 22., GOLD, 1., elder.map_or("They are waiting.".into(), |b| format!("{} is here. It won't run this time.", b.name())));
     steps(p, run, 1080., 172.);
-    p.button(1080., 788., 260., 66., "Go in", Cmd::Door(0), true);
+    map(p, &run.den, vec2(1398., 762.), 368.);
+    let_go(p, run, vec2(744., 778.), None, &mut look);
+    p.button(1072., 788., 250., 66., "Go in", Cmd::Door(0), true);
     ours(p, g, run, vec2(330., 726.), 1., &mut look);
     turn_round(p);
     if let Some(Kind::Beast(b)) = look && b.id == run.elder && p.tip.is_none() { card::boss(p, &b, if p.mouse.x > 800. { 190. } else { 1410. }) } else { about(p, look) }
@@ -265,84 +371,106 @@ fn heading(p: &mut Canvas, head: &str, line: &str) {
     p.title(800., 60., 46., BONE, head);
     p.whisper(800., 108., 24., GOLD, 1., line);
 }
-/// How many parts one may take after a fight, and why.
+/// How many parts one may take after a fight, and why it is more than one.
 fn share(run: &Run, take: usize, away: &[Beast]) -> String {
-    let fled: Vec<String> = away.iter().map(|b| b.name()).collect();
-    let greedy = run.alive().find(|q| q.nature == Nature::Greedy).map(|q| format!("{} is greedy", q.name()));
-    let why = match (fled.is_empty(), greedy) {
-        (false, _) => format!("{} got away", list(&fled)),
-        (_, None) => "Nobody got away".into(),
-        (_, Some(g)) => format!("Nobody got away, and {g}"),
+    let greedy = run.alive().find(|q| q.nature == Nature::Greedy).map(|q| format!(", and {} is greedy", q.name()));
+    if away.is_empty() { format!("Nobody got away{}: take {}.", greedy.unwrap_or_default(), number(take)) } else { format!("Take {}.", number(take)) }
+}
+/// Those who got away from this fight: their faces, what they will have learnt, and where you meet them, if that is certain.
+fn ran(p: &mut Canvas, run: &Run, away: &[Beast], at: Vec2, look: &mut Option<Kind>) {
+    const S: f32 = 60.;
+    let elder = run.herd.iter().find(|b| b.id == run.elder).map(|b| b.name()).unwrap_or_default();
+    // The next night comes for certain, and it learns by what hurt it most.
+    let learns = |b: &Beast| b.sore().map(Way::answer).filter(|&g| !b.has(g) && b.id != run.elder);
+    let one = match away { [b] => Some((b.name(), learns(b))), _ => None };
+    let den = if run.layer + 1 < LAYERS { waiting(run, None) } else { vec![] };
+    let text = if run.layer < CAMP && self::away(run).len() <= SURE {
+        match one { Some((n, Some(g))) => format!("{n} ran down. You'll meet it again, with {}.", crate::night::THING[g as usize].to_lowercase()), Some((n, _)) => format!("{n} ran down. You'll meet it again."), None => "They ran down. You'll meet them again.".into() }
+    } else if away.iter().all(|b| den.contains(b)) {
+        one.map_or(format!("They ran down. They wait with {elder}."), |o| format!("{} ran down. It waits with {elder}.", o.0))
+    } else {
+        match one { Some((n, Some(g))) => format!("{n} got away. Tonight it learns: {}.", g.name()), Some((n, _)) => format!("{n} got away."), None => "They got away. Tonight they learn from it.".into() }
     };
-    format!("{why}: take {}.", number(take))
+    let (shown, wide) = (away.len().min(3), p.art.letters.line(1, 22., &text).wide);
+    let row = shown as f32 * (S + 34.) + if away.len() > 3 { 34. } else { 0. };
+    let left = at.x - (row + wide) * 0.5;
+    for _ in 0..2 { p.pic("gen/glow", at.x, at.y, (row + wide) * 1.5, 130., INK, 0.75) }
+    faces(p, away, vec2(left + shown as f32 * (S + 34.) * 0.5, at.y), S, look);
+    for (i, b) in away[..shown].iter().enumerate() {
+        if let Some(g) = learns(b) { p.badge(gift_icon(g), left + (i as f32 + 0.5) * (S + 34.) + S * 0.5, at.y + S * 0.34, 30., WHITE) }
+    }
+    p.murmur(left + row + wide * 0.5, at.y, 22., CORAL, 1., text);
 }
 pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, away: &[Beast]) {
-    let edge = ground(p, g, run, vec2(800., 380.));
+    ground(p, g, run, vec2(800., 380.));
     let chest = run.taken.last().is_some_and(|&i| run.rooms[run.layer].get(i) == Some(&Room::Chest));
     let got = g.waits().and_then(|t| Some((run.people.iter().find(|q| q.id == t.who)?, t.all.first()?)));
     let line = match got {
         Some((q, Deal::Grows(w))) => format!("{} has the {} now.", q.name(), w.name()),
         _ if g.held.is_some() => "Now click who will wear it.".into(),
-        _ if parts.is_empty() => "They will be back, and older.".into(),
+        _ if parts.is_empty() => "Nothing of them is left here.".into(),
         _ if g.save.took => format!("Take {} more.", number(take)),
         _ if chest => format!("You may take {}.", number(take)),
         _ => share(run, take, away),
     };
     let mut look = None;
-    // Those who got away, at the edge of the light. They have turned round once more.
-    for (i, b) in away.iter().enumerate() {
-        let (side, k) = (if i % 2 == 0 { 1. } else { -1. }, span(g.t, 0.2 + 0.25 * i as f32, 1.6));
-        let at = vec2(800. + side * (430. + 205. * k + 40. * (i / 2) as f32), edge + 62. + 106. * (i / 2) as f32);
-        let on = stand(p, g, &Kind::Beast(*b), at, 0.62, if k < 1. { side } else { -side }, |f| {
-            if k < 1. { walk(f, Some(b.body), k * 2.2) }
-            f.light = vec3(0.6, 0.66, 0.8);
-        });
-        if on { look = Some(Kind::Beast(*b)) }
-        p.murmur(at.x, at.y + 18., 18., CORAL, k, b.name());
-    }
     if chest { prop(p, "chest-open", vec2(800., 326.), 190., 0.85) }
     heading(p, match (parts.is_empty(), chest) { (true, _) => "They all got away", (_, true) => "Somebody's chest", _ => "What is left of them" }, &line);
-    let y = 338.;
+    if !away.is_empty() { ran(p, run, away, vec2(800., 180.), &mut look) }
+    let y = 350.;
+    let mut eye = g.held.and_then(|i| parts.get(i)).copied();
     for (i, w) in parts.iter().enumerate() {
         let x = 800. + (i as f32 - (parts.len() - 1) as f32 * 0.5) * 232.;
         let mine = g.held == Some(i);
-        let over = p.hit(x, y + 46., 224., 270., Cmd::Take(i));
+        let over = p.hit(x, y + 46., 224., 260., Cmd::Take(i));
         let up = if over && !mine { 8. } else { 0. };
         p.pic("gen/glow", x, y + 40., 330., 380., INK, 0.7);
         p.pic("gen/glow", x, y + 126., 380., 150., INK, 0.85);
-        if over { p.glow(x, y, 260., GOLD, 0.45) }
-        if !mine { part_pic(p, *w, x, y - up, 172.) }
-        p.murmur(x, y + 108., 24., if mine { FAINT } else { GOLD }, 1., w.name());
-        for (k, l) in even(w.text(), 24).iter().enumerate() { p.murmur(x, y + 138. + 23. * k as f32, 18., if mine { FAINT } else { MILK }, 1., l) }
+        if over { p.glow(x, y, 260., GOLD, 0.45); eye = eye.or(Some(*w)) }
+        if !mine { part_pic(p, *w, x, y - up, 164.) }
+        p.murmur(x, y + 100., 24., if mine { FAINT } else { GOLD }, 1., w.name());
+        for (k, l) in even(w.text(), 24).iter().enumerate() { p.murmur(x, y + 129. + 22. * k as f32, 18., if mine { FAINT } else { MILK }, 1., l) }
     }
     p.foot(790., 260., 0.8);
     let held = g.held.and_then(|i| parts.get(i)).copied();
     let all: Vec<&Person> = run.alive().collect();
     for (i, q) in all.iter().enumerate() {
-        let at = vec2(800. + (i as f32 - (all.len() - 1) as f32 * 0.5) * 400., 752.);
-        let same = held.is_some_and(|w| q.has(w));
-        let on = held.is_some() && p.hit(at.x, 690., 320., 420., if same { Cmd::No("They wear that already.") } else { Cmd::Sew(q.id) });
+        let at = vec2(745. + (i as f32 - (all.len() - 1) as f32 * 0.5) * 430., 762.);
+        let same = eye.is_some_and(|w| q.has(w));
+        let on = held.is_some() && p.hit(at.x + 60., 700., 400., 400., if same { Cmd::No("They wear that already.") } else { Cmd::Sew(q.id) });
         let shown = held.filter(|_| on).map_or(**q, |w| with(q, w));
         let k = g.told.as_ref().filter(|t| t.who == q.id).map_or(9., |t| t.t);
-        let over = stand(p, g, &Kind::Person(shown), at, 1.02, if at.x > 801. { -1. } else { 1. }, |f| {
+        let over = stand(p, g, &Kind::Person(shown), at, 1.02, 1., |f| {
             if held.is_some() && !same { f.glow = if on { (GOLD, 1.) } else { (TEAL, 0.7) } }
             bloom(f, k);
         });
         if over && held.is_none() { look = Some(Kind::Person(**q)) }
-        state(p, q, at.x, 779., 150., 0, 0);
-        let lost = held.filter(|_| on && !same).and_then(|w| q.parts[w.1 as usize].map(|b| Part(b, w.1)));
-        let has: Vec<Part> = q.worn().collect();
-        for (k, w) in has.iter().enumerate() {
-            let spot = vec2(at.x + 47. * (k as f32 - (has.len() - 1) as f32 * 0.5), 858.);
-            worn(p, *w, spot, 40.);
-            if lost == Some(*w) { p.glyph(Icon::Cross, spot.x, spot.y, 40., 40., CORAL, 1.) }
+        state(p, q, at.x, 787., 150., 0, 0);
+        // What they wear, by name, beside them. The part you look at says what it would cost them, and what of theirs it goes with.
+        let lost = eye.filter(|_| !same).and_then(|w| q.parts[w.1 as usize].map(|b| Part(b, w.1)));
+        for (k, w) in q.worn().enumerate() {
+            let (x, y, half) = (at.x + 104., 580. + 38. * k as f32, p.art.letters.line(1, 18., w.name()).wide * 0.5);
+            p.pic("gen/glow", x + 50., y, 270., 84., INK, 0.6);
+            worn(p, w, vec2(x, y), 34.);
+            p.murmur(x + 26. + half, y, 18., if lost == Some(w) { CORAL } else { MILK }, 1., w.name());
+            if lost == Some(w) { p.glyph(Icon::Cross, x, y, 36., 36., CORAL, 1.) }
         }
-        if let Some(w) = held.filter(|_| on) {
-            let (c, t) = match lost { _ if same => (GRAY, format!("Wears {} already", w.name())), Some(l) => (CORAL, format!("Loses {}", l.name())), None => (TEAL, "Nothing there yet".into()) };
-            p.murmur(at.x, if has.is_empty() { 858. } else { 889. }, 18., c, 1., t);
+        let Some(w) = eye.filter(|_| got.is_none()) else {
+            if q.wound { p.murmur(at.x, 858., 17., CORAL, 1., "Went down: 4 HP less until home") }
+            continue
+        };
+        let (c, t) = match lost { _ if same => (GRAY, "Wears it already".into()), Some(l) => (CORAL, format!("Loses {}", l.name())), None => (TEAL, "Nothing there yet".into()) };
+        p.murmur(at.x, 858., 18., c, 1., t);
+        let with: Vec<Perk> = if same { vec![] } else { goes(run.alive(), q, w).into_iter().map(|g| g.1).take(4).collect() };
+        if with.is_empty() { continue }
+        let x = at.x - (with.len() as f32 * 32. + 84.) * 0.5;
+        p.murmur(x + 40., 883., 17., GOLD, 1., "Goes with");
+        for (k, s) in with.into_iter().enumerate() {
+            let at = vec2(x + 100. + 32. * k as f32, 883.);
+            match s { Perk::Part(w) => worn(p, w, at, 26.), Perk::Skill(s) => sign(p, &icon::skill(s), at.x, at.y, 26., s.name(), s.text()), _ => {} }
         }
     }
-    p.button(1490., 850., 170., 54., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
+    p.button(1500., 858., 170., 50., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
     if let Some(w) = held.filter(|_| !p.hot.is_some_and(|c| matches!(c, Cmd::Sew(_)))) { part_pic(p, w, p.mouse.x, p.mouse.y - 20., 130.) }
     if held.is_none() && g.told.as_ref().is_none_or(|t| t.t > 2.) { about(p, look) }
     // It is on them. Any click leads on.
@@ -449,54 +577,78 @@ pub fn touched(p: &mut Canvas, g: &Game, run: &Run, t: Thing, told: &Told) {
 }
 
 // ---- the fire
+/// Where they sit, in the order of their class, and which way they look.
+const BEDS: [(Vec2, f32); 3] = [(vec2(506., 470.), 1.), (vec2(966., 590.), -1.), (vec2(1112., 470.), -1.)];
 pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
     p.backdrop("fields/fire", 0., WHITE);
     let flick = 1. + 0.05 * (g.now * 8.3).sin() + 0.04 * (g.now * 13.1).sin();
-    let fire = vec2(800., 540.);
-    let light = Light { room: vec3(0.8, 0.86, 1.), sky: -999., grade: 0.15, lamps: vec![(fire, 620. * flick, 0.7, 0xffa84c)], ..default() };
+    let light = Light { room: vec3(0.8, 0.86, 1.), sky: -999., grade: 0.15, lamps: vec![(vec2(800., 454.), 600. * flick, 0.7, 0xffa84c)], ..default() };
     p.light(&light);
     // Whoever is about at night looks in.
     for i in 0..7 {
         let a = i as f32 * 1.618;
         let on = ((g.now * 0.4 + a * 3.).sin() * 3.).clamp(0., 1.);
-        let at = vec2(480. + (a * 377.) % 640., 372. + (a * 91.) % 90.);
+        let at = vec2(480. + (a * 377.) % 640., 322. + (a * 91.) % 70.);
         for d in [-7., 7.] { p.shine("gen/glow", at + vec2(d, 0.), 11., 9., 0., 0xffd05a, 0.8 * on) }
     }
     p.hour = Some(light);
-    prop(p, "camp", vec2(800., 742.), 470., 1.);
-    p.shine("gen/glow", vec2(782., 588.), 520. * flick, 400. * flick, 0., 0xffa040, 0.22);
-    p.embers(vec2(782., 570.), 10, g.now);
+    prop(p, "camp", vec2(800., 622.), 388., 1.);
+    p.shine("gen/glow", vec2(785., 496.), 430. * flick, 330. * flick, 0., 0xffa040, 0.22);
+    p.embers(vec2(785., 480.), 10, g.now);
+    p.foot(780., 330., 0.95);
+    // Whose skill is under the cursor, and which. Three columns of two.
     let mut look = None;
-    let beds = [(vec2(440., 560.), 1.), (vec2(1180., 560.), -1.), (vec2(1010., 706.), -1.)];
-    for q in run.alive() {
-        let (at, face) = beds[q.class as usize];
-        if stand(p, g, &Kind::Person(*q), at, 1.1, face, |_| {}) { look = Some(Kind::Person(*q)) }
+    let mut learns = None;
+    for (i, &(id, two)) in run.offers.iter().enumerate() {
+        let x = 800. + 510. * (i as f32 - (run.offers.len() - 1) as f32 * 0.5);
+        let Some(q) = run.alive().find(|q| q.id == id) else { continue };
+        let old = q.skills[3];
+        let (head, less) = (format!("{} could learn", q.name()), old.map_or(String::new(), |s| format!("and would forget {}", s.name())));
+        let [w, v] = [(2, 27., &head), (1, 18., &less)].map(|(f, px, s)| p.art.letters.line(f, px, s).wide);
+        p.whisper(x - v * 0.5, 672., 27., BONE, 1., &head);
+        p.murmur(x + 12. + w * 0.5, 673., 18., CORAL, 1., less);
+        for (k, s) in two.into_iter().enumerate() {
+            if offer(p, q, s, vec2(x, 741. + 101. * k as f32)) { learns = Some(id) }
+        }
     }
-    p.foot(800., 250., 0.9);
     for q in run.alive() {
-        let (at, face) = beds[q.class as usize];
+        let (at, face) = BEDS[q.class as usize];
+        if stand(p, g, &Kind::Person(*q), at, 0.96, face, |f| if learns == Some(q.id) { f.glow = (GOLD, 1.) }) { look = Some(Kind::Person(*q)) }
+    }
+    for q in run.alive() {
+        let (at, face) = BEDS[q.class as usize];
         // The fire does this for everybody.
-        state(p, q, at.x - face * 170., at.y - 60., 130., run.heals(q), -q.fear.min(3));
+        state(p, q, at.x - face * 156., at.y - 60., 120., run.heals(q), -q.fear.min(3));
     }
-    heading(p, "The fire", "One of you learns one thing. Then the wood has its night.");
+    heading(p, "The fire", "One of you learns one skill tonight.");
+    steps(p, run, 1370., 60.);
+    let_go(p, run, vec2(1370., 172.), None, &mut look);
     for (i, (who, line)) in talk::evening(run).iter().enumerate() {
         let a = span(g.t, 0.9 + 3. * i as f32, 0.35);
         let Some(q) = run.alive().find(|q| q.id == *who) else { continue };
-        let (at, face) = beds[q.class as usize];
-        says(p, line, vec2(at.x + face * 40., at.y - 206.), face, a);
-    }
-    let n = run.offers.len() as f32;
-    for (i, &(id, two)) in run.offers.iter().enumerate() {
-        let x = 800. + 500. * (i as f32 - (n - 1.) * 0.5);
-        let Some(q) = run.alive().find(|q| q.id == id) else { continue };
-        p.whisper(x, 752., 24., BONE, 1., format!("{} could learn", q.name()));
-        for (k, s) in two.into_iter().enumerate() {
-            let y = 800. + 58. * k as f32;
-            if p.button(x + 20., y, 220., 50., s.name(), Cmd::Learn(id, s), true) { p.tip = Some((s.name().into(), crate::battle::hud::tells(&Figure::of_person(q, Hex(0, 0)), s, 0))) }
-            p.pic(&icon::skill(s), x - 116., y, 46., 46., WHITE, 1.);
-        }
+        let (at, face) = BEDS[q.class as usize];
+        says(p, line, vec2(at.x + face * 36., at.y - 180.), face, a);
     }
     about(p, look);
+}
+/// A skill somebody could learn: a click does it. Picture, name, numbers, and what it does in at most two lines. True under the cursor.
+fn offer(p: &mut Canvas, q: &Person, s: Skill, at: Vec2) -> bool {
+    const W: f32 = 484.;
+    const H: f32 = 92.;
+    let on = p.hit(at.x, at.y, W, H, Cmd::Learn(q.id, s));
+    if on { p.glow(at.x, at.y, W * 1.2, GOLD, 0.3); p.rect(at.x, at.y, W + 8., H + 8., GOLD, 1.) }
+    p.slab(at.x, at.y, W, H);
+    if on { p.rect(at.x, at.y, W, H, GOLD, 0.1) }
+    let left = at.x - W * 0.5;
+    p.rect(left + 48., at.y, 78., 78., 0xb48d4c, 1.);
+    p.pic(&icon::skill(s), left + 48., at.y, 74., 74., WHITE, 1.);
+    let u = Figure::of_person(q, Hex(0, 0));
+    let rest = match s.rest() { 0 => String::new(), 1 => "rests a turn".into(), n => format!("rests {n} turns") };
+    let harm = s.harm(u.lo, u.hi).map(|(a, b)| if a == b { format!("{a} damage") } else { format!("{a} to {b} damage") });
+    p.text(left + 102., at.y - 27., 23., GOLD, 1., 1, -1, s.name());
+    p.text(at.x + W * 0.5 - 14., at.y - 27., 15.5, GRAY, 1., 1, 1, harm.into_iter().chain([rest]).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "));
+    for (k, l) in even(s.text(), 44).iter().enumerate() { p.left(left + 102., at.y + 3. + 23. * k as f32, 18.5, BONE, l) }
+    on
 }
 
 /// What has just grown is seen before the page goes on, by itself after the last part and at a click after a strange thing; nobody turns round by mistake.
@@ -572,4 +724,37 @@ fn a_part_is_clicked_or_carried() {
     go(&mut g, None, false, false);
     assert!(g.spots.iter().any(|s| s.1 == Cmd::Sew(other)) && !g.spots.iter().any(|s| s.1 == Cmd::Sew(who)));
     let _ = std::fs::remove_file(path);
+}
+/// What the doors say comes true: the ground behind them, and who waits below.
+#[test]
+fn the_doors_dont_lie() {
+    let (mut met, mut below) = (0, 0);
+    for seed in 0..60 {
+        let mut run = Run::new(seed);
+        run.go();
+        // Some got away, and a night by the fire.
+        for b in run.herd.iter_mut().filter(|b| !b.elder).take(1 + seed as usize % 6) { (b.today, b.away) = (Today::Away, 1); run.gone.push(b.id) }
+        let q = run.people[0];
+        (run.stage, run.offers) = (Stage::Camp, vec![(q.id, [q.class.skills()[4]; 2])]);
+        run.taken = vec![0, 0];
+        assert!(run.learn(q.id, q.class.skills()[4]));
+        run.wake();
+        for door in 0..run.rooms[run.layer].len() {
+            let (mut run, ids) = (run.clone(), |all: Vec<Beast>| { let mut all: Vec<u32> = all.iter().map(|b| b.id).collect(); all.sort(); all });
+            let (ground, told, sure) = (behind(&run, door), ids(waiting(&run, Some(door))), ids(waiting(&run, None)));
+            run.enter(door);
+            assert!(ground.map(|b| b.tiles) == run.fight().map(|f| f.board.tiles.clone()) && run.fight().is_some());
+            run.stage = Stage::Spoils { parts: vec![], take: 0, away: vec![] };
+            run.pass();
+            assert_eq!(run.layer, LAYERS - 1);
+            let there = ids(run.pack(&run.rooms[run.layer][0]).into_iter().filter(|b| run.gone.contains(&b.id)).collect());
+            assert_eq!(told, there, "{seed} {door}");
+            assert!(sure.iter().all(|b| there.contains(b)));
+            // Few enough of them, and you meet every one: here or there.
+            let here = ids(run.pack(&run.rooms[CAMP + 1][door]));
+            if run.gone.len() <= SURE { assert!(run.gone.iter().all(|b| here.contains(b) || there.contains(b)), "{seed} {door}") }
+            (met, below) = (met + run.gone.iter().filter(|b| here.contains(b)).count(), below + there.len());
+        }
+    }
+    assert!(met > 20 && below > 60, "{met} {below}");
 }

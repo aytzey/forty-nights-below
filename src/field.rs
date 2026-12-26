@@ -42,7 +42,7 @@ pub struct Place {
     room: Vec3,
     beam: Vec3,
     /// The lines of the board: dark on light ground, pale on dark ground.
-    line: (u32, f32),
+    pub line: (u32, f32),
     /// Where the scenery ends and the ground begins, on the page.
     pub edge: f32,
 }

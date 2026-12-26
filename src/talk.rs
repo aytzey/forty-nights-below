@@ -3,11 +3,12 @@ use nights_rules::*;
 
 /// When somebody can say it, and what. `{o}` is somebody who sits with them, `{e}` the Elder, `{d}` whoever died last.
 type Say = (fn(&Run, &Person) -> bool, &'static str);
-fn died(r: &Run) -> bool { r.graves.last().is_some_and(|g| g.1 == r.trip) }
+/// On the expedition before this one: whoever loses somebody goes home.
+fn died(r: &Run) -> bool { r.graves.last().is_some_and(|g| g.1 + 1 == r.trip) }
 fn has(q: &Person, b: Body, p: Place) -> bool { q.has(Part(b, p)) }
 fn low(q: &Person) -> bool { q.hp * 3 <= q.max_hp() }
 
-/// What has happened today comes first.
+/// What has happened comes first.
 const NEWS: &[Say] = &[
     (|r, _| died(r), "{d} had the bread."),
     (|r, _| died(r), "Leave {d}'s blanket where it is."),
