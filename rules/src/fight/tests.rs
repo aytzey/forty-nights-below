@@ -467,7 +467,12 @@ fn ground() {
     assert!(!x.u('b').wet);
     let at = x.u('b').at;
     assert!(x.0.board.tile(at).stands());
-    // A pit takes a beast for good, and puts a person on the Edge.
+    // A pit takes a beast for good, and puts a person on the Edge. The sign says so before.
+    let mut x = field("oWb", "Wb");
+    x.walks('W', 1, 0);
+    assert_eq!(x.0.signs()[0].pit, Some(id('W')));
+    x.theirs();
+    assert_eq!(x.hp('W'), 0);
     let mut x = field("Wbo....s", "Wbs");
     x.does('W', Skill::Hammer, 'b');
     assert!(!x.u('b').up);

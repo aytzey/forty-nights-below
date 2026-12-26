@@ -22,7 +22,7 @@ fn field(f: &Fight) {
         let more = match &u.kind {
             Kind::Person(p) => format!("fear {}  {}  {}", u.fear, p.skills.iter().zip(u.rest).filter_map(|(s, r)| s.map(|s| if r > 0 { format!("{} ({r})", s.name()) } else { s.name().into() })).collect::<Vec<_>>().join(", "), p.worn().map(|q| q.name()).collect::<Vec<_>>().join(", ")),
             Kind::Beast(b) => format!("{} {}{}  {}", ["young", "grown", "old"][b.stage()], b.kind(), b.gift.map_or(String::new(), |g| format!(" {}", g.name())), signs.iter().filter(|s| s.id == u.id).map(|s| format!("{}: {}", s.order, match &s.does {
-                Does::Hits { hits, deed, most, .. } => format!("{} hits {}, {most} at most", if let Deed::Trick(t) = deed { t.name() } else { "bite" }, hits.iter().map(|&h| name(f, h)).collect::<Vec<_>>().join(" and ")),
+                Does::Hits { hits, deed, most, .. } => format!("{} hits {}, {most} at most{}", if let Deed::Trick(t) = deed { t.name() } else { "bite" }, hits.iter().map(|&h| name(f, h)).collect::<Vec<_>>().join(" and "), s.pit.map_or(String::new(), |t| format!(", {} INTO THE PIT", name(f, t)))),
                 other => format!("{other:?}").to_lowercase(),
             })).collect::<Vec<_>>().join("  ")),
         };
@@ -77,7 +77,7 @@ fn by_hand(f: &mut Fight, order: &str) {
     if ask {
         let Some(g) = f.after(a, 2) else { println!("      can't: {:?}", f.clone().act(a)); return };
         told(&g, g.told());
-        for s in g.signs() { println!("      then {} {}", name(f, s.id), match &s.does { Does::Hits { hits, deed, most, .. } => format!("{deed:?} on {}, {most} at most", hits.iter().map(|&h| name(f, h)).collect::<Vec<_>>().join(" and ")), o => format!("{o:?}") }) }
+        for s in g.signs() { println!("      then {} {}", name(f, s.id), match &s.does { Does::Hits { hits, deed, most, .. } => format!("{deed:?} on {}, {most} at most{}", hits.iter().map(|&h| name(f, h)).collect::<Vec<_>>().join(" and "), s.pit.map_or(String::new(), |t| format!(", {} INTO THE PIT", name(f, t)))), o => format!("{o:?}") }) }
         return;
     }
     let ev = f.act(a).unwrap_or_else(|e| panic!("{order}: {e}"));

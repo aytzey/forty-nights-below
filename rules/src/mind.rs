@@ -125,13 +125,15 @@ impl Fight {
         f.queue.retain(|s| self.find(s.id).is_some_and(|u| u.up && !u.man()));
         let mut all = vec![];
         while f.over.is_none() && let Some(&Slot { id, second }) = f.queue.first() {
+            let told = f.ev.len();
             let does = match f.no(id) {
                 None => Does::Falls,
                 Some(i) if !f.begin(i, second) => if f.units[i].away { Does::Runs } else if !f.units[i].up { Does::Falls } else { Does::Skips },
                 Some(i) if f.units[i].torn() => Does::Half,
                 Some(i) => f.beast(i),
             };
-            all.push(Sign { id, order: all.len() as u8 + 1, does });
+            let pit = f.ev[told..].iter().find_map(|e| if let Event::Shove(t, _, Crash::Pit, _) = e { Some(*t) } else { None });
+            all.push(Sign { id, order: all.len() as u8 + 1, does, pit });
             f.settle();
             f.done();
             f.ends();
@@ -152,7 +154,7 @@ impl Fight {
             Some(Trick::Dust) => 0,
             Some(Trick::Charge) => u.hi + 2,
             Some(Trick::Blaze) => 3,
-        } * if u.wild(Wild::Glass) { 2 } else { 1 } * if u.wild(Wild::TwoHeaded) && trick.is_none() { 2 } else { 1 } * if v.man() { 1 } else { 2 };
+        } * if u.wild(Wild::Glass) { 2 } else { 1 } * if u.wild(Wild::TwoHeaded) && trick.is_none() { 2 } else { 1 } * if v.man() { 1 } else { 3 };
         if u.weak || v.brace || v.gift(Gift::Tusks) { (n + 1) / 2 } else { n }
     }
     /// A beast's whole turn, and what came of it.

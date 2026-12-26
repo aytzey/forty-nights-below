@@ -347,6 +347,8 @@ pub struct Sign {
     /// The first to act is 1. An Elder has two signs.
     pub order: u8,
     pub does: Does,
+    /// Whom it throws into a pit, one of yours or of its own.
+    pub pit: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
