@@ -151,6 +151,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         }
         if let Some(at) = aim { for h in touched(f, k, from, at) { hex(p, "gen/hex", h, 0.96, HEAT, 0.22) } }
     }
+    // How far the one you look at can walk.
+    if let Some(u) = look.filter(|_| play && aim.is_none() && !f.dark && g.stand.is_none()).and_then(|id| f.find(id)).filter(|u| !u.man() && !u.asleep) {
+        let map = f.reach(u.id);
+        let all: Vec<Hex> = Hex::all().filter(|h| map.get(h.idx()).is_some_and(|x| x.is_some())).collect();
+        outline(p, &all, CORAL, 0.7);
+    }
     // Whoever stands on the Edge stands on red.
     for a in s.units.iter().filter(|a| a.man() && a.stands() && a.hp <= 0) {
         let beat = (g.now * 2.2).sin().max(0.).powi(3);

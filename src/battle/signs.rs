@@ -74,6 +74,8 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
         let w = (half - 13. * icons.len() as f32) * 2. - 4.;
         let x = at.x - 13. * icons.len() as f32;
         bar(p, g, a, f.find(a.id), vec2(x, at.y), w, harm, look == Some(a.id));
+        // Whom you have met before has a name.
+        if a.beast().is_some_and(|b| b.named() || a.role != Role::Plain) { p.loud(x, at.y + 19., 17., if a.heavy() { GOLD } else { 0xffd0c4 }, 1., card::called(&a.kind, a.role)) }
         for (i, n) in icons.iter().enumerate() {
             let q = vec2(x + w * 0.5 + 18. + 26. * i as f32, at.y + 1.);
             p.rect(q.x, q.y, 26., 26., 0x04090d, 0.95);
@@ -208,7 +210,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
             if q.sight.halves.contains(&a.id) || a.role != Role::Plain && half(low) { lines.push((18., TEAL, format!("Then {}", card::low(what)))) } else if half(high) { lines.push((17., 0xb9d8d4, "Perhaps to half".into())) }
         },
     }
-    if aim && !sure && q.sight.critical > 0 { lines.push((15., MILK, format!("{}% critical", q.sight.critical))) }
+    if aim && !sure && q.sight.critical > 0 { lines.push(if q.sight.critical >= 100 { (17., GOLD, "Critical".into()) } else { (15., MILK, format!("{}% critical", q.sight.critical)) }) }
     // The parts, quirks and natures that make it work say so.
     let me = f.who_acts();
     let mut fired: Vec<Perk> = vec![];

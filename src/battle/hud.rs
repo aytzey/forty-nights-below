@@ -46,8 +46,8 @@ pub(super) fn pointed(p: &Canvas, i: usize) -> bool {
 pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, row: &[Seat], look: Option<u32>) {
     above(p, g, f, s, play, row, look);
     // The board ends in the dark, and there your things lie.
-    p.stamp("gen/fade", None, 800., 794., 5000., 44., std::f32::consts::PI, 0x070f14, 0.82);
-    p.rect(800., 1066., 5000., 500., 0x070f14, 0.82);
+    p.stamp("gen/fade", None, 800., 806., 5000., 40., std::f32::consts::PI, 0x070f14, 0.82);
+    p.rect(800., 1076., 5000., 500., 0x070f14, 0.82);
     let Some(a) = s.turn.filter(|_| !play).or(f.who_acts()).and_then(|id| s.actor(id)) else { return };
     who(p, f, a);
     let Some(u) = f.find(a.id) else { return };

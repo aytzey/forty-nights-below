@@ -68,6 +68,8 @@ struct Row {
     text: Vec<String>,
 }
 const WIDE: f32 = 340.;
+/// How high a card is at most, if it can be helped: above the skills.
+const LOW: f32 = 660.;
 /// Lines of about the same length, so that no single word is left over.
 fn even(v: &str, wide: usize) -> Vec<String> {
     let least = wrap(v, wide).len();
@@ -80,14 +82,16 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     let mut rows: Vec<Row> = vec![];
     let mut add = |mark: Mark, name: &str, text: &str| rows.push(Row { mark, name: name.into(), text: text.lines().flat_map(|l| even(l, 35)).collect() });
     let mut say = |w: Word| add(Mark::Pic(w.0), w.1, &w.2);
-    if let Some((f, u)) = here { state(f, u).into_iter().for_each(&mut say) }
+    let now = here.map_or(vec![], |(f, u)| state(f, u));
+    let states = now.len();
+    now.into_iter().for_each(&mut say);
     let under = match k {
         Kind::Beast(b) => {
             let next = here.map_or(String::new(), |(f, u)| crate::battle::wish(f, u.id));
             add(Mark::Pic("icons/focus".into()), b.body.wants(), &next);
             words(b).into_iter().for_each(|(i, n, t)| add(Mark::Pic(i), n, &t));
             // A beast that has run or changed won't do it again.
-            if let Some((_, u)) = here.filter(|h| !h.1.asked) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
+            if let Some((_, u)) = here.filter(|h| !h.1.asked && b.wild != Some(Wild::Golden)) && let Some(what) = half(u) { add(Mark::Pic("icons/runs".into()), "At half its HP", what) }
             let age = ["Young", "Grown", "Old"][b.stage()];
             let what = if b.named() { b.kind() } else { age.into() };
             match (u.role, story(b)) {
@@ -109,13 +113,15 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     };
     drop(add);
     let name = even(&called(k, u.role), 20);
-    let under: Vec<String> = under.lines().flat_map(|l| even(l, 32)).collect();
+    let under: Vec<String> = under.lines().flat_map(|l| even(l, 30)).collect();
     // The head ends under the portrait, or under the last of its lines.
     let top = (132. + 24. * name.len() as f32 + 17. * under.len() as f32 + 34.).max(218.);
     // Whatever doesn't fit goes closer together.
-    let need = |line: f32, gap: f32| top - 118. + rows.iter().map(|r| line * (1 + r.text.len()) as f32 + gap).sum::<f32>();
-    let (line, gap) = if need(19.5, 13.) < 660. { (19.5, 13.) } else { (18., 6.) };
-    let high = need(line, gap);
+    let need = |rows: &[Row], line: f32, gap: f32| top - 118. + rows.iter().map(|r| line * (1 + r.text.len()) as f32 + gap).sum::<f32>();
+    let (line, gap) = if need(&rows, 19.5, 13.) < LOW { (19.5, 13.) } else { (18., 6.) };
+    // Six parts and three things wrong: the pictures over the bar have told what is wrong already.
+    if need(&rows, line, gap) > LOW + 60. { for r in &mut rows[..states] { r.text.clear() } }
+    let high = need(&rows, line, gap);
     p.slab(x, 118. + high * 0.5, WIDE, high);
     let left = x - WIDE * 0.5;
     let man = matches!(k, Kind::Person(_));
@@ -139,8 +145,9 @@ pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure)>, x: f32) {
     p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
     for r in rows {
         let mid = y + line * 0.5 * (1 + r.text.len()) as f32 - 4.;
+        let s = if r.text.is_empty() { 22. } else { 34. };
         match r.mark {
-            Mark::Pic(i) => p.pic(&i, left + 32., mid, 34., 34., WHITE, 1.),
+            Mark::Pic(i) => p.pic(&i, left + 32., mid, s, s, WHITE, 1.),
             Mark::Part(w) => part_pic(p, w, left + 32., mid, 42.),
         }
         p.text(left + 58., y + 7., 17.5, GOLD, 1., 1, -1, &r.name);
@@ -164,4 +171,43 @@ pub fn half(u: &Figure) -> Option<&'static str> {
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
     let i = if way == Way::Arrow { 0. } else { 1. };
     p.stamp("ui/ways", Some(Rect::from_corners(vec2(i * 256. + 20., i * 256. + 20.), vec2(i * 256. + 236., i * 256. + 236.))), x, y, s, s, 0., WHITE, a);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The longest of everything, on one card: nothing leaves the page or its card, and no line lies on another.
+    #[test]
+    fn every_card_holds_what_it_says() {
+        let (mut art, mut dice) = (Art::new(), Dice(5));
+        let mut run = Run::new(3);
+        run.go();
+        let room = (0..9).find(|&i| { let mut r = run.clone(); r.enter(i); r.fight().is_some() }).unwrap();
+        run.enter(room);
+        let f = run.fight().unwrap();
+        let mut look = |k: &Kind, u: &Figure| {
+            let mut p = Canvas::new(&mut art, Vec2::splat(-99.), vec2(1600., 900.), 1.);
+            card(&mut p, k, Some((f, u)), 204.);
+            for (i, (r, w)) in p.words.iter().enumerate() {
+                assert!(r.min.x > 40. && r.max.x < 370. && r.max.y < 895., "{w} leaves the card of {}", called(k, u.role));
+                for (o, v) in &p.words[i + 1..] { let both = r.intersect(*o); assert!(both.is_empty() || both.width() < 3. || both.height() < 4., "{w} lies on {v}") }
+            }
+        };
+        for n in 0..400 {
+            let mut q = Person::new(FOLK, dice.pick(27) as u8, CLASSES[n % 3], 0, &mut dice);
+            q.parts = std::array::from_fn(|_| Some(BODIES[dice.pick(6)]));
+            (q.trips, q.kills) = (n as u8, 14);
+            let k = Kind::Person(q);
+            let mut u = Figure::of_person(&q, Hex(2, 2));
+            (u.fear, u.broken, u.watch) = (9, n % 2 == 0, n % 3 == 0);
+            (u.burning, u.poison) = (n % 5 == 0, n as i32 % 4);
+            look(&k, &u);
+            let mut b = Beast::new(dice.pick(300) as u32, BODIES[n % 6]);
+            (b.gift, b.wild, b.age, b.away) = (Some(GIFTS[dice.pick(6)]), Some(WILDS[dice.pick(8)]), 3, n as u8 % 5);
+            b.killed = (n % 3 == 0).then_some(20);
+            let mut u = Figure::of_beast(&b, [Role::Plain, Role::Leaves, Role::Boss][n / 2 % 3], Hex(5, 2));
+            (u.asleep, u.burning, u.poison, u.marked, u.hexed) = (n % 2 == 0, true, 3, 2, 2);
+            look(&Kind::Beast(b), &u);
+        }
+    }
 }
