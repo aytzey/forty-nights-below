@@ -294,10 +294,10 @@ fn boons() {
     f.act(Act::Use(0, BY)).unwrap();
     f.act(Act::Walk(FAR)).unwrap();
     assert_eq!(f.ap, 2);
-    let mut f = have(Boon::SecondWind, Class::Boran, BY);
-    f.act(Act::Use(1, BY)).unwrap();
+    let mut f = have(Boon::SecondWind, Class::Lal, FAR);
+    f.rest[1] = 3;
     f.units[1].hp = 1;
-    f.act(Act::Use(0, Hex(2, 2))).unwrap();
+    f.act(Act::Use(0, FAR)).unwrap();
     assert_eq!(f.rest[1], 0);
     let mut f = bitten(Body::Toad, None);
     f.hero.boons = vec![Boon::Bulwark];

@@ -124,8 +124,7 @@ impl Skill {
     /// Turns until it can be used again. 0 means as often as AP allows.
     pub fn rest(self) -> i32 {
         match self {
-            Skill::Shoot | Skill::Hammer | Skill::Moonfire => 0,
-            Skill::Heave | Skill::Switch => 1,
+            Skill::Shoot | Skill::Hammer | Skill::Heave | Skill::Moonfire => 0,
             Skill::Tumble | Skill::Quake | Skill::Dust => 3,
             _ => 2,
         }
