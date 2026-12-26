@@ -207,7 +207,7 @@ fn fight(g: &Game, run: &Run, f: &Fight) -> Option<Note> {
     if Key::Cub.new(g) && (f.turn > 2 || run.hunt > 1) && g.mina.out.is_none() && let Some(u) = f.units.iter().find(|u| u.friend && !f.sends(u.id()).is_empty()) {
         return who(Key::Cub, true, u, format!("{} fights for you. Click it, then where it should go. It strikes when the turn ends.", u.hunter.name));
     }
-    if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && !f.targets(1).is_empty() {
+    if Key::Skill.new(g) && (f.turn > 3 || run.hunt > 1) && f.ready(1) && f.targets(1).iter().any(|&h| f.unit_at(h).is_none_or(Unit::foe)) {
         let k = f.skills()[1].skill;
         if let Some(n) = told(note(Key::Skill, true, None, format!("Press 2 for {}. {}", k.name(), k.text()))) { return Some(n) }
     }
