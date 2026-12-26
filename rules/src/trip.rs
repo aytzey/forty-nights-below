@@ -161,6 +161,9 @@ pub struct Run {
     pub led: Option<Beast>,
     #[serde(default)]
     pub feats: Vec<(u32, Feat)>,
+    /// Beasts that got away on this expedition.
+    #[serde(default)]
+    pub gone: Vec<u32>,
     next: u32,
     folk: u32,
     shape: u8,
@@ -176,7 +179,7 @@ impl Run {
         let elder = herd[boar].id;
         let mut run = Self {
             dice, trip: 1, people: vec![], graves: vec![], herd, elder, layer: 0, rooms: vec![], taken: vec![], light: LIGHT, stage: Stage::Party, harm: [0; 5], seen: 0, more: 0, drowsy: vec![],
-            kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], next, folk: FOLK, shape: SHAPES,
+            kills: 0, fled: 0, elders: 0, began: vec![], led: None, feats: vec![], gone: vec![], next, folk: FOLK, shape: SHAPES,
         };
         run.recruit();
         run.lay();
@@ -269,7 +272,7 @@ impl Run {
     /// Down the stairs, into the first room.
     pub fn go(&mut self) -> Vec<Event> {
         if !matches!(self.stage, Stage::Party) { return vec![] }
-        (self.began, self.led, self.feats) = (self.people.clone(), self.beast(self.elder).copied(), vec![]);
+        (self.began, self.led, self.feats, self.gone) = (self.people.clone(), self.beast(self.elder).copied(), vec![], vec![]);
         self.stage = Stage::Path;
         self.enter(0)
     }
@@ -350,6 +353,7 @@ impl Run {
                         self.fled += 1;
                         *o = Beast { hurt: u.hurt, today: Today::Away, away: b.away.saturating_add(1), ..b };
                         away.push(*o);
+                        if !self.gone.contains(&b.id) { self.gone.push(b.id) }
                     }
                 }
             }

@@ -113,7 +113,7 @@ pub fn called(b: &Beast) -> String {
     let kind = b.kind();
     format!("{} {kind}", if kind.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" })
 }
-fn capital(s: &str) -> String {
+pub fn capital(s: &str) -> String {
     s[..1].to_uppercase() + &s[1..]
 }
 /// What you did to it, and what it makes of that. Always the same words, so that you learn them.
@@ -778,10 +778,60 @@ fn wood(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32, say: &mut Words) 
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
-    use nights_rules::bot::CAREFUL;
 
+    /// Many expeditions with anything that can come of one, without a single fight. Shows every night and every end.
+    pub fn woods(mut look: impl FnMut(&Run)) {
+        for seed in 0..40 {
+            let (mut run, mut dice) = (Run::new(seed), Dice(seed));
+            for _ in 0..6 {
+                run.go();
+                for home in [false, true] {
+                    let fate = [Fate::Won, Fate::Lost, Fate::Back][dice.pick(3)];
+                    let mut left = vec![];
+                    for mut b in std::mem::take(&mut run.herd) {
+                        let leads = b.id == run.elder;
+                        match dice.pick(4) {
+                            0 if !leads => continue,
+                            _ if leads && home && fate == Fate::Won => { run.feats.push((run.people[dice.pick(3)].id, Feat::Slew(b))); continue }
+                            0 | 1 => {
+                                (b.today, b.away) = (Today::Away, b.away + 1);
+                                b.hurt[dice.pick(5)] = dice.pick(9) as i32;
+                                if dice.pick(4) == 0 { b.killed = Some(run.people[0].name) }
+                                if !run.gone.contains(&b.id) { run.gone.push(b.id) }
+                            }
+                            2 => b.today = Today::Passed,
+                            _ => {}
+                        }
+                        left.push(b);
+                    }
+                    run.herd = left;
+                    run.harm[dice.pick(5)] = dice.pick(30) as i32;
+                    if !home {
+                        run.stage = Stage::Camp;
+                        run.rest(Rest::Sleep);
+                        look(&run);
+                        continue;
+                    }
+                    let by = run.herd.get(dice.pick(20)).copied();
+                    for i in 0..3 {
+                        let p = &mut run.people[i];
+                        (p.hp, p.kills, p.dead) = (1 + dice.pick(p.max_hp() as usize) as i32, p.kills + dice.pick(7) as u16, fate == Fate::Lost || i > 0 && dice.pick(4) == 0);
+                        if dice.pick(2) == 0 { p.parts[dice.pick(6)] = Some(BODIES[dice.pick(6)]) }
+                        let id = p.id;
+                        if p.dead { run.graves.push((*p, run.trip)); run.feats.push((id, Feat::Fell(dice.pick(3), by))) }
+                        for f in [Feat::Edge, Feat::Edge, Feat::Broke, Feat::Rose] { if dice.pick(4) == 0 { run.feats.push((id, f)) } }
+                    }
+                    run.stage = Stage::End(fate);
+                    look(&run);
+                    run.wake();
+                    look(&run);
+                    run.wake();
+                }
+            }
+        }
+    }
     #[test]
     fn everybody_has_a_place_in_the_portrait() {
         for n in 1..=20 {
@@ -795,31 +845,22 @@ mod tests {
             }
         }
     }
-    /// Whatever happened in it: a night plays 14 seconds at most, clicks alone lead through every moment, and every sentence can be read.
+    /// Whatever happened in it: a night plays 14 seconds at most, clicks alone lead through every moment, and every sentence fits.
     #[test]
     fn a_night_is_short_and_every_click_leads_on() {
         let mut nights = 0;
-        for seed in 0..2 {
-            let mut run = Run::new(seed);
-            let mut dice = Dice(seed);
-            for _ in 0..3 {
-                CAREFUL.expedition(&mut run, &mut dice, |run, _| if let Stage::Night(d) = &run.stage { nights += 1; look(run, d) });
-                run.wake();
-                if let Stage::Night(d) = &run.stage { look(&run, d) }
-                run.wake();
-            }
-        }
-        assert!(nights > 1);
-        fn look(run: &Run, d: &Dusk) {
+        woods(|run| {
+            let Stage::Night(d) = &run.stage else { return };
+            nights += 1;
             let (mut t, mut clicks) = (0.6, 1);
             while let Some(to) = next(d, t) { t = if to > t { to } else { t + 0.6 }; clicks += 1; assert!(clicks < 20) }
-            assert!(t < 15., "{t}");
-            assert!(clicks >= beats(d).len());
+            assert!(t < 14.5 && clicks >= beats(d).len(), "{t} {clicks}");
             assert!(cues(d).iter().all(|c| c.0 < ALL + 4.));
             for b in &d.grown { let l = lesson(&b.0, &b.1); assert!(l.2.len() < 100, "{}", l.2) }
-            for b in &d.born { assert!(!has_from(b).is_empty() && has_from(b).len() < 70, "{}", has_from(b)) }
+            for b in &d.born { let l = has_from(b); assert!(!l.is_empty() && l.len() < 70, "{l}") }
             let (g, n, had) = most(run, d);
             assert!(n > 0 && had <= run.herd.len() && means(run, g).len() < 60);
-        }
+        });
+        assert!(nights > 400);
     }
 }
