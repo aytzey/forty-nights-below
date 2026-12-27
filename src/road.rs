@@ -546,12 +546,10 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
             if offer(p, q, s, vec2(x, 741. + 101. * k as f32)) { learns = Some(id) }
         }
     }
-    for q in run.trio() {
-        let (at, face) = BEDS[q.class as usize];
+    for (q, (at, face)) in run.trio().zip(BEDS) {
         if stand(p, g, &Kind::Person(*q), at, 0.96, face, |f| if learns == Some(q.id) { f.glow = (GOLD, 1.) }) { look = Some(Kind::Person(*q)) }
     }
-    for q in run.trio() {
-        let (at, face) = BEDS[q.class as usize];
+    for (q, (at, face)) in run.trio().zip(BEDS) {
         // The fire does this for everybody.
         state(p, q, at.x - face * 156., at.y - 60., 120., run.heals(q), -q.fear.min(3));
     }
@@ -560,8 +558,7 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
     let_go(p, run, vec2(1370., 172.), &mut look);
     for (i, (who, line)) in talk::evening(run, run.trio().collect()).iter().enumerate() {
         let a = span(g.t, 0.9 + 3. * i as f32, 0.35);
-        let Some(q) = run.trio().find(|q| q.id == *who) else { continue };
-        let (at, face) = BEDS[q.class as usize];
+        let Some((_, (at, face))) = run.trio().zip(BEDS).find(|(q, _)| q.id == *who) else { continue };
         says(p, line, vec2(at.x + face * 36., at.y - 180.), face, a);
     }
     about(p, run, look);
@@ -699,7 +696,7 @@ fn a_part_is_clicked_or_carried() {
     let path = std::env::temp_dir().join(format!("nights-carry-{}.json", std::process::id()));
     let (mut g, mut art) = (Game::open(path.clone()), Art::new());
     let mut run = crate::home::ready(3);
-    let who = run.people[1].id;
+    let (other, who) = (run.party[0], run.party[1]);
     run.stage = Stage::Spoils { parts: vec![Part(Body::Fox, Place::Head), Part(Body::Moth, Place::Back), Part(Body::Newt, Place::Eyes)], take: 3, away: vec![] };
     g.save.run = Some(run);
     g.command(Cmd::Resume);
@@ -714,18 +711,17 @@ fn a_part_is_clicked_or_carried() {
         go(&mut g, None, left, false);
         go(&mut g, Some(Cmd::Sew(who)), left, false);
         go(&mut g, Some(Cmd::Sew(who)), false, !left);
-        assert_eq!(g.run().unwrap().people[1].worn().count(), carried + 1);
+        assert_eq!(g.run().unwrap().person(who).unwrap().worn().count(), carried + 1);
         go(&mut g, None, false, false);
     }
     // Space hurries the others. It carries nothing. And nobody gets what they wear already.
-    let same = g.run().unwrap().people[1].worn().next().unwrap();
+    let same = g.run().unwrap().person(who).unwrap().worn().next().unwrap();
     let Stage::Spoils { parts, take, .. } = &mut g.save.run.as_mut().unwrap().stage else { panic!("all parts are gone") };
     (*parts, *take) = (vec![same, Part(Body::Newt, Place::Tail)], 2);
-    let other = g.run().unwrap().people[0].id;
     g.command(Cmd::Take(1));
     go(&mut g, None, true, false);
     for held in [true, false] { go(&mut g, Some(Cmd::Sew(other)), held, false) }
-    assert_eq!((g.held, g.run().unwrap().people[0].worn().count()), (Some(1), 0));
+    assert_eq!((g.held, g.run().unwrap().person(other).unwrap().worn().count()), (Some(1), 0));
     g.command(Cmd::Take(0));
     go(&mut g, None, false, false);
     assert!(g.spots.iter().any(|s| s.1 == Cmd::Sew(other)) && !g.spots.iter().any(|s| s.1 == Cmd::Sew(who)));

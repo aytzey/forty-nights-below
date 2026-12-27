@@ -11,11 +11,11 @@ pub enum Note {
 }
 use Note::{Edge, Half, Learn, Page as Leaf, Place, Sew, Sign, State, Strike};
 const PAGES: [(&str, &str); 5] = [
-    ("Your three", "These three go down tonight. Lay the mouse on one of them to read everything about them. The question mark explains the rest."),
+    ("The village", "Click the three who go down tonight, then Go down. Lay the mouse on somebody to read everything about them. When the Elder falls, you can mend a ruin here."),
     ("Which way", "You can only go through one door. What waits behind it stands on it. The beasts behind the other one grow."),
     ("Something strange", "Only one of you can touch it. What it would do to each of them stands under their name, and that is certain. You can also leave it."),
     ("The night", "Now the wood has its turn. The beasts that got away learn from what hurt them most, and all of them get older. Click to go on."),
-    ("Home again", "Your people keep their parts and skills. Next time it is the same wood."),
+    ("The end of an expedition", "Your people keep their parts and skills. Whoever stays at home next time heals a wound. The wood stays the same."),
 ];
 /// Seconds one has to be up before it counts as read.
 const READ: f32 = 1.2;
