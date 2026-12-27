@@ -279,19 +279,26 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     weather(p, g, here.land, here.air, dark);
     p.vignette(0.25);
 
+    // Whatever is written on the board speaks once the mouse rests on it.
+    if s.night > 0.4 || g.menu.is_some() || !g.look && since < if plan.is_some() { 1. } else { 0.35 } { p.tip = None }
+    let speaks = p.tip.is_some();
+
     // ---- your click
     if play && let Some(h) = over {
         let high = body.filter(|a| a.hex == h).map_or(0., |a| tall(a, p.art) * 0.42 - 24.);
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
     if set && let Some(h) = over { p.hot = g.lay(h) }
-    if (play || set || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    if (play || set || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none() && !speaks) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, look) }
     // Whatever the mouse lies on meanwhile.
     if play && let Some(h) = g.keyed { p.hot = Some(g.click(h, None)) }
-    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) {
+    if let Some(u) = look.filter(|_| s.night < 0.4 && !speaks).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) {
         // With somebody to aim at it tells what they would do then, as their sign does.
-        beside_card(p, plan.map_or(f, |q| &q.then), plan.map_or(&g.signs, |q| &q.signs), s, u, from.filter(|_| aim.is_some()))
+        // In a lesson the old hunter has the top of the page.
+        p.off = vec2(0., if g.lesson.is_some() { 66. } else { 0. });
+        beside_card(p, plan.map_or(f, |q| &q.then), plan.map_or(&g.signs, |q| &q.signs), s, u, from.filter(|_| aim.is_some()));
+        p.off = Vec2::ZERO;
     }
     // A lesson has words of its own.
     if g.lesson.is_some() { return }

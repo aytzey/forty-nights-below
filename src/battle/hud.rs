@@ -143,7 +143,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
         if on { p.cap(x, 889., 17., GOLD, k.name()) }
         // What needs nobody to aim at happens at the second click on its picture.
         let cmd = if !ready { Cmd::No("Not ready yet.") } else if on && k.aim() == Aim::Me { Cmd::Order(Act::Do(from, Some((i, from)))) } else { Cmd::Aim(i) };
-        if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest) + if k.aim() == Aim::Me && ready { "\nChoose it, then click it again." } else { "" })) }
+        if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest) + if !ready { "" } else if k.aim() == Aim::Me { "\nChoose it, then click it again." } else if play && g.aims(i).is_empty() { "\nNobody is in reach from here." } else { "" })) }
     }
     if !play { return }
     if f.routed() {
@@ -164,8 +164,8 @@ pub fn tells(u: &Figure, k: Skill, rest: i32) -> String {
         (0, 0) => String::new(),
         (0, 1) => "\nThis skill then rests a turn.".into(),
         (0, n) => format!("\nThis skill then rests {n} turns."),
-        (1, _) => "\nReady in 1 turn.".into(),
-        (n, _) => format!("\nReady in {n} turns."),
+        (1, _) => "\nIt can't be used now: it rests 1 more turn.".into(),
+        (n, _) => format!("\nIt can't be used now: it rests {n} more turns."),
     };
     v.trim().into()
 }

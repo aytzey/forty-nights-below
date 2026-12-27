@@ -92,8 +92,9 @@ pub struct Save {
     pub full: bool,
     /// The picture never shakes.
     pub still: bool,
-    /// What you have been taught, a bit each.
+    /// What you have been taught, a bit each. And whatever has explained itself since, see `Note`.
     pub learnt: u64,
+    pub known: u64,
     /// The tricks you have done on an expedition, a bit each.
     pub did: u16,
     pub run: Option<Run>,
@@ -109,7 +110,7 @@ pub struct Save {
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, did: 0, run: None, ground: None, took: false, bare: vec![], lost: false }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, known: 0, did: 0, run: None, ground: None, took: false, bare: vec![], lost: false }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -528,8 +529,10 @@ impl Game {
     fn done(&mut self, events: Vec<Event>) {
         self.happened(&events);
         if let Some(s) = &mut self.show { s.play(events) }
+        // Whoever only stands elsewhere before it begins has not had a turn.
+        let taught = self.taught && self.fight().is_some_and(|f| f.next() == Next::Place);
         self.turn();
-        self.mine = true;
+        (self.mine, self.taught) = (true, taught);
         self.store();
     }
     /// What has happened: a lesson looks at it, and a trick on an expedition counts.
@@ -601,7 +604,11 @@ impl Game {
             Cmd::Next if let Some(l) = &mut self.lesson => match l.next() {
                 (true, true) => self.scene(),
                 (true, false) => self.turn(),
-                _ => { let (n, back) = (l.n + 1, l.back); self.teach(n, back) }
+                _ => {
+                    let (n, back) = (l.n, l.back);
+                    notes::drilled(&mut self.save, LESSONS[n]);
+                    self.teach(n + 1, back)
+                }
             },
             Cmd::Resume if self.green() => self.teach(0, Page::Run),
             Cmd::Resume => self.go(Page::Run),
@@ -946,11 +953,12 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         _ => pages::title(&mut page, g),
     }
     if let Some(l) = &g.lesson { lesson::draw(&mut page, g, l) }
-    let note = notes::now(g, page.art);
-    if let Some((n, at)) = note {
-        let t = g.noted.filter(|o| o.0 == n).map_or(0., |o| o.1);
-        notes::draw(&mut page, n, at, t);
-        g.noted = Some((n, t + dt));
+    // What the mouse lies on in a fight speaks first.
+    let speaks = page.tip.is_some() && g.show.is_some();
+    if let Some(slip) = notes::now(g, page.art).filter(|_| !speaks) {
+        let t = g.noted.filter(|o| o.0 == slip.note).map_or(0., |o| o.1);
+        notes::draw(&mut page, g, &slip, t);
+        g.noted = Some((slip.note, t + dt));
     }
     pages::ask(&mut page, g);
     if let Some(m) = g.menu { pages::menu(&mut page, g, m) }

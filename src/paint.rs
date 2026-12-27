@@ -1214,7 +1214,10 @@ impl<'a> Canvas<'a> {
     }
     pub fn tooltip(&mut self) {
         let Some((title, body)) = self.tip.take().filter(|_| !self.still) else { return };
-        let lines: Vec<String> = body.lines().flat_map(|l| even(l, 40)).collect();
+        let mut lines: Vec<String> = body.lines().flat_map(|l| even(l, 40)).collect();
+        let more = crate::card::gloss(&body);
+        lines.extend(more.iter().flat_map(|l| even(l, 40)));
+        let own = lines.len() - more.iter().map(|l| even(l, 40).len()).sum::<usize>();
         let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0).max(title.chars().count() + 3);
         let w = (longest as f32 * 8.7 + 44.).max(120.);
         let h = 42. + lines.len() as f32 * 23. + if lines.is_empty() { 0. } else { 6. };
@@ -1232,7 +1235,7 @@ impl<'a> Canvas<'a> {
         self.slab(x, y, w, h);
         self.cap(x, y - h * 0.5 + 22., 18., GOLD, title);
         for (i, l) in lines.iter().enumerate() {
-            self.center(x, y - h * 0.5 + 50. + i as f32 * 23., 17., MILK, l);
+            self.center(x, y - h * 0.5 + 50. + i as f32 * 23., 17., if i < own { MILK } else { GRAY }, l);
         }
     }
 }

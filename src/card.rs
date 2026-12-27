@@ -27,12 +27,24 @@ pub fn words(b: &Beast) -> Vec<Word> {
     if b.stage() > 0 { all.push((icon::trick(t), t.name(), t.text().into())) }
     all
 }
+/// The words that mean something of their own here, for a text that uses one and doesn't say what it means.
+pub fn gloss(text: &str) -> Vec<String> {
+    let has = |v: &str| text.contains(v);
+    let mut all = vec![];
+    if (has("critical") || has("Critical")) && !has("times") { all.push("Critical: three times the damage to a beast, twice to one of yours.".into()) }
+    if has("Edge") && !has("0 HP") && !has(" 0 of") { all.push(format!("The Edge: 0 HP. They still act, but every hit brings them down {}.", often(DEATH))) }
+    all
+}
 /// The same words in the middle of a sentence.
 pub fn low(v: &str) -> String {
     v[..1].to_lowercase() + &v[1..]
 }
 /// What is wrong with somebody just now, and what they have set up.
 pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
+    states(f, u).into_iter().map(|s| s.1).collect()
+}
+/// The same with the place of each in the list of all twelve.
+pub fn states(f: &Fight, u: &Figure) -> Vec<(u8, Word)> {
     let is = |n: &str| icon::is(n);
     let turns = |n: i32| if n == 1 { "for 1 more turn".into() } else { format!("for {n} more turns") };
     let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
@@ -52,7 +64,7 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
         (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Goes for {} and nobody else", name(u.roar)))),
         (u.risen && !u.broken, (icon::nature(Nature::Brave), "Risen", "2 more damage, no fear".into())),
     ];
-    all.into_iter().filter(|x| x.0).map(|x| x.1).collect()
+    all.into_iter().zip(0..).filter(|x| x.0.0).map(|(x, i)| (i, x.1)).collect()
 }
 
 /// What stands at the front of a line.

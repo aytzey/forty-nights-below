@@ -1,5 +1,5 @@
 //! Whole expeditions through the pages, as somebody at the mouse would play them.
-use crate::{field::{far, spot}, game::*, hand::Hand, notes::Note, kit::*, paint::Art, sound};
+use crate::{battle::head, field::{far, spot}, game::*, hand::Hand, notes::{self, Note}, kit::*, paint::Art, sound};
 use nights_rules::*;
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -200,14 +200,25 @@ fn the_first_evening() {
     assert!(t.g.lesson.is_none() && t.page() == "party");
     t.g.save.run = Some(Run::new(3));
     let (mut hand, mut h, mut told) = (Hand::new(2), hands(), vec![]);
+    let mut looks = 0;
     while t.g.run().unwrap().trip < 2 {
-        if t.g.t > 2.8 && t.g.noted.is_none_or(|n| n.1 > 1.5) { hand.play(&t.g, &mut h); } else { h = hands() }
+        looks += 1;
+        assert!(looks < 40000, "stuck on {} with {:?} after {told:?}", t.page(), t.g.noted);
+        if t.g.t > 2.8 && (t.g.carried.is_some() || t.g.noted.is_none_or(|n| n.1 > 1.5)) { hand.play(&t.g, &mut h); } else { h = hands() }
         t.look(&h);
+        // A slip in a fight hides nobody's face, and nobody has their HP under it.
+        if let Some(s) = t.g.show.as_ref().filter(|s| !s.busy()) && let Some(slip) = notes::now(&t.g, &t.art) && let Some((name, _)) = t.g.words.iter().find(|w| w.1 == slip.says.0) && let Some(card) = t.g.cards.iter().map(|c| c.1).find(|c| c.contains(name.center())) {
+            for a in s.units.iter().filter(|a| a.stands()) {
+                let face = head(s, a, &t.art).0 + vec2(0., 14.);
+                assert!(!card.contains(face) && !card.contains(far(a.at).0 + vec2(0., 40.)), "{:?} hides somebody", slip.says);
+            }
+        }
         let Some((n, _)) = t.g.noted.filter(|n| told.last() != Some(&n.0)) else { continue };
         assert!(!told.contains(&n), "{n:?} twice: {told:?}");
         told.push(n);
     }
-    assert_eq!((told[0], told.len()), (Note::Place, 8), "{told:?}");
+    let all = |n: &[Note]| n.iter().all(|n| told.contains(n));
+    assert!(told[0] == Note::Page(0) && all(&[Note::Place, Note::Strike, Note::Sign, Note::Half, Note::Sew, Note::Learn, Note::Edge, Note::Page(1), Note::Page(3), Note::Page(4)]) && told.len() > 25, "{} {told:?}", told.len());
     // Whoever knows the story goes straight to the stairs.
     t.g.command(Cmd::Home);
     t.g.command(Cmd::New);

@@ -140,7 +140,8 @@ pub(super) fn yarn(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, loo
         // Whoever aims looks at what the blow does, and at what it changes.
         let k = if g.look || match plan { Some(q) if aims(q) => new(t), Some(_) => true, None => mine(t) } { 1. } else { 0.25 };
         let (w, c) = if t.says == Says::Yours { (4.6, YARN) } else { (2.6, BONE) };
-        rope(p, t.from, t.to, (44., 58.), (6., 0.05 * t.from.distance(t.to)), (w, w), c, if t.says == Says::Yours { 0.95 } else { 0.6 } * k);
+        let on = rope(p, t.from, t.to, (44., 58.), (6., 0.05 * t.from.distance(t.to)), (w, w), c, if t.says == Says::Yours { 0.95 } else { 0.6 } * k);
+        if on && look.is_none() { p.tip = told(then, all, t) }
     }
 }
 /// The cursor is on a target, not only on a hex to go to.
@@ -171,14 +172,19 @@ pub(super) fn red(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, look
             p.shine("gen/wave", t.to, w, w * 0.76, 0., BLOOD, 1. - since);
             p.lie = Lie::Page;
         }
-        rope(p, t.from, tip(t), (20., 0.), (48., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
+        let on = rope(p, t.from, tip(t), (20., 0.), (48., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
+        if on && look.is_none() { p.tip = told(plan.map_or(f, |q| &q.then), all, t) }
     }
 }
-/// A thread with a dark edge that thickens on its way from one place on the board to another. It keeps so far from both, hangs so high over the ground and bends upward by so much.
+/// What the sign says that this thread belongs to.
+fn told(f: &Fight, all: &[Omen], t: &Thread) -> Option<(String, String)> {
+    all.iter().filter(|n| n.id == t.key.0).nth(t.key.1).map(|n| tale(f, n))
+}
+/// A thread with a dark edge that thickens on its way from one place on the board to another. It keeps so far from both, hangs so high over the ground and bends upward by so much. Says whether the mouse lies on it.
 #[expect(clippy::too_many_arguments)]
-fn rope(p: &mut Canvas, from: Vec2, to: Vec2, gap: (f32, f32), (high, arch): (f32, f32), (thin, thick): (f32, f32), c: u32, a: f32) {
+fn rope(p: &mut Canvas, from: Vec2, to: Vec2, gap: (f32, f32), (high, arch): (f32, f32), (thin, thick): (f32, f32), c: u32, a: f32) -> bool {
     let len = from.distance(to);
-    if len < gap.0 + gap.1 + 12. { return }
+    if len < gap.0 + gap.1 + 12. { return false }
     let way = (to - from) / len;
     let (from, to) = (from + way * gap.0, to - way * gap.1);
     let at = |k: f32| { let (at, s) = far(from.lerp(to, k)); at - vec2(0., (high + arch * 4. * k * (1. - k)) * s) };
@@ -194,6 +200,7 @@ fn rope(p: &mut Canvas, from: Vec2, to: Vec2, gap: (f32, f32), (high, arch): (f3
     }
     wedge(p, tip + way.normalize_or_zero() * thick * 1.2, 16. + thick * 3.2, way, c, a);
     p.lie = lie;
+    (0..=n as usize).any(|i| at(i as f32 / n).distance(p.mouse) < 6. + thick)
 }
 /// What a beast will do, a sentence for each of its signs, two lines on a card at most.
 pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
@@ -221,6 +228,71 @@ pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
         all = vec![format!("Bites {whom} twice, up to {much} each.")];
     }
     all.join("\n")
+}
+/// A sign in whole sentences, for whoever lays the mouse on it or on its thread: when, what, to whom, how hard, and who stands in the way.
+pub fn tale(f: &Fight, n: &Omen) -> (String, String) {
+    let name = |id: u32| name(f, id);
+    let Some(u) = f.find(n.id) else { return default() };
+    let nth = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"].get(n.order.max(1) as usize - 1).map_or(format!("Number {}", n.order), |v| v.to_string());
+    let does: String = match &n.does {
+        Does::Skips if u.wet => "It is in the water and loses its turn.".into(),
+        Does::Skips => "It sleeps and loses its turn.".into(),
+        Does::Falls => "But it falls before that.".into(),
+        Does::Half => "By then it has lost half its HP. So it runs, or something wild grows on it.".into(),
+        Does::Runs if u.pinned || u.wet => "It wants to run, but it can't move next turn.".into(),
+        Does::Runs if f.goes(n.id) => "Then it is gone, and it has learnt from what hurt it most.".into(),
+        Does::Runs => "It runs for the edge of the wood.".into(),
+        Does::Comes if u.pinned => "It is pinned and reaches nobody.".into(),
+        Does::Comes => "It reaches nobody, so it only comes closer.".into(),
+        Does::Hits { on, deed, .. } => {
+            let whom = name(*on);
+            let what = match deed {
+                Deed::Trick(Trick::Pounce) => format!("Leaps beside {whom} and bites"),
+                Deed::Trick(Trick::Quake) => "Shakes the ground and pushes everybody beside it away".into(),
+                Deed::Trick(Trick::Dust) => format!("Blows dust on {whom}, and on beasts within 2 hexes of them"),
+                Deed::Trick(Trick::Charge) => format!("Runs straight at {whom} and pushes"),
+                Deed::Trick(Trick::Tongue) => format!("Pulls {whom} to its side and bites"),
+                Deed::Trick(Trick::Blaze) => format!("Sets three hexes on fire, in a line to {whom}"),
+                _ => format!("Bites {whom}"),
+            };
+            let (first, most) = *n.hits.first().unwrap_or(&(*on, 0));
+            let sleeps = |id: u32| if f.find(id).is_some_and(|u| u.is(Quirk::LightSleeper)) { "doesn't fall asleep" } else { "falls asleep" };
+            let takes = |id: u32, most: i32| if most > 0 { format!("{} loses up to {most} HP", name(id)) } else { format!("{} {}", name(id), sleeps(id)) };
+            let whole = matches!(deed, Deed::Trick(Trick::Quake | Trick::Dust));
+            let mut all = if n.hits.iter().any(|h| h.0 == *on) && first == *on && most > 0 && !whole { vec![format!("{what}: up to {most} damage")] } else if whole || first == *on { vec![what, takes(first, most)] } else { vec![what, format!("But {} stands in the way", name(first)), takes(first, most)] };
+            all.extend(n.hits.iter().skip(1).map(|h| takes(h.0, h.1)));
+            if n.hits.iter().any(|h| h.0 < FOLK && h.1 > 0) { all.push("Beasts hit each other three times as hard".into()) }
+            if let Some(t) = n.pit { all.push(format!("{} goes into the pit", name(t))) }
+            all.iter().map(|s| s[..1].to_uppercase() + &s[1..] + ". ").collect::<String>().trim_end().into()
+        }
+    };
+    (big(&name(n.id)), format!("{nth} to act. {does}"))
+}
+/// At the beginning of a sentence.
+fn big(v: &str) -> String {
+    v.get(..1).map_or(String::new(), str::to_uppercase) + v.get(1..).unwrap_or("")
+}
+/// The HP of somebody in whole sentences. `harm`: what your click takes, or else what the signs say they will lose.
+fn health(f: &Fight, u: &Figure, click: bool, (low, high): (i32, i32)) -> (String, String) {
+    let mut v = if u.man() && u.hp <= 0 { format!("On the Edge: 0 of {} HP. They still act, but every hit brings them down {}.", u.max, often(DEATH)) } else { format!("{} of {} HP.", u.hp.max(0), u.max) };
+    if high > 0 { v += &if click { format!(" Your click takes {}.", if low == high { format!("{high}") } else { format!("{low} to {high}") }) } else { format!(" The signs together say it could lose up to {high}.").replace(" it ", if u.man() { " they " } else { " it " }) } }
+    if let Some(what) = card::half(u) { v += &format!(" At the mark in the middle it {}.", card::low(what)) }
+    if u.man() && u.fear > 0 { v += &format!("\n{} of {TERROR} fear. At {TERROR} they break, or they rise above it.", u.fear) }
+    (big(&name(f, u.id)), v)
+}
+/// A small picture beside the HP, in whole sentences.
+fn mark(f: &Fight, u: &Figure, n: &str) -> Option<(String, String)> {
+    let who = big(&name(f, u.id));
+    if n.starts_with('x') {
+        let why = if u.asleep { "It is asleep" } else if u.wet { "It is in the water" } else if u.pinned { "It is pinned" } else { "It can't move then" };
+        return Some((format!("{who}: critical hits"), format!("{why}, so every hit of yours does {} times as much.", ["no", "one", "two", "three", "four"][times(f, u.id) as usize])))
+    }
+    if n.starts_with('-') { return Some((who, format!("Your click takes {} HP from this one too.", &n[1..]))) }
+    match n {
+        "icons/pit" => Some((who, "Will be thrown into the pit if you change nothing.".into())),
+        "ui/heart-broken" => Some((who, format!("If everybody does what the signs say, this one has no HP left.{}", if u.man() { " That is the Edge." } else { "" }))),
+        _ => card::state(f, u).into_iter().find(|w| w.0 == n).map(|(_, name, text)| (format!("{who}: {}", card::low(name)), format!("{text}."))),
+    }
 }
 /// Somebody in the middle of a sentence.
 fn name(f: &Fight, id: u32) -> String {
@@ -291,12 +363,14 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
         let w = (half - more) * 2. - 4.;
         let x = at.x - more;
         bar(p, g, a, f.find(a.id), vec2(x, at.y), w, harm, look == Some(a.id));
+        if p.inside(x, at.y, w + 8., 28.) && let Some(u) = f.find(a.id) { p.tip = Some(health(f, u, plan.is_some_and(|q| q.sight.harm.iter().any(|h| h.0 == a.id)), harm)) }
         // Whom you have met before has a name.
         if named(a) { p.loud(x, at.y + 19., 17., if a.heavy() { GOLD } else { 0xffd0c4 }, 1., card::called(&a.kind, a.role)) }
         let mut left = x + w * 0.5 + 5.;
         for n in &icons {
             let q = vec2(left + cell(n) * 0.5, at.y + 1.);
             left += cell(n);
+            if p.inside(q.x, q.y, cell(n), 26.) && let Some(t) = f.find(a.id).and_then(|u| mark(f, u, n)) { p.tip = Some(t) }
             if n.starts_with('-') {
                 let (fall, col) = (plan.and_then(|q| q.sight.falls.iter().find(|h| h.0 == a.id)).map(|h| h.1), if a.man() { CORAL } else { GOLD });
                 let sure = fall == Some(true);
@@ -378,6 +452,7 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         pill(p, c, w, 28., BONE, 0xb81a0a);
         deed(p, then, n, vec2(c.x - w * 0.5 + 14., c.y), 28.);
         if much > 0 { p.cap(c.x + 14., c.y - 1., 26., WHITE, v) }
+        if p.inside(c.x, c.y, w, 28.) { p.tip = Some(tale(then, n)) }
         boxes.push(Rect::from_center_size(c, vec2(w + 9., 37.)));
     }
     // What your click does to the one you aim at comes first: no sign lies on it.
@@ -413,6 +488,7 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
             let jump = if new { let k = (since / 0.3).min(1.); 0.35 * (k * std::f32::consts::PI).sin() * (1. - 0.5 * k) } else { 0. };
             let lens = std::mem::replace(&mut p.lens, (c, 1. + jump));
             sign(p, then, n, v.as_deref(), c, new);
+            if p.inside(c.x, c.y, wide(v.as_deref()), 36.) { p.tip = Some(tale(then, n)) }
             p.lens = lens;
         }
     }
@@ -633,6 +709,24 @@ mod tests {
             for id in lost.keys() { let sum: i32 = all.iter().flat_map(|n| &n.hits).filter(|h| h.0 == *id).map(|h| h.1).sum(); seen[2][(sum < f.find(*id).unwrap().hp) as usize] += 1 }
         });
         assert!(seen.iter().all(|[right, wrong]| *right > 50 && wrong * 50 < *right), "{seen:?}");
+    }
+    /// What a sign says to the mouse: whole sentences, and the ones a lesson leads to word for word.
+    #[test]
+    fn a_sign_speaks_in_whole_sentences() {
+        let mut said = std::collections::BTreeSet::new();
+        fields(0..12, |f| for n in omens(f) {
+            let (who, v) = tale(f, &n);
+            assert!(!who.is_empty() && v.ends_with('.') && !v.contains("..") && !v.contains("  ") && !v.contains(" the.") && v.len() < 330, "{who}: {v}");
+            assert!(v.split(". ").all(|s| s.starts_with(|c: char| c.is_uppercase())), "{v}");
+            if let Does::Hits { deed, .. } = n.does { said.insert(format!("{deed:?}")); }
+        });
+        assert!(said.len() >= 6, "{said:?}");
+        let mut f = Lesson::Kin.steps().remove(0).board.unwrap();
+        let says = |f: &Fight| { let all = omens(f); let n = all.iter().find(|n| f.find(n.id).unwrap().beast().unwrap().body == Body::Boar).unwrap(); tale(f, n) };
+        assert_eq!(says(&f), ("The Boar".into(), "First to act. It reaches nobody, so it only comes closer.".into()));
+        let Some((_, Some(to), _)) = Lesson::Kin.steps()[0].order else { panic!() };
+        f = f.after(Act::Do(to, None), 0).unwrap();
+        assert_eq!(says(&f), ("The Boar".into(), "First to act. Runs straight at Hazel and pushes. But the Toad stands in the way. The Toad loses up to 21 HP. Beasts hit each other three times as hard.".into()));
     }
     #[test]
     fn the_same_bite_twice_is_said_once() {
