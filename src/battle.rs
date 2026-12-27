@@ -13,9 +13,9 @@ use signs::*;
 /// Below this the page belongs to your skills.
 const FLOOR: f32 = 784.;
 /// Where you could go. Deep, because the ground is light.
-const DEEP: u32 = 0x0e979d;
+const DEEP: u32 = 0x86b9a9;
 /// What your click sets on fire, freezes or shakes.
-const HEAT: u32 = 0xf0a818;
+const HEAT: u32 = 0xdb9a40;
 /// How big a body is painted.
 pub fn tall(a: &Actor, art: &Art) -> f32 {
     size(a, &a.kind, art)
@@ -70,7 +70,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
         tint: blend(if edge { 0xffc4b4 } else { WHITE }, 0xff8a70, a.sting * 0.55),
         breath: if alive { (t * 2.3 + phase).sin() * 0.034 } else { (if a.lies { 0.05 } else { 0.012 }) * (1.4 * t).sin() },
-        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge || a.lies { 0.35 } else { 0. },
+        flash: (a.flash_col, a.flash.min(1.) * 0.25), grey: if a.asleep { 0.5 } else if edge || a.lies { 0.35 } else { 0. },
         t: 1. + t + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
     };
@@ -155,7 +155,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         outline(p, &all, DEEP, 1.);
         if let Some(u) = g.carried.and_then(|id| f.find(id)) { hex(p, "gen/ring", u.at, 1., BONE, 0.7) }
     }
-    if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.1) } }
+    if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.07) } }
     outline(p, &reach, DEEP, 1.);
     for h in Hex::all().filter(|h| s.flames.contains(h)) { flame(p, g, h) }
     if let (Some(k), Some(from)) = (skill, from) {
@@ -235,12 +235,12 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade);
                 if a.stands() {
                     // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
-                    fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1.) } else { (0x14060a, 1.) };
+                    fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.7) } else { (TEAL, 0.34) } } else if a.heavy() { (GOLD, 0.5) } else { (0x14060a, 0.7) };
                     // Whoever can't be moved before it begins isn't lit.
                     if set && f.find(a.id).is_some_and(|u| u.is(Quirk::Sleepwalker)) { fig.glow = (0x14060a, 0.7) }
-                    if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
+                    if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 0.8) }
                     if bitten.contains(&a.id) { fig.glow = (BLOOD, 1.) }
-                    if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
+                    if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 0.8) }
                     p.holes = seen.iter().filter(|e| e.0.y + 10. < a.at.y && a.at.y - e.0.y < 260.).map(|&(at, h, mid, stays)| {
                         let k = far(at).1 * p.lens.1;
                         p.lie = Lie::Foot(at);

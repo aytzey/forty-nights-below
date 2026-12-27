@@ -366,7 +366,7 @@ impl Show {
         let near = |f: &Float, at: Vec2| {
             let d = f.at + f.go - at - go;
             // The words hang under their number.
-            let line = if (if d.y > 0. { &why } else { &f.why }).is_empty() { 0. } else { 20. };
+            let line = if (if d.y > 0. { &why } else { &f.why }).is_empty() { 0. } else { 48. };
             d.y.abs() < 0.42 * (f.px + px) + line && d.x.abs() < wide(&f.text, f.px, &f.why) + wide(&text, px, &why) + 8.
         };
         while self.floats.iter().any(|f| f.sum != 0 && near(f, at)) { at.y -= 12. }

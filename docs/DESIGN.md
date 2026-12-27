@@ -8,7 +8,7 @@ You send three people down into a wood, room by room. You never kill everything,
 
 Version 15 got 6 out of 10 in nine minutes: "it is like a demo", "I can't cheese, I can't make a strategy in fights", nothing to come home to. So 16 is about two things.
 
-1. **A fight one can plan.** Yours act first and in any order, every beast tells the truth about what it will do, and a beast's trick hits its own kind three times as hard. Twelve tricks come out of that, and the game never says so beforehand.
+1. **A fight one can plan.** Yours act first and in any order, every beast tells the truth about what it will do, and a beast's trick hits its own kind three times as hard. Twelve tricks come out of that, and the book says how each is done.
 2. **A home.** Not in it yet: the village, wounds that last, graves with a line on them, forty nights. It is being built on this fight.
 
 What stays from 15: three people with a nature and a flaw who are afraid and can die, parts that grow on beasts and are sewn on people, a wood that has young.
@@ -80,7 +80,7 @@ Eighteen, six for each class. Everybody has the first of theirs and two more, an
 
 ### The twelve tricks
 
-In code `Ruse`, because `Trick` is what beasts do. Each counts in one place in `fight.rs` or `mind.rs`, where its event is written. **The game gives no hint.** When one has happened, its name, its picture (`icons/<name>`) and the face of whoever did it stand on the page. An accident counts.
+In code `Ruse`, because `Trick` is what beasts do. Each counts in one place in `fight.rs` or `mind.rs`, where its event is written. The book has a sentence for each that says how to do it (`Ruse::text`), and a tick on those you have done. When one has happened, its name, its picture (`icons/<name>`), the face of whoever did it and a line about what happened stand on the page. An accident counts.
 
 | | what happens | the wood answers |
 | --- | --- | --- |
@@ -98,6 +98,16 @@ In code `Ruse`, because `Trick` is what beasts do. Each counts in one place in `
 | Ambush | Watch ends the turn of a beast that had a trick in mind | Swift |
 
 What each is worth, and how often it can be done: `meter -- possible`, `lost`, `best`. Five of the twelve win ten points or more of the fights that plain play loses (Landslide, Avalanche, Undertow, Backfire, Sleepwalk), three nine to ten. Ambush hardly ever happens by itself.
+
+### How it is taught
+
+He gave the fight 7 out of 10: "it has to explain EVERY mechanic, nothing can be understood." So nothing is secret any more. One thing at a time, by doing, and every number is read from the rules and never typed twice.
+
+- **Seven lessons** (`rules/src/lesson.rs`, `src/lesson.rs`), small boards with the real rules, played before the first expedition. Edda, an old hunter, says what it is about, a pointer shows the click, and afterwards she says why. A wrong move sets the board up again. They never touch the expedition, and can be skipped, or played again from the title and the book.
+- **The book** (`src/book.rs`), twelve chapters with everything. H or the question mark opens it on the page that fits, in a fight on what the mouse lies on. A test fails when a skill, gift, part or anything else has no place in it.
+- **Slips** (`src/notes.rs`): whatever turns up for the first time explains itself once, one a turn, the most important first. The next order takes it away. Whoever has played a lesson doesn't get its slip.
+- **Numbers say why**: "asleep x3", "12 thorns", "its own kind x3". A plain blow says nothing.
+- **Under the mouse** every sign, thread, bar and small picture speaks in whole sentences (`tale` in `src/battle/signs.rs`), and a word like critical or the Edge is explained where it is used (`gloss` in `src/card.rs`).
 
 ### What went out with 15
 
@@ -147,6 +157,7 @@ What no bot can say: whether he sees that the Boar's thread ends on the Fox, and
 - **An Elder that only looks at you in the first room** (15): a fight one can't win teaches nothing.
 - **A bar with everybody's turn** (15): with your turns torn apart no order prepared the next one.
 - **Items, levels, money**: what grows on somebody is all three.
+- **Twelve tricks to find out by yourself** (16): he never knew that there was something to find.
 
 ## How to measure
 

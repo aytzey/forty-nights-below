@@ -1,11 +1,11 @@
-"""Gives every painted figure a skeleton: joints for each pose, and a mesh whose corners follow them.
+"""Gives every figure a skeleton: joints for each pose, and a mesh whose corners follow them.
 
-python3 tools/rig.py look OUT.png SHEET...    joints drawn over the poses
-python3 tools/rig.py fit [SHEET...]           joints of the drawn-by-hand sheets -> every sheet of the same body (tools/joints.json)
-python3 tools/rig.py build [SHEET...]         tools/joints.json -> assets/rig/figures.bin
+python3 tools/rig.py look OUT.png SHEET...       joints drawn over the poses
+python3 tools/rig.py fit OLD_TREE SHEET...       joints of an older tree's sheets -> new sheets of the same poses (tools/joints.json)
+python3 tools/rig.py same SHEET=SHEET...         the first was made over the poses of the second
+python3 tools/rig.py build                       tools/joints.json -> assets/rig/figures.bin
 
-HAND holds the joints that a person read off a few sheets, in pixels of a pose cell. All sheets of a body are painted in the
-same poses, so `fit` carries them over: each joint looks for the spot that resembles its own. FIX holds what that got wrong.
+`fit` lets each joint look for the spot that resembles its own. What it gets wrong is put right in joints.json by hand.
 """
 import json, multiprocessing, struct, sys
 from pathlib import Path
@@ -14,7 +14,6 @@ from PIL import Image, ImageDraw
 from scipy import ndimage, sparse
 from scipy.sparse.csgraph import dijkstra
 from scipy.sparse.linalg import splu
-from joints import HAND, FIX, FACE
 
 ROOT = Path(__file__).parent.parent
 NOTE = Path(__file__).parent / 'joints.json'
@@ -50,17 +49,8 @@ def cells(name):
     return [im[:, i * w:(i + 1) * w] for i in range(im.shape[1] // w)]
 
 def known():
-    """Every sheet's joints: by hand, or carried over and put right."""
-    all_ = json.loads(NOTE.read_text()) if NOTE.exists() else {}
-    all_.update(HAND)
-    for name, poses in FIX.items():
-        for pose, at in poses.items():
-            for joint, xy in at.items(): all_[name][pose][JOINTS[kind(name)].index(joint)] = xy
-    # All sheets of a hero are painted over the same drawing, so their faces are where the first one's are.
-    for name, poses in all_.items():
-        face = FACE.get(name, FACE.get(body(name))) if name in FACE or kind(name) == 'hero' else [tuple(j[18:]) or (None, None) for j in poses]
-        all_[name] = [list(j)[:18] + [None] * (18 - len(j)) + list(f) for j, f in zip(poses, face)]
-    return all_
+    """Every sheet's joints."""
+    return json.loads(NOTE.read_text())
 def look(out, names):
     rows, notes = [], known()
     for name in names:
@@ -158,15 +148,19 @@ def shift(v, by, axis):
         a, b = [slice(None)] * 2, [slice(None)] * 2; a[axis], b[axis] = slice(max(by, 0), n + min(by, 0)), slice(max(-by, 0), n - max(by, 0)); out[tuple(a)] = v[tuple(b)]
     return out
 
-def fit_one(name):
-    hand = name if name in HAND else next((k for k in HAND if body(k) == body(name)), None)
-    if not hand: return name, None
-    c = cells(name); J = HAND[name][:len(c)] if hand == name else [carry(kind(name), a, b, j) for a, b, j in zip(cells(hand), c, known()[hand])]
-    print(name, len(c), flush=True)
-    return name, J
-def fit(names):
-    all_ = sorted(f.stem for f in (ROOT / 'assets/units').glob('*.png')); notes = json.loads(NOTE.read_text()) if NOTE.exists() else {}
-    with multiprocessing.Pool(3) as crew: notes.update((n, J) for n, J in crew.imap(fit_one, names or all_) if J)
+def fit_one(a):
+    old, was, name = a; global ROOT; here = ROOT
+    ROOT = old; before, J = cells(was), json.loads((old / 'tools/joints.json').read_text())[was]; ROOT = here
+    print(name, flush=True); return name, [carry(kind(name), x, y, j) for x, y, j in zip(before, cells(name), J)]
+def fit(old, names):
+    """NAME, or NAME=OLDNAME when the older tree calls it something else."""
+    notes = known(); names = [(Path(old), n.split('=')[-1], n.split('=')[0]) for n in names]
+    with multiprocessing.Pool() as crew: notes.update(crew.imap(fit_one, names))
+    save(notes)
+def same(names):
+    """A=B: A was photographed over the poses of B, so it has the same joints."""
+    notes = known(); notes.update((a, notes[b]) for a, b in (n.split('=') for n in names)); save(notes)
+def save(notes):
     NOTE.write_text('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in sorted(notes.items())) + '\n}\n')
 
 KINDS = ['beast', 'moth', 'hero']
@@ -233,5 +227,6 @@ def build(names):
 if __name__ == '__main__':
     what, *rest = sys.argv[1:]
     if what == 'look': look(rest[0], rest[1:])
-    if what == 'fit': fit(rest)
+    if what == 'fit': fit(rest[0], rest[1:])
+    if what == 'same': same(rest)
     if what == 'build': build(rest)

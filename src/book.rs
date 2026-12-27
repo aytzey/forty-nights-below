@@ -150,7 +150,7 @@ fn round() -> Vec<Leaf> {
 fn signs() -> Vec<Leaf> {
     vec![
         Leaf { room: 150., ..leaf("The sign over a beast", "It says what this beast will do if nobody moves. As soon as you do something all the signs are worked out again, and the ones that change jump.", vec![
-            row(Pic::Way(Way::Blow), "A bite", "What every beast can do. A Moth and a Toad spit instead, up to 3 hexes far, and their picture is an arrow."),
+            row(icon("bites"), "A bite", "What every beast can do. A Moth and a Toad spit instead, up to 3 hexes far, and their picture is an arrow."),
             row(Pic::Name(icon::trick(Trick::Charge)), "The picture of its trick", "Each kind of grown beast has one. What it does stands in the chapter about the beasts."),
             row(icon("stride"), "It walks", "It reaches nobody, and only comes closer."),
             row(Pic::Name(icon::is("pinned")), "Pinned", "It can't walk, and from where it is it reaches nobody."),
@@ -267,6 +267,8 @@ const LEFT: f32 = 396.;
 const RIGHT: f32 = 1524.;
 /// The book, open at this page.
 pub fn draw(p: &mut Canvas, g: &Game, n: usize, k: usize) {
+    // Nothing of the page behind it shines through.
+    p.rect(800., 450., 1524., 862., INK, 1.);
     p.slab(800., 450., 1524., 862.);
     p.title_left(66., 70., 34., BONE, "How to play");
     for (i, name) in CHAPTERS.iter().enumerate() {
@@ -308,7 +310,7 @@ fn lines(p: &mut Canvas, n: usize, rows: &[Row], top: f32, low: f32) {
         for (j, r) in two.iter().enumerate() {
             let s = px * 2.9;
             let (x, at) = (LEFT + 578. * j as f32, y + s * 0.5 + 1.);
-            picture(p, &r.pic, x + s * 0.5, at, s, if r.done == Some(false) { 0x8a8a8a } else { WHITE });
+            picture(p, &r.pic, x + s * 0.5, at, s, if r.done == Some(false) { 0xc0c0c0 } else { WHITE });
             if r.done == Some(true) { p.glyph(Icon::Check, x + s - 4., at + s * 0.4, 32., 32., GOLD, 1.) }
             p.text(x + s + 16., y + 9., px + 2., GOLD, 1., 1, -1, &r.name);
             for (m, l) in texts[i * cols + j].iter().enumerate() { p.left(x + s + 16., y + 12. + px * (1.05 + 1.2 * m as f32), px, MILK, l) }
@@ -322,7 +324,7 @@ fn picture(p: &mut Canvas, pic: &Pic, x: f32, y: f32, s: f32, c: u32) {
         Pic::Name(n) => match n.strip_prefix("icons/") { Some(i) if !i.starts_with("is-") => p.badge(i, x, y, s - 4., c), _ => p.pic(n, x, y, s, s, c, 1.) },
         Pic::Wide(n, k) => p.pic(n, x, y, s * k.min(1.), s / k.max(1.), c, 1.),
         Pic::Part(w) => part_pic(p, *w, x, y, s + 6.),
-        Pic::Way(w) => way_pic(p, *w, x, y, s),
+        Pic::Way(w) => p.pic(way_pic(*w), x, y, s, s, WHITE, 1.),
         Pic::Head(k) => bust(p, k, x, y, s, -1.),
         Pic::Glyph(i) => p.glyph(*i, x, y, s, s, GOLD, 1.),
         Pic::Thread(c) => {

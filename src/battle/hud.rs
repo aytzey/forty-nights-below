@@ -65,8 +65,8 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
         let Some(a) = s.actor(id) else { continue };
         let (c, w) = (r.center(), r.width());
         let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0 && !f.find(id).is_some_and(|u| u.is(Quirk::Sleepwalker)));
-        let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { 0x57b5ab } else { 0x3a4a4c };
-        p.rect(c.x, c.y, w, w, 0x04090d, 0.9);
+        let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { TEAL } else { RIM };
+        p.rect(c.x, c.y, w, w, 0x070707, 0.9);
         p.rect(c.x, c.y, w - 3., w - 3., rim, 1.);
         bust(p, &a.kind, c.x, c.y, w - 9., 1.);
         if mine { continue }
@@ -95,7 +95,7 @@ fn who(p: &mut Canvas, a: &Actor) {
     let name = card::called(&a.kind, a.role);
     let q = match &a.kind {
         Kind::Beast(b) => {
-            p.rect(TELL + 46., Y, 97., 97., if a.heavy() { GOLD } else { 0xc0432e }, 1.);
+            p.rect(TELL + 46., Y, 97., 97., if a.heavy() { GOLD } else { 0xa33827 }, 1.);
             bust(p, &a.kind, TELL + 46., Y, 91., -1.);
             p.title_left(TELL + 108., 822., 30., 0xffb0a0, &name);
             return row(p, TELL + 126., 864., card::words(b).into_iter().map(|(i, n, t)| (i, n.into(), format!("{t}."))).collect());
@@ -105,13 +105,13 @@ fn who(p: &mut Canvas, a: &Actor) {
     p.title_left(TELL, 814., if name.len() > 12 { 22. } else { 30. }, BONE, &name);
     let edge = a.hp <= 0;
     p.pic(if edge { "ui/heart-broken" } else { "ui/heart" }, TELL + 11., 846., 24., 24., WHITE, 1.);
-    p.bar(TELL + 112., 846., 170., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, 0x3fb3a6);
+    p.bar(TELL + 112., 846., 170., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, 0x3b8478);
     p.loud(TELL + 112., 845., 19., BONE, 1., if edge { "On the Edge".to_string() } else { format!("{} of {}", a.hp.max(0), a.max_hp) });
     if edge && p.inside(TELL + 96., 846., 220., 26.) { p.tip = Some(("On the Edge".into(), "From here one hit in four brings them down.".into())) }
     p.pic("icons/fear", TELL + 11., 876., 24., 24., WHITE, 1.);
     for i in 0..TERROR {
         let x = TELL + 34. + 17. * i as f32;
-        p.glyph(Icon::Dot, x, 876., 15., 15., 0x04090d, 1.);
+        p.glyph(Icon::Dot, x, 876., 15., 15., 0x070707, 1.);
         p.glyph(Icon::Dot, x, 876., 12., 12., if i < a.fear { 0xb48cff } else { 0x333a44 }, 1.);
     }
     if p.inside(TELL + 96., 876., 220., 26.) { p.tip = Some((format!("{} of {TERROR} fear", a.fear), if is_broken(a) { "Broken already. At ten again they fall to the Edge." } else { "At ten they break, or they rise above it." }.into())) }
@@ -138,7 +138,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
         let ready = rest == 0;
         if on || over { p.glow(x, y, 180., GOLD, if on { 0.7 } else { 0.3 }) }
         p.pic(&icon::skill(k), x, y, 74., 74., if ready { WHITE } else { 0x4a545c }, 1.);
-        p.pic("ui/slot", x, y, 92., 92., if on { WHITE } else if ready { 0xd8ccb4 } else { 0x7f7a70 }, 1.);
+        p.frame(x, y, 80., 80., if on { 3. } else { 1.5 }, if on { GOLD } else if ready { MILK } else { RIM }, 1.);
         if !ready { p.loud(x, y, 42., MILK, 1., rest) }
         if on { p.cap(x, 889., 17., GOLD, k.name()) }
         // What needs nobody to aim at happens at the second click on its picture.
@@ -187,7 +187,7 @@ fn greeting(s: &Show) -> (String, String) {
     // As the picture stands: the rules may be a turn ahead.
     let all: Vec<(&Actor, &Beast)> = s.units.iter().filter_map(|u| Some((u, u.beast()?))).collect();
     let Some(&(u, b)) = all.iter().max_by_key(|(u, b)| (u.role != Role::Plain, b.killed.is_some(), b.away, b.wild.is_some(), b.age)) else { return default() };
-    let grown = b.gift.and_then(|g| WAYS.iter().find(|w| w.answer() == g)).map(|w| format!("It has grown an answer to {}.", w.name().to_lowercase()));
+    let grown = b.gift.and_then(|g| WAYS.iter().find(|w| w.answer() == g)).map(|w| format!("It has learnt from {}.", w.name().to_lowercase()));
     let more = match all.len() - 1 { 0 => "It is alone.".into(), 1 => "One more stands with it.".into(), n => format!("{} more stand with it.", ["No", "One", "Two", "Three", "Four", "Five"][n.min(5)]) };
     match u.role {
         Role::Plain if b.named() => (format!("{} is back", b.name()), grown.unwrap_or(if let Some(n) = b.killed { format!("It killed {}.", PEOPLE[n as usize % PEOPLE.len()]) } else { "It remembers you.".into() })),

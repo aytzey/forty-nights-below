@@ -77,15 +77,18 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
 fn says(p: &mut Canvas, line: &str, at: Vec2, side: f32, a: f32) {
     if a <= 0. { return }
     let l = even(line, 28);
-    let (w, h) = (l.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 9.4 + 76., 72. + 25. * l.len() as f32);
-    let c = vec2(at.x + side * w * 0.22, at.y - h * 0.5);
-    p.paper(c.x, c.y, w, h, side < 0., a);
-    for (k, t) in l.iter().enumerate() { p.written(c.x, c.y - h * 0.09 + 25. * (k as f32 - (l.len() - 1) as f32 * 0.5), 19., 0x2a1a08, a, t) }
+    let (w, h) = (l.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 9.4 + 44., 26. + 25. * l.len() as f32);
+    let c = vec2(at.x + side * w * 0.22, at.y - 26. - h * 0.5);
+    // A line down to whoever speaks.
+    p.line(vec2(at.x, c.y + h * 0.5), at, 1.5, RIM, a);
+    p.rect(c.x, c.y, w, h, 0x121311, 0.92 * a);
+    p.frame(c.x, c.y, w, h, 1.5, RIM, a);
+    for (k, t) in l.iter().enumerate() { p.written(c.x, c.y + 25. * (k as f32 - (l.len() - 1) as f32 * 0.5), 19., BONE, a, t) }
 }
 /// A part somebody has, with its name and what it does under the cursor.
 fn worn(p: &mut Canvas, w: Part, at: Vec2, s: f32) {
     p.glyph(Icon::Dot, at.x, at.y, s * 1.12, s * 1.12, 0x0b1a22, 0.95);
-    p.glyph(Icon::Halo, at.x, at.y, s * 1.16, s * 1.16, 0xb48d4c, 1.);
+    p.glyph(Icon::Halo, at.x, at.y, s * 1.16, s * 1.16, RIM, 1.);
     part_pic(p, w, at.x, at.y, s * 0.92);
     if p.inside(at.x, at.y, s, s) { p.tip = Some((w.name().into(), w.text().into())) }
 }
@@ -157,8 +160,8 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     let (here, mid, k) = (field::place(b), vec2(800., (TOP + LOW) * 0.5), w / 1600.);
     let high = (LOW - TOP) * k;
     p.rect(at.x + 2., at.y + 5., w + 8., high + 8., 0x020609, 0.5);
-    p.rect(at.x, at.y, w + 6., high + 6., 0x05090d, 1.);
-    p.rect(at.x, at.y, w + 3., high + 3., 0xb48d4c, 1.);
+    p.rect(at.x, at.y, w + 6., high + 6., 0x070707, 1.);
+    p.rect(at.x, at.y, w + 3., high + 3., RIM, 1.);
     let was = (std::mem::replace(&mut p.lens, (Vec2::ZERO, k)), std::mem::replace(&mut p.off, at - mid * k));
     let cut = p.art.size(here.plate) / PLATE;
     p.stamp(here.plate, Some(Rect { min: (vec2(0., TOP) + EDGE) * cut, max: (vec2(1600., LOW) + EDGE) * cut }), mid.x, mid.y, 1600., LOW - TOP, 0., 0xc8ccd2, 1.);
@@ -169,9 +172,9 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     }
     for rim in [false, true] { for h in Hex::all() {
         let (name, c) = match b.tile(h) {
-            Tile::Water => (format!("kit/{}-pool", field::water(here.land)), WHITE),
+            Tile::Water => (format!("kit/{}-pool", field::water(here.land)), 0x8d9a98),
             Tile::Pit => (format!("kit/{}-pit", here.land), WHITE),
-            Tile::Ice => ("kit/frost-ice".into(), 0xb4c6dc),
+            Tile::Ice => ("kit/frost-ice".into(), 0x7d8894),
             Tile::Thorn if !rim => { full(p, "gen/hex", h, 0x1c1408, 0.42); full(p, "kit/hollow-bramble", h, WHITE, 1.); continue }
             _ => continue,
         };
@@ -649,7 +652,7 @@ fn offer(p: &mut Canvas, q: &Person, s: Skill, at: Vec2) -> bool {
     p.slab(at.x, at.y, W, H);
     if on { p.rect(at.x, at.y, W, H, GOLD, 0.1) }
     let left = at.x - W * 0.5;
-    p.rect(left + 48., at.y, 78., 78., 0xb48d4c, 1.);
+    p.rect(left + 48., at.y, 78., 78., RIM, 1.);
     p.pic(&icon::skill(s), left + 48., at.y, 74., 74., WHITE, 1.);
     let u = Figure::of_person(q, Hex(0, 0));
     let rest = match s.rest() { 0 => String::new(), 1 => "rests a turn".into(), n => format!("rests {n} turns") };

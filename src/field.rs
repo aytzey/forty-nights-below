@@ -85,10 +85,10 @@ pub fn salt(h: Hex, n: u64) -> usize {
 /// What stands on a rock hex: a picture, how wide it is, and its height over its width. None is so high that it hides who stands behind it.
 pub fn block(place: &str, k: usize) -> (&'static str, f32, f32) {
     let (kind, tall) = match place {
-        "hollow" | "heart" => [("rock", 0.9), ("stone", 0.967), ("tree", 1.098), ("knot", 0.986), ("stones", 1.024), ("rock", 0.9)][k % 6],
-        "grotto" => [("rock", 0.962), ("stone", 1.014), ("tree", 1.014)][k % 3],
-        "brink" => [("rock", 0.964), ("stone", 1.048), ("tree", 0.907)][k % 3],
-        _ => [("rock", 0.95), ("stone", 1.036), ("tree", 0.933)][k % 3],
+        "hollow" | "heart" => [("rock", 0.914), ("stone", 0.926), ("tree", 0.964), ("knot", 0.974), ("stones", 0.974), ("rock", 0.914)][k % 6],
+        "grotto" => [("rock", 1.033), ("stone", 1.021), ("tree", 1.069)][k % 3],
+        "brink" => [("rock", 0.919), ("stone", 1.002), ("tree", 0.902)][k % 3],
+        _ => [("rock", 0.957), ("stone", 0.983), ("tree", 0.974)][k % 3],
     };
     (kind, HIGH / tall, tall)
 }

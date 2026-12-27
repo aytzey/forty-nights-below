@@ -344,7 +344,7 @@ fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, a: f32) -> Option<(Kind, 
         for (i, q) in then.people.iter().enumerate() {
             let x = 900. + 98. * i as f32;
             let fresh = run.people.iter().all(|o| o.id != q.id);
-            p.rect(x, 812., 84., 84., if fresh { GOLD } else { 0x8f7446 }, a);
+            p.rect(x, 812., 84., 84., if fresh { GOLD } else { RIM }, a);
             p.pic(&person_sheet(q.class, q.look, p.art).replace("units/", "people/"), x, 812., 80., 80., WHITE, a);
             p.murmur(x, 866., 16., if fresh { GOLD } else { MILK }, a, q.name());
             if p.inside(x, 812., 82., 82.) { look = Some((Kind::Person(*q), x)) }

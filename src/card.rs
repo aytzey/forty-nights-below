@@ -1,5 +1,5 @@
 //! Everything there is to know about somebody, on one card. The same on the board and on every page.
-use crate::{battle::{Omen, from_kin, lesson, wish}, dress::*, icon, kit::*, paint::*};
+use crate::{battle::{Omen, from_kin, lesson, wish}, dress::*, icon, paint::*};
 use nights_rules::*;
 
 /// Whatever is small and has a name: its picture, its name, what it does.
@@ -34,6 +34,10 @@ pub fn gloss(text: &str) -> Vec<String> {
     if (has("critical") || has("Critical")) && !has("times") { all.push("Critical: three times the damage to a beast, twice to one of yours.".into()) }
     if has("Edge") && !has("0 HP") && !has(" 0 of") { all.push(format!("The Edge: 0 HP. They still act, but every hit brings them down {}.", often(DEATH))) }
     all
+}
+/// The same words at the beginning of a sentence.
+pub fn big(v: &str) -> String {
+    v.get(..1).map_or(String::new(), str::to_uppercase) + v.get(1..).unwrap_or("")
 }
 /// The same words in the middle of a sentence.
 pub fn low(v: &str) -> String {
@@ -151,6 +155,12 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
     let top = (132. + 24. * name.len() as f32 + 17. * under.len() as f32 + 34.).max(218.);
     // Whatever doesn't fit goes closer together.
     let need = |rows: &[Row], line: f32, gap: f32| top - 118. + rows.iter().map(|r| line * (1 + r.text.len()) as f32 + gap).sum::<f32>();
+    // What the words on it mean, as long as there is room.
+    for g in gloss(&rows.iter().flat_map(|r| &r.text).cloned().collect::<Vec<_>>().join(" ")) {
+        let Some((name, text)) = g.split_once(": ") else { continue };
+        if need(&rows, 19.5, 13.) > LOW - 80. { break }
+        rows.push(Row { mark: Mark::Pic(if name == "Critical" { "icons/mark" } else { "ui/heart-broken" }.into()), name: name.into(), text: even(&big(text), 35) });
+    }
     let (line, gap) = if need(&rows, 19.5, 13.) < LOW { (19.5, 13.) } else { (18., 6.) };
     // Six parts and three things wrong: the pictures over the bar have told what is wrong already.
     if need(&rows, line, gap) > LOW + 60. { for r in &mut rows[..states] { r.text.clear() } }
@@ -158,7 +168,7 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
     p.slab(x, 118. + high * 0.5, WIDE, high);
     let left = x - WIDE * 0.5;
     let man = matches!(k, Kind::Person(_));
-    p.rect(left + 52., 166., 79., 79., if man { 0x57b5ab } else { 0xc0432e }, 1.);
+    p.rect(left + 52., 166., 79., 79., if man { 0x3b8478 } else { 0xa33827 }, 1.);
     bust(p, k, left + 52., 166., 74., if man { 1. } else { -1. });
     let mut y = 138.;
     for l in &name { p.title_left(left + 100., y, if l.len() > 13 { 21. } else { 26. }, if man { BONE } else { 0xffb0a0 }, l); y += 24. }
@@ -175,7 +185,7 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
         at += 30. + p.art.letters.line(1, 17., &text).wide;
     }
     let mut y = top + 4.;
-    p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
+    p.rect(x, top - 4., WIDE - 34., 1.5, RIM, 0.6);
     for (n, r) in rows.into_iter().enumerate() {
         let mid = y + line * 0.5 * (1 + r.text.len()) as f32 - 4.;
         let s = if n < states && r.text.is_empty() { 22. } else { 34. };
@@ -200,20 +210,19 @@ pub fn half(u: &Figure) -> Option<&'static str> {
         _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
     }
 }
-/// The round picture of a kind of damage.
-pub fn way_pic(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32) {
-    let at = vec2((way as usize % 3) as f32, (way as usize / 3) as f32) * 256.;
-    p.stamp("ui/ways", Some(Rect::from_corners(at + 20., at + 236.)), x, y, s, s, 0., WHITE, 1.);
+/// The picture of a kind of damage.
+pub fn way_pic(way: Way) -> &'static str {
+    ["icons/shoot", "icons/hammer", "icons/heave", "icons/is-burning", "icons/is-poisoned", "icons/kin"][way as usize]
 }
-/// One of the round emblems: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
+/// How a beast hits, in one picture: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
-    let at = match way { Way::Arrow => Vec2::ZERO, Way::Kin => vec2(512., 256.), _ => vec2(256., 256.) };
-    p.stamp("ui/ways", Some(Rect::from_corners(at + 20., at + 236.)), x, y, s, s, 0., WHITE, a);
+    p.pic(match way { Way::Arrow => "icons/flies", Way::Kin => "icons/kin", _ => "icons/bites" }, x, y, s, s, WHITE, a);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::*;
     /// The longest of everything, on one card: nothing leaves the page or its card, and no line lies on another.
     #[test]
     fn every_card_holds_what_it_says() {

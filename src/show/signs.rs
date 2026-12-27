@@ -263,10 +263,10 @@ fn stamp(p: &mut Canvas, x: &Stamp) {
     p.lens = (at, 1. + 0.7 * (1. - (t / 0.1).min(1.)).powi(2) + 0.03 * (t / 0.7).min(1.));
     let k = (t / 0.45).min(1.);
     let out = p.art.letters.line(2, px, name).wide * 0.5 + 34. + side * 0.5;
-    p.shine("gen/wave", at, 2. * out + 260. + 800. * k, 240. + 200. * k, 0., GOLD, 0.8 * (1. - k));
+    p.shine("gen/glow", at, 2. * out + 260. + 500. * k, 240. + 60. * k, 0., GOLD, 0.35 * (1. - k));
     p.whisper(at.x, at.y, px, GOLD, 1., name);
     p.whisper(at.x, at.y + 88., 27., BONE, 1., cause(x.ruse, &x.who));
-    for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x05090d, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }
+    for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x070707, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }
     p.pic(&icon, at.x - out, at.y, side, side, WHITE, 1.);
     bust(p, &x.who, at.x + out, at.y, side, -1.);
     p.lens = (Vec2::ZERO, 1.);
@@ -439,8 +439,8 @@ fn pop(p: &mut Canvas, x: &Pop, a: &Actor) {
     };
     if let Some(i) = icon {
         let s = size * 0.74;
-        p.rect(at.x, at.y, s + 7., s + 7., 0x05090d, fade);
-        p.rect(at.x, at.y, s + 4., s + 4., 0xb48d4c, fade);
+        p.rect(at.x, at.y, s + 7., s + 7., 0x070707, fade);
+        p.rect(at.x, at.y, s + 4., s + 4., RIM, fade);
         p.pic(&i, at.x, at.y, s, s, WHITE, fade);
     }
     if last { outlined(p, at + vec2(0., size * 0.5 + 12.), 25., if a.man() { 0xc8fff4 } else { 0xffd2c4 }, k * fade, 1, &x.name()) }
@@ -473,7 +473,7 @@ fn float(p: &mut Canvas, s: &Show, x: &Float) {
         // Picture and word stand together in the middle.
         let left = if x.text.is_empty() { 0. } else { wide + 8. };
         at.x += if x.text.is_empty() { 0. } else { 14. };
-        p.rect(at.x - left - if left > 0. { s * 0.5 } else { 0. }, at.y, s + 5., s + 5., 0x05090d, 0.9 * a);
+        p.rect(at.x - left - if left > 0. { s * 0.5 } else { 0. }, at.y, s + 5., s + 5., 0x070707, 0.9 * a);
         p.pic(i, at.x - left - if left > 0. { s * 0.5 } else { 0. }, at.y, s, s, WHITE, a);
     }
     // It bounced off.
