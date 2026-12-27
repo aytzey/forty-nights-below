@@ -217,7 +217,9 @@ pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
         }
     }).collect();
     // An Elder that does the same twice says it once.
-    if let [a, b] = &all[..] && a == b { all = vec![match a.strip_prefix("Its bite hits ").and_then(|a| a.split_once(", up to ")) { Some((whom, much)) => format!("Bites {whom} twice, up to {} each.", much.trim_end_matches('.')), None => a.clone() }] }
+    if let [a, b] = &all[..] && a == b && let Some((whom, much)) = a.strip_prefix("Its bite hits ").and_then(|a| a.strip_suffix('.')?.split_once(", up to ")) && !much.contains('.') {
+        all = vec![format!("Bites {whom} twice, up to {much} each.")];
+    }
     all.join("\n")
 }
 /// Somebody in the middle of a sentence.
@@ -254,7 +256,7 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
         // Whoever will lose the last HP if everybody does what the signs say.
         if a.hp > 0 && threat(a.id) >= a.hp { icons.insert(0, "ui/heart-broken".into()) }
         // What your click does to those beside the one you aim at.
-        if !aim(a) && let Some(&(_, low, high)) = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)) { icons.insert(0, if low == high { format!("-{high}") } else { format!("-{low} to {high}") }) }
+        if !aim(a) && Some(a.id) != f.who_acts() && let Some(&(_, low, high)) = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)) { icons.insert(0, if low == high { format!("-{high}") } else { format!("-{low} to {high}") }) }
         let half = if a.heavy() { 58. } else { 40. };
         (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 0.5 * icons.iter().map(|n| cell(n)).sum::<f32>(), icons)
     }).collect();
@@ -618,6 +620,17 @@ mod tests {
             for id in lost.keys() { let sum: i32 = all.iter().flat_map(|n| &n.hits).filter(|h| h.0 == *id).map(|h| h.1).sum(); seen[2][(sum < f.find(*id).unwrap().hp) as usize] += 1 }
         });
         assert!(seen.iter().all(|[right, wrong]| *right > 50 && wrong * 50 < *right), "{seen:?}");
+    }
+    #[test]
+    fn the_same_bite_twice_is_said_once() {
+        let mut run = Run::new(1);
+        run.go();
+        let f = run.fight().unwrap();
+        let of = |man: bool| f.units.iter().find(|u| u.man() == man).unwrap();
+        let (b, v) = (of(false), of(true));
+        let bite = |on: u32| Omen { sign: Sign { id: b.id, order: 1, does: Does::Hits { on, hits: vec![v.id], deed: Deed::Bite, from: b.at, most: 5 }, pit: None }, hits: vec![(v.id, 5)] };
+        assert_eq!(wish(f, &[bite(v.id), bite(v.id)], b.id), format!("Bites {} twice, up to 5 each.", name(f, v.id)));
+        assert_eq!(wish(f, &[bite(b.id), bite(b.id)], b.id).lines().count(), 2);
     }
     /// Whenever a runner has its turn before anybody of yours, it is gone then exactly if its sign said so.
     #[test]
