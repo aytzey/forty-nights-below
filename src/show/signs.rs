@@ -261,7 +261,7 @@ fn stamp(p: &mut Canvas, x: &Stamp) {
     p.lens = (at, 1. + 0.7 * (1. - (t / 0.1).min(1.)).powi(2) + 0.03 * (t / 0.7).min(1.));
     let k = (t / 0.45).min(1.);
     let out = p.art.letters.line(2, px, name).wide * 0.5 + 34. + side * 0.5;
-    p.shine("gen/wave", at, 2. * out + 260. + 800. * k, 240. + 200. * k, 0., GOLD, 0.8 * (1. - k));
+    p.shine("gen/glow", at, 2. * out + 260. + 500. * k, 240. + 60. * k, 0., GOLD, 0.35 * (1. - k));
     p.whisper(at.x, at.y, px, GOLD, 1., name);
     p.whisper(at.x, at.y + 88., 27., BONE, 1., cause(x.ruse, &x.who));
     for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x070707, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }

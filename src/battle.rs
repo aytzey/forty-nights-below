@@ -70,7 +70,7 @@ fn puppet(a: &Actor, g: &Game, art: &Art) -> Puppet {
         sway: if alive { ((t * 1.7 + phase).sin() * 0.022 + wind(a.at.x, t)) * -a.face.signum() } else { 0. },
         tint: blend(if edge { 0xffc4b4 } else { WHITE }, 0xff8a70, a.sting * 0.55),
         breath: if alive { (t * 2.3 + phase).sin() * 0.034 } else { (if a.lies { 0.05 } else { 0.012 }) * (1.4 * t).sin() },
-        flash: (a.flash_col, a.flash.min(1.)), grey: if a.asleep { 0.5 } else if edge || a.lies { 0.35 } else { 0. },
+        flash: (a.flash_col, a.flash.min(1.) * 0.6), grey: if a.asleep { 0.5 } else if edge || a.lies { 0.35 } else { 0. },
         t: 1. + t + phase, look: a.nod, drag: a.drag.0, feet: a.feet,
         ..default()
     };
