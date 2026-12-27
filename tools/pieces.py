@@ -89,6 +89,7 @@ T['crown'] = crown
 T['parts-head'] = lambda im: likes(im, 2, 1, ['parts/head-boar', 'parts/head-moth'])
 T['ui-small'] = lambda im: likes(im, 3, 2, ['ui/stake', 'ui/heart', 'ui/heart-broken'])
 for n in 'rim fork down fire wood end-dark end-dawn story-1 story-2 story-3 story-4 story-5 story-6 story-7'.split(): T[n] = lambda im, n=n: whole(im, f'fields/{n}', (1672, 941))
+T['folk-edda'] = lambda im: whole(im[:round(im.shape[0] * .86), round(im.shape[1] * .1):round(im.shape[1] * .96)], 'folk/edda', (384, 384))
 T['ways'] = lambda im: photos(im, ['icons/flies', 'icons/bites', 'icons/kin', 'icons/claws'])
 T['below'] = lambda im: whole(im, 'art/below', Image.open(OUT / 'art/below.png').size)
 for k, n in (('archer', 'lal'), ('warden', 'boran'), ('witch', 'saye')):
