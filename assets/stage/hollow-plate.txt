@@ -17,6 +17,8 @@ tone yard Stone 1 1 1 1
 tone land Floor 1.1 .9 .55 .6
 tone land Lift 1 0 0 0
 tone shaft Beam 1 .7 .36 1
+tone water Tint .42 .34 .46 1
+tone ice Tint .55 .55 .55 1
 # tile <what> <model> <how deep> <size>: what lies on a hex nobody can enter, in turn
 tile rock p-rock2 11 .56
 tile rock p-rock 7 .67
