@@ -14,7 +14,7 @@ pub const NOTES: [(Note, &str, &str); 8] = [
     (Held, "is-pinned", "Asleep, pinned or in the water: every hit is critical, and wings don't help."),
     (Half, "runs", "Half dead, a beast runs, or something grows on it. If it gets away, it learns what hurt it."),
     (Sew, "thread", "Click a part, then somebody to wear it. It stays on for good."),
-    (Learn, "lore", "One of the three learns one skill tonight. Then the wood has its night."),
+    (Learn, "lore", "What is learnt here stays for good. Then the wood has its night."),
     (Edge, "scene-edge", "0 HP is the Edge. From here one hit in four brings them down."),
 ];
 /// Seconds one has to be up before it counts as read.
@@ -27,6 +27,8 @@ impl Note {
 pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
     let run = g.run().filter(|_| g.page == Page::Run && g.menu.is_none() && g.refusal.is_none() && g.waits().is_none() && !g.taught)?;
     let button = |c: fn(&Cmd) -> bool| g.spots.iter().find(|s| c(&s.1)).map(|s| vec2(s.0.center().x, s.0.min.y));
+    // Whoever has the mouse on somebody reads their card.
+    if g.fight().is_some_and(|f| g.over.is_some_and(|h| f.on(h).is_some())) { return None }
     let all = match &run.stage {
         // Over the last of them who may be moved.
         Stage::Fight(f) if g.placing() && g.t > TITLE && g.carried.is_none() => {
@@ -34,7 +36,8 @@ pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
             vec![(Note::Place, who.and_then(|u| g.show.as_ref()?.actor(u.id)).map(|a| head(g.show.as_ref().unwrap(), a, art).0 - vec2(0., 6.)))]
         }
         Stage::Fight(f) if g.idle() => fight(g, f, art).to_vec(),
-        Stage::Spoils { .. } if g.t > 1. => vec![(Sew, button(if g.held.is_some() { |c| matches!(c, Cmd::Sew(_)) } else { |c| matches!(c, Cmd::Take(_)) }))],
+        // With a part in your hand its name and what it does stand there.
+        Stage::Spoils { .. } if g.t > 1. && g.held.is_none() => vec![(Sew, button(|c| matches!(c, Cmd::Take(_))))],
         Stage::Camp if g.t > 1. => vec![(Learn, button(|c| matches!(c, Cmd::Learn(..))).map(|at| at - vec2(0., 36.)))],
         _ => return None,
     };
@@ -42,8 +45,6 @@ pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
 }
 fn fight(g: &Game, f: &Fight, art: &Art) -> [(Note, Option<Vec2>); 5] {
     let (Some(s), Some(me)) = (&g.show, g.me()) else { return [(Strike, None); 5] };
-    // Whoever has the mouse on somebody reads something else.
-    if g.over.is_some_and(|h| f.on(h).is_some()) { return [(Strike, None); 5] }
     let over = |u: Option<&Figure>, high: f32| u.and_then(|u| s.actor(u.id)).map(|a| { let (at, k) = head(s, a, art); at - vec2(0., high * k) });
     let beasts = || f.units.iter().filter(|u| u.up && !u.man());
     let aims = g.aims(0);
@@ -66,7 +67,7 @@ pub fn learn(g: &mut Game, c: Cmd) {
     g.taught |= (did | read) & !g.save.learnt != 0;
     g.save.learnt |= did | read;
 }
-/// A slip over what it is about, or beside it where the top of the page is in the way. `t` seconds old.
+/// A slip over what it is about, or beside it where the top of the page is in the way. In a fight it hangs in the sky, where it hides nobody. `t` seconds old.
 pub fn draw(p: &mut Canvas, n: Note, at: Vec2, t: f32) {
     // A sentence a line, as far as they fit.
     let lines: Vec<String> = NOTES[n as usize].2.split_inclusive(". ").flat_map(|s| even(s, 36)).collect();
@@ -75,7 +76,8 @@ pub fn draw(p: &mut Canvas, n: Note, at: Vec2, t: f32) {
     let beat = 5. * (p.now * 3.4).sin();
     let above = at.y - h - 40. > 112.;
     let way = if above { vec2(0., 1.) } else if at.x > 700. { vec2(1., 0.) } else { vec2(-1., 0.) };
-    let c = if above { vec2(at.x.clamp(w * 0.5 + 12., 1588. - w * 0.5), at.y - 40. - h * 0.5) } else { at - way * (40. + w * 0.5) };
+    let high = if matches!(n, Sew | Learn) { at.y - 40. - h * 0.5 } else { 118. + h * 0.5 };
+    let c = if above { vec2(at.x.clamp(w * 0.5 + 12., 1588. - w * 0.5), high) } else { at - way * (40. + w * 0.5) };
     p.pic("gen/glow", c.x, c.y, w * 1.5, h * 2.4, INK, 0.6 * a);
     if a > 0.5 { p.slab(c.x, c.y, w, h) }
     wedge(p, at - way * (18. - beat), 34., way, GOLD, a);
@@ -84,7 +86,7 @@ pub fn draw(p: &mut Canvas, n: Note, at: Vec2, t: f32) {
 /// The whole list, for "How to play".
 pub fn all(p: &mut Canvas) {
     let mut rows = NOTES.map(|n| (n.1, n.2)).to_vec();
-    rows.insert(4, ("lore", "Arrows, blows, pushes, fire, poison: the wood finds an answer to each."));
+    rows.insert(4, ("elder", "Arrows, blows, pushes, fire, poison: the wood finds an answer to each."));
     rows.insert(3, ("mark", "A critical hit does three times as much to a beast, twice as much to you."));
     for (i, (icon, text)) in rows.into_iter().enumerate() {
         let y = 202. + 49. * i as f32;
