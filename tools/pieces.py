@@ -46,7 +46,7 @@ def hole(im, name):
         others = np.delete(far, d, 0).max(0); wall = np.clip((far[d] - .5) / .16, 0, 1) * np.clip((far[d] - others) / .1 + 1, 0, 1); c = a.copy(); c[..., 3] = c[..., 3] * wall; out.append(c)
     s = np.concatenate(out, 1); save(s, name)
 def ring(im, name):
-    q = [q for _, q in things(im, 1, 1)][0]; q = shrink(q, (512, 390)); g = q[..., :3].mean(2, keepdims=True); q[..., :3] = np.clip((q[..., :3] * .75 + g * .25) * 1.55 + 14, 0, 255); save(q, name)      # paler: it has to stand out from leaves and mud
+    q = [q for _, q in things(im, 1, 1)][0]; q = shrink(q, (512, 390)); g = q[..., :3].mean(2, keepdims=True); q[..., :3] = np.clip((q[..., :3] * .75 + g * .25) * 1.25 + 6, 0, 255); save(q, name)      # paler: it has to stand out from leaves and mud
 def photos(im, names):
     """A grid of square photographs with black gaps."""
     m = im[..., :3].max(2); g = lambda dark: [(l, r) for l, r in zip(*[np.flatnonzero(np.diff(np.r_[True, dark, True].astype(int)))[i::2] for i in (0, 1)]) if r - l > 150]
