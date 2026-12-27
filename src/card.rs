@@ -68,14 +68,24 @@ struct Row {
 const WIDE: f32 = 340.;
 /// How high a card is at most, if it can be helped: above the skills.
 const LOW: f32 = 660.;
-/// `here`: how it stands in a fight, and what the beasts there are up to. `x` is the middle of the card, 340 wide, from y 120 down.
-pub fn card(p: &mut Canvas, k: &Kind, here: Option<(&Fight, &Figure, &[Sign])>, x: f32) {
-    if let Some((f, u, signs)) = here { return full(p, Some((f, signs)), u, x) }
-    full(p, None, &match k { Kind::Person(q) => Figure::of_person(q, Hex(0, 0)), Kind::Beast(b) => Figure::of_beast(b, Role::Plain, Hex(0, 0)) }, x)
+/// Somebody as they stand in a fight, and what the beasts there are up to. `x` is the middle of the card, 340 wide, from y 120 down.
+pub fn card(p: &mut Canvas, f: &Fight, u: &Figure, signs: &[Sign], x: f32) {
+    full(p, Some((f, signs)), u, x)
 }
-/// The Elder before the last door, with everything it will have behind it.
-pub fn boss(p: &mut Canvas, b: &Beast, x: f32) {
-    full(p, None, &Figure::of_beast(b, Role::Boss, Hex(0, 0)), x)
+/// Somebody outside of a fight, once the mouse has moved: a page doesn't open under a card.
+pub fn before(p: &mut Canvas, run: &Run, k: &Kind, x: f32) {
+    if !p.still { full(p, None, &meets(run, k), x) }
+}
+/// As they would stand in the next fight of this expedition.
+pub fn meets(run: &Run, k: &Kind) -> Figure {
+    match k {
+        Kind::Person(q) => Figure::of_person(q, Hex(0, 0)),
+        Kind::Beast(b) => {
+            let mut u = Figure::of_beast(b, if b.id == run.elder { Role::Boss } else { Role::Plain }, Hex(0, 0));
+            (u.max, u.hp) = (u.max + run.extra(), u.hp + run.extra());
+            u
+        }
+    }
 }
 fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
     let k = &u.kind;
@@ -195,7 +205,7 @@ mod tests {
         let signs = f.signs();
         let mut look = |k: &Kind, u: &Figure| {
             let mut p = Canvas::new(&mut art, Vec2::splat(-99.), vec2(1600., 900.), 1.);
-            card(&mut p, k, Some((f, u, &signs)), 204.);
+            card(&mut p, f, u, &signs, 204.);
             for (i, (r, w)) in p.words.iter().enumerate() {
                 assert!(r.min.x > 40. && r.max.x < 370. && r.max.y < 895., "{w} leaves the card of {}", called(k, u.role));
                 for (o, v) in &p.words[i + 1..] { let both = r.intersect(*o); assert!(both.is_empty() || both.width() < 3. || both.height() < 4., "{w} lies on {v}") }

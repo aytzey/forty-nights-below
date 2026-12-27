@@ -456,6 +456,8 @@ pub struct Canvas<'a> {
     pub art: &'a mut Art,
     pub sheet: Sheet,
     pub mouse: Vec2,
+    /// It lies where the page before has left it: nothing opens under it by itself.
+    pub still: bool,
     pub hot: Option<Cmd>,
     /// Everything on this page that can be clicked, what lies on top last.
     pub spots: Vec<(Rect, Cmd)>,
@@ -491,7 +493,7 @@ pub struct Canvas<'a> {
 }
 impl<'a> Canvas<'a> {
     pub fn new(art: &'a mut Art, mouse: Vec2, view: Vec2, dots: f32) -> Self {
-        Self { view, dots, art, mouse, hot: None, spots: vec![], gold: vec![], over: None, words: vec![], cards: vec![], tip: None, clear: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
+        Self { view, dots, art, mouse, still: false, hot: None, spots: vec![], gold: vec![], over: None, words: vec![], cards: vec![], tip: None, clear: None, alt: None, off: Vec2::ZERO, lens: (Vec2::ZERO, 1.), lie: Lie::Page, lean: Vec2::ZERO, now: 0., hour: None, holes: vec![], under: default(), sheet: default() }
     }
     pub fn inside(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         (self.mouse.x - x).abs() <= w * 0.5 && (self.mouse.y - y).abs() <= h * 0.5
@@ -1206,7 +1208,7 @@ impl<'a> Canvas<'a> {
         self.cap(x, y, 14., MILK, label);
     }
     pub fn tooltip(&mut self) {
-        let Some((title, body)) = self.tip.take() else { return };
+        let Some((title, body)) = self.tip.take().filter(|_| !self.still) else { return };
         let lines: Vec<String> = body.lines().flat_map(|l| even(l, 40)).collect();
         let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0).max(title.chars().count() + 3);
         let w = (longest as f32 * 8.7 + 44.).max(120.);

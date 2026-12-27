@@ -1,7 +1,7 @@
 //! The wood's turn, as a small play under the great tree. First the Elder, which learns what hurt the wood most. Whoever got away comes in hurt, and leaves with the answer to what hurt it.
 //! Then those behind the door you did not take, then the young and what they have from whom, and in the end the whole wood that waits for you.
 //! What hurt them most hangs over all of it.
-use crate::{card::card, dress::*, game::*, kit::*, pages::{figure, ground_shadow}, paint::*, show::*, sound::{Mood, voice}};
+use crate::{card, dress::*, game::*, kit::*, pages::{figure, ground_shadow}, paint::*, show::*, sound::{Mood, voice}};
 use nights_rules::*;
 
 /// One moment of the night.
@@ -228,7 +228,7 @@ pub fn thing(p: &mut Canvas, w: Option<Way>, at: Vec2, s: f32, angle: f32, a: f3
     let corner = vec2((k % 3) as f32, (k / 3) as f32) * 512.;
     let mid = at + Vec2::from_angle(angle).rotate(vec2(0., s * 0.47));
     // The sheet has no cell for it.
-    if w == Some(Way::Kin) { return p.stamp("icons/tusks", None, mid.x, mid.y, s * 0.6, s * 0.6, angle, WHITE, a) }
+    if w == Some(Way::Kin) { return card::emblem(p, Way::Kin, mid.x, mid.y, s * 0.6, a) }
     p.stamp("props/things", Some(Rect::from_corners(corner + 1., corner + 511.)), mid.x, mid.y, s, s, angle, WHITE, a);
 }
 /// The hollow of the great tree on the page, the ground before it, and the small hollows between its roots.
@@ -793,7 +793,7 @@ fn wood(p: &mut Canvas, g: &Game, run: &Run, d: &Dusk, t: f32, say: &mut Words) 
             say.push(Plate { at: vec2(at.x, at.y + 34.), c: GOLD, a: f.fade, name: format!("{} leads them", b.name()), signs: vec![] });
         }
     }
-    if let Some((b, x)) = seen { card(p, &Kind::Beast(b), None, if x < 800. { 1400. } else { 200. }) }
+    if let Some((b, x)) = seen { card::before(p, run, &Kind::Beast(b), if x < 800. { 1400. } else { 200. }) }
 }
 
 #[cfg(test)]

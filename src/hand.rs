@@ -18,7 +18,7 @@ impl Hand {
     }
     /// What it wants to click next.
     fn wish(&mut self, g: &Game) -> Option<Cmd> {
-        if g.menu.is_some() { return Some(Cmd::Close) }
+        if let Some(m) = g.menu { return Some(if let Menu::Learn(id, s) = m { Cmd::Learn(id, s) } else { Cmd::Close }) }
         if g.waits().is_some() || matches!(g.page, Page::Story(_)) { return Some(Cmd::Next) }
         let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return Some(if g.run().is_some() { Cmd::Resume } else { Cmd::New }) };
         Some(match &run.stage {

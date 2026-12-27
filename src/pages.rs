@@ -1,5 +1,5 @@
 //! The first page, the menus, and what every page needs.
-use crate::{game::*, kit::*, paint::*};
+use crate::{game::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
 /// A figure that only breathes.
@@ -70,6 +70,20 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.prose(800., 394., 20., MILK, 40, 0, &format!("You go home with all that has grown on you. {elder} stays down here, and so does everybody you let go."));
             p.button(670., 538., 230., 68., "Go on down", Cmd::Close, true);
             p.button(930., 538., 230., 68., "Turn back", Cmd::Back, false);
+        }
+        Menu::Learn(id, s) => {
+            let Some(q) = g.run().and_then(|r| r.people.iter().find(|q| q.id == id)) else { return };
+            p.card(800., 440., 620., 420., true);
+            p.title(800., 306., 38., BONE, &format!("{} learns {}?", q.name(), s.name()));
+            let all: Vec<Skill> = q.skills[..3].iter().flatten().copied().chain([s]).collect();
+            for (i, &k) in all.iter().enumerate() {
+                let at = vec2(800. + 88. * (i as f32 - (all.len() - 1) as f32 * 0.5), 386.);
+                if k == s { p.glow(at.x, at.y, 170., GOLD, 0.6) }
+                sign(p, &icon::skill(k), at.x, at.y, 70., k.name(), k.text());
+            }
+            p.center(800., 470., 21., if q.skills[3].is_some() { CORAL } else { MILK }, q.skills[3].map_or("It stays for good.".into(), |o| format!("It stays for good, and {} is forgotten.", o.name())));
+            p.button(660., 566., 240., 68., "Learn it", Cmd::Learn(id, s), true);
+            p.button(940., 566., 240., 68., "Not yet", Cmd::Close, false);
         }
         Menu::Bury => {
             p.card(800., 440., 620., 480., true);

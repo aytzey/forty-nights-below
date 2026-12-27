@@ -1,5 +1,5 @@
 //! How an expedition ends: what became of everybody, what is down there because of it, and who goes next.
-use crate::{card::card, dress::*, game::*, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, list, room}, paint::*, show::Cue, sound::{Mood, voice}};
+use crate::{card, dress::*, game::*, icon, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, list, room, sign}, paint::*, show::Cue, sound::{Mood, voice}};
 use nights_rules::*;
 
 /// The Elder of this expedition as it is now, and whoever struck it down, if somebody did.
@@ -49,6 +49,7 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
         return all.into_iter().flatten().collect();
     }
     if let Some(e) = slew { say(true, format!("Struck down {e}. Talks of nothing else.")) }
+    say(p.mark == Some(Quirk::OtherHalf) && run.people.iter().any(|q| q.dead), "Still sets out three cups.".into());
     say(rose > 0 && edge > 0, "Was nearly dead and more afraid than ever. Got up anyway.".into());
     say(edge > 1, format!("Stood on the Edge {}. Is still standing.", if edge == 2 { "twice".into() } else { format!("{} times", count(edge).to_lowercase()) }));
     say(broke > 0, match p.nature {
@@ -175,7 +176,7 @@ pub fn draw(p: &mut Canvas, g: &Game, run: &Run, fate: Fate) {
     look = still_there(p, run, &then, fate, span(t, ROAR + 0.3, 0.4)).or(look);
     look = go(p, g, &then, run, span(t, ROAR + 0.6, 0.4)).or(look);
     // The card opens beside whoever is under the cursor.
-    if let Some((k, x)) = look { card(p, &k, None, if x < 800. { x + 330. } else { x - 400. }) }
+    if let Some((k, x)) = look { card::before(p, run, &k, if x < 800. { x + 330. } else { x - 400. }) }
 }
 /// Something soft and dark behind words, so that they can be read on any painting.
 fn dark(p: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
@@ -227,8 +228,12 @@ fn told(p: &mut Canvas, run: &Run, q: &Person, x: f32, line: &str, a: f32) {
     p.murmur(x, 672., 16., GRAY, a, format!("{kills}, {hp}"));
     if q.dead || a < 0.5 { return }
     let new = grown(q, run);
+    // A mark for life that this expedition has left, then the parts.
+    let mark = q.mark.filter(|_| run.began.iter().all(|o| o.id != q.id || o.mark.is_none()));
+    let left = x - (new.len() + mark.is_some() as usize) as f32 * 24.;
+    if let Some(m) = mark { sign(p, &icon::quirk(m), left + 24., 704., 40., m.name(), m.text()) }
     for (i, w) in new.iter().enumerate() {
-        let at = vec2(x + (i as f32 - (new.len() - 1) as f32 * 0.5) * 48., 704.);
+        let at = vec2(left + 24. + (i + mark.is_some() as usize) as f32 * 48., 704.);
         p.glyph(Icon::Dot, at.x, at.y, 50., 50., INK, 0.8);
         part_pic(p, *w, at.x, at.y, 40.);
         if p.inside(at.x, at.y, 48., 48.) { p.tip = Some((w.name().into(), w.text().into())) }

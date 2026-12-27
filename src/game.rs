@@ -62,6 +62,8 @@ pub enum Menu {
     Bury,
     /// Home, and leave the Elder where it is.
     Turn,
+    /// This one learns this for good.
+    Learn(u32, Skill),
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
@@ -90,13 +92,15 @@ pub struct Save {
     pub ground: Option<(usize, usize)>,
     /// One of the parts that lay there is taken.
     pub took: bool,
+    /// Whoever had no mark before the last fight ended: one they have now is new.
+    pub bare: Vec<u32>,
     /// What was here before could not be read.
     #[serde(skip)]
     pub lost: bool,
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, took: false, lost: false }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, took: false, bare: vec![], lost: false }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -296,6 +300,8 @@ pub struct Game {
     pub quit: bool,
     /// The button is down, and where it went down.
     grip: Option<Vec2>,
+    /// Where the cursor lay when this page opened, and when it last clicked there. Nothing once it has moved.
+    came: Option<(Vec2, f32)>,
     /// Where the cursor was, and where the eye leans, a little behind it.
     mouse: Vec2,
     lean: Vec2,
@@ -315,7 +321,7 @@ impl Game {
         };
         Self {
             save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: false, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
-            quit: false, grip: None, mouse: Vec2::ZERO, lean: Vec2::ZERO, path,
+            quit: false, grip: None, came: None, mouse: Vec2::ZERO, lean: Vec2::ZERO, path,
         }
     }
     pub fn run(&self) -> Option<&Run> {
@@ -421,9 +427,9 @@ impl Game {
     }
     /// A new page or a new stage of the expedition.
     fn scene(&mut self) {
-        (self.t, self.veil, self.fresh, self.held, self.told) = (0., 1., true, None, None);
+        (self.t, self.veil, self.fresh, self.held, self.told, self.came) = (0., 1., true, None, None, Some((self.mouse, self.now)));
         // What lies there after a fight lies on the ground of that fight.
-        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { (self.save.ground, self.save.took) = (self.fight().map(|f| (f.board.place, f.board.view)), false) }
+        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { (self.save.ground, self.save.took, self.save.bare) = (self.fight().map(|f| (f.board.place, f.board.view)), false, vec![]) }
         self.show = self.fight().map(Show::new);
         self.turn();
     }
@@ -528,7 +534,7 @@ impl Game {
             Cmd::Order(_) | Cmd::Done | Cmd::Enough | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
             Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Party)) => Some("stair"),
-            Cmd::Learn(..) => Some("yeni"),
+            Cmd::Learn(..) if self.menu.is_some() => Some("yeni"),
             Cmd::Begin => Some("short-bell"),
             Cmd::Stake(_) => Some("dig"),
             Cmd::Place(..) | Cmd::Pick(_) => Some("step"),
@@ -624,7 +630,8 @@ impl Game {
                 self.menu = None;
                 self.advance(|r| { r.turn_back(); vec![] })
             }
-            Cmd::Take(i) => self.held = if self.held == Some(i) { None } else { Some(i) },
+            // Whoever takes one is asked again before the others stay behind.
+            Cmd::Take(i) => (self.held, self.warned) = (if self.held == Some(i) { None } else { Some(i) }, false),
             Cmd::Sew(id) => {
                 let (Some(i), Some(Stage::Spoils { parts, .. })) = (self.held, self.run().map(|r| &r.stage)) else { return };
                 let all = parts.get(i).map(|&w| Deal::Grows(w)).into_iter().collect();
@@ -647,7 +654,11 @@ impl Game {
                 let sound = match thing { Thing::Fruit => "eat", Thing::Grave => "dig", Thing::Ring => "smoke", Thing::Rope => "long-bell" };
                 self.give(sound, id, all, |r| r.touch(id))
             }
-            Cmd::Learn(id, s) => self.advance(|r| { r.learn(id, s); vec![] }),
+            Cmd::Learn(id, s) if self.menu.is_none() => self.menu = Some(Menu::Learn(id, s)),
+            Cmd::Learn(id, s) => {
+                self.menu = None;
+                self.advance(|r| { r.learn(id, s); vec![] })
+            }
         }
     }
     pub fn update(&mut self, dt: f32) {
@@ -681,7 +692,11 @@ impl Game {
                 // Your own turn is a good place to come back to.
                 if self.me().is_some() { self.store() }
             }
-            Next::Over(won) if show.over.is_some_and(|o| o.1 > if won { 1.8 } else { 3.5 }) => self.advance(|r| { r.leave(); vec![] }),
+            Next::Over(won) if show.over.is_some_and(|o| o.1 > if won { 1.8 } else { 3.5 }) => {
+                self.save.bare = run.alive().filter(|p| p.mark.is_none()).map(|p| p.id).collect();
+                self.advance(|r| { r.leave(); vec![] });
+                if self.run().is_some_and(|r| r.alive().any(|p| p.mark.is_some() && self.save.bare.contains(&p.id))) { self.sounds.push("yeni") }
+            }
             _ => {}
         }
     }
@@ -805,6 +820,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
 
     g.slide(at, dt);
     if at != g.mouse || hands.left_hit { g.keyed = None }
+    if g.came.is_some_and(|c| c.0.distance(at) > 6.) { g.came = None }
     g.mouse = at;
     if !g.idle() { g.stirred = g.now }
 
@@ -844,6 +860,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     let mut page = Canvas::new(art, at, size / scale, scale);
     page.lean = g.lean;
     page.now = g.now;
+    page.still = g.came.is_some();
     match (g.page, g.waits().and_then(|t| t.was.as_ref()).or(g.run())) {
         (Page::Run, Some(run)) => match &run.stage {
             Stage::Party => road::party(&mut page, g, run),
@@ -899,6 +916,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         // You have seen how it ended.
         if let Some(o) = s.over.as_mut().filter(|o| o.1 > 0.7) { o.1 = 99. }
     }
+    // Whoever clicks on and on in one place only wants to go on. What is for good has to be meant.
+    let hasty = hands.left_hit && g.came.as_mut().is_some_and(|c| g.now - std::mem::replace(&mut c.1, g.now) < 0.9);
+    let click = click.filter(|c| !hasty || !matches!(c, Cmd::Touch(_) | Cmd::Learn(..)));
     let back = hands.right_hit.then(|| g.back()).flatten();
     if let Some(c) = click.or(back).or_else(|| g.key(hands)).filter(|_| hands.focused && g.veil < 0.6 && g.settled()) { g.command(c) }
     if hands.just_pressed(KeyCode::Space) { g.stirred = g.now }

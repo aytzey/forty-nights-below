@@ -14,8 +14,8 @@ fn stand(p: &mut Canvas, g: &Game, who: &Kind, at: Vec2, k: f32, face: f32, how:
     p.inside(at.x, at.y - high * 0.5, if matches!(who, Kind::Person(_)) { 130. } else { 170. } * k, high)
 }
 /// The card of whoever is under the cursor, on the other side of the page.
-fn about(p: &mut Canvas, who: Option<Kind>) {
-    if let Some(k) = who.filter(|_| p.tip.is_none()) { card::card(p, &k, None, if p.mouse.x > 800. { 190. } else { 1410. }) }
+fn about(p: &mut Canvas, run: &Run, who: Option<Kind>) {
+    if let Some(k) = who.filter(|_| p.tip.is_none()) { card::before(p, run, &k, if p.mouse.x > 800. { 190. } else { 1410. }) }
 }
 fn times(n: u8) -> String {
     match n { 1 => "once".into(), 2 => "twice".into(), _ => format!("{n} times") }
@@ -71,7 +71,7 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
         says(p, &talk::first(run, q), at, side, span(t, 0., 0.3) * (1. - span(t, 3.9, 0.3)));
     }
     p.button(800., 858., 300., 66., "Go down", Cmd::Next, true);
-    about(p, look);
+    about(p, run, look);
 }
 /// Words in a bubble whose tail ends at `at`. It opens to the right, or to the left.
 fn says(p: &mut Canvas, line: &str, at: Vec2, side: f32, a: f32) {
@@ -149,7 +149,7 @@ fn faces(p: &mut Canvas, all: &[Beast], at: Vec2, s: f32, look: &mut Option<Kind
     }
     if all.len() > n { p.murmur(at.x + n as f32 * 0.5 * step + 8., at.y, 20., MILK, 1., format!("+{}", all.len() - n)) }
 }
-/// The ground as the fight will show it: a small painting, `w` wide. Yours begin in the lit part.
+/// The ground as the fight will show it: a small painting, `w` wide.
 fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     // What a fight's page shows of it, from here to there.
     const TOP: f32 = 296.;
@@ -165,7 +165,6 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     p.lie = Lie::Ground;
     let full = |p: &mut Canvas, name: &str, h: Hex, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * 1.01, HEX.y * 1.01, c, a);
     for h in Hex::all() {
-        if h.0 < 3 { full(p, "gen/hex", h, TEAL, 0.2) }
         full(p, "gen/groove", h, here.line.0, here.line.1);
     }
     for rim in [false, true] { for h in Hex::all() {
@@ -246,7 +245,7 @@ pub fn path(p: &mut Canvas, g: &Game, run: &Run) {
     let_go(p, run, vec2(800., 462.), on, &mut look);
     ours(p, g, run, vec2(800., 742.), on.map_or(0., |i| [-1., 1.][i]), &mut look);
     turn_round(p);
-    about(p, look);
+    about(p, run, look);
 }
 /// What this door gives, or what it does when you take the other one.
 fn promise(p: &mut Canvas, x: f32, gain: &str, loss: Option<&str>) {
@@ -319,7 +318,7 @@ fn last_door(p: &mut Canvas, g: &Game, run: &Run, doors: &[Room]) {
     p.button(1072., 788., 250., 66., "Go in", Cmd::Door(0), true);
     ours(p, g, run, vec2(330., 726.), 1., &mut look);
     turn_round(p);
-    if let Some(Kind::Beast(b)) = look && b.id == run.elder && p.tip.is_none() { card::boss(p, &b, if p.mouse.x > 800. { 190. } else { 1410. }) } else { about(p, look) }
+    about(p, run, look);
 }
 /// Far from everything that leads on: nobody clicks there by habit.
 fn turn_round(p: &mut Canvas) {
@@ -440,7 +439,9 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         let same = eye.is_some_and(|w| q.has(w));
         let on = held.is_some() && p.hit(at.x + 60., 700., 400., 400., if same { Cmd::No("They wear that already.") } else { Cmd::Sew(q.id) });
         let shown = held.filter(|_| on).map_or(**q, |w| with(q, w));
-        let k = g.told.as_ref().filter(|t| t.who == q.id).map_or(9., |t| t.t);
+        // What the fight has made of them, for life.
+        let mark = q.mark.filter(|_| g.save.bare.contains(&q.id));
+        let k = g.told.as_ref().filter(|t| t.who == q.id).map_or(if mark.is_some() && g.t > 0.7 { g.t - 0.7 } else { 9. }, |t| t.t);
         let over = stand(p, g, &Kind::Person(shown), at, 1.02, 1., |f| {
             if held.is_some() && !same { f.glow = if on { (GOLD, 1.) } else { (TEAL, 0.7) } }
             bloom(f, k);
@@ -449,8 +450,15 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
         state(p, q, at.x, 787., 150., 0, 0);
         // What they wear, by name, beside them. The part you look at says what it would cost them, and what of theirs it goes with.
         let lost = eye.filter(|_| !same).and_then(|w| q.parts[w.1 as usize].map(|b| Part(b, w.1)));
+        if let Some(m) = mark {
+            let x = at.x + 104.;
+            for _ in 0..2 { p.pic("gen/glow", x + 110., 592., 420., 130., INK, 0.7) }
+            p.badge(icon::quirk(m).trim_start_matches("icons/"), x, 590., 50., WHITE);
+            p.left(x + 32., 574., 21., GOLD, m.name());
+            for (k, l) in even(m.text(), 28).iter().enumerate() { p.left(x + 32., 596. + 19. * k as f32, 16., MILK, l) }
+        }
         for (k, w) in q.worn().enumerate() {
-            let (x, y, half) = (at.x + 104., 580. + 38. * k as f32, p.art.letters.line(1, 18., w.name()).wide * 0.5);
+            let (x, y, half) = (at.x + 104., if mark.is_some() { 650. } else { 580. } + 38. * k as f32, p.art.letters.line(1, 18., w.name()).wide * 0.5);
             p.pic("gen/glow", x + 50., y, 270., 84., INK, 0.6);
             worn(p, w, vec2(x, y), 34.);
             p.murmur(x + 26. + half, y, 18., if lost == Some(w) { CORAL } else { MILK }, 1., w.name());
@@ -473,7 +481,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
     }
     p.button(1500., 858., 170., 50., if parts.is_empty() { "Go on" } else { "Leave it" }, Cmd::Pass, parts.is_empty());
     if let Some(w) = held.filter(|_| !p.hot.is_some_and(|c| matches!(c, Cmd::Sew(_)))) { part_pic(p, w, p.mouse.x, p.mouse.y - 20., 130.) }
-    if held.is_none() && g.told.as_ref().is_none_or(|t| t.t > 2.) { about(p, look) }
+    if held.is_none() && g.told.as_ref().is_none_or(|t| t.t > 2.) { about(p, run, look) }
     // It is on them. Any click leads on.
     if g.waits().is_some() { p.hit(800., 450., 5000., 3000., Cmd::Next); }
 }
@@ -553,7 +561,7 @@ pub fn strange(p: &mut Canvas, g: &Game, run: &Run, t: Thing) {
         }
     }
     p.button(mid, 748., 200., 54., "Leave it", Cmd::Pass, false);
-    about(p, look);
+    about(p, run, look);
 }
 /// It has happened: who touched it, changed, and what they got.
 pub fn touched(p: &mut Canvas, g: &Game, run: &Run, t: Thing, told: &Told) {
@@ -630,7 +638,7 @@ pub fn camp(p: &mut Canvas, g: &Game, run: &Run) {
         let (at, face) = BEDS[q.class as usize];
         says(p, line, vec2(at.x + face * 36., at.y - 180.), face, a);
     }
-    about(p, look);
+    about(p, run, look);
 }
 /// A skill somebody could learn: a click does it. Picture, name, numbers, and what it does in at most two lines. True under the cursor.
 fn offer(p: &mut Canvas, q: &Person, s: Skill, at: Vec2) -> bool {
@@ -663,9 +671,12 @@ fn the_page_waits_until_it_was_seen() {
     run.stage = Stage::Spoils { parts: vec![part, Part(Body::Moth, Place::Back)], take: 2, away: vec![] };
     g.save.run = Some(run);
     g.command(Cmd::Resume);
+    let asks = |g: &mut Game| { g.refusal = None; g.command(Cmd::Pass); g.refusal.is_some() && matches!(g.run().unwrap().stage, Stage::Spoils { .. }) };
+    assert!(asks(&mut g));
     g.command(Cmd::Take(0));
     g.command(Cmd::Sew(who));
     assert!(g.told.is_some() && g.waits().is_none(), "one more lies there");
+    assert!(asks(&mut g), "the other part is another question");
     assert!(Game::open(path.clone()).save.took, "that is known after a break too");
     g.command(Cmd::Take(0));
     g.command(Cmd::Sew(who));
@@ -686,6 +697,74 @@ fn the_page_waits_until_it_was_seen() {
     assert!(matches!(g.run().unwrap().stage, Stage::Path));
     g.command(Cmd::Back);
     assert!(matches!(g.run().unwrap().stage, Stage::End(_)));
+    let _ = std::fs::remove_file(path);
+}
+/// Whoever clicks on and on in one place gets to the fire, or to something strange, and there it ends. What is for good has to be meant.
+#[test]
+fn clicking_on_and_on_changes_nobody() {
+    let path = std::env::temp_dir().join(format!("nights-hasty-{}.json", std::process::id()));
+    let mut art = Art::new();
+    let look = |g: &mut Game, art: &mut Art, at: Vec2, hit: bool, t: f32| for i in 0..(t * 60.) as usize { frame(g, art, &Input { dt: 1. / 60., size: [1600., 900.], mouse: at.to_array(), left: hit && i < 4, left_hit: hit && i == 0, focused: true, ..default() }); };
+    let spot = |g: &Game, c: Cmd| g.spots.iter().rfind(|s| s.1 == c).unwrap_or_else(|| panic!("no {c:?}")).0.center();
+    let mut run = Run::new(3);
+    run.go();
+    (run.layer, run.taken) = (1, vec![0]);
+    run.people[2].skills[3] = Some(Skill::Frost);
+    let strange = |t: Thing, i: usize| { let mut r = run.clone(); r.stage = Stage::Path; let k = r.rooms[1].iter().position(|r| !matches!(r, Room::Beasts(_))).unwrap(); r.rooms[1][k] = Room::Strange(t); r.rooms[1].swap(k, i); r };
+    let mut left = run.clone();
+    left.stage = Stage::Spoils { parts: vec![Part(Body::Fox, Place::Head)], take: 1, away: vec![] };
+    for apart in [0.3, 0.5, 0.8, 1.2] {
+        for (from, on) in [(left.clone(), Cmd::Pass), (strange(Thing::Grave, 0), Cmd::Door(0)), (strange(Thing::Fruit, 1), Cmd::Door(1))] {
+            // A second and more apart somebody may well mean it, and what comes of it is written there.
+            if apart > 1. && on != Cmd::Pass { continue }
+            let mut g = Game::open(path.clone());
+            g.save.run = Some(from);
+            g.command(Cmd::Resume);
+            look(&mut g, &mut art, Vec2::splat(5.), false, 1.);
+            let at = spot(&g, on);
+            look(&mut g, &mut art, at, false, 0.2);
+            for _ in 0..6 { look(&mut g, &mut art, at, true, apart) }
+            let now = g.run().unwrap();
+            assert!(matches!(now.stage, Stage::Camp | Stage::Strange(_)) && now.people.iter().zip(&run.people).all(|(a, b)| (a.skills, a.parts, a.fear) == (b.skills, b.parts, b.fear)), "{on:?}, {apart} s apart");
+            // Whoever means it: a click, and another one somewhere else.
+            let Some(&(id, [s, _])) = now.offers.last() else { continue };
+            g.command(Cmd::Drop);
+            g.menu = None;
+            for _ in 0..2 {
+                look(&mut g, &mut art, Vec2::splat(5.), false, 0.1);
+                let at = spot(&g, Cmd::Learn(id, s));
+                look(&mut g, &mut art, at, false, 0.1);
+                assert!(g.run().unwrap().people[2].skills[3] == Some(Skill::Frost));
+                look(&mut g, &mut art, at, true, 0.1);
+            }
+            assert!(g.menu.is_none() && g.run().unwrap().people.iter().any(|q| q.id == id && q.skills[3] == Some(s)));
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+/// A mark for life is told on the page after the fight that has made it, and only there.
+#[test]
+fn a_new_mark_is_told_once() {
+    let path = std::env::temp_dir().join(format!("nights-mark-{}.json", std::process::id()));
+    let (mut g, mut art) = (Game::open(path.clone()), Art::new());
+    let mut run = Run::new(3);
+    run.people[0].mark = Some(Quirk::Hums);
+    run.go();
+    let Stage::Fight(f) = &mut run.stage else { panic!("no fight") };
+    f.over = Some(true);
+    for u in &mut f.units { if u.man() { u.earned = 1 << Quirk::BigHands as u8 } else { u.up = false } }
+    g.save.run = Some(run);
+    g.command(Cmd::Resume);
+    let mut told = |g: &mut Game| {
+        for _ in 0..80 { frame(g, &mut art, &Input { dt: 0.05, size: [1600., 900.], mouse: [-9999.; 2], focused: true, ..default() }); }
+        assert!(matches!(g.run().unwrap().stage, Stage::Spoils { .. }));
+        [Quirk::Hums, Quirk::BigHands].map(|q| g.words.iter().any(|w| w.1 == q.name()))
+    };
+    assert_eq!(told(&mut g), [false, true]);
+    // After a break too.
+    g = Game::open(path.clone());
+    g.command(Cmd::Resume);
+    assert_eq!(told(&mut g), [false, true]);
     let _ = std::fs::remove_file(path);
 }
 /// A click takes a part and a click gives it away; so does carrying it there.
@@ -726,13 +805,18 @@ fn a_part_is_clicked_or_carried() {
     assert!(g.spots.iter().any(|s| s.1 == Cmd::Sew(other)) && !g.spots.iter().any(|s| s.1 == Cmd::Sew(who)));
     let _ = std::fs::remove_file(path);
 }
-/// What the doors say comes true: the ground behind them, and who waits below.
+/// What the doors say comes true: the ground behind them, what the cards say of the beasts, and who waits below.
 #[test]
 fn the_doors_dont_lie() {
     let (mut met, mut below) = (0, 0);
     for seed in 0..60 {
         let mut run = Run::new(seed);
+        run.trip = 1 + seed as u32 % 4;
         run.go();
+        let cards = |run: &Run| for u in run.fight().unwrap().units.iter().filter(|u| !u.man()) {
+            let c = card::meets(run, &u.kind);
+            assert_eq!((c.hp, c.max, c.lo, c.hi, c.steps, c.role), (u.hp, u.max, u.lo, u.hi, u.steps, u.role));
+        };
         // Some got away, and a night by the fire.
         for b in run.herd.iter_mut().filter(|b| !b.elder).take(1 + seed as usize % 6) { (b.today, b.away) = (Today::Away, 1); run.gone.push(b.id) }
         let q = run.people[0];
@@ -745,6 +829,7 @@ fn the_doors_dont_lie() {
             let (ground, told, sure) = (behind(&run, door), ids(waiting(&run, Some(door))), ids(waiting(&run, None)));
             run.enter(door);
             assert!(ground.map(|b| b.tiles) == run.fight().map(|f| f.board.tiles.clone()) && run.fight().is_some());
+            cards(&run);
             run.stage = Stage::Spoils { parts: vec![], take: 0, away: vec![] };
             run.pass();
             assert_eq!(run.layer, LAYERS - 1);
@@ -754,6 +839,8 @@ fn the_doors_dont_lie() {
             // Few enough of them, and you meet every one: here or there.
             let here = ids(run.pack(&run.rooms[CAMP + 1][door]));
             if run.gone.len() <= SURE { assert!(run.gone.iter().all(|b| here.contains(b) || there.contains(b)), "{seed} {door}") }
+            run.enter(0);
+            cards(&run);
             (met, below) = (met + run.gone.iter().filter(|b| here.contains(b)).count(), below + there.len());
         }
     }

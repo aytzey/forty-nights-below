@@ -301,7 +301,7 @@ fn beside_card(p: &mut Canvas, f: &Fight, signs: &[Sign], s: &Show, u: &Figure, 
     }).sum::<f32>() + if to.is_some_and(|h| (far(spot(h)).0.x - x).abs() < 240.) { 50. } else { 0. };
     // Rather at the side of the page than in the middle of it.
     let x = [(204., 0.), (1396., 0.), (480., 0.6), (1120., 0.6), (800., 0.7)].into_iter().min_by(|a, b| (hides(a.0) + a.1).total_cmp(&(hides(b.0) + b.1))).unwrap().0;
-    card::card(p, &u.kind, Some((f, u, signs)), x);
+    card::card(p, f, u, signs, x);
 }
 /// What the ground does, for whoever wonders.
 fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {
