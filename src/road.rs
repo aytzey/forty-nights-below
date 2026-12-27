@@ -100,7 +100,14 @@ pub fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     for h in Hex::all() {
         full(p, "gen/groove", h, here.line.0, here.line.1);
     }
-    for rim in [false, true] { for h in Hex::all() {
+    // On a picture of the scene each ground is a field of the colour it has there: this small nobody sees more.
+    if real.is_some() {
+        for h in Hex::all() {
+            let c = match b.tile(h) { Tile::Thorn => 0x8c2418, Tile::Water => 0x0b6f70, Tile::Ice => 0xa6dcf2, Tile::Pit => 0x040506, _ => continue };
+            full(p, "gen/hex", h, c, 0.92);
+        }
+    }
+    for rim in [false, true] { for h in Hex::all().filter(|_| real.is_none()) {
         let (name, c) = match b.tile(h) {
             Tile::Water => (format!("kit/{}-pool", field::water(here.land)), 0x8d9a98),
             Tile::Pit => (format!("kit/{}-pit", here.land), WHITE),

@@ -70,14 +70,13 @@ A fight is no longer painted: it is a small lit scene of real models, and the pa
 - An uncooked game paints new materials black for its first seconds. Judge pictures of the packed game only.
 - Kill the game itself, not `FortyNights.sh`: the script dies and the game goes on in the dark.
 
-## Where it stands (27 December 2026, version 16.1)
+## Where it stands (27 December 2026, version 17)
 
-Version 16 is the fight in which every beast shows what it will do and can be made to do it to its own kind. 16.1 has the same rules, new pictures throughout (see Pictures) and explains itself: seven lessons, a book, and a slip the first time something turns up. The village and the winter of eight expeditions are not in it yet: their rules are on the branch `v16-winter`, and `folk/*` but Edda, `village/*` and `hart*` are still the old drawings.
+Version 17 is the fight of 16 on fields of 12 by 7 hexes, as scenes of real models, with the village and the winter of eight expeditions (`docs/DESIGN.md`, "A winter"). Saves are `nights-18.json`; those of older versions stay as they are.
 
-Measured with the packed game on the laptop's Vega at 1920x1080: the graphics card draws half of a fight's frames in 9 ms and 99 of 100 in 12.5, the worst in 13.5. Whole frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
-
-On top of 16.1, branch `v17` holds a trial: the fights of the Hollow as a scene (see The scene). On the same laptop, with other work running on it, half of the frames need 13 to 14 ms of the graphics card and 99 of 100 stay under 21; whole frames, 99 of 100 under 26. Not in the scene yet: parts a beast or a person has taken on, the coats of the varieties and the second head (a body only grows), the other three lands, and every page that is not a fight.
-
-The painter of `examples/snap.rs` draws no water and no ice: look at those in the engine.
+- `assets/maps/<place>.png` are pictures of the empty scenes, for the doors and the page after a fight. Whenever a stage file changes, take that one anew: start the packed game with `NIGHTS_BARE=1` on a save that is in a fight there.
+- A model that is missing is only a line in the log ("no model"), and the scene goes on without it. A new stage file therefore works before all its models exist.
+- The model server on ev3070 needs `--disable-pinned-memory --fast-disk`, or it takes 12 GB of memory instead of 7 and the kernel kills it, or somebody else.
+- The painter of `examples/snap.rs` draws no scene, no water and no ice: look at those in the engine.
 
 Never done: sound judged by ear, other computers than these two, Windows, the lessons timed with somebody who doesn't know the game.
