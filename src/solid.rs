@@ -410,22 +410,15 @@ fn rgb(c: u32) -> Vec3 {
 /// The film is this wide and high in points, and one point is a centimetre of the studio. The eye there looks down a little.
 pub const FILM: f32 = 2048.;
 const TILT: f32 = 0.2;
-/// How high the top of a body is, in centimetres of its model; then how far it reaches to both sides, up and down from its feet, with everything on it.
-pub fn frame(k: &Kind) -> (f32, [f32; 3]) {
+/// How high the top of a body is, in centimetres of its model, and how thick it is round its bones.
+pub fn frame(k: &Kind) -> (f32, f32) {
     match k {
-        Kind::Person(p) => ([214., 225., 226.][p.class as usize], [150., 292., 58.]),
-        Kind::Beast(b) => match b.body {
-            Body::Fox => (140., [190., 235., 70.]),
-            Body::Shell => (146., [205., 275., 85.]),
-            Body::Moth => (235., [250., 330., 60.]),
-            Body::Boar => (185., [250., 335., 85.]),
-            Body::Toad => (108., [170., 230., 75.]),
-            Body::Newt => (112., [185., 190., 80.]),
-        },
+        Kind::Person(p) => ([214., 225., 226.][p.class as usize], 58.),
+        Kind::Beast(b) => [(140., 44.), (146., 64.), (235., 78.), (185., 68.), (108., 54.), (112., 42.)][b.body as usize],
     }
 }
-#[derive(Clone, Copy)]
 /// A picture from the studio: which part of the film, and where that lies from the feet, in lengths of the page (y down).
+#[derive(Clone, Copy)]
 pub struct Shot {
     pub uv: Rect,
     pub on: Rect,
@@ -438,24 +431,9 @@ impl Set {
         let who = match k { Kind::Person(p) => p.id, Kind::Beast(b) => b.id };
         let key = [who, f.was, f.now, f.mix.to_bits(), f.face.to_bits(), f.h.to_bits(), f.t.to_bits(), f.look.to_bits(), f.gait.unwrap_or(-1.).to_bits(), face.unwrap_or(0.).to_bits(), f.drag.x.to_bits()];
         if let Some(s) = self.shots.iter().find(|s| s.0 == key) { return Some(s.1) }
-        let (top, [wide, up, under]) = frame(k);
+        let (top, thick) = frame(k);
         // Lengths of the page to a centimetre of the body.
         let unit = dress::crown(k) * f.h / top;
-        let lying = matches!(posed(f, matches!(k, Kind::Person(_))).1, Pose::Down) as i32 as f32;
-        let (wide, up) = (wide + 60. * lying, up - 60. * lying);
-        // Beside the last one, or in a new row; when there is no more film, smaller.
-        let (mut size, mut at) = (unit * sharp, None);
-        for _ in 0..5 {
-            let (w, h) = ((wide * 2. * size).ceil() + 2., ((up + under) * size).ceil() + 2.);
-            let (x, y, row) = self.reel;
-            if w <= FILM {
-                if x + w <= FILM && y + h <= FILM { (at, self.reel) = (Some(vec2(x, y)), (x + w, y, row.max(h))); break }
-                if y + row + h <= FILM { (at, self.reel) = (Some(vec2(0., y + row)), (w, y + row, h)); break }
-            }
-            size *= 0.6;
-        }
-        let corner = at?;
-        let feet = corner + 1. + vec2(wide, up) * size;
         // ---- how it stands
         let (now, still, id) = (f.t, f.t == 0., who);
         let idle = m.round(0, IDLE, now * 0.3 + id as f32 * 0.29);
@@ -480,25 +458,53 @@ impl Set {
         }
         let (coat, bright) = coat(k, 0.);
         let hid = match k { Kind::Beast(b) => dress::hide(&Puppet { glow: f.glow, ..Default::default() }, b), _ => Puppet { glow: f.glow, ..Default::default() } };
-        // On the plate of the camera, which leans back as the eye looks down.
-        let on = |p: Vec2| { let (r, u) = (p.x - FILM / 2., FILM / 2. - p.y); vec3(u * TILT.sin(), r, u * TILT.cos()) };
         // The same number as in the last frame, and its own if somebody is on the page more than once.
         let mut ticket = 1 << 27 | (id & 0x3ffff) << 3;
         while self.studio.iter().any(|s| s.id == ticket) { ticket += 1 }
         let me = Solid {
-            id: ticket, first: 0, count: 0, yaw: yaw.to_degrees(), model: m.name.as_ptr(), names: m.names.as_ptr(), at: on(feet).to_array(), size,
+            id: ticket, first: 0, count: 0, yaw: yaw.to_degrees(), model: m.name.as_ptr(), names: m.names.as_ptr(), at: [0.; 3], size: 1.,
             tint: (rgb(hid.tint) * bright).extend(1.).to_array(), flash: [0.; 4], glow: rgb(hid.glow.0).extend(hid.glow.1).to_array(), coat,
         };
-        let first = self.bones.len();
+        let (first, from) = (self.bones.len(), self.studio.len());
         lay(m, &mut self.bones, &mut self.studio, me, &body, back + vec3(0., gust, 0.), back.y, &since, now);
+        // How far all of it reaches from the feet, as the camera sees it (y down). Wings are the longest thing one can wear.
+        let flat = |p: [f32; 3]| { let q = Quat::from_rotation_z(yaw) * Vec3::from(p); vec2(q.y, q.x * TILT.sin() - q.z * TILT.cos()) };
+        let loose = if since.iter().any(|w| w.0 == "wings" || w.0 == "moth-back") { 112. } else { 64. };
+        let (mut lo, mut hi) = (Vec2::splat(-thick), Vec2::splat(thick * 0.4));
+        for s in &self.studio[from..] {
+            for b in &self.bones[s.first as usize..][..s.count as usize] {
+                let r = if s.count == 1 { loose * b.size.abs() } else { thick };
+                (lo, hi) = (lo.min(flat(b.at) - r), hi.max(flat(b.at) + r));
+            }
+        }
+        // Beside the last one, or in a new row; when there is no more film, smaller.
+        let (mut size, mut at) = (unit * sharp, None);
+        for _ in 0..5 {
+            let Vec2 { x: w, y: h } = ((hi - lo) * size).ceil() + 3.;
+            let (x, y, row) = self.reel;
+            if w <= FILM {
+                if x + w <= FILM && y + h <= FILM { (at, self.reel) = (Some(vec2(x, y)), (x + w, y, row.max(h))); break }
+                if y + row + h <= FILM { (at, self.reel) = (Some(vec2(0., y + row)), (w, y + row, h)); break }
+            }
+            size *= 0.7;
+        }
+        let Some(corner) = at else {
+            self.bones.truncate(first);
+            self.studio.truncate(from);
+            return None;
+        };
+        let feet = (corner + 1. - lo * size).round();
+        // On the plate of the camera, which leans back as the eye looks down.
+        let (r, u) = (feet.x - FILM / 2., FILM / 2. - feet.y);
+        for s in &mut self.studio[from..] { (s.at, s.size) = ([u * TILT.sin(), r, u * TILT.cos()], size) }
         self.moving |= !still;
         let shown = match face {
-            None => Rect::from_corners(corner, corner + vec2(wide * 2., up + under) * size),
+            None => Rect::from_corners(feet + lo * size, feet + hi * size),
             Some(r) => {
                 // Half way from the root of the head to its tip lies the face.
                 let h = self.bones[first + m.head?];
-                let q = Quat::from_rotation_z(yaw) * (Vec3::from(h.at) + Quat::from_array(h.turn) * vec3(if matches!(k, Kind::Person(_)) { 6. } else { 20. }, 0., 12.)) * size;
-                Rect::from_center_size(feet + vec2(q.y, -(q.z * TILT.cos() - q.x * TILT.sin())), Vec2::splat(r * 2. * size))
+                let mid = Vec3::from(h.at) + Quat::from_array(h.turn) * vec3(if matches!(k, Kind::Person(_)) { 6. } else { 20. }, 0., 12.);
+                Rect::from_center_size(feet + flat(mid.to_array()) * size, Vec2::splat(r * 2. * size))
             }
         };
         let shot = Shot { uv: Rect { min: shown.min / FILM, max: shown.max / FILM }, on: Rect { min: (shown.min - feet) / size * unit, max: (shown.max - feet) / size * unit } };

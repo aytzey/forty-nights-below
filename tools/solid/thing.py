@@ -14,14 +14,15 @@ else:
     bpy.ops.import_scene.gltf(filepath=f'{src}/ham/{whose}.glb'); o = next(o for o in bpy.data.objects if o.type == 'MESH')
     M = Matrix(json.load(open(f'{src}/hiza/{whose}.json'))) @ o.matrix_world; o.parent = None; o.data.transform(M); o.matrix_world = Matrix()
 # What stands round the board is never seen from near: a third of the corners is enough, its normals keep the rest.
-if len(o.data.polygons) > 12000 and not own:
+if len(o.data.polygons) > 12000 and not own and name == whose:
     m = o.modifiers.new('less', 'DECIMATE'); m.ratio = 9000 / len(o.data.polygons); bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='less')
 bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=0.01); bpy.ops.object.mode_set(mode='OBJECT')
 if name != whose:
     import bmesh
     at, mine = HEAD[whose]; b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.delete(b, geom=[v for v in b.verts if not mine(v.co)], context='VERTS')
-    left, best = set(b.verts), []
+    # What hangs loose after the cut goes.
+    left, keep = set(b.verts), set()
     while left:
         part, todo = [], [left.pop()]
         while todo:
@@ -29,8 +30,8 @@ if name != whose:
             for e in v.link_edges:
                 w = e.other_vert(v)
                 if w in left: left.discard(w); todo.append(w)
-        best = max(best, part, key=len)
-    keep = set(best); bmesh.ops.delete(b, geom=[v for v in b.verts if v not in keep], context='VERTS')
+        if len(part) > 60: keep.update(part)
+    bmesh.ops.delete(b, geom=[v for v in b.verts if v not in keep], context='VERTS')
     for v in b.verts: v.co -= Vector(at)
     b.to_mesh(o.data); b.free()
 if o.data.has_custom_normals: o.data.free_normals_split()

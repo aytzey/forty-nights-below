@@ -134,7 +134,7 @@ fox wings moth-back chest 0.1504 -0.9494 -0.2722 0.04312 4 12 13 -1.2 0.13 0 0 5
 fox tusks boar-head head -0 0.1564 -0 0.9877 12 -0 -20 0.95 0 0 0 0
 fox venom toad-back pelvis -0 0 -0 1 32 -0 14 1.05 0 0 0 0
 fox ember newt-back spine -0 0 -0 1 24 -0 13 1.5 0 0 0 0
-fox two fox-two chest -0.03563 -0.1165 -0.2902 0.9492 30 -17 13 0.95 0 0.1 -0.16 1.1
+fox two fox-two chest -0.06577 -0.2151 -0.2849 0.9318 22 -20 29 1 0 0.1 -0.16 1.1
 fox jaw wild-jaw head -0 0.225 -0 0.9744 14 -0 -28 0.8 0 0 0 0
 fox crown wild-crown head -0 0.05234 -0 0.9986 -4 -0 18 0.95 0 0 0 0
 fox boils wild-boils chest 0.4617 0 -0 0.887 6 -24 1 0.95 0 0 0 0
@@ -150,7 +150,7 @@ shell wings moth-back spine 0.1504 -0.9494 -0.2722 0.04312 54 26 40 -1.45 0.13 0
 shell tusks boar-head head -0 0.06976 -0 0.9976 4 -0 -10 1.15 0 0 0 0
 shell venom toad-back spine -0 0 -0 1 6 -0 50 1.5 0 0 0 0
 shell ember newt-back spine -0 0 -0 1 32 -0 50 1.75 0 0 0 0
-shell two shell-two chest -0.02548 -0.08335 -0.2913 0.9527 22 -34 -2 0.95 0 0.1 -0.16 1.1
+shell two shell-two chest -0.06577 -0.2151 -0.2849 0.9318 14 -30 30 1 0 0.1 -0.16 1.1
 shell jaw wild-jaw head -0 0.08716 -0 0.9962 8 -0 -20 0.9 0 0 0 0
 shell crown wild-crown head -0 0 -0 1 4 -0 10 0.95 0 0 0 0
 shell boils wild-boils spine 0.3827 0 -0 0.9239 64 -46 24 1.3 0 0 0 0
@@ -165,7 +165,7 @@ moth shell shell-back pelvis -0 0.0349 -0 0.9994 8 -0 28 1.1 0 0 0 0
 moth tusks boar-head head -0 0.0349 -0 0.9994 24 -0 -8 0.9 0 0 0 0
 moth venom toad-back pelvis -0 0 -0 1 -26 -0 24 1.6 0 0 0 0
 moth ember newt-back chest -0 0 -0 1 -6 -0 26 1.35 0 0 0 0
-moth two moth-two chest -0.02039 -0.06671 -0.2917 0.954 28 -22 12 0.95 0 0.1 -0.16 1.1
+moth two moth-two chest -0.06577 -0.2151 -0.2849 0.9318 16 -22 40 1 0 0.1 -0.16 1.1
 moth jaw wild-jaw head -0 0.0349 -0 0.9994 26 -0 -14 0.72 0 0 0 0
 moth crown wild-crown head -0 0 -0 1 18 -0 22 0.95 0 0 0 0
 moth boils wild-boils chest 0.342 0 -0 0.9397 12 -20 18 0.85 0 0 0 0
@@ -181,7 +181,7 @@ boar wings moth-back chest -0.2722 0.04312 -0.1504 0.9494 -1 -28 32 1.7 -0.13 0 
 boar wings moth-back chest 0.1504 -0.9494 -0.2722 0.04312 -1 28 32 -1.7 0.13 0 0 5.2
 boar venom toad-back pelvis -0 0.05234 -0 0.9986 32 -0 32 1.7 0 0 0 0
 boar ember newt-back spine -0 0.05234 -0 0.9986 30 -0 34 2.3 0 0 0 0
-boar two boar-two chest -0.0153 -0.05005 -0.292 0.955 49 -40 4 0.95 0 0.1 -0.16 1.1
+boar two boar-two chest -0.062 -0.2162 -0.2686 0.9366 35 -34 48 1 0 0.1 -0.16 1.1
 boar jaw wild-jaw head -0 0.1392 -0 0.9903 20 -0 -38 1.25 0 0 0 0
 boar crown wild-crown head -0 0.1219 -0 0.9925 -4 -0 34 1.5 0 0 0 0
 boar boils wild-boils chest 0.4617 0 -0 0.887 7 -46 12 1.5 0 0 0 0
@@ -197,7 +197,7 @@ toad wings moth-back chest -0.2722 0.04312 -0.1504 0.9494 -2 -26 28 1.3 -0.13 0 
 toad wings moth-back chest 0.1504 -0.9494 -0.2722 0.04312 -2 26 28 -1.3 0.13 0 0 5.2
 toad tusks boar-head head -0 0.0349 -0 0.9994 14 -0 -6 1.45 0 0 0 0
 toad ember newt-back spine -0 -0.06976 -0 0.9976 10 -0 36 1.6 0 0 0 0
-toad two toad-two chest -0.02156 -0.06634 -0.3083 0.9487 18 -34 10 0.9 0 0.1 -0.16 1.1
+toad two toad-two chest -0.06951 -0.2139 -0.3011 0.9267 4 -30 38 1 0 0.1 -0.16 1.1
 toad jaw wild-jaw head -0 0.05234 -0 0.9986 12 -0 -16 1.35 0 0 0 0
 toad crown wild-crown head -0 0.0349 -0 0.9994 6 -0 30 1.35 0 0 0 0
 toad boils wild-boils spine 0.4226 0 -0 0.9063 24 -40 22 1.05 0 0 0 0
@@ -213,7 +213,7 @@ newt wings moth-back chest -0.2722 0.04312 -0.1504 0.9494 6 -14 16 1.15 -0.13 0 
 newt wings moth-back chest 0.1504 -0.9494 -0.2722 0.04312 6 14 16 -1.15 0.13 0 0 5.2
 newt tusks boar-head head 0.002434 0.03481 -0.06971 0.997 6 -0 -4 0.95 0 0 0 0
 newt venom toad-back pelvis -0 0 -0 1 26 4 16 0.95 0 0 0 0
-newt two newt-two chest -0.02548 -0.08335 -0.2913 0.9527 24 -20 2 0.95 0 0.1 -0.16 1.1
+newt two newt-two chest -0.07073 -0.2314 -0.2837 0.9279 16 -18 24 1 0 0.1 -0.16 1.1
 newt jaw wild-jaw head 0.002434 0.03481 -0.06971 0.997 10 -0 -10 0.8 0 0 0 0
 newt crown wild-crown head 0.002434 0.03481 -0.06971 0.997 0 1 14 0.9 0 0 0 0
 newt boils wild-boils spine 0.3827 0 -0 0.9239 36 -24 8 0.8 0 0 0 0

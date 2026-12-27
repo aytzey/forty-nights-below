@@ -41,7 +41,7 @@ pub fn party(p: &mut Canvas, g: &Game, run: &Run) {
         p.murmur(at.x, 262. - 20. * (i / 2) as f32, 16., 0xa8cfd6, 1., q.name());
         if on { p.tip = Some((q.name().into(), format!("{}. Stayed below on expedition {trip}", q.class.name()))) }
     }
-    if stand(p, g, &Kind::Beast(*elder), vec2(800., 414.), 1.42, -1., |f| f.light = Vec3::splat(0.66)) { look = Some(Kind::Beast(*elder)) }
+    if stand(p, g, &Kind::Beast(*elder), vec2(800., 418.), 1.2, -1., |f| f.light = Vec3::splat(0.66)) { look = Some(Kind::Beast(*elder)) }
     heading(p, &format!("Expedition {}", run.trip), &below(run));
     good_at(p, elder, vec2(948., 388.));
     p.foot(760., 320., 0.85);
