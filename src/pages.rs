@@ -123,8 +123,8 @@ pub fn sign(p: &mut Canvas, pic: &str, x: f32, y: f32, s: f32, name: &str, text:
     match pic.strip_prefix("icons/") {
         Some(icon) => p.badge(icon, x, y, s, WHITE),
         None => {
-            p.rect(x, y, s + 4., s + 4., 0x05090d, 1.);
-            p.rect(x, y, s + 2., s + 2., 0xb48d4c, 1.);
+            p.rect(x, y, s + 4., s + 4., 0x070707, 1.);
+            p.rect(x, y, s + 2., s + 2., RIM, 1.);
             p.pic(pic, x, y, s, s, WHITE, 1.);
         }
     }
@@ -147,7 +147,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
     for i in 0..TERROR {
         let at = vec2(x + (i as f32 - 4.5) * w * 0.1, y + 47.);
         let c = if i < q.fear.min(now) { 0x8fd0ff } else if i < now { CORAL } else if i < q.fear { 0xffffff } else { 0x2c3f4a };
-        p.glyph(Icon::Dot, at.x, at.y, 9.5, 9.5, 0x04090d, 0.9);
+        p.glyph(Icon::Dot, at.x, at.y, 9.5, 9.5, 0x070707, 0.9);
         p.glyph(Icon::Dot, at.x, at.y, 7., 7., c, 1.);
     }
     if p.inside(x, y + 47., w, 14.) {
@@ -157,7 +157,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
 /// The five steps down: what you have done, where you are, the fire, the Elder.
 pub fn steps(p: &mut Canvas, run: &Run, x: f32, y: f32) {
     const GAP: f32 = 62.;
-    p.rect(x, y, GAP * (LAYERS - 1) as f32, 3., 0x8f7446, 0.7);
+    p.rect(x, y, GAP * (LAYERS - 1) as f32, 3., RIM, 0.7);
     for i in 0..LAYERS {
         let x = x + GAP * (i as f32 - (LAYERS - 1) as f32 * 0.5);
         let took = run.taken.get(i).and_then(|&d| run.rooms.get(i)?.get(d));
@@ -173,7 +173,7 @@ pub fn steps(p: &mut Canvas, run: &Run, x: f32, y: f32) {
         if now { p.pic("gen/glow", x, y, 110., 110., GOLD, 0.55 + 0.15 * (p.now * 3.).sin()) }
         sign(p, pic, x, y, if now { 46. } else { 32. }, name, if done { "Behind you" } else if now { "You are here" } else { "Still to come" });
         if done {
-            p.rect(x, y, 34., 34., 0x05090d, 0.55);
+            p.rect(x, y, 34., 34., 0x070707, 0.55);
             p.glyph(Icon::Check, x, y, 26., 26., GOLD, 1.);
         }
     }

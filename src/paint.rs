@@ -3,14 +3,16 @@
 use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, field::{HEX, far, near}};
 use std::{collections::HashMap, sync::{Arc, Mutex, mpsc}};
 
-pub const GOLD: u32 = 0xf4c35a;
-pub const CORAL: u32 = 0xff7558;
+pub const GOLD: u32 = 0xe9c98c;
+pub const CORAL: u32 = 0xe8705a;
 pub const BONE: u32 = 0xfff2dc;
-pub const TEAL: u32 = 0x7fe0d6;
-pub const MILK: u32 = 0xe9e1cf;
-pub const GRAY: u32 = 0xa9b9b8;
-pub const FAINT: u32 = 0x6f8286;
-pub const INK: u32 = 0x0b151c;
+pub const TEAL: u32 = 0x9ccfc4;
+pub const MILK: u32 = 0xdcd6c8;
+pub const GRAY: u32 = 0xaeb0a8;
+pub const FAINT: u32 = 0x7d7f78;
+pub const INK: u32 = 0x0e0f0e;
+/// Thin lines round panels, pictures and buttons.
+pub const RIM: u32 = 0x6b675c;
 pub const WHITE: u32 = 0xffffff;
 
 /// Colours are written as everybody writes them and mixed as light mixes.
@@ -915,12 +917,6 @@ impl<'a> Canvas<'a> {
         let image = self.art.get(name);
         self.paint(image, if flip { MIRRORED } else { WHOLE }, x, y, w, h, 0., l.extend(1.).to_array());
     }
-    /// A speech bubble. Its tail hangs on the left, or on the right when flipped.
-    #[expect(clippy::too_many_arguments)]
-    pub fn paper(&mut self, x: f32, y: f32, w: f32, h: f32, flip: bool, a: f32) {
-        let image = self.art.get("ui/bubble");
-        self.paint(image, if flip { MIRRORED } else { WHOLE }, x, y, w, h, 0., [1., 1., 1., a]);
-    }
     pub fn puppet(&mut self, p: &Puppet) {
         if p.fade <= 0. {
             return;
@@ -1126,24 +1122,37 @@ impl<'a> Canvas<'a> {
 
     // ---- pieces of the interface
 
-    /// A dark painted card.
+    /// A thin line round a box, inside its edge.
+    #[expect(clippy::too_many_arguments)]
+    pub fn frame(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, c: u32, a: f32) {
+        for k in [-1., 1.] {
+            self.rect(x, y + k * (h - t) * 0.5, w, t, c, a);
+            self.rect(x + k * (w - t) * 0.5, y, t, h - 2. * t, c, a);
+        }
+    }
+    /// Smoked glass with a thin line round it.
     pub fn card(&mut self, x: f32, y: f32, w: f32, h: f32, lit: bool) {
         if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
-        self.rect(x + 3., y + 8., w - 8., h - 6., 0x020609, 0.45);
-        self.slice("ui/card", CARD, Vec2::splat(190.), (w * 0.24).min(h * 0.3).min(92.), x, y, w, h, if lit { WHITE } else { 0xc9ced0 }, 1.);
+        self.rect(x + 3., y + 7., w + 2., h + 2., 0x000000, 0.35);
+        self.rect(x, y, w, h, if lit { 0x1b1b18 } else { 0x121311 }, 0.94);
+        self.glyph(Icon::ShadeTop, x, y - h * 0.3, w, h * 0.4, 0x4a4840, 0.3);
+        self.frame(x, y, w, h, 1.5, if lit { GOLD } else { RIM }, 1.);
     }
     /// A small plain panel for things that appear under the cursor.
     pub fn slab(&mut self, x: f32, y: f32, w: f32, h: f32) {
         if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
-        self.rect(x + 2., y + 5., w + 4., h + 4., 0x020609, 0.4);
-        self.rect(x, y, w + 3., h + 3., 0x8f7446, 0.95);
-        self.rect(x, y, w, h, 0x0d1c25, 0.985);
-        self.glyph(Icon::ShadeTop, x, y - h * 0.25, w, h * 0.5, 0x2a4a52, 0.35);
+        self.rect(x + 2., y + 5., w + 4., h + 4., 0x000000, 0.4);
+        self.rect(x, y, w, h, 0x121311, 0.97);
+        self.frame(x, y, w, h, 1.5, RIM, 1.);
     }
+    /// A plate is pale when it is what you will want to press, and dark otherwise.
     pub fn plate(&mut self, x: f32, y: f32, w: f32, h: f32, gold: bool, c: u32) {
         if cfg!(test) { self.cards.push((self.words.len(), Rect::from_center_size(vec2(x, y), vec2(w, h)))) }
-        let name = if gold { "ui/plate-gold" } else { "ui/plate-dark" };
-        self.slice(name, PLATE, vec2(230., 0.), 230. * h / PLATE.y, x, y, w, h, c, 1.);
+        let [r, g, b, _] = ink(c, 1.);
+        self.rect(x + 2., y + 4., w, h, 0x000000, 0.4);
+        self.rect(x, y, w, h, if gold { blend(0x000000, 0xd9cfb6, (r + g + b) / 3.) } else { 0x191a17 }, if gold { 1. } else { 0.92 });
+        self.glyph(Icon::ShadeTop, x, y - h * 0.25, w, h * 0.5, if gold { 0xffffff } else { 0x55534a }, 0.3);
+        self.frame(x, y, w, h, 1.5, if gold { 0xfff6e0 } else { blend(RIM, BONE, (r + g + b) / 3. - 0.6) }, 1.);
     }
     pub fn button(&mut self, x: f32, y: f32, w: f32, h: f32, label: &str, cmd: Cmd, gold: bool) -> bool {
         let over = self.hit(x, y, w, h, cmd);
@@ -1154,7 +1163,7 @@ impl<'a> Canvas<'a> {
         }
         self.plate(x, y, w, h, gold, if over { WHITE } else { 0xdedad2 });
         let c = match (gold, over) {
-            (true, _) => 0x2a1a08,
+            (true, _) => 0x1c1a15,
             (false, true) => WHITE,
             (false, false) => MILK,
         };
@@ -1164,21 +1173,21 @@ impl<'a> Canvas<'a> {
     pub fn small(&mut self, x: f32, y: f32, i: Icon, cmd: Cmd, name: &str) {
         let over = self.hit(x, y, 48., 48., cmd);
         self.glyph(Icon::Dot, x, y, 46., 46., INK, if over { 0.95 } else { 0.7 });
-        self.glyph(Icon::Halo, x, y, 48., 48., if over { GOLD } else { 0x8f7446 }, 0.9);
+        self.glyph(Icon::Halo, x, y, 48., 48., if over { GOLD } else { RIM }, 0.9);
         self.glyph(i, x, y, 24., 24., if over { WHITE } else { MILK }, 1.);
         if over {
             self.tip = Some((name.into(), String::new()));
         }
     }
     pub fn bar(&mut self, x: f32, y: f32, w: f32, h: f32, now: f32, lag: f32, c: u32) {
-        // Large ones lie in a gold setting.
-        let rim = if h >= 13. { 3. } else { 0. };
-        self.rect(x, y, w + 4. + rim * 2., h + 4. + rim * 2., 0x04090d, 0.95);
+        // Large ones lie in a thin line.
+        let rim = if h >= 13. { 1.5 } else { 0. };
+        self.rect(x, y, w + 4. + rim * 2., h + 4. + rim * 2., 0x070707, 0.95);
         if rim > 0. {
-            self.rect(x, y, w + 2. + rim * 1.5, h + 2. + rim * 1.5, 0x9a7a42, 1.);
-            self.rect(x, y, w + 2., h + 2., 0x04090d, 1.);
+            self.rect(x, y, w + 2. + rim * 1.5, h + 2. + rim * 1.5, RIM, 1.);
+            self.rect(x, y, w + 2., h + 2., 0x070707, 1.);
         }
-        self.rect(x, y, w, h, 0x1b272d, 1.);
+        self.rect(x, y, w, h, 0x24251f, 1.);
         // Light from above, shade below, and a bright edge where it ends.
         let mut fill = |k: f32, c: u32| {
             let f = w * k.clamp(0., 1.);
@@ -1192,19 +1201,15 @@ impl<'a> Canvas<'a> {
         fill(now, c);
         self.stamp("gen/fade", None, x, y - h * 0.25, w, h * 0.5, 0., 0x000000, 0.35 * (1. - now.max(lag)).clamp(0., 1.));
     }
-    /// A square painted icon in a thin gold setting. What a beast can learn is a thing of its own and stands free.
+    /// A square picture in a thin line.
     pub fn badge(&mut self, icon: &str, x: f32, y: f32, s: f32, c: u32) {
-        if matches!(icon, "swift" | "shell" | "wings" | "tusks" | "venom" | "ember") {
-            self.pic("gen/glow", x, y, s * 1.7, s * 1.5, 0x05090d, 0.55);
-            return self.pic(&format!("icons/{icon}"), x, y, s * 1.14, s * 1.14, c, 1.);
-        }
-        self.rect(x, y, s + 4., s + 4., 0x05090d, 1.);
-        self.rect(x, y, s + 2., s + 2., blend(0x000000, 0xb48d4c, (c >> 16 & 255) as f32 / 255.), 1.);
+        self.rect(x, y, s + 4., s + 4., 0x070707, 1.);
+        self.rect(x, y, s + 2., s + 2., blend(0x000000, RIM, (c >> 16 & 255) as f32 / 255.), 1.);
         self.pic(&format!("icons/{icon}"), x, y, s, s, c, 1.);
     }
     pub fn key(&mut self, x: f32, y: f32, label: &str) {
-        self.glyph(Icon::Dot, x, y, 25., 25., 0x05090d, 0.95);
-        self.glyph(Icon::Halo, x, y, 26., 26., 0x8f7446, 1.);
+        self.glyph(Icon::Dot, x, y, 25., 25., 0x070707, 0.95);
+        self.glyph(Icon::Halo, x, y, 26., 26., RIM, 1.);
         self.cap(x, y, 14., MILK, label);
     }
     pub fn tooltip(&mut self) {
@@ -1231,8 +1236,6 @@ impl<'a> Canvas<'a> {
         }
     }
 }
-const PLATE: Vec2 = vec2(1300., 240.);
-const CARD: Vec2 = vec2(960., 1440.);
 
 pub fn wrap(v: &str, wide: usize) -> Vec<String> {
     let mut lines = vec![];

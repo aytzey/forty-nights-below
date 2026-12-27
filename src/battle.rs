@@ -13,9 +13,9 @@ use signs::*;
 /// Below this the page belongs to your skills.
 const FLOOR: f32 = 784.;
 /// Where you could go. Deep, because the ground is light.
-const DEEP: u32 = 0x0e979d;
+const DEEP: u32 = 0x86b9a9;
 /// What your click sets on fire, freezes or shakes.
-const HEAT: u32 = 0xf0a818;
+const HEAT: u32 = 0xdb9a40;
 /// How big a body is painted.
 pub fn tall(a: &Actor, art: &Art) -> f32 {
     size(a, &a.kind, art)
@@ -155,7 +155,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         outline(p, &all, DEEP, 1.);
         if let Some(u) = g.carried.and_then(|id| f.find(id)) { hex(p, "gen/ring", u.at, 1., BONE, 0.7) }
     }
-    if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.1) } }
+    if !f.again || g.stand.is_none() { for &h in &reach { hex(p, "gen/hex", h, 1., DEEP, 0.07) } }
     outline(p, &reach, DEEP, 1.);
     for h in Hex::all().filter(|h| s.flames.contains(h)) { flame(p, g, h) }
     if let (Some(k), Some(from)) = (skill, from) {

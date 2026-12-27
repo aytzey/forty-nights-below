@@ -62,7 +62,7 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
         let (c, w) = (r.center(), r.width());
         let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0 && !f.find(id).is_some_and(|u| u.is(Quirk::Sleepwalker)));
         let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { 0x57b5ab } else { 0x3a4a4c };
-        p.rect(c.x, c.y, w, w, 0x04090d, 0.9);
+        p.rect(c.x, c.y, w, w, 0x070707, 0.9);
         p.rect(c.x, c.y, w - 3., w - 3., rim, 1.);
         bust(p, &a.kind, c.x, c.y, w - 9., 1.);
         if mine { continue }
@@ -107,7 +107,7 @@ fn who(p: &mut Canvas, a: &Actor) {
     p.pic("icons/fear", TELL + 11., 876., 24., 24., WHITE, 1.);
     for i in 0..TERROR {
         let x = TELL + 34. + 17. * i as f32;
-        p.glyph(Icon::Dot, x, 876., 15., 15., 0x04090d, 1.);
+        p.glyph(Icon::Dot, x, 876., 15., 15., 0x070707, 1.);
         p.glyph(Icon::Dot, x, 876., 12., 12., if i < a.fear { 0xb48cff } else { 0x333a44 }, 1.);
     }
     if p.inside(TELL + 96., 876., 220., 26.) { p.tip = Some((format!("{} of {TERROR} fear", a.fear), if is_broken(a) { "Broken already. At ten again they fall to the Edge." } else { "At ten they break, or they rise above it." }.into())) }
@@ -134,7 +134,7 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
         let ready = rest == 0;
         if on || over { p.glow(x, y, 180., GOLD, if on { 0.7 } else { 0.3 }) }
         p.pic(&icon::skill(k), x, y, 74., 74., if ready { WHITE } else { 0x4a545c }, 1.);
-        p.pic("ui/slot", x, y, 92., 92., if on { WHITE } else if ready { 0xd8ccb4 } else { 0x7f7a70 }, 1.);
+        p.frame(x, y, 80., 80., if on { 3. } else { 1.5 }, if on { GOLD } else if ready { MILK } else { RIM }, 1.);
         if !ready { p.loud(x, y, 42., MILK, 1., rest) }
         if on { p.cap(x, 889., 17., GOLD, k.name()) }
         // What needs nobody to aim at happens at the second click on its picture.

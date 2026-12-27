@@ -1,5 +1,5 @@
 //! Everything there is to know about somebody, on one card. The same on the board and on every page.
-use crate::{battle::{Omen, from_kin, lesson, wish}, dress::*, icon, kit::*, paint::*};
+use crate::{battle::{Omen, from_kin, lesson, wish}, dress::*, icon, paint::*};
 use nights_rules::*;
 
 /// Whatever is small and has a name: its picture, its name, what it does.
@@ -163,7 +163,7 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
         at += 30. + p.art.letters.line(1, 17., &text).wide;
     }
     let mut y = top + 4.;
-    p.rect(x, top - 4., WIDE - 34., 1.5, 0x8f7446, 0.6);
+    p.rect(x, top - 4., WIDE - 34., 1.5, RIM, 0.6);
     for (n, r) in rows.into_iter().enumerate() {
         let mid = y + line * 0.5 * (1 + r.text.len()) as f32 - 4.;
         let s = if n < states && r.text.is_empty() { 22. } else { 34. };
@@ -188,10 +188,9 @@ pub fn half(u: &Figure) -> Option<&'static str> {
         _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
     }
 }
-/// One of the round emblems: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
+/// How a beast hits, in one picture: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
-    let at = match way { Way::Arrow => Vec2::ZERO, Way::Kin => vec2(512., 256.), _ => vec2(256., 256.) };
-    p.stamp("ui/ways", Some(Rect::from_corners(at + 20., at + 236.)), x, y, s, s, 0., WHITE, a);
+    p.pic(match way { Way::Arrow => "icons/flies", Way::Kin => "icons/kin", _ => "icons/bites" }, x, y, s, s, WHITE, a);
 }
 
 #[cfg(test)]
