@@ -4,7 +4,7 @@
 //!   bot=3 (a careful player at the mouse until it has decided so many things: turns, doors, parts. The last one has just begun: wait to see it)
 //!   monkey=7,60 (a minute of random hands from seed 7, and how long the game thinks about a frame)
 //! Every frame's hands go to <folder>/tape as well: the engine plays the same evening with -NightsTape=<folder>/tape.
-//! The save is $XDG_DATA_HOME/dipkok/nights-17.json, as in the game.
+//! The save is $XDG_DATA_HOME/dipkok/nights-18.json, as in the game.
 use nights::{bridge::*, kit::*, paint::{Corner, Layer, Piece}};
 use std::collections::HashMap;
 

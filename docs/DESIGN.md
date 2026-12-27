@@ -1,4 +1,4 @@
-# Forty Nights Below 16 · design
+# Forty Nights Below 17 · design
 
 The code in `rules/src` is the truth, and its tests keep it. Names, texts and numbers of everything are in `rules/src/kind.rs`, one line each. This page says what they are for.
 
@@ -9,9 +9,21 @@ You send three people down into a wood, room by room. You never kill everything,
 Version 15 got 6 out of 10 in nine minutes: "it is like a demo", "I can't cheese, I can't make a strategy in fights", nothing to come home to. So 16 is about two things.
 
 1. **A fight one can plan.** Yours act first and in any order, every beast tells the truth about what it will do, and a beast's trick hits its own kind three times as hard. Twelve tricks come out of that, and the book says how each is done.
-2. **A home.** Not in it yet: the village, wounds that last, graves with a line on them, forty nights. It is being built on this fight.
+2. **A home** (since 17): the village, wounds that last, graves with a line on them, a winter of forty nights.
 
 What stays from 15: three people with a nature and a flaw who are afraid and can die, parts that grow on beasts and are sewn on people, a wood that has young.
+
+## A winter
+
+Eight expeditions of five nights. The village sinks, and after the eighth it is spring: the last page says how the winter went.
+
+- **Four live at home, six with the Den.** Three go down, and you choose them every evening. Whoever goes keeps their wound, whoever stays at home for one expedition loses it. That is the question of the evening: the best three, or the well ones.
+- **A house for every Elder.** All four are ruins at first. When the Elder falls you may mend one, whichever you want. When an expedition is lost the house mended last falls in again.
+- Den: six people instead of four. Market: three parts on a table every evening, one is yours. Forge: one hex of thorns before every fight, where you want it. Tower: from home you see the first room and both doors behind it.
+- **Somebody new** comes after an expedition while there is a bed, of the class you have fewest of, with up to three parts already.
+- **The dead** lie beside the houses, with a line about how they fell.
+
+No money, no menus, nothing to upgrade twice. A house does one thing.
 
 ## An expedition
 
@@ -23,7 +35,7 @@ What stays from 15: three people with a nature and a flaw who are afraid and can
 | 3 | two doors, five beasts each. Whoever got away stands in front, a night wiser |
 | the den | the Elder and three more. Whoever got away tonight is among them. The board stays the same as long as this Elder lives |
 
-- **Down is not dead.** After a fight that was won everybody gets up, with a quarter of their HP and a wound (4 HP less until the expedition is over). In a lost one whoever fell last stays behind, and the other two come home.
+- **Down is not dead.** After a fight that was won everybody gets up, with a quarter of their HP and a wound (4 HP less until they have stayed at home for one expedition). In a lost one whoever fell last stays behind, and the other two come home.
 - **A mark, one for life,** comes from what happened to somebody (the first six `Quirk`s). The seven others are flaws they are born with.
 - **After a fight** you take one part, one more if nothing got away.
 - **Something strange** does what is written on whoever would touch it, and nothing else.
@@ -140,16 +152,20 @@ He gave the fight 7 out of 10: "it has to explain EVERY mechanic, nothing can be
 
 `meter` plays with bots (`rules/src/bot.rs`): `careful` looks at every order, `planner` thinks the orders of all three through before the first, `clumsy` errs like a person, `first` takes the first thing there is, `random` sews at random, `none` sews nothing.
 
-First expeditions, 27 December 2026, on seeds nobody had tuned on. The numbers move with the rules, so measure again before you trust them.
+On the field of 12 by 7 with the village, 27 December 2026, 200 winters and 200 first expeditions each (±3.5). The numbers move with the rules, so measure again before you trust them.
 
 | question | measured |
 | --- | --- |
-| the Elder falls: planner, careful, clumsy | 77, 57 to 59, 36 to 38% |
-| what thinking ahead is worth | 17.8 ±1.8 points. In version 15 it was 0 to 1.4, with a bot that thought less far |
-| orders until a beast falls: planner, careful, clumsy | 3.1, 3.6, 4.2 |
+| the Elder falls on the first expedition: planner, careful, clumsy | 76, 57, 43% |
+| the Elder falls, over a whole winter | 75, 56, 33% |
+| the last expedition is won | 72, 48, 27% |
+| houses standing in spring | 2.8, 1.9, 0.6 |
+| graves in spring | 2.0, 3.5, 5.4 |
+| what thinking ahead is worth, on the field of 16 | 17.8 ±1.8 points. In version 15 it was 0 to 1.4, with a bot that thought less far |
+| orders until a beast falls: planner, careful, clumsy | 3.3, 3.7, 4.4 |
 | rounds a fight, orders an expedition | 4 to 5, about 42 |
-| a hand that knows none of the twelve tricks, and all of them | 35, 59% |
-| lost before the den, and in it (careful) | 0 to 2, 42% |
+| a hand that knows none of the twelve tricks, and all of them, on the field of 16 | 35, 59% |
+| lost before the den (careful) | 4% |
 
 What no bot can say: whether he sees that the Boar's thread ends on the Fox, and whether he starts a second one by himself.
 

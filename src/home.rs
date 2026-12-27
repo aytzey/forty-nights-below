@@ -26,9 +26,10 @@ pub fn home(p: &mut Canvas, g: &Game, run: &Run) {
         _ => run.say(),
     };
     heading(p, &format!("Night {} of {}", run.night(), TRIPS * NIGHTS), &line);
-    p.pic("gen/glow", 804., 344., 520., 120., INK, 0.7);
-    p.murmur(804., 330., 18., MILK, 1., below(run));
-    good_at(p, &elder, vec2(804., 362.));
+    // Between the antlers, over the lamps.
+    p.pic("gen/glow", 804., 262., 420., 190., INK, 0.75);
+    for (k, l) in even(&below(run), 26).iter().enumerate() { p.murmur(804., 226. + 22. * k as f32, 18., BONE, 1., l) }
+    good_at(p, &elder, vec2(804., 290.));
     // ---- the houses
     for &h in HOUSES {
         let ((_, _, at, roof), stands) = (plot(h), run.stands(h));
@@ -41,8 +42,8 @@ pub fn home(p: &mut Canvas, g: &Game, run: &Run) {
             p.glow(at.x, mid + 40., 420., GOLD, if on { 0.5 } else { 0.22 + 0.1 * (g.now * 3.).sin() });
         }
         let top = roof - if may { 62. } else { 16. };
-        p.pic("gen/glow", at.x, top + if may { 22. } else { 0. }, 330., if may { 170. } else { 80. }, INK, 0.75);
-        let (c, name) = match stands { true => (GOLD, h.name().to_string()), false if run.fell == Some(h) => (CORAL, format!("The {} fell in", h.name())), false if may => (BONE, format!("Mend the {}", h.name())), false => (GRAY, format!("The {}, a ruin", h.name())) };
+        p.pic("gen/glow", at.x, top + if may { 22. } else { 0. }, 330., if may { 170. } else { 90. }, INK, 0.95);
+        let (c, name) = match stands { true => (GOLD, h.name().to_string()), false if run.fell == Some(h) => (CORAL, format!("The {} fell in", h.name())), false if may => (BONE, format!("Mend the {}", h.name())), false => (0xb9c4cc, format!("The {}, a ruin", h.name())) };
         p.murmur(at.x, top, 20., c, 1., name);
         if may { for (k, l) in even(h.text(), 30).iter().enumerate() { p.murmur(at.x, top + 24. + 20. * k as f32, 16., MILK, 1., l) } }
         else if on { p.tip = Some((if stands { format!("{} looks after it", h.who()) } else { "A ruin".into() }, format!("{}.{}", h.text(), if stands { "" } else { "\nEvery fallen Elder mends one ruin." }))) }
@@ -71,7 +72,7 @@ pub fn home(p: &mut Canvas, g: &Game, run: &Run) {
         let grew = g.told.as_ref().filter(|t| t.who == q.id).map_or(9., |t| t.t);
         // Whoever goes stands in front.
         stand(p, g, &Kind::Person(shown), vec2(x, if goes { 726. } else { 684. }), if goes { 1.12 } else { 0.92 }, if x > 801. { -1. } else { 1. }, |f| {
-            if !goes && held.is_none() { f.light = Vec3::splat(if on { 0.9 } else { 0.62 }) }
+            if !goes && held.is_none() { f.light = Vec3::splat(if on { 1. } else { 0.78 }) }
             if on { f.glow = (GOLD, 1.) } else if held.is_some() && !same { f.glow = (TEAL, 0.7) } else if goes { f.glow = (GOLD, 0.5) }
             bloom(f, grew);
         });
@@ -139,7 +140,7 @@ pub fn spring(p: &mut Canvas, g: &Game, run: &Run, won: bool) {
         let x = 800. + (i as f32 - (n - 1) as f32 * 0.5) * (1400. / n as f32).min(290.);
         if stand(p, g, &Kind::Person(*q), vec2(x, 560.), 1.2, if x > 801. { -1. } else { 1. }, |f| f.fade = span(g.t, 0.3 + 0.2 * i as f32, 0.4)) { look = Some(Kind::Person(*q)) }
         p.whisper(x, 596., 28., BONE, 1., q.name());
-        p.murmur(x, 624., 17., MILK, 1., format!("came back {}, killed {}", times(q.trips), q.kills));
+        p.murmur(x, 624., 17., MILK, 1., if q.trips == 0 { "never went down".into() } else { format!("came back {}, killed {}", times(q.trips), q.kills) });
     }
     let names = |all: Vec<String>, none: &str| if all.is_empty() { none.to_string() } else { list(&all) };
     p.murmur(800., 668., 20., 0xa8cfd6, 1., format!("Stayed below: {}", names(run.graves.iter().map(|b| b.who.name().into()).collect(), "nobody")));

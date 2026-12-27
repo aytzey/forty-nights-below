@@ -287,10 +287,12 @@ fn lair(p: &mut Canvas, g: &Game, run: &Run, fate: Fate, t: f32) {
     }
     let a = span(t, if by.is_some() { 0.9 } else { ROAR }, 0.3);
     let was = run.led.filter(|w| by.is_none() && w.id == e.id && w.kind() != e.kind());
-    p.pic("gen/glow", LAIR.x, 645., 520., 200., 0x030a12, 0.8 * a);
-    p.whisper(LAIR.x, 618., 30., if by.is_some() { GRAY } else { GOLD }, a, e.name());
-    p.murmur(LAIR.x, 648., 18., MILK, a, e.kind());
-    if let Some(w) = was { p.murmur(LAIR.x, 674., 16., GRAY, a, format!("When you went in it was a {}", w.kind().to_lowercase())) }
+    // Whoever lies there lies lower than whoever stands.
+    let y = if by.is_some() { 640. } else { 618. };
+    p.pic("gen/glow", LAIR.x, y + 27., 520., 200., 0x030a12, 0.95 * a);
+    p.whisper(LAIR.x, y, 30., if by.is_some() { MILK } else { GOLD }, a, e.name());
+    p.murmur(LAIR.x, y + 30., 18., MILK, a, e.kind());
+    if let Some(w) = was { p.murmur(LAIR.x, y + 56., 16., GRAY, a, format!("When you went in it was a {}", w.kind().to_lowercase())) }
 }
 /// Those who got away, by name, and what is between them and you. Returns whoever is under the cursor.
 fn still_there(p: &mut Canvas, run: &Run, then: &Run, fate: Fate, a: f32) -> Option<(Kind, f32)> {

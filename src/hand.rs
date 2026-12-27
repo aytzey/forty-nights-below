@@ -36,7 +36,10 @@ impl Hand {
         Some(match &run.stage {
             Stage::Home if run.mend > 0 => HOUSES.iter().copied().filter(|&h| !run.stands(h)).nth(self.dice.pick(HOUSES.len() - run.houses.len())).map(Cmd::Mend)?,
             Stage::Home if !run.ready() => { let all: Vec<u32> = run.people.iter().map(|p| p.id).filter(|id| !run.party.contains(id)).collect(); Cmd::Choose(all[self.dice.pick(all.len())]) }
-            Stage::Home if !run.shelf.is_empty() => if g.held.is_some() { Cmd::Sew(run.people[self.dice.pick(run.people.len())].id) } else { Cmd::Take(self.dice.pick(run.shelf.len())) },
+            Stage::Home if !run.shelf.is_empty() => match g.held.and_then(|i| run.shelf.get(i)) {
+                Some(&w) => { let all: Vec<u32> = run.people.iter().filter(|q| !q.has(w)).map(|q| q.id).collect(); Cmd::Sew(all[self.dice.pick(all.len())]) }
+                None => Cmd::Take(self.dice.pick(run.shelf.len())),
+            },
             Stage::Spring(_) => Cmd::New,
             Stage::Home | Stage::Night(_) | Stage::End(_) => Cmd::Next,
             Stage::Path => Cmd::Door(self.dice.pick(run.doors().len())),
@@ -76,7 +79,7 @@ impl Hand {
     fn places(g: &Game, c: Cmd) -> Vec<Vec2> {
         // Something else may lie on the middle of it.
         let mut all: Vec<Vec2> = g.spots.iter().filter(|s| s.1 == c).flat_map(|s| [(0., 0.), (-0.4, -0.3), (0.4, 0.3), (-0.4, 0.3), (0.4, -0.3)].map(|(x, y)| s.0.center() + s.0.size() * vec2(x, y))).collect();
-        let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) | Cmd::Place(_, h) => Some(h), _ => None };
+        let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) | Cmd::Place(_, h) | Cmd::Stake(h) => Some(h), _ => None };
         let hex = hex.or_else(|| if let Cmd::Pick(id) = c { Some(g.fight()?.find(id)?.at) } else { None });
         if let Some(h) = hex {
             let (at, k) = far(spot(h));

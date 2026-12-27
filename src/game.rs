@@ -155,7 +155,7 @@ impl Save {
     /// What older versions left: their settings. Their winters follow other rules and stay in their own file.
     fn older(path: &Path) -> Self {
         let mut s = Self::default();
-        let Some(v) = ["nights-16.json", "nights-15.json", "nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
+        let Some(v) = ["nights-17.json", "nights-16.json", "nights-15.json", "nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
         let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
         (s.sound, s.music, s.full, s.still) = (flag("sound", true), flag("music", true), flag("full", false), flag("still", false));
         s
@@ -643,7 +643,7 @@ impl Game {
             Cmd::Point(h) => self.keyed = Some(h),
             Cmd::Stand(h) => { (self.stand, self.plan) = (Some(h), None); self.sounds.push("step") }
             Cmd::Drop => {
-                (self.slot, self.stand, self.keyed, self.carried, self.plan, self.held) = (0, None, None, None, None, None);
+                (self.slot, self.stand, self.keyed, self.carried, self.plan, self.held, self.thorns) = (0, None, None, None, None, None, false);
                 self.sounds.push("shut")
             }
             Cmd::Order(a) if let Some(why) = self.doubt(a) => {
@@ -666,7 +666,7 @@ impl Game {
             Cmd::Release => { self.board(Fight::release); self.given() }
             Cmd::Pick(id) if self.placing() => {
                 if self.fight().and_then(|f| f.find(id)).is_some_and(|u| u.is(Quirk::Sleepwalker)) { return self.refuse(SLEEPWALKS) }
-                (self.carried, self.plan) = (Some(id), None);
+                (self.carried, self.plan, self.thorns) = (Some(id), None, false);
             }
             Cmd::Pick(id) => {
                 self.board(|f| { f.pick(id); vec![] });
@@ -812,7 +812,7 @@ impl Game {
     fn back(&self) -> Option<Cmd> {
         if self.menu.is_some() { return Some(Cmd::Close) }
         if matches!(self.page, Page::Story(_)) { return Some(Cmd::Skip) }
-        (self.held.is_some() || self.carried.is_some() || self.keyed.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
+        (self.held.is_some() || self.thorns || self.carried.is_some() || self.keyed.is_some() || self.stand.is_some() || self.slot != 0).then_some(Cmd::Drop)
     }
     /// What a key does here.
     fn key(&self, keys: &Input) -> Option<Cmd> {
