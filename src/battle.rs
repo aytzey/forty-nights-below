@@ -7,7 +7,7 @@ pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::{Memory, Omen, example, from_kin, lesson, omens, wish};
+pub use signs::{BLOOD, Memory, Omen, YARN, example, from_kin, lesson, omens, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.
@@ -312,17 +312,19 @@ fn beside_card(p: &mut Canvas, f: &Fight, signs: &[Omen], s: &Show, u: &Figure, 
 }
 /// What the ground does, for whoever wonders.
 fn lies(f: &Fight, h: Hex) -> Option<(String, String)> {
-    let burns = f.fire[h.idx()];
-    let (name, text) = match f.board.tile(h) {
-        _ if burns > 0 => ("Fire", format!("Whoever walks in burns: {SLAM} for a beast, {SCRAPE} for yours, when their turn begins. {}", if burns > 1 { "Burns this round and the next." } else { "Goes out after this round." })),
-        Tile::Thorn => ("Thorns", format!("{SLAM} to a beast that walks in or is pushed in, {SCRAPE} to one of yours.")),
-        Tile::Water => ("Deep water", format!("Nobody walks in. A beast pushed in loses {SLAM} HP and two turns, one of yours a turn.")),
-        Tile::Pit => ("A pit", "A beast pushed in is dead. One of yours climbs out, on the Edge.".into()),
-        Tile::Ice => ("Ice", "Whoever is pushed here slides on.".into()),
-        Tile::Rock => ("Rock", format!("Stops steps and shots. {SLAM} to a beast pushed against it, {SCRAPE} to one of yours.")),
+    soil(f.board.tile(h), f.fire[h.idx()]).map(|(name, text)| (name.into(), text))
+}
+/// The name of a kind of ground and what it does. `burns`: for so many rounds.
+pub fn soil(t: Tile, burns: u8) -> Option<(&'static str, String)> {
+    Some(match t {
+        _ if burns > 0 => ("Fire", format!("Whoever walks through it burns: a beast loses {SLAM} HP when its turn begins, one of yours {SCRAPE}. {}", if burns > 1 { "It burns this round and the next." } else { "It goes out after this round." })),
+        Tile::Thorn => ("Thorns", format!("A beast that walks in or is pushed in loses {SLAM} HP, one of yours {SCRAPE}.")),
+        Tile::Water => ("Deep water", format!("Nobody walks in. A beast that is pushed in loses {SLAM} HP and two turns, and every hit on it is critical. One of yours loses {SCRAPE} and a turn.")),
+        Tile::Pit => ("A pit", "A beast that is pushed in is dead. One of yours climbs out again, but with 0 HP.".into()),
+        Tile::Ice => ("Ice", "Whoever is pushed onto it slides on.".into()),
+        Tile::Rock => ("Rock", format!("Nobody walks or shoots through it. A beast that is pushed against it loses {SLAM} HP, one of yours {SCRAPE}.")),
         Tile::Ground => return None,
-    };
-    Some((name.into(), text))
+    })
 }
 fn flame(p: &mut Canvas, g: &Game, h: Hex) {
     let c = spot(h);

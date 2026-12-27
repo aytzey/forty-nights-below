@@ -33,7 +33,7 @@ kinds!(/// Six for each class, the first of each is the one everybody of it has.
     Moonfire, Blaze, Dust, Switch, Frost, Hex);
 kinds!(/// What a grown beast of each body can do besides biting.
     Trick, TRICKS: Pounce, Quake, Dust, Charge, Tongue, Blaze);
-kinds!(/// What yours can do with all of it. Named when it has happened, never before.
+kinds!(/// What yours can do with all of it. Named when it has happened.
     Ruse, RUSES: Landslide, Goad, Avalanche, Backfire, Lullaby, Domino, Pyre, Undertow, Sleepwalk, SittingDuck, Feint, Ambush);
 
 impl Body {
@@ -71,6 +71,17 @@ impl Body {
     /// Whom it goes for.
     pub fn wants(self) -> &'static str {
         ["Wants the weakest", "Wants the nearest", "Wants the most afraid", "Wants whoever stands in line", "Wants whoever stands alone", "Wants whoever stands with friends"][self as usize]
+    }
+    /// How yours can use all that.
+    pub fn against(self) -> &'static str {
+        [
+            "It lands beside the one with the least HP. Then it is close: push it where you like",
+            "The quake hits beasts too. Stand where its friends stand beside it",
+            "The dust takes in beasts too. Let the most afraid of yours stand near them",
+            "It runs into the first in its way, whoever that is. Put another beast there",
+            "The tongue takes the first in its way, a beast too. Or stand together: it likes that least",
+            "The line burns beasts too. Stand so that one of them is in it",
+        ][self as usize]
     }
 }
 impl Trick {
@@ -113,6 +124,23 @@ impl Ruse {
     pub fn name(self) -> &'static str {
         ["Landslide", "Goad", "Avalanche", "Backfire", "Lullaby", "Domino", "Pyre", "Undertow", "Sleepwalk", "Sitting Duck", "Feint", "Ambush"][self as usize]
     }
+    /// How it is done.
+    pub fn text(self) -> &'static str {
+        [
+            "Push, pull or throw a beast into a pit.",
+            "Get another beast into the way when the Boar charges.",
+            "Stand so that a Shellback has a friend beside it when it makes its quake.",
+            "Get another beast into the line that the Newt sets on fire.",
+            "Let the Moth dust one of yours while another beast is within 2 hexes of them.",
+            "Push a beast into a second one, and that one into a third. Two will do if the last one falls.",
+            "Push or pull a beast through fire.",
+            "Hit a beast that is in the water.",
+            "Put a beast to sleep, then push it into the water or a pit.",
+            "Pin a beast and hit it twice before its next turn, until half its HP is gone.",
+            "Stand where a beast can only get to you through thorns.",
+            "Let somebody watch. Their shot must stop a beast on the way to its trick.",
+        ][self as usize]
+    }
 }
 impl Wild {
     pub fn name(self) -> &'static str {
@@ -126,7 +154,7 @@ impl Wild {
             "Bursts when it falls: 4 to all beside it",
             "Falls once, and gets up with half its HP",
             "Heals half of what it bites",
-            "Deals double. Takes double",
+            "Hits twice as hard, and is hit twice as hard",
             "2 more damage. Bites whoever is nearest, friend or not",
         ][self as usize]
     }
@@ -161,6 +189,10 @@ impl Quirk {
     pub fn mark(self) -> bool {
         (self as usize) < 6
     }
+    /// What earns it. Nothing for a flaw.
+    pub fn how(self) -> Option<&'static str> {
+        ["coming home from a lost fight", "going down to a beast that got away", "rising above their fear", "winning a fight on the Edge", "a kill with a push", "a kill of one that ran"].get(self as usize).copied()
+    }
     pub fn name(self) -> &'static str {
         [
             "The Other Half", "Holds a Grudge", "Hums", "Lucky Coin", "Big Hands", "Poacher",
@@ -178,10 +210,10 @@ impl Quirk {
             "You can't choose where they start",
             "Moths and toads hit them for 1 more",
             "4 HP less",
-            "At the camp the others heal 3 less",
+            "At the fire the others heal 3 less",
             "1 step less",
-            "1 fear for each beast that has changed",
-            "Nothing puts them to sleep. Heals 4 less at the camp",
+            "Gets 1 fear for each wild beast in a fight",
+            "Nothing puts them to sleep. Heals 4 less at the fire",
         ][self as usize]
     }
 }
@@ -282,23 +314,23 @@ impl Skill {
     pub fn text(self) -> &'static str {
         [
             "Not at a neighbour",
-            "It can't walk next turn",
-            "The first beast that comes near: critical, and it stops",
+            "It can't walk next turn, and every hit on it is critical",
+            "Shoots the first beast to come near. Critical, and stops it",
             "Hits it and every beast beside it",
-            "It burns",
-            "Pulls it 3 hexes to you",
-            "Pushes 1",
+            "Sets it on fire",
+            "Pulls it up to 3 hexes towards you",
+            "Pushes it 1 hex away",
             "Throws a neighbour 2 hexes over your shoulder",
-            "Beasts within 3 want you, for half",
-            "Hits every beast beside you and pushes 1",
-            "Take half. Next turn you hit 3 harder",
+            "Beasts within 3 hexes go for you, and bite for half",
+            "Hits every beast beside you and pushes each 1 hex",
+            "Hits on you do half. Next turn you hit 3 harder",
             "Pulls somebody to your side",
-            "And 2 to everybody beside it, friends too",
-            "Three hexes in a line burn, friends too",
-            "It sleeps until it is hurt, 2 turns at most",
-            "Trade places. A beast then can't walk",
-            "Pushes 1. The ground there turns to ice",
-            "Poison, and 2 more from every hit for 2 rounds",
+            "Does 2 to everybody beside it as well, friends too",
+            "Sets three hexes in a line on fire, friends too",
+            "It sleeps 2 turns, or until a hit. That hit is critical",
+            "You trade places. A beast can't walk next turn",
+            "Pushes it 1 hex away. The ground there turns to ice",
+            "Poisons it, and every hit on it does 2 more for 2 rounds",
         ][self as usize]
     }
     pub fn makes(self) -> &'static [Tie] {

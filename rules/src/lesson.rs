@@ -91,6 +91,18 @@ impl Lesson {
     pub fn name(self) -> &'static str {
         ["Your turn", "What they are about to do", "The ground does the work", "Let them hit each other", "Three times as much", "Half its HP", "The Edge and fear"][self as usize]
     }
+    /// What it is about.
+    pub fn text(self) -> &'static str {
+        [
+            "Pick one, walk, hit. Each of yours once, in any order.",
+            "Read the sign over a beast, and stand somewhere else.",
+            "Push them into thorns, rocks, water, pits and each other.",
+            "The Boar runs into the first in its way. Let that be its friend.",
+            "Pinned, asleep or in the water: every hit does three times as much.",
+            "It runs or it changes. And if it gets away, it has learnt.",
+            "0 HP isn't dead yet. Ten fear isn't the end either.",
+        ][self as usize]
+    }
     pub fn steps(self) -> Vec<Step> {
         let step = |board, order, say: &str, why: String, no, goal| Step { board, order, dice: 1, say: say.into(), why, no, goal };
         // At half its HP, and what comes next is not decided.

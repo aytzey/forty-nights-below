@@ -34,22 +34,22 @@ pub fn low(v: &str) -> String {
 /// What is wrong with somebody just now, and what they have set up.
 pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
     let is = |n: &str| icon::is(n);
-    let turns = |n: i32| if n == 1 { "1 more turn".into() } else { format!("{n} more turns") };
+    let turns = |n: i32| if n == 1 { "for 1 more turn".into() } else { format!("for {n} more turns") };
     let name = |id: Option<u32>| id.and_then(|id| f.find(id)).map_or(String::new(), |o| called(&o.kind, o.role));
     let man = u.man();
     let nature = u.person().map_or(String::new(), |q| format!("One turn in 3: {}", low(q.nature.broken())));
     let all: [(bool, Word); 12] = [
         (u.broken, ("icons/fear".into(), "Broken", nature)),
-        (u.asleep, (is("asleep"), "Asleep", if man { "Loses the turn. A hit wakes" } else { "Loses its turn. A hit wakes it and is critical" }.into())),
-        (u.wet, ("icons/undertow".into(), "In the water", if man { "Loses the next turn" } else { "Loses its turn. Every hit is critical" }.into())),
+        (u.asleep, (is("asleep"), "Asleep", if man { "Loses the turn. A hit wakes" } else { "Loses its turn. The next hit does three times as much and wakes it" }.into())),
+        (u.wet, ("icons/undertow".into(), "In the water", if man { "Loses the next turn" } else { "Loses its turn. Every hit does three times as much" }.into())),
         (u.weak, (is("hexed"), "Weak", "Bites for half next turn".into())),
-        (u.pinned, (is("pinned"), "Pinned", if man { "Can't walk next turn" } else { "Can't walk. Every hit is critical" }.into())),
-        (u.poison > 0, (is("poisoned"), "Poisoned", format!("{} next turn, then 1 less each turn", u.poison))),
-        (u.burning, (is("burning"), "Burning", format!("{} a turn until it goes out", u.bruise()))),
-        (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit does 2 more, {}", turns(u.hexed)))),
-        (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near".into())),
-        (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half, then hits 3 harder".into())),
-        (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Wants {}", name(u.roar)))),
+        (u.pinned, (is("pinned"), "Pinned", if man { "Can't walk next turn" } else { "Can't walk. Every hit does three times as much" }.into())),
+        (u.poison > 0, (is("poisoned"), "Poisoned", format!("Loses {} when the next turn begins, then 1 less each turn", u.poison))),
+        (u.burning, (is("burning"), "Burning", format!("Loses {} when a turn begins, until it goes out", u.bruise()))),
+        (u.hexed > 0, (is("hexed"), "Hexed", format!("Every hit on it does 2 more, {}", turns(u.hexed)))),
+        (u.watch, (icon::skill(Skill::Watch), "Watching", "Shoots the first beast to come near. Critical, and stops it".into())),
+        (u.brace, (icon::skill(Skill::Brace), "Braced", "Takes half of every hit, then hits 3 harder".into())),
+        (u.roar.is_some(), (icon::skill(Skill::Roar), "Angry", format!("Goes for {} and nobody else", name(u.roar)))),
         (u.risen && !u.broken, (icon::nature(Nature::Brave), "Risen", "2 more damage, no fear".into())),
     ];
     all.into_iter().filter(|x| x.0).map(|x| x.1).collect()
@@ -187,6 +187,11 @@ pub fn half(u: &Figure) -> Option<&'static str> {
         _ if u.asked => None,
         _ => match (bold, b.wild) { (true, None) => Some("Changes"), (true, _) => None, (_, None) => Some("Runs or changes"), _ => Some("May run") },
     }
+}
+/// The round picture of a kind of damage.
+pub fn way_pic(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32) {
+    let at = vec2((way as usize % 3) as f32, (way as usize / 3) as f32) * 256.;
+    p.stamp("ui/ways", Some(Rect::from_corners(at + 20., at + 236.)), x, y, s, s, 0., WHITE, 1.);
 }
 /// One of the round emblems: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {

@@ -2,9 +2,9 @@
 use super::*;
 
 /// The red of a beast that is about to be hit by its own kind. Nothing else on the page has it.
-pub(super) const BLOOD: u32 = 0xff2c16;
+pub const BLOOD: u32 = 0xff2c16;
 /// The threads to yours.
-const YARN: u32 = 0xffb8a0;
+pub const YARN: u32 = 0xffb8a0;
 
 /// A sign, and what comes of it: everybody who is hurt or put to sleep, whoever is hit first before the others, and the most each can lose without a critical hit, with everything a push does.
 #[derive(Clone, PartialEq, Debug)]
@@ -203,9 +203,9 @@ pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
         Does::Skips => "It loses its turn.".into(),
         Does::Falls => "Falls before its turn.".into(),
         Does::Half => "Half dead by then. It runs, or it changes.".into(),
-        Does::Runs if u.pinned || u.wet => "Held. It can't run next turn.".into(),
+        Does::Runs if u.pinned || u.wet => "It can't run next turn.".into(),
         Does::Runs => if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }.into(),
-        Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
+        Does::Comes if u.pinned => "Pinned. It reaches nobody.".into(),
         Does::Comes => "Reaches nobody. It comes closer.".into(),
         Does::Hits { on, deed, .. } => {
             let hits: Vec<u32> = n.hits.iter().map(|h| h.0).collect();

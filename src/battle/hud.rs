@@ -29,6 +29,10 @@ fn place_of(i: usize) -> f32 {
 pub(super) fn pointed(p: &Canvas, i: usize) -> bool {
     p.inside(place_of(i), Y, 88., 88.)
 }
+/// The skill that lies here.
+pub fn slot_at(at: Vec2) -> Option<usize> {
+    (0..4).find(|&i| (at.x - place_of(i)).abs() <= 44. && (at.y - Y).abs() <= 44.)
+}
 
 pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option<u32>) {
     p.small(1552., 42., Icon::Menu, Cmd::Open(Menu::Pause), "Menu");
@@ -153,7 +157,7 @@ pub fn tells(u: &Figure, k: Skill, rest: i32) -> String {
     let (least, most) = k.reach();
     let mut v = String::new();
     let way = ["arrow", "blow", "push", "fire", "poison", "its own kind"][k.way() as usize];
-    if let Some((a, b)) = k.harm(u.lo, u.hi) { v += &if a == b { format!("{a} damage, {way}. ") } else { format!("{a} to {b} damage, {way}. ") } }
+    if let Some((a, b)) = k.harm(u.lo, u.hi) { v += &if a == b { format!("{a} {way} damage. ") } else { format!("{a} to {b} {way} damage. ") } }
     if most > 1 { v += &if least > 1 { format!("{least} to {most} hexes far. ") } else { format!("Up to {most} hexes far. ") } }
     v += &format!("\n{}.", k.text());
     v += &match (rest, k.rest()) {

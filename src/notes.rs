@@ -1,5 +1,5 @@
 //! Eight short signs. Each comes up when its thing happens for the first time, goes when you have done it, and never comes back.
-//! "How to play" shows them all again. They lie over the page and take no click.
+//! They lie over the page and take no click.
 use crate::{battle::{TITLE, head}, field::wedge, game::*, kit::*, paint::*};
 use nights_rules::*;
 
@@ -82,16 +82,4 @@ pub fn draw(p: &mut Canvas, n: Note, at: Vec2, t: f32) {
     if a > 0.5 { p.slab(c.x, c.y, w, h) }
     wedge(p, at - way * (18. - beat), 34., way, GOLD, a);
     for (i, l) in lines.iter().enumerate() { p.text(c.x, c.y + 26. * (i as f32 - (lines.len() - 1) as f32 * 0.5), 20., BONE, a, 0, 0, l) }
-}
-/// The whole list, for "How to play".
-pub fn all(p: &mut Canvas) {
-    let mut rows = NOTES.map(|n| (n.1, n.2)).to_vec();
-    rows.insert(4, ("elder", "Arrows, blows, pushes, fire, poison: the wood finds an answer to each."));
-    rows.insert(3, ("mark", "A critical hit does three times as much to a beast, twice as much to you."));
-    for (i, (icon, text)) in rows.into_iter().enumerate() {
-        let y = 202. + 49. * i as f32;
-        p.badge(icon, 366., y, 40., WHITE);
-        p.left(406., y, 21., MILK, text);
-    }
-    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill, Tab the next of yours. Space ends the round. Right click takes back what you chose.");
 }

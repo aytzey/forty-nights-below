@@ -1,5 +1,5 @@
 //! The page you are on, the expedition you are in, and what your clicks mean.
-use crate::{battle, dress::*, end, field::{self, near, spot}, kit::*, lesson::{self, Lecture}, night, notes, pages, paint::*, road, show::Show, story};
+use crate::{battle, book, dress::*, end, field::{self, near, spot}, kit::*, lesson::{self, Lecture}, night, notes, pages, paint::*, road, show::Show, story};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
 use std::{fs::{File, TryLockError}, io::ErrorKind, path::{Path, PathBuf}};
@@ -61,7 +61,8 @@ pub enum Cmd {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Menu {
     Pause,
-    Help,
+    /// The book, at this chapter and page.
+    Book(usize, usize),
     /// A new wood buries the one you know.
     Bury,
     /// Home, and leave the Elder where it is.
@@ -93,6 +94,8 @@ pub struct Save {
     pub still: bool,
     /// What you have been taught, a bit each.
     pub learnt: u64,
+    /// The tricks you have done on an expedition, a bit each.
+    pub did: u16,
     pub run: Option<Run>,
     /// Land and view of the last fight: what lies there lies on the same ground.
     pub ground: Option<(usize, usize)>,
@@ -106,7 +109,7 @@ pub struct Save {
 }
 impl Default for Save {
     fn default() -> Self {
-        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, run: None, ground: None, took: false, bare: vec![], lost: false }
+        Self { version: VERSION, sound: true, music: true, full: false, still: false, learnt: 0, did: 0, run: None, ground: None, took: false, bare: vec![], lost: false }
     }
 }
 /// Next to the saves of older versions, under its own name.
@@ -311,7 +314,7 @@ pub struct Game {
     /// Where the cursor lay when this page opened, and when it last clicked there. Nothing once it has moved.
     came: Option<(Vec2, f32)>,
     /// Where the cursor was, and where the eye leans, a little behind it.
-    mouse: Vec2,
+    pub mouse: Vec2,
     lean: Vec2,
     path: PathBuf,
 }
@@ -389,7 +392,7 @@ impl Game {
                 Tile::Rock => "That is a rock.",
                 Tile::Water => "Too deep. Nobody here can swim.",
                 Tile::Pit => "Nobody goes down there on purpose.",
-                _ if u.pinned => "Held fast. No walking this turn.",
+                _ if u.pinned => "Pinned. No walking this turn.",
                 _ => "Too far for one turn.",
             }),
             _ if self.stand == Some(h) || f.again => Cmd::Order(Act::Do(h, None)),
@@ -523,11 +526,16 @@ impl Game {
     }
     /// Your order is given: now it plays.
     fn done(&mut self, events: Vec<Event>) {
-        if let Some(l) = &mut self.lesson { l.seen.extend(events.iter().cloned()) }
+        self.happened(&events);
         if let Some(s) = &mut self.show { s.play(events) }
         self.turn();
         self.mine = true;
         self.store();
+    }
+    /// What has happened: a lesson looks at it, and a trick on an expedition counts.
+    fn happened(&mut self, events: &[Event]) {
+        if let Some(l) = &mut self.lesson { return l.seen.extend(events.iter().cloned()) }
+        for e in events { if let Event::Ruse(r, _) = e { self.save.did |= 1 << *r as u16 } }
     }
     /// In a lesson that is what the next look at the board is about.
     fn given(&mut self) {
@@ -570,7 +578,7 @@ impl Game {
             Cmd::Begin => Some("short-bell"),
             Cmd::Stake(_) => Some("dig"),
             Cmd::Place(..) | Cmd::Pick(_) => Some("step"),
-            Cmd::Open(Menu::Help) => Some("paper"),
+            Cmd::Open(Menu::Book(..)) => Some("paper"),
             _ => Some("sec"),
         });
         match c {
@@ -607,8 +615,7 @@ impl Game {
                 self.quit = true;
             }
             Cmd::Open(m) => self.menu = Some(m),
-            // The rules of the game were opened from the pause.
-            Cmd::Close => self.menu = (self.menu == Some(Menu::Help) && self.page == Page::Run).then_some(Menu::Pause),
+            Cmd::Close => self.menu = None,
             Cmd::Sound => { self.save.sound ^= true; self.store() }
             Cmd::Music => { self.save.music ^= true; self.store() }
             Cmd::Shake => { self.save.still ^= true; self.store() }
@@ -739,8 +746,8 @@ impl Game {
         match run.fight().map_or(Next::Place, Fight::next) {
             Next::Other(_) => {
                 let events = run.step();
-                if let Some(l) = &mut self.lesson { l.seen.extend(events.iter().cloned()) }
-                show.play(events);
+                show.play(events.clone());
+                self.happened(&events);
                 self.turn();
                 self.mine = false;
                 // Your own turn is a good place to come back to.
@@ -771,6 +778,8 @@ impl Game {
         let digit = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7].into_iter().position(hit);
         let go = hit(Enter) || hit(NumpadEnter) || hit(Space);
         if hit(F11) { return Some(Cmd::Full) }
+        if hit(KeyH) && !matches!(self.menu, Some(Menu::Book(..))) { return Some(Cmd::Open(book::about(self))) }
+        if let Some(Menu::Book(n, k)) = self.menu && hit(Tab) { return Some(Cmd::Open(book::turn(self, n, k))) }
         if hit(Escape) && let Some(c) = self.back() { return Some(c) }
         if matches!(self.page, Page::Story(_)) { return go.then_some(Cmd::Next) }
         if let ([c], true, true) = (&self.gold[..], go, self.menu.is_some() || self.show.is_none()) { return Some(*c) }
@@ -943,6 +952,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         notes::draw(&mut page, n, at, t);
         g.noted = Some((n, t + dt));
     }
+    pages::ask(&mut page, g);
     if let Some(m) = g.menu { pages::menu(&mut page, g, m) }
     let hot = page.hot.filter(|_| hands.focused);
     if let Some((why, t)) = &g.refusal {

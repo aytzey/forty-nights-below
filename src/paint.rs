@@ -1162,13 +1162,18 @@ impl<'a> Canvas<'a> {
         over
     }
     pub fn small(&mut self, x: f32, y: f32, i: Icon, cmd: Cmd, name: &str) {
+        let over = self.disc(x, y, cmd, name);
+        self.glyph(i, x, y, 24., 24., if over { WHITE } else { MILK }, 1.);
+    }
+    /// The round setting of a small button. What it shows comes on top.
+    pub fn disc(&mut self, x: f32, y: f32, cmd: Cmd, name: &str) -> bool {
         let over = self.hit(x, y, 48., 48., cmd);
         self.glyph(Icon::Dot, x, y, 46., 46., INK, if over { 0.95 } else { 0.7 });
         self.glyph(Icon::Halo, x, y, 48., 48., if over { GOLD } else { 0x8f7446 }, 0.9);
-        self.glyph(i, x, y, 24., 24., if over { WHITE } else { MILK }, 1.);
         if over {
             self.tip = Some((name.into(), String::new()));
         }
+        over
     }
     pub fn bar(&mut self, x: f32, y: f32, w: f32, h: f32, now: f32, lag: f32, c: u32) {
         // Large ones lie in a gold setting.

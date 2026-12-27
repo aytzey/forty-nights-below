@@ -18,7 +18,7 @@ pub const FIRE: i32 = 11;
 pub const RISE: i32 = 4;
 
 /// How many parts one may take after a fight. One more when nobody got away.
-const TAKE: usize = 1;
+pub const TAKE: usize = 1;
 /// Parts that somebody new wears already, at most: one for every expedition before.
 pub const NEW: usize = 3;
 /// What the first three can do, so that the pieces of the tricks lie at hand.

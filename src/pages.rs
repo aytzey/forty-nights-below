@@ -1,5 +1,5 @@
 //! The first page, the menus, and what every page needs.
-use crate::{game::*, icon, kit::*, paint::*};
+use crate::{book, game::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
 /// A figure that only breathes.
@@ -42,9 +42,18 @@ pub fn title(p: &mut Canvas, g: &Game) {
         y += 96.;
     }
     p.button(292., y, 360., if run.is_some() { 66. } else { 84. }, "New wood", Cmd::New, run.is_none());
-    p.button(292., y + 82., 360., 66., "How to play", Cmd::Open(Menu::Help), false);
-    p.button(292., y + 158., 360., 66., "Quit", Cmd::Quit, false);
+    let next = if run.is_some() { [69., 131., 193.] } else { [79., 143., 207.] };
+    for (d, name, cmd) in [(next[0], "Lessons", Cmd::Open(Menu::Book(book::LESSON, 0))), (next[1], "How to play", Cmd::Open(Menu::Book(book::ROUND, 0))), (next[2], "Quit", Cmd::Quit)] {
+        p.button(292., y + d, 360., 58., name, cmd, false);
+    }
     p.small(1552., 42., if g.save.sound { Icon::Sound } else { Icon::Mute }, Cmd::Sound, if g.save.sound { "Sound on" } else { "Sound off" });
+}
+/// The way into the book, on every page.
+pub fn ask(p: &mut Canvas, g: &Game) {
+    let alone = g.page == Page::Run && g.fight().is_none();
+    let x = if alone { 1552. } else { 1494. };
+    let over = p.disc(x, 42., Cmd::Open(book::about(g)), "How to play (H)");
+    p.cap(x, 41., 28., if over { WHITE } else { MILK }, "?");
 }
 pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
     p.cover(0.72);
@@ -54,7 +63,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.card(800., 456., 470., 724., true);
             p.title(800., 170., 42., BONE, "Paused");
             p.button(800., 252., 330., 72., "Go on", Cmd::Close, true);
-            p.button(800., 336., 330., 62., "How to play", Cmd::Open(Menu::Help), false);
+            p.button(800., 336., 330., 62., "How to play", Cmd::Open(book::about(g)), false);
             p.button(800., 408., 330., 62., &format!("Sound {}", toggle(g.save.sound)), Cmd::Sound, false);
             p.button(800., 480., 330., 62., &format!("Music {}", toggle(g.save.music)), Cmd::Music, false);
             p.button(800., 552., 330., 62., &format!("Screen shake {}", toggle(!g.save.still)), Cmd::Shake, false);
@@ -95,12 +104,7 @@ pub fn menu(p: &mut Canvas, g: &Game, m: Menu) {
             p.button(660., 584., 240., 68., "Keep this one", Cmd::Close, true);
             p.button(940., 584., 240., 68., "New wood", Cmd::New, false);
         }
-        Menu::Help => {
-            p.card(800., 450., 1000., 760., true);
-            p.title(800., 142., 44., BONE, "How to play");
-            crate::notes::all(p);
-            p.button(800., 752., 260., 66., "Good", Cmd::Close, true);
-        }
+        Menu::Book(n, k) => book::draw(p, g, n, k),
     }
 }
 /// The number of a room, counted from 1. The camp is no room.
@@ -151,7 +155,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
         p.glyph(Icon::Dot, at.x, at.y, 7., 7., c, 1.);
     }
     if p.inside(x, y + 47., w, 14.) {
-        p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { "Broken until the camp. At ten again they fall to the Edge" } else { "At ten they break, or they rise" }.into()));
+        p.tip = Some((format!("{} of 10 fear", q.fear), if q.broken { "Broken until you reach the fire. At ten again they fall to the Edge" } else { "At ten they break, or they rise" }.into()));
     }
 }
 /// The five steps down: what you have done, where you are, the fire, the Elder.

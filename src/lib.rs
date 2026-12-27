@@ -1,6 +1,7 @@
 //! Forty Nights Below without a window: the rules, the pages and the figures, ready for an engine to show and to sound.
 //! `bridge` is the door to it. Unreal's side of the door is engine/Source/FortyNights.
 mod battle;
+mod book;
 pub mod bridge;
 mod card;
 mod dress;
