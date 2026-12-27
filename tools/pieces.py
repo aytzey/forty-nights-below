@@ -47,13 +47,17 @@ def hole(im, name):
     s = np.concatenate(out, 1); save(s, name)
 def ring(im, name):
     q = [q for _, q in things(im, 1, 1)][0]; q = shrink(q, (512, 390)); g = q[..., :3].mean(2, keepdims=True); q[..., :3] = np.clip((q[..., :3] * .75 + g * .25) * 1.25 + 6, 0, 255); save(q, name)      # paler: it has to stand out from leaves and mud
+def lift(a):
+    """Lighter, with more between dark and light: these are looked at thirty pixels wide."""
+    a = a.astype(np.float32); c = a[..., :3]; l = c.max(-1); low = np.percentile(l, 8) * .7; k = np.clip((l - low) / max(np.percentile(l, 97) - low, 1), 0, 1) ** .72 * 250
+    c = c * (k / np.maximum(l, 1))[..., None]; g = c.mean(-1, keepdims=True); a[..., :3] = np.clip(g + (c - g) * 1.08, 0, 255); return a.astype(np.uint8)
 def photos(im, names):
     """A grid of square photographs with black gaps."""
     m = im[..., :3].max(2); g = lambda dark: [(l, r) for l, r in zip(*[np.flatnonzero(np.diff(np.r_[True, dark, True].astype(int)))[i::2] for i in (0, 1)]) if r - l > 150]
     n = round(len(names) ** .5); W = im.shape[1]; at = [(round(W * k / n) + 9, round(W * (k + 1) / n) - 9) for k in range(n)]
     xs, ys = g((m < 16).mean(0) > .9), g((m < 16).mean(1) > .9); xs, ys = xs if len(xs) == n else at, ys if len(ys) == n else at
     for k, name in enumerate(names):
-        (l, r), (t, b) = xs[k % n], ys[k // n]; d = min(r - l, b - t) - 8; x, y = (l + r - d) // 2, (t + b - d) // 2; save(np.array(Image.fromarray(im[y:y + d, x:x + d]).resize((256, 256), Image.LANCZOS)), name)
+        (l, r), (t, b) = xs[k % n], ys[k // n]; d = min(r - l, b - t) - 8; x, y = (l + r - d) // 2, (t + b - d) // 2; save(lift(np.array(Image.fromarray(im[y:y + d, x:x + d]).resize((256, 256), Image.LANCZOS))), name)
 def like(q, name):
     """In the place of the older picture of the same name: same canvas, same ground, as large as it fits."""
     o = np.array(Image.open(OUT / f'{name}.png').convert('RGBA')); ys, xs = np.nonzero(o[..., 3] > 40); w, h = xs.max() + 1 - xs.min(), ys.max() + 1 - ys.min()
