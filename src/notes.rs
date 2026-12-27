@@ -15,7 +15,7 @@ const PAGES: [(&str, &str); 5] = [
     ("Which way", "You can only go through one door. What waits behind it stands on it. The beasts behind the other one grow."),
     ("Something strange", "Only one of you can touch it. What it would do to each of them stands under their name, and that is certain. You can also leave it."),
     ("The night", "Now the wood has its turn. The beasts that got away learn from what hurt them most, and all of them get older. Click to go on."),
-    ("Home again", "Whoever came back keeps their parts, their skills and their marks. Next time they go down into the same wood."),
+    ("Home again", "Your people keep their parts and skills. Next time it is the same wood."),
 ];
 /// Seconds one has to be up before it counts as read.
 const READ: f32 = 1.2;
@@ -154,7 +154,8 @@ pub fn draw(p: &mut Canvas, g: &Game, slip: &Slip, t: f32) {
     let h = 26. * lines.len() as f32 + 50.;
     let size = vec2(w, h);
     let c = match slip.at {
-        None => vec2(14., 14.) + size * 0.5,
+        // Over the line under the title, however long that is.
+        None => vec2(12., 4.) + size * 0.5,
         Some(at) => {
             let bodies: Vec<Rect> = g.show.iter().flat_map(|s| s.units.iter().filter(|a| a.stands()).map(|a| {
                 let ((top, k), foot) = (head(s, a, p.art), far(a.at).0);
@@ -183,4 +184,24 @@ pub fn draw(p: &mut Canvas, g: &Game, slip: &Slip, t: f32) {
     }
     p.text(c.x, c.y - h * 0.5 + 22., 20., GOLD, a, 1, 0, title);
     for (i, l) in lines.iter().enumerate() { p.text(c.x, c.y - h * 0.5 + 50. + 26. * i as f32, 19., BONE, a, 0, 0, l) }
+}
+
+#[cfg(test)]
+#[test]
+fn every_slip_has_a_bit_of_its_own_and_something_to_say() {
+    let mut all = vec![Place, Strike, Sign, Half, Sew, Learn, Edge];
+    all.extend((0..PAGES.len() as u8).map(Leaf));
+    all.extend(BODIES.iter().map(|b| Note::Body(*b)));
+    all.extend(TRICKS.iter().map(|t| Note::Trick(*t)));
+    all.extend((0..TILES.len() as u8).map(Note::Soil));
+    all.extend(GIFTS.iter().map(|g| Note::Gift(*g)));
+    all.extend(WILDS.iter().map(|w| Note::Wild(*w)));
+    for n in &all {
+        let (name, text) = n.says(None);
+        assert!(!name.is_empty() && text.ends_with('.') && !text.contains("..") && even(&text, 40).len() <= 5, "{n:?}: {name}, {text}");
+    }
+    // The states say what the card says, and need somebody who has one.
+    all.extend((0..12).map(State));
+    let bits: std::collections::BTreeSet<u32> = all.iter().map(|n| n.bit()).collect();
+    assert!(bits.len() == all.len() && bits.last() < Some(&64));
 }

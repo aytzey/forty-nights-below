@@ -514,11 +514,7 @@ fn deed(p: &mut Canvas, f: &Fight, n: &Sign, c: Vec2, s: f32) {
         Does::Hits { deed: Deed::Trick(t), .. } => icon::trick(*t),
         Does::Hits { .. } => return card::emblem(p, u.map_or(Way::Blow, |u| u.way), c.x, c.y, s * 1.15, 1.),
         Does::Falls => return p.glyph(Icon::Skull, c.x, c.y, s, s, GOLD, 1.),
-        // Half a heart.
-        Does::Half => {
-            p.pic("ui/heart", c.x, c.y + 1., s, s * 0.87, 0x39424a, 1.);
-            return p.stamp("ui/heart", Some(Rect::new(0., 0., 64., 113.)), c.x - s * 0.25, c.y + 1., s * 0.5, s * 0.87, 0., WHITE, 1.);
-        }
+        Does::Half => return half_heart(p, c.x, c.y + 1., s),
         Does::Skips if is(|u| u.wet) => "icons/undertow".into(),
         Does::Skips => icon::is("asleep"),
         Does::Runs => "icons/runs".into(),
@@ -526,6 +522,10 @@ fn deed(p: &mut Canvas, f: &Fight, n: &Sign, c: Vec2, s: f32) {
         Does::Comes => "icons/stride".into(),
     };
     p.pic(&pic, c.x, c.y, s * 0.94, s * 0.94, WHITE, 1.);
+}
+pub fn half_heart(p: &mut Canvas, x: f32, y: f32, s: f32) {
+    p.pic("ui/heart", x, y, s, s * 0.87, 0x39424a, 1.);
+    p.stamp("ui/heart", Some(Rect::new(0., 0., 64., 113.)), x - s * 0.25, y, s * 0.5, s * 0.87, 0., WHITE, 1.);
 }
 fn sign(p: &mut Canvas, f: &Fight, n: &Omen, v: Option<&str>, c: Vec2, new: bool) {
     let kin = kin(std::slice::from_ref(n)).next().is_some();

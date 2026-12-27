@@ -1,5 +1,5 @@
 //! The book: everything there is to know, a chapter for each kind of thing. What it says comes from the rules, so that it stays true.
-use crate::{battle::{BLOOD, YARN, example, hud::{slot_at, tells}, soil}, card::{self, low, way_pic}, dress::{bust, part_pic}, field::wedge, game::*, icon, kit::*, paint::*};
+use crate::{battle::{BLOOD, YARN, example, half_heart, hud::{slot_at, tells}, soil}, card::{self, low, way_pic}, dress::{bust, part_pic}, field::wedge, game::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
 pub const CHAPTERS: [&str; 12] = ["The lessons", "A round", "The signs", "The ground", "What is wrong", "The skills", "The beasts", "What they learn", "Twelve tricks", "Your people", "The parts", "The way down"];
@@ -28,6 +28,8 @@ enum Pic {
     /// A thread of this colour.
     Thread(u32),
     Glyph(Icon),
+    /// Half a heart.
+    Half,
     Key(&'static str),
 }
 struct Row {
@@ -156,7 +158,7 @@ fn signs() -> Vec<Leaf> {
             row(Pic::Name(icon::is("pinned")), "Pinned", "It can't walk, and from where it is it reaches nobody."),
             row(Pic::Name(icon::is("asleep")), "Asleep, or in the water", "It loses its turn."),
             row(icon("runs"), "It runs", "It wants out of the wood at the far side. Gone: at its next turn it is."),
-            row(Pic::Name("ui/heart".into()), "Half a heart", "By then half its HP is gone. It will run, or change."),
+            row(Pic::Half, "Half a heart", "By then half its HP is gone. It will run, or change."),
             row(Pic::Glyph(Icon::Skull), "A skull", "It falls before its turn comes."),
         ]) },
         leaf("Threads, numbers and hearts", "What the signs say is drawn on the board as well.", vec![
@@ -324,6 +326,7 @@ fn picture(p: &mut Canvas, pic: &Pic, x: f32, y: f32, s: f32, c: u32) {
         Pic::Name(n) => match n.strip_prefix("icons/") { Some(i) if !i.starts_with("is-") => p.badge(i, x, y, s - 4., c), _ => p.pic(n, x, y, s, s, c, 1.) },
         Pic::Wide(n, k) => p.pic(n, x, y, s * k.min(1.), s / k.max(1.), c, 1.),
         Pic::Part(w) => part_pic(p, *w, x, y, s + 6.),
+        Pic::Half => half_heart(p, x, y, s),
         Pic::Way(w) => p.pic(way_pic(*w), x, y, s, s, WHITE, 1.),
         Pic::Head(k) => bust(p, k, x, y, s, -1.),
         Pic::Glyph(i) => p.glyph(*i, x, y, s, s, GOLD, 1.),

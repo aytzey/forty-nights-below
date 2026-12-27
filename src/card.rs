@@ -31,7 +31,7 @@ pub fn words(b: &Beast) -> Vec<Word> {
 pub fn gloss(text: &str) -> Vec<String> {
     let has = |v: &str| text.contains(v);
     let mut all = vec![];
-    if (has("critical") || has("Critical")) && !has("times") { all.push("Critical: three times the damage to a beast, twice to one of yours.".into()) }
+    if (has("critical") || has("Critical")) && !has("three times") { all.push("Critical: three times the damage to a beast, twice to one of yours.".into()) }
     if has("Edge") && !has("0 HP") && !has(" 0 of") { all.push(format!("The Edge: 0 HP. They still act, but every hit brings them down {}.", often(DEATH))) }
     all
 }

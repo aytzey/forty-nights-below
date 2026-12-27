@@ -7,7 +7,7 @@ pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::{BLOOD, Memory, Omen, YARN, example, from_kin, lesson, omens, wish};
+pub use signs::{BLOOD, Memory, Omen, YARN, example, from_kin, half_heart, lesson, omens, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.
