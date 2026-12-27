@@ -4,7 +4,8 @@ import sys, os, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 src, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True); N, TILE = 2048, 430.
-W, HI, S = 166., 127., 166 * 1.1547 / 127          # as src/field.rs lays them; S: how much deeper the ground is than its picture
+COLS, ROWS, W, HI, S = 12, 7, 332 / 3, 254 / 3, 166 * 1.1547 / 127          # as src/field.rs lays them; S: how much deeper the ground is than its picture
+MID = (COLS - 1) / 2 + .25; BOARD = [(q % COLS, q // COLS) for q in range(COLS * ROWS)]
 R = W / 3**.5; rng = np.random.default_rng(4); g = lambda x, s: gaussian_filter(x, s, mode='wrap')
 def seamless(a):
     r = np.roll(a, (N // 2, N // 2), (0, 1)); t = np.minimum(np.arange(N), N - 1 - np.arange(N)) / (N * .16); w = np.minimum.outer(t, np.ones(N)); w = np.minimum(w, np.minimum.outer(np.ones(N), t)); w = np.clip(w, 0, 1)[..., None]; w = w * w * (3 - 2 * w)
@@ -40,30 +41,30 @@ MOSS = 9
 def stones(name, cells, K):
   V, F, U = [], [], []
   for X, Y, sink in cells:
-    cx = -(Y * HI * .75) * S; cy = (X - 3.75 + (Y & 1) * .5) * W; lift = rng.uniform(-1, 1) - sink; tilt = rng.uniform(-.012, .012, 2) * (1 + sink * .5); base = len(V)
+    cx = -(Y * HI * .75) * S; cy = (X - MID + (Y & 1) * .5) * W; lift = rng.uniform(-1, 1) - sink; tilt = rng.uniform(-.012, .012, 2) * (1 + sink * .5); base = len(V)
     rings = [(0, 0), (.2, 0), (.38, 0), (.54, 0), (.68, 0), (.79, 0), (.87, -.1), (.918, -.8), (.944, -2.6), (.96, -1.7), (.98, -.5), (1, -.2), (1, -30)]
     for j, (r, z) in enumerate(rings):
         t = 2 * np.pi * np.arange(K if j else 1) / K; stone = 5 < j < MOSS; c6 = np.cos(6 * t) > .9
         rr = rim(t, W / 2) * r * (1 - .022 * (c6 & stone)) + noise(np.cos(t) * 40 + cx, np.sin(t) * 40 + cy, 11, 7) * 1.5 * stone; x, y = cx + np.cos(t) * rr, cy + np.sin(t) * rr
         zz = z + (lift + (x - cx) * tilt[0] + (y - cy) * tilt[1] + high(slab, y, -x, 5.) - 2.5 + noise(x, y, 60, 3) if j < MOSS else noise(x, y, 14, 9) * 1.3 * (j < len(rings) - 1) - sink)
-        V += list(zip(x, y, np.broadcast_to(zz, x.shape))); U += [((X + .5) / 8, 1 - (Y + .5) / 5)] * len(t)  # the engine turns the second one over
+        V += list(zip(x, y, np.broadcast_to(zz, x.shape))); U += [((X + .5) / COLS, 1 - (Y + .5) / ROWS)] * len(t)  # the engine turns the second one over
     F += [(base, base + 1 + (i + 1) % K, base + 1 + i) for i in range(K)]
     for j in range(len(rings) - 2):
         p, o = base + 1 + j * K, base + 1 + (j + 1) * K; F += [(p + i, p + (i + 1) % K, o + (i + 1) % K, o + i) for i in range(K)]
   write(name, V, [t[::-1] for t in F], U)
-stones('board', [(q % 8, q // 8, 0) for q in range(40)], 48)
+stones('board', [(*q, 0) for q in BOARD], 30)
 # The paving goes on where nobody fights: sunken, crooked, grown over, and here and there a stone is gone.
-YARD = [(X, Y, rng.uniform(1.5, 5)) for Y in range(-2, 6) for X in range(-2, 10) if not (0 <= X < 8 and 0 <= Y < 5) and rng.random() > (.5 if Y < -1 or X < -1 or X > 8 else .12)]
-stones('yard', YARD, 24)
+YARD = [(X, Y, rng.uniform(1.5, 5)) for Y in range(-3, ROWS + 2) for X in range(-3, COLS + 3) if (X, Y) not in BOARD and rng.random() > (.5 if Y < -1 or X < -1 or X > COLS else .12)]
+stones('yard', YARD, 18)
 # ---- the land: it closes tightly round the board, stays under the stones, and rises where the valley ends
 gx, gy = np.concatenate([np.linspace(-1100, -820, 10), np.linspace(-800, 160, 56), np.linspace(180, 520, 18)]), np.concatenate([np.linspace(-1700, -860, 24), np.linspace(-840, 820, 92), np.linspace(840, 1700, 24)])
 X, Y = np.meshgrid(gx, gy, indexing='ij'); near = np.full(X.shape, 1e9)
-for x, y in [(q % 8, q // 8) for q in range(40)] + [t[:2] for t in YARD]:
-    dx, dy = np.abs(X + (y * HI * .75) * S), np.abs(Y - (x - 3.75 + (y & 1) * .5) * W); near = np.minimum(near, np.maximum(dy, dy * .5 + dx * .8660254) - W / 2)
+for x, y in BOARD + [t[:2] for t in YARD]:
+    dx, dy = np.abs(X + (y * HI * .75) * S), np.abs(Y - (x - MID + (y & 1) * .5) * W); near = np.minimum(near, np.maximum(dy, dy * .5 + dx * .8660254) - W / 2)
 s = np.clip(near / 80, 0, 1); s = s * s * (3 - 2 * s); side = np.maximum(np.maximum(Y - 880, -900 - Y), 0)
 Z = -5 + s * 9 + noise(X, Y, 95, 1) * 8 * s + noise(X, Y, 34, 2) * 3 * s + side * .2 * (1 + .5 * noise(X, Y, 260, 5)) + np.maximum(X - 330, 0) * .1 + (high(soil, Y, -X, 8.) - 4) * s
 # Under the board it lies lower than any water: a pool ends at the moss of its neighbours.
-inside = np.min([np.maximum(np.abs(Y - (q % 8 - 3.75 + (q // 8 & 1) * .5) * W), np.abs(Y - (q % 8 - 3.75 + (q // 8 & 1) * .5) * W) * .5 + np.abs(X + (q // 8 * HI * .75) * S) * .8660254) for q in range(40)], 0) < W / 2 + 12
+inside = np.min([np.maximum(np.abs(Y - (x - MID + (y & 1) * .5) * W), np.abs(Y - (x - MID + (y & 1) * .5) * W) * .5 + np.abs(X + (y * HI * .75) * S) * .8660254) for x, y in BOARD], 0) < W / 2 + 12
 Z = np.where(near < -24, -40, np.where(inside, np.minimum(Z, -20), Z))
 V = np.stack([X, Y, Z], 2).reshape(-1, 3); U = np.zeros((len(V), 2)); w = len(gy); F = [(i * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j) for i in range(len(gx) - 1) for j in range(w - 1)]
 F = [t for t in F if V[list(t), 2].min() > -40]; write('land', V, [t[::-1] for t in F], U)

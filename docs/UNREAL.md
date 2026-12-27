@@ -16,7 +16,7 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 ## Checks without an engine
 
 - `cargo test --release` (the game), `cargo test --release -p nights-rules` (the rules)
-- `cargo run --release --example snap -- <folder> wait=1 snap=title Return wait=2 snap=story` paints any page exactly. It is the reference for Unreal's picture. The save it plays is `$XDG_DATA_HOME/dipkok/nights-16.json`, so set that to a folder of its own.
+- `cargo run --release --example snap -- <folder> wait=1 snap=title Return wait=2 snap=story` paints any page exactly. It is the reference for Unreal's picture. The save it plays is `$XDG_DATA_HOME/dipkok/nights-17.json`, so set that to a folder of its own.
 - `... bot=9` lets a careful player decide nine things, `... live=1` names every painting that came too late.
 - `... --example snap -- <folder> Return monkey=1,240` plays with random hands and tells how long a frame takes.
 

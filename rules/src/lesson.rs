@@ -42,13 +42,18 @@ pub const HAZEL: u32 = FOLK + 3;
 const ONE: u32 = 1;
 const TWO: u32 = 2;
 
+/// A hex of a lesson's board. The rows go down by an even number, or their neighbours would be others.
+const fn at(x: i32, y: i32) -> Hex {
+    Hex(x + 2, y + 2)
+}
 /// A board of letters: A, W and H are Wren, Bram and Hazel. f s m b t n are young beasts, F S M B T N grown ones, numbered as they are read. # rock, ~ water, ^ thorns, o a pit.
-fn board(rows: [&str; ROWS as usize], place: usize) -> Fight {
-    let mut b = Board { tiles: vec![Tile::Ground; CELLS], start: Hex(0, 2), shape: 0, place, view: 0 };
-    let (mut party, mut pack, mut at) = (vec![], vec![], vec![]);
+/// The board shows the middle of the field.
+fn board(rows: [&str; 5], place: usize) -> Fight {
+    let mut b = Board { tiles: vec![Tile::Ground; CELLS], start: at(0, 2), shape: 0, place, view: 0 };
+    let (mut party, mut pack, mut spots) = (vec![], vec![], vec![]);
     for (y, row) in rows.iter().enumerate() {
         for (x, c) in row.chars().enumerate() {
-            let h = Hex(x as i32, y as i32);
+            let h = at(x as i32, y as i32);
             b.tiles[h.idx()] = match c { '#' => Tile::Rock, '~' => Tile::Water, '^' => Tile::Thorn, 'o' => Tile::Pit, _ => Tile::Ground };
             if let Some(k) = "AWH".find(c) {
                 let mut p = Person::new(FOLK + 1 + k as u32, k as u8, CLASSES[k], 0, &mut Dice(1));
@@ -56,17 +61,17 @@ fn board(rows: [&str; ROWS as usize], place: usize) -> Fight {
                 for (i, s) in FIRST[k].into_iter().enumerate() { p.skills[i] = Some(s) }
                 p.hp = p.max_hp();
                 party.push(p);
-                at.push((p.id, h));
+                spots.push((p.id, h));
             } else if let Some(k) = "fsmbtn".find(c.to_ascii_lowercase()) {
                 let id = pack.len() as u32 + 1;
                 pack.push(Beast { age: if c.is_uppercase() { GROWN } else { 0 }, ..Beast::new(id, BODIES[k]) });
-                at.push((id, h));
+                spots.push((id, h));
             }
         }
     }
     let (mut f, _) = Fight::new(Cast { board: b, party, pack, elder: None, stakes: 0, extra: 24, seen: 0, gentle: true, drowsy: vec![] }, &mut Dice(1));
     for u in &mut f.units {
-        u.at = at.iter().find(|a| a.0 == u.id).unwrap().1;
+        u.at = spots.iter().find(|a| a.0 == u.id).unwrap().1;
         // Only one lesson is about what they do at half their HP.
         u.asked = !u.man();
     }
@@ -110,35 +115,35 @@ impl Lesson {
         match self {
             Lesson::Turn => vec![
                 step(
-                    set(board(["", ".W......", ".....b..", ".A......", ""], 0), &[]), Some((BRAM, Some(Hex(4, 1)), Some((0, ONE)))),
+                    set(board(["", ".W......", ".....b..", ".A......", ""], 0), &[]), Some((BRAM, Some(at(4, 1)), Some((0, ONE)))),
                     "I'm Edda. I hunted down there until my knees gave up. In a round each of yours gets one order: walk, then do one thing.",
                     "He walked and he hit, and that was his order. His hammer also pushes.".into(),
                     "Bram didn't hit the Boar.", |_, ev| hurt_by(ev, BRAM),
                 ),
                 step(
                     None, Some((WREN, None, Some((0, ONE)))),
-                    "Now Wren. Her bow reaches 4 hexes, but never a neighbour. She can shoot from where she is.",
+                    "Now Wren. Her bow reaches 5 hexes, but never a neighbour. She can shoot from where she is.",
                     "All of yours had their order, so it was the Boar's turn. That is a round: first yours, in any order you like, then theirs.".into(),
                     "Wren didn't hit the Boar.", |f, ev| hurt_by(ev, WREN) && f.round > 1,
                 ),
             ],
             Lesson::Signs => vec![
                 step(
-                    set(board(["", "...H..B.", "", "", "...W.S.."], 0), &[]), Some((HAZEL, Some(Hex(1, 1)), None)),
+                    set(board(["", "...H...B", "", "", "...W..S."], 0), &[]), Some((HAZEL, Some(at(1, 1)), None)),
                     "The sign over a beast says what it will do. The Boar is first. It wants whoever stands in a straight line with it: that is Hazel. Walk her out of reach.",
                     "Now its sign says it only walks. A sign is right as long as everybody stands still, and it changes as soon as you do.".into(),
                     "The Boar still reaches somebody. Walk Hazel farther away.", |f, _| f.signs().iter().all(|s| s.id != ONE || !matches!(s.does, Does::Hits { .. })),
                 ),
                 step(
-                    None, Some((BRAM, Some(Hex(1, 3)), None)),
-                    "The Shellback is second. It wants whoever is nearest: that is Bram. It walks 2 hexes and then hits a neighbour, so 4 hexes away he is safe.",
+                    None, Some((BRAM, Some(at(1, 3)), None)),
+                    "The Shellback is second. It wants whoever is nearest: that is Bram. It walks 3 hexes and then hits a neighbour, so 5 hexes away he is safe.",
                     "They both came closer, and nobody lost a thing.".into(),
                     "Somebody was still in reach.", |f, ev| f.round > 1 && !hurt(ev, BRAM) && !hurt(ev, HAZEL),
                 ),
             ],
             Lesson::Ground => vec![
                 step(
-                    set(board(["", "....W...", "....t^..", "", ""], 0), &[]), Some((BRAM, Some(Hex(3, 2)), Some((0, ONE)))),
+                    set(board(["", "....W...", "....t^..", "", ""], 0), &[]), Some((BRAM, Some(at(3, 2)), Some((0, ONE)))),
                     "Bram's hammer pushes 1 hex, straight away from him. There are thorns beside that Toad. So it matters where he stands.",
                     format!("Thorns take {SLAM} HP from a beast and only {SCRAPE} from one of yours. That is more than Bram's arm can do."),
                     "It didn't land in the thorns. Toad in the middle, Bram on one side, thorns on the other.", |_, ev| ev.iter().any(|e| matches!(e, Event::Hurt { by: None, much: SLAM, .. })),
@@ -158,7 +163,7 @@ impl Lesson {
             ],
             Lesson::Kin => vec![
                 step(
-                    set(board(["", ".H......", "....t..B", "", ""], 0), &[]), Some((HAZEL, Some(Hex(1, 2)), None)),
+                    set(board(["", ".H......", "....t..B", "", ""], 0), &[]), Some((HAZEL, Some(at(1, 2)), None)),
                     "A grown Boar runs straight at whoever it wants and hits the first body in its way. It doesn't care whose. So let it run into the Toad.",
                     "A beast that hits its own kind always does three times as much: that was the red number on the Toad. And it was a trick of yours, and we call it Goad. There are twelve, and my book has them all.".into(),
                     "The Toad wasn't in its way. Boar, Toad, Hazel, all on one straight line.", |_, ev| ev.iter().any(|e| matches!(e, Event::Ruse(Ruse::Goad, _))),

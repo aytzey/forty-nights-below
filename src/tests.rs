@@ -25,7 +25,7 @@ impl Table {
         let mut art = Art::new();
         // Paintings by name and size only: nobody listens to the threads that read them, so they stop.
         art.ready = std::sync::mpsc::channel().1;
-        Self { g: Game::open(dir.join("nights-16.json")), dir, art, ear: sound::Ear::new(), late: vec![] }
+        Self { g: Game::open(dir.join("nights-17.json")), dir, art, ear: sound::Ear::new(), late: vec![] }
     }
     /// The same, on the first page of an expedition.
     fn sent(name: &str, seed: u64) -> Self {
@@ -164,7 +164,7 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
                 assert!(!t.g.words.is_empty(), "nothing to read on {page}");
                 assert!(t.smudges().is_empty(), "{page}, seed {seed}: {:#?}", t.smudges());
                 assert!(t.state() == state, "{page} goes on by itself");
-                t.g = Game::open(t.dir.join("nights-16.json"));
+                t.g = Game::open(t.dir.join("nights-17.json"));
                 hand.drop();
                 assert!(t.state() == state, "{page} is not what was stored");
                 t.wait(1.);
@@ -725,7 +725,7 @@ fn a_deadly_walk_asks_first() {
 #[test]
 fn an_expedition_survives_the_disk_and_nothing_is_written_over() {
     let mut t = Table::sent("disk", 5);
-    let path = t.dir.join("nights-16.json");
+    let path = t.dir.join("nights-17.json");
     let kept = |n: i32| path.with_extension(format!("unread-{n}.json"));
     t.g.command(Cmd::Sound);
     let good = std::fs::read(&path).unwrap();
@@ -750,7 +750,7 @@ fn older_versions_hand_on_their_settings_and_stay_as_they_are() {
     let mut t = Table::new("older");
     let old: [(&str, &[u8]); 2] = [("nights-14.json", br#"{"version":14,"sound":true}"#), ("nights-15.json", br#"{"version":15,"sound":false,"still":true,"wins":2,"run":{"night":4}}"#)];
     for (n, text) in old { std::fs::write(t.dir.join(n), text).unwrap() }
-    t.g = Game::open(t.dir.join("nights-16.json"));
+    t.g = Game::open(t.dir.join("nights-17.json"));
     assert_eq!((t.g.save.sound, t.g.save.music, t.g.save.still, t.g.save.learnt, t.g.run().is_none()), (false, true, true, 0, true));
     t.g.command(Cmd::Music);
     for (n, text) in old { assert_eq!(std::fs::read(t.dir.join(n)).unwrap(), text) }
@@ -763,7 +763,7 @@ fn every_number_on_a_full_board_can_be_read() {
     for seed in 0..24 {
         let (mut run, mut dice) = (Run::new(seed), Dice(seed));
         let _ = bot::CAREFUL.expedition(&mut run, &mut dice, |r, _| {
-            if r.fight().is_some_and(|f| matches!(f.next(), Next::You(_)) && f.units.iter().filter(|u| u.up && !u.man()).count() > 3) { boards.push(r.clone()) }
+            if r.fight().is_some_and(|f| matches!(f.next(), Next::You(_)) && f.signs().len() > 3) { boards.push(r.clone()) }
         });
     }
     for run in boards.into_iter().step_by(9) {

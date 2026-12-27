@@ -2,18 +2,24 @@
 use crate::{game::Game, kit::*, paint::*, show::*};
 use nights_rules::*;
 
-pub const HEX: Vec2 = vec2(166., 127.);
+pub const HEX: Vec2 = vec2(332. / 3., 254. / 3.);
+/// How large bodies and stones are on hexes of this size.
+pub const BODY: f32 = 0.82;
 /// Centre of a hex on the page.
 pub fn spot(h: Hex) -> Vec2 {
-    vec2(800. + (h.0 as f32 - 3.75 + (h.1 & 1) as f32 * 0.5) * HEX.x, 246. + h.1 as f32 * HEX.y * 0.75)
+    vec2(800. + (h.0 as f32 - (COLS - 1) as f32 * 0.5 - 0.25 + (h.1 & 1) as f32 * 0.5) * HEX.x, 246. + h.1 as f32 * HEX.y * 0.75)
 }
 /// The board is flat for the rules and for whoever moves on it. On the page it lies in a valley: what is far is small and close together.
 /// The page of a place on the board, and how large things are there.
 pub fn far(v: Vec2) -> (Vec2, f32) {
-    let [back, front, horizon, drop] = view();
-    let t = (v.y - 246.) / ((ROWS - 1) as f32 * HEX.y * 0.75);
-    let k = 1. / (1. / back + (1. / front - 1. / back) * t).max(0.25);
-    (vec2(800. + (v.x - 800.) * k, horizon + drop * k), k)
+    let ([.., horizon, drop], k) = (view(), deep(v.y));
+    (vec2(800. + (v.x - 800.) * k, horizon + drop * k), k * BODY)
+}
+/// How large the ground itself is on the page, so far down the board.
+pub fn deep(y: f32) -> f32 {
+    let [back, front, ..] = view();
+    let t = (y - 246.) / ((ROWS - 1) as f32 * HEX.y * 0.75);
+    1. / (1. / back + (1. / front - 1. / back) * t).max(0.25)
 }
 /// The place on the board under a point of the page.
 pub fn near(p: Vec2) -> Vec2 {

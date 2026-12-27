@@ -105,7 +105,7 @@ mod skills {
 
     #[test]
     fn archer() {
-        // Shoot: 2 to 4 hexes, not a neighbour.
+        // Shoot: 2 to 5 hexes, not a neighbour.
         let mut x = field("A.f....s", "Afs");
         assert!(x.on('A', Skill::Shoot, Hex(7, 0)).is_err());
         x.does('A', Skill::Shoot, 'f');
@@ -231,7 +231,7 @@ mod skills {
 
 #[test]
 fn tricks() {
-    // Pounce: 5 hexes over anything, and 1 harder.
+    // Pounce: 6 hexes over anything, and 1 harder.
     let mut x = field(".A..#f", "fA");
     x.b('f').age = 1;
     x.wants('f', 'A');
@@ -254,7 +254,7 @@ fn tricks() {
     x.wants('b', 'A').step('b');
     assert_eq!((x.hp('A'), x.at('A')), (25, (0, 0)));
     // Tongue: to its side.
-    let mut x = field(".A...t", "tA");
+    let mut x = field(".A....t", "tA");
     x.b('t').age = 1;
     x.wants('t', 'A').step('t');
     assert_eq!(x.hp('A'), 30 - 3 - VENOM);
@@ -491,7 +491,7 @@ fn ground() {
     x.step('s');
     assert_eq!(x.hp('A'), 30 - SCRAPE);
     // On the Edge about one blow in four is the last.
-    let dead = (0..800).filter(|&k| { let mut x = field("..As...W", "sAW"); x.p('A').mark = None; (x.u('A').hp, x.0.luck) = (0, Luck::Real); x.0.reseed(k); x.step('s'); !x.u('A').up }).count();
+    let dead = (0..800).filter(|&k| { let mut x = field("..As.......W", "sAW"); x.p('A').mark = None; (x.u('A').hp, x.0.luck) = (0, Luck::Real); x.0.reseed(k); x.step('s'); !x.u('A').up }).count();
     assert!((160..250).contains(&dead), "{dead} of 800");
     // Two in three run at half their HP, the others change. Old ones never run.
     let half = |age: i32| { let mut n = (0, 0); for k in 0..600 { let mut x = field("A..b", "Ab"); (x.u('b').hp, x.b('b').age, x.0.luck) = (16, age, Luck::Real); x.0.reseed(k); x.does('A', Skill::Shoot, 'b'); n.0 += x.u('b').runs.is_some() as i32; n.1 += x.b('b').wild.is_some() as i32 } n };
@@ -767,7 +767,7 @@ mod ruses {
     #[test]
     fn goad() {
         // A Charge hits the first body on its line. You stand so that it is one of its own.
-        let mut x = field(".A...s.b", "Asb");
+        let mut x = field(".A......s.b", "Asb");
         x.grown('b').wants('b', 'A');
         assert_eq!(x.sign('b').1.chars().next(), Some('s'));
         let ev = x.walks('A', 0, 0);
@@ -776,7 +776,7 @@ mod ruses {
         // Three and two harder, critical.
         assert_eq!((x.named(Ruse::Goad), x.hp('s')), (Some('A'), 30 - 15));
         // Tusked: half.
-        let mut x = field(".A...s.b", "Asb");
+        let mut x = field(".A......s.b", "Asb");
         x.grown('b').b('s').gift = Some(Gift::Tusks);
         x.walks('A', 0, 0);
         x.theirs();

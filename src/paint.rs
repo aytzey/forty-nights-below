@@ -1,6 +1,6 @@
 //! Immediate-mode painter: a page lists what it wants on screen every frame, pooled entities follow.
 //! Everything uses a 1600 x 900 page with y pointing down.
-use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, field::{HEX, far, near}};
+use crate::{game::Cmd, kit::*, letters::{self, Letters}, limb, field::{HEX, deep, far, near}};
 use std::{collections::HashMap, sync::{Arc, Mutex, mpsc}};
 
 pub const GOLD: u32 = 0xe9c98c;
@@ -536,11 +536,11 @@ impl<'a> Canvas<'a> {
     /// How large things are at `y` for the engine's scene, 0 on a flat page.
     fn depth(&self, y: f32) -> f32 {
         if !self.art.solid.as_ref().is_some_and(|s| s.on) { return 0. }
-        match self.lie { Lie::Page => 0., Lie::Ground => far(vec2(0., y)).1, Lie::Foot(f) => far(f).1 }
+        match self.lie { Lie::Page => 0., Lie::Ground => deep(y), Lie::Foot(f) => deep(f.y) }
     }
     /// How large things are at `y`.
     fn size(&self, y: f32) -> f32 {
-        self.lens.1 * match self.lie { Lie::Page => 1., Lie::Ground => far(vec2(0., y)).1, Lie::Foot(f) => far(f).1 }
+        self.lens.1 * match self.lie { Lie::Page => 1., Lie::Ground => deep(y), Lie::Foot(f) => far(f).1 }
     }
     #[expect(clippy::too_many_arguments)]
     fn paint(&mut self, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {

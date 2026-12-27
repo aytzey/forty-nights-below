@@ -57,12 +57,12 @@ impl Body {
     /// HP, damage from and to, speed, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32, i32) {
         match self {
-            Body::Fox => (15, 2, 3, 8, 4, 1),
-            Body::Shell => (21, 3, 5, 1, 2, 1),
-            Body::Moth => (13, 1, 2, 6, 3, 3),
-            Body::Boar => (19, 2, 4, 4, 3, 1),
-            Body::Toad => (19, 1, 3, 2, 2, 3),
-            Body::Newt => (18, 2, 3, 5, 3, 1),
+            Body::Fox => (15, 2, 3, 8, 5, 1),
+            Body::Shell => (21, 3, 5, 1, 3, 1),
+            Body::Moth => (13, 1, 2, 6, 4, 4),
+            Body::Boar => (19, 2, 4, 4, 4, 1),
+            Body::Toad => (19, 1, 3, 2, 3, 4),
+            Body::Newt => (18, 2, 3, 5, 4, 1),
         }
     }
     pub fn way(self) -> Way {
@@ -90,7 +90,7 @@ impl Trick {
     }
     pub fn text(self) -> &'static str {
         [
-            "Leaps 5 hexes over anything and bites harder",
+            "Leaps 6 hexes over anything and bites harder",
             "Hits everybody beside it and pushes them",
             "Puts somebody to sleep, and beasts within 2 hexes of them",
             "Runs straight at the first in its way. Hits harder, pushes",
@@ -165,7 +165,7 @@ impl Class {
     }
     /// HP, damage from and to, steps, reach.
     pub fn base(self) -> (i32, i32, i32, i32, i32) {
-        [(20, 3, 5, 3, 4), (37, 3, 6, 3, 1), (29, 3, 5, 3, 4)][self as usize]
+        [(20, 3, 5, 4, 5), (37, 3, 6, 4, 1), (29, 3, 5, 4, 5)][self as usize]
     }
     pub fn skills(self) -> &'static [Skill] {
         &SKILLS[self as usize * 6..][..6]
@@ -318,10 +318,10 @@ impl Skill {
             "Shoots the first beast to come near. Critical, and stops it",
             "Hits it and every beast beside it",
             "Sets it on fire",
-            "Pulls it up to 3 hexes towards you",
+            "Pulls it up to 4 hexes towards you",
             "Pushes it 1 hex away",
             "Throws a neighbour 2 hexes over your shoulder",
-            "Beasts within 3 hexes go for you, and bite for half",
+            "Beasts within 4 hexes go for you, and bite for half",
             "Hits every beast beside you and pushes each 1 hex",
             "Hits on you do half. Next turn you hit 3 harder",
             "Pulls somebody to your side",
@@ -364,9 +364,9 @@ impl Skill {
     /// How near and how far.
     pub fn reach(self) -> (i32, i32) {
         [
-            (2, 4), (2, 3), (0, 0), (2, 4), (2, 4), (2, 4),
-            (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (2, 3),
-            (1, 4), (1, 1), (1, 3), (1, 4), (1, 4), (1, 4),
+            (2, 5), (2, 4), (0, 0), (2, 5), (2, 5), (2, 5),
+            (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (2, 4),
+            (1, 5), (1, 1), (1, 4), (1, 5), (1, 5), (1, 5),
         ][self as usize]
     }
     pub fn way(self) -> Way {

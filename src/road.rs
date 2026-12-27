@@ -159,6 +159,7 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     const LOW: f32 = 806.;
     let (here, mid, k) = (field::place(b), vec2(800., (TOP + LOW) * 0.5), w / 1600.);
     let high = (LOW - TOP) * k;
+    field::scene(false);
     p.rect(at.x + 2., at.y + 5., w + 8., high + 8., 0x020609, 0.5);
     p.rect(at.x, at.y, w + 6., high + 6., 0x070707, 1.);
     p.rect(at.x, at.y, w + 3., high + 3., RIM, 1.);

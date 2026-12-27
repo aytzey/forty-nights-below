@@ -78,7 +78,7 @@ pub enum Page {
     Run,
 }
 
-const VERSION: u32 = 16;
+const VERSION: u32 = 17;
 /// The bit of `learnt` for the story. The ones before it belong to the signs.
 const STORY: u64 = 1 << 32;
 /// And the one for the lessons.
@@ -119,7 +119,7 @@ fn location() -> PathBuf {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
-        .join("dipkok/nights-16.json")
+        .join("dipkok/nights-17.json")
 }
 impl Save {
     /// Fails only when a file that could not be read could not be set aside either.
@@ -150,7 +150,7 @@ impl Save {
     /// What older versions left: their settings. Their winters follow other rules and stay in their own file.
     fn older(path: &Path) -> Self {
         let mut s = Self::default();
-        let Some(v) = ["nights-15.json", "nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
+        let Some(v) = ["nights-16.json", "nights-15.json", "nights-14.json", "nights-13.json", "nights-12.json", "nights-11.json", "nights-10.json", "nights-9.json"].iter().find_map(|n| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path.with_file_name(n)).ok()?).ok()) else { return s };
         let flag = |k: &str, or: bool| v[k].as_bool().unwrap_or(or);
         (s.sound, s.music, s.full, s.still) = (flag("sound", true), flag("music", true), flag("full", false), flag("still", false));
         s
@@ -202,7 +202,7 @@ const SLEEPWALKS: &str = "That one sleepwalks, and starts where they woke up.";
 fn barred(f: &Fight, h: Hex) -> Option<&'static str> {
     match (f.on(h), f.board.tile(h)) {
         (Some(o), _) if o.is(Quirk::Sleepwalker) => Some(SLEEPWALKS),
-        _ if h.0 > 2 => Some("Too far out. The first three columns are yours."),
+        _ if h.0 >= YOURS => Some("Too far out. The first four columns are yours."),
         (_, Tile::Rock) => Some("That rock was here first."),
         (_, Tile::Water) => Some("That is deep water."),
         (_, Tile::Pit) => Some("That is a pit."),

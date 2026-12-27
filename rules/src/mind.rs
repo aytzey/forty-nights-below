@@ -51,7 +51,7 @@ impl Fight {
             Some(Trick::Dust) => d <= 3 && !self.units[t].asleep && !self.units[t].wet,
             // Only along its line: `rush`.
             Some(Trick::Charge) => false,
-            Some(Trick::Tongue) => (2..=4).contains(&d),
+            Some(Trick::Tongue) => (2..=5).contains(&d),
             Some(Trick::Blaze) => d <= 3 && from.ray(at).is_some(),
         };
         near && (trick == Some(Trick::Pounce) || self.board.sees(from, at))
@@ -214,7 +214,7 @@ impl Fight {
             match trick {
                 Some(Trick::Dust) => self.sleep(o),
                 Some(Trick::Blaze) => { self.strike(i, o, 3, 3, Way::Fire); self.kindle(o) }
-                Some(Trick::Tongue) => { self.pull(o, from, 3, i); self.strike(i, o, lo, hi, Way::Blow); }
+                Some(Trick::Tongue) => { self.pull(o, from, 4, i); self.strike(i, o, lo, hi, Way::Blow); }
                 _ => {
                     if !self.units[i].up { break }
                     let way = if trick.is_some() { Way::Blow } else { u.way };

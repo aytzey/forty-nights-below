@@ -32,7 +32,7 @@ Linux x86-64 with X11 or XWayland, Vulkan and ALSA.
 
 Seven short lessons come before the first expedition, and you can skip them. After that everything explains itself once, the first time it turns up, and the question mark (or H) opens the book at whatever the mouse lies on.
 
-The game saves by itself, at every turn and every page, in `~/.local/share/dipkok/nights-16.json`. A file it can't read is put aside, not overwritten. Sound, music and screen settings are taken over from versions 9 to 15. Their own files are never touched.
+The game saves by itself, at every turn and every page, in `~/.local/share/dipkok/nights-17.json`. A file it can't read is put aside, not overwritten. Sound, music and screen settings are taken over from versions 9 to 15. Their own files are never touched.
 
 ## For developers
 

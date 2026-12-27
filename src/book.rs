@@ -152,7 +152,7 @@ fn round() -> Vec<Leaf> {
 fn signs() -> Vec<Leaf> {
     vec![
         Leaf { room: 150., ..leaf("The sign over a beast", "It says what this beast will do if nobody moves. As soon as you do something all the signs are worked out again, and the ones that change jump.", vec![
-            row(icon("bites"), "A bite", "What every beast can do. A Moth and a Toad spit instead, up to 3 hexes far, and their picture is an arrow."),
+            row(icon("bites"), "A bite", "What every beast can do. A Moth and a Toad spit instead, up to 4 hexes far, and their picture is an arrow."),
             row(Pic::Name(icon::trick(Trick::Charge)), "The picture of its trick", "Each kind of grown beast has one. What it does stands in the chapter about the beasts."),
             row(icon("stride"), "It walks", "It reaches nobody, and only comes closer."),
             row(Pic::Name(icon::is("pinned")), "Pinned", "It can't walk, and from where it is it reaches nobody."),

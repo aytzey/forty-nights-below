@@ -1,8 +1,11 @@
 use crate::Dice;
 use serde::{Deserialize, Serialize};
 
-pub const COLS: i32 = 8;
-pub const ROWS: i32 = 5;
+pub const COLS: i32 = 12;
+pub const ROWS: i32 = 7;
+/// In so many columns on the left you may place your people, and from this one on the beasts wait.
+pub const YOURS: i32 = 4;
+pub const THEIRS: i32 = 7;
 pub const CELLS: usize = (COLS * ROWS) as usize;
 const DIRS: [(i32, i32); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
 
@@ -112,21 +115,21 @@ pub const SHAPES: u8 = 8;
 /// What a valley is built around. `#` is rock, `o` the land's own ground, `?` perhaps, `1` or `2` one of the two.
 const SHAPE: [[&str; ROWS as usize]; SHAPES as usize] = [
     // Standing stones.
-    ["..o.o.#.", "...#..o.", "..?..#..", "...o...#", "..o#.o.."],
-    // A pond.
-    ["..o....#", "...1oo.o", "...ooo..", "...1oo2.", "..#..o?."],
-    // A stream with a ford.
-    ["..?.o..#", "...?1.o.", "..o.o...", "....2.#.", "..#.o.?."],
+    ["...o....#...", ".#....o...o.", "....#...#...", "..?...#...?.", "....#..o...#", ".o...?..#...", "...#..o...o."],
+    // A pond with an island.
+    ["...o......#.", ".#....oo....", "....1oooo.o.", "...ooo#ooo..", "....1oooo2..", ".o....2o..#.", "...#.....o.."],
+    // A stream with two fords, and one of them is open.
+    ["....?.oo..#.", ".#....oo..o.", ".....oo.....", "..o..1...#..", ".....oo...o.", "..#..2......", "....oo...#.."],
     // A wall with two ways around.
-    ["..?..o..", "...#..o.", "..o.#..#", "...#..o.", "..?..o.."],
+    ["...?.....o..", ".o...#...o..", "....#...#...", "..o..#.o..#.", "....#...#...", ".o...#...o..", "...?.....o.."],
     // Everywhere a little.
-    ["..o.o..o", "......o.", "..o.#o..", "...o..?o", "..?.oo.."],
+    ["..o...o...o.", ".....#....?.", ".o.o....o...", "......o#..o.", "...#..o..?..", ".?...o..#...", "....o....o.."],
     // Two lanes.
-    ["..?..o..", "...1..o.", "...#oo#o", "...2..o.", "..?..o.."],
+    ["...?....o...", ".o.....1..o.", "....#.o..#..", "...#oo#oo#o.", "....#..o.#..", ".o.....2..o.", "...?....o..."],
     // The edge is missing.
-    ["..oooooo", "...?...o", ".....#..", "...#..o.", "..o?.o.#"],
+    ["....oooooooo", ".....?oo..oo", ".#..?.....?o", "......#..#..", "...#.....o..", ".o....o?....", "....#....o#."],
     // A ring.
-    ["...oo...", "..?...?o", "..o..#..", "..?...?o", "...oo..."],
+    ["....oooo....", "..o......o..", "...?..#...?o", "..o..#.#..o.", "...?..#...?o", "..o......o..", "....oooo...."],
 ];
 
 impl Board {
@@ -177,7 +180,7 @@ impl Board {
     }
     fn attempt(shape: u8, place: usize, rng: &mut Dice) -> Self {
         let mut tiles = vec![Tile::Ground; CELLS];
-        let start = Hex(1, 1 + rng.pick(3) as i32);
+        let start = Hex(1, 2 + rng.pick(3) as i32);
         let top = rng.pick(2) == 0;
         // Every land has one kind of ground of its own, so the same shape is another valley in each.
         const OWN: [Tile; 4] = [Tile::Thorn, Tile::Water, Tile::Ice, Tile::Pit];

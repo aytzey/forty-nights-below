@@ -23,22 +23,27 @@ float NightsThin(float2 Pixel, float A)
 	return A - N * 0.998 - 0.001;
 }
 
-// Which hex of the board this corner belongs to, and whether it is a hole: ten bits in each number.
+// The board as rules/src/board.rs has it, and how wide a hex is and how far the rows lie apart in the world (src/field.rs, src/solid.rs).
+static const float2 NightsBoard = float2(12, 7);
+static const float NightsWide = 110.6667, NightsRow = 95.837;
+// Which hex of the board this corner belongs to, and whether it is a hole: 21 bits in each number.
 float NightsHole(float2 Cell, float4 Holes)
 {
-	const float I = floor(Cell.x * 8) + 8 * floor(Cell.y * 5);
-	const float V = Holes[int(I / 10)];
-	return fmod(floor(V / exp2(fmod(I, 10))), 2);
+	// Beyond the board nothing is a hole.
+	if (any(abs(Cell - 0.5) > 0.5)) return 0;
+	const float I = floor(Cell.x * NightsBoard.x) + NightsBoard.x * floor(Cell.y * NightsBoard.y);
+	const float V = Holes[int(I / 21)];
+	return fmod(floor((V + 0.5) / exp2(fmod(I, 21))), 2);
 }
 // How far a place is from the middle of its hex, 1 on the edge.
 float NightsRim(float2 World, float2 Cell)
 {
-	const float X = floor(Cell.x * 8), Y = floor(Cell.y * 5);
-	const float2 Mid = float2(-Y * 143.756, (X - 3.75 + 0.5 * fmod(Y, 2)) * 166);
+	const float X = floor(Cell.x * NightsBoard.x), Y = floor(Cell.y * NightsBoard.y);
+	const float2 Mid = float2(-Y * NightsRow, (X - NightsBoard.x * 0.5 + 0.25 + 0.5 * abs(fmod(Y, 2))) * NightsWide);
 	const float2 D = abs(World - Mid);
-	return max(D.y, D.y * 0.5 + D.x * 0.8660254) / 83;
+	return max(D.y, D.y * 0.5 + D.x * 0.8660254) / (NightsWide * 0.5);
 }
-float NightsOwn(float2 Cell) { return frac(sin(dot(floor(Cell * float2(8, 5)), float2(12.99, 78.23))) * 43758.5); }
+float NightsOwn(float2 Cell) { return frac(sin(dot(floor(Cell * NightsBoard), float2(12.99, 78.23))) * 43758.5); }
 // The yellow-green of a model's moss, turned to old gold and olive. Leaves, stone and wood stay what they are.
 float3 NightsMoss(float3 C, float Calm)
 {

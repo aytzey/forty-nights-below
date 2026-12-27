@@ -26,9 +26,11 @@ fn size(a: &Actor, k: &Kind, art: &Art) -> f32 {
 /// Whoever stands right behind somebody steps to the free side of the hex, so that they stay two bodies. A great one in front makes room as well.
 fn apart(s: &Show, a: &Actor) -> f32 {
     if !a.stands() { return 0. }
-    let x = |a: &Actor| far(a.at).0.x;
+    // The numbers below were found on hexes of 166 pixels.
+    let u = HEX.x / 166.;
+    let x = |a: &Actor| far(a.at).0.x / u;
     s.units.iter().filter(|o| o.stands() && o.id != a.id).map(|o| {
-        let d = o.at - a.at;
+        let d = (o.at - a.at) / u;
         let (behind, room) = if d.y > 0. {
             (d.y, (if o.heavy() { 120. } else { 84. } - (x(a) - x(o)).abs()).max(0.))
         } else {
@@ -37,7 +39,7 @@ fn apart(s: &Show, a: &Actor) -> f32 {
         // Only from the row behind, and never with a jump when somebody walks by.
         let k = ((behind - 20.) / 50.).clamp(0., 1.) * ((170. - behind) / 40.).clamp(0., 1.) * ((130. - d.x.abs()) / 40.).clamp(0., 1.);
         (-d.x / 30.).clamp(-1., 1.) * k * room
-    }).sum::<f32>().clamp(-50., 50.)
+    }).sum::<f32>().clamp(-50., 50.) * u
 }
 /// The place on the page over somebody's head, and how large things are there.
 pub fn head(s: &Show, a: &Actor, art: &Art) -> (Vec2, f32) {
@@ -100,7 +102,7 @@ fn touched(f: &Fight, s: Skill, from: Hex, at: Hex) -> Vec<Hex> {
 }
 /// How near and how far a skill reaches from where you stand, for those that need nobody to aim at too.
 fn ring(s: Skill) -> (i32, i32) {
-    match s { Skill::Roar => (1, 3), Skill::Watch => (1, 5), Skill::Stomp => (1, 1), _ => s.reach() }
+    match s { Skill::Roar => (1, 4), Skill::Watch => (1, 6), Skill::Stomp => (1, 1), _ => s.reach() }
 }
 pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let Some(s) = &g.show else { return };
@@ -121,8 +123,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let mouse = near(p.mouse);
 
     // ---- whom the cursor is on: a painted body counts as its hex, head and tail too, and a portrait as its body
-    // The very middle of a free hex one could stand on stays ground, whatever hangs over it.
-    let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && !matches!(f.board.tile(h), Tile::Pit | Tile::Water | Tile::Rock) && s.units.iter().all(|a| !a.stands() || a.hex != h));
+    // The very middle of a free hex one could stand on or aim at stays ground, whatever hangs over it.
+    let open = hex_at(mouse).is_some_and(|h| spot(h).distance(mouse) < 24. && (f.board.tile(h).stands() || play && g.aims(g.slot).contains(&h)) && s.units.iter().all(|a| !a.stands() || a.hex != h));
     let body = s.units.iter().filter(|a| a.stands() && !open && g.carried != Some(a.id)).filter_map(|a| {
         let (at, k) = far(a.at + vec2(apart(s, a), 0.));
         let (h, d) = (tall(a, p.art), (p.mouse - at) / k);

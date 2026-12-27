@@ -22,7 +22,7 @@ fn main() {
         };
         let name = format!("{}-{name}", r.trip);
         if *last == name { return }
-        std::fs::write(format!("{dir}/{name}.json"), format!("{{\"version\":16,\"learnt\":{},\"run\":{}}}", u64::MAX >> 1, serde_json::to_string(r).unwrap())).unwrap();
+        std::fs::write(format!("{dir}/{name}.json"), format!("{{\"version\":17,\"learnt\":{},\"run\":{}}}", u64::MAX >> 1, serde_json::to_string(r).unwrap())).unwrap();
         *last = name;
     };
     for _ in 0..n {

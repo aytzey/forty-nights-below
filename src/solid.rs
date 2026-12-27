@@ -1,6 +1,6 @@
 //! Fights with real bodies: where each one stands in the engine's world and how every bone of it lies. The engine only dresses them and lights them.
 //! A model's moves come from tools/solid/moves.py. The world is measured in units of the board: x away from the eye, y to the right, z up.
-use crate::{dress::Pose, field::{HEX, spot}, kit::*, paint::{Puppet, ink}, show::Actor};
+use crate::{dress::Pose, field::{BODY, HEX, spot}, kit::*, paint::{Puppet, ink}, show::Actor};
 use nights_rules::*;
 use std::{collections::HashMap, ffi::CString};
 
@@ -135,7 +135,7 @@ pub struct Set {
     pub off: Vec2,
     /// How dark the day is.
     pub dark: f32,
-    /// Hexes without a slab, ten to a number, and how deep each hole is follows from what is in it.
+    /// Hexes without a slab, 21 to a number.
     pub holes: [f32; 4],
     /// What stands round the board: model, place, turn, size.
     stage: Vec<(CString, Vec3, f32, f32)>,
@@ -187,11 +187,11 @@ impl Set {
         for h in Hex::all() {
             let (i, salt) = (h.idx(), h.idx() as f32 * 77.);
             let (at, id) = (world(spot(h), 0.), 1 << 21 | (i as u32) << 2);
-            let hole = |s: &mut Self| s.holes[i / 10] += (1 << (i % 10)) as f32;
+            let hole = |s: &mut Self| s.holes[i / 21] += (1 << (i % 21)) as f32;
             match tile(h) {
                 Tile::Ground => {}
-                Tile::Rock => self.thing(id, if i % 3 == 0 { c"p-rock2" } else { c"p-rock" }.as_ptr(), at - vec3(0., 0., if i % 3 == 0 { 15. } else { 9. }), salt, if i % 3 == 0 { 0.75 } else { 0.9 }),
-                Tile::Thorn => self.thing(id, c"p-bramble".as_ptr(), at - vec3(0., 0., 2.), (i % 6) as f32 * 60., 1.),
+                Tile::Rock => self.thing(id, if i % 3 == 0 { c"p-rock2" } else { c"p-rock" }.as_ptr(), at - vec3(0., 0., if i % 3 == 0 { 11. } else { 7. }), salt, if i % 3 == 0 { 0.56 } else { 0.67 }),
+                Tile::Thorn => self.thing(id, c"p-bramble".as_ptr(), at - vec3(0., 0., 2.), (i % 6) as f32 * 60., HEX.x / 166.),
                 Tile::Water => { hole(self); self.thing(id, c"water".as_ptr(), at - vec3(0., 0., 6.), (i % 6) as f32 * 60., 1.) }
                 Tile::Ice => { hole(self); self.thing(id, c"ice".as_ptr(), at - vec3(0., 0., 3.), (i % 6) as f32 * 60., 1.) }
                 Tile::Pit => { hole(self); self.thing(id, c"pit".as_ptr(), at - vec3(0., 0., 5.), 0., 1.) }
@@ -233,7 +233,7 @@ impl Set {
         // But no legs go round more than so many times a second.
         let went = world(a.at, 0.).distance(world(s.last, 0.));
         s.last = a.at;
-        if a.walking() { s.phase += (went / (m.far * size * grown)).min(dt * 3.6) }
+        if a.walking() { s.phase += (went / (m.far * size * grown * BODY)).min(dt * 3.6) }
         let calm = if a.asleep || a.lies { 0.16 } else if a.hp * 10 <= a.max_hp * 3 { 0.42 } else { 0.3 };
         let idle = m.round(0, IDLE, now * calm + a.id as f32 * 0.29);
         let base = if s.run > 0.01 { mix(&idle, &m.round(IDLE + 1, RUN, s.phase), s.run) } else { idle.clone() };
@@ -262,12 +262,12 @@ impl Set {
             let turn = if m.loose[i] > 0. { Quat::from_scaled_axis(vec3(pull.y, -pull.x, 0.) * 0.9) * own.turn } else { own.turn };
             self.bones.push(Bone { turn: turn.normalize().to_array(), at: own.at.to_array(), size: own.size });
         }
-        let at = world(vec2(f.x, a.at.y + a.lunge.y), a.lift - a.low());
+        let at = world(a.at + (vec2(f.x, a.at.y + a.lunge.y) - a.at) * BODY, (a.lift - a.low()) * BODY);
         let rgb = |c: u32| { let [r, g, b, _] = ink(c, 1.); vec3(r, g, b) };
         let grey = 1. - 0.35 * f.grey;
         let burnt = 1. - 0.75 * f.burn.clamp(0., 1.);
         self.bodies.push(Solid {
-            id: a.id, first: first as u32, count: body.len() as u32, yaw: yaw.to_degrees(), model: m.name.as_ptr(), names: m.names.as_ptr(), at: at.to_array(), size: size * grown * (1. + (stretch - 1.) * 0.4),
+            id: a.id, first: first as u32, count: body.len() as u32, yaw: yaw.to_degrees(), model: m.name.as_ptr(), names: m.names.as_ptr(), at: at.to_array(), size: size * grown * BODY * (1. + (stretch - 1.) * 0.4),
             tint: (rgb(f.tint) * grey * burnt).extend(f.fade * (1. - (f.burn - 0.6).clamp(0., 0.4) / 0.4)).to_array(), flash: rgb(f.flash.0).extend(f.flash.1).to_array(), glow: rgb(f.glow.0).extend(f.glow.1).to_array(),
         });
     }
@@ -297,7 +297,7 @@ mod tests {
             let d = world(spot(h), 0.) - vec3(back, 0., high);
             let deep = d.x * tilt.cos() - d.z * tilt.sin();
             let on = vec2(800. + d.y / deep * f, 450. - (d.x * tilt.sin() + d.z * tilt.cos()) / deep * f);
-            let (page, k) = crate::field::far(spot(h));
+            let (page, k) = (crate::field::far(spot(h)).0, crate::field::deep(spot(h).y));
             assert!(crate::field::near(page).distance(spot(h)) < 0.1, "{h:?} is not found again");
             assert!(on.distance(page) < 0.6 && (f / deep / k - 1.).abs() < 0.002, "{h:?} {on} {page} {}", f / deep / k);
         }

@@ -34,7 +34,7 @@ What stays from 15: three people with a nature and a flaw who are afraid and can
 
 A round is yours, then theirs.
 
-1. **Placing.** Before the first round you put your three on any free hex of the first three columns. Signs and threads are there already.
+1. **Placing.** Before the first round you put your three on any free hex of the first four columns. Signs and threads are there already.
 2. **Yours, in any order.** Click one of yours, then a beast, or the ground first to choose where to stand. One order each: a walk, a skill, or both. Before you click the page shows what comes of it: damage, who falls, where somebody pushed ends up, and every sign that changes.
 3. **Theirs, one after the other,** in the order of the numbers over their heads. The Elder acts twice.
 
@@ -58,6 +58,10 @@ Only grown beasts have their trick: Pounce, Quake, Dust, Charge, Tongue, Blaze. 
 - **Long fights end by themselves**: from round 12 on whatever can run runs.
 
 ### Ground
+
+The field is 12 hexes wide and 7 deep (`COLS`, `ROWS` in `board.rs`), for every fight. Until 13 it was 9 by 6, up to 16.1 only 8 by 5, and he said: "fields must always be much wider". Your people begin in the first four columns, the beasts from the eighth on, so there is ground behind and beside everybody. With twice the hexes everybody walks one hex farther and shoots one farther than before; without that a fight took a round more. Measured with `meter -- band`, 8 by 5 and then 12 by 7: careful wins 62 and 63%, clumsy 37 and 41%, rounds 4.7 and 5.0.
+
+A new size needs: `SHAPE` in `board.rs`, `HEX` in `field.rs`, `NightsBoard` and the two numbers after it in `Solid.ush`, the first lines of `tools/solid/ground.py`, and a new save version, because a fight in a save has the old number of hexes.
 
 Two kinds on every board: that of the land, and a second one drawn from the other three. People lose 3 where a beast loses 12.
 

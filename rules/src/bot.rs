@@ -218,13 +218,13 @@ impl Bot {
     /// Where the three stand at the start: the best of some ways, each judged by a careful first round.
     pub fn settle(&self, f: &mut Fight, dice: &mut Dice) {
         let men: Vec<u32> = f.units.iter().filter(|u| u.man()).map(|u| u.id).collect();
-        let spots: Vec<Hex> = Hex::all().filter(|h| h.0 <= 2 && f.board.tile(*h) == Tile::Ground).collect();
+        let spots: Vec<Hex> = Hex::all().filter(|h| h.0 < YOURS && f.board.tile(*h) == Tile::Ground).collect();
         let mut best: Option<(f32, Fight)> = None;
         for k in 0..self.places {
             let mut g = f.clone();
             if k > 0 { let mut at = spots.clone(); dice.shuffle(&mut at); for (&id, h) in men.iter().zip(at) { g.place(id, h); } }
             // Thorns where they are of use, if there are any to set.
-            if k > 0 && g.stakes > 0 { let all: Vec<Hex> = Hex::all().filter(|h| (1..5).contains(&h.0) && g.free(*h)).collect(); g.stake(all[dice.pick(all.len())]); }
+            if k > 0 && g.stakes > 0 { let all: Vec<Hex> = Hex::all().filter(|h| (1..THEIRS).contains(&h.0) && g.free(*h)).collect(); g.stake(all[dice.pick(all.len())]); }
             let mut v = self.quick(&g);
             // Whoever knows a trick stands where it can be done at once.
             if self.hunts.is_some() { let mut h = g.clone(); h.quiet(); if let Some(x) = self.round(&h) { v = v.max(x.0 - 27.) } }

@@ -431,21 +431,21 @@ impl Fight {
         };
         for p in c.party.iter().filter(|p| !p.dead) {
             let front = p.class == Class::Warden;
-            let cols = if p.is(Quirk::Sleepwalker) { 3..4 } else if front { 1..3 } else { 0..2 };
+            let cols = if p.is(Quirk::Sleepwalker) { YOURS..YOURS + 1 } else if front { 2..4 } else { 1..3 };
             let mut all: Vec<Hex> = Hex::all().filter(|&h| cols.contains(&h.0) && f.free(h) && f.board.tile(h) != Tile::Thorn).collect();
-            if all.is_empty() { all = Hex::all().filter(|&h| h.0 < 5 && f.free(h)).collect() }
-            let at = all.into_iter().min_by_key(|h| ((h.1 - 2).abs() * 2 + if front { -2 * h.0 } else { h.0 }, *h)).unwrap_or(Hex(0, 0));
+            if all.is_empty() { all = Hex::all().filter(|&h| h.0 < THEIRS && f.free(h)).collect() }
+            let at = all.into_iter().min_by_key(|h| ((h.1 - ROWS / 2).abs() * 2 + if front { -2 * h.0 } else { h.0 }, *h)).unwrap_or(Hex(0, 0));
             f.units.push(Figure { asleep: c.drowsy.contains(&p.id), nap: 1, ..Figure::of_person(p, at) });
         }
         for b in &c.pack {
             let role = if c.elder == Some(b.id) { Role::Boss } else { Role::Plain };
-            let mut all: Vec<Hex> = Hex::all().filter(|&h| h.0 >= 5 && f.free(h) && f.board.tile(h) != Tile::Thorn).collect();
-            if all.is_empty() { all = Hex::all().filter(|&h| h.0 >= 3 && f.free(h)).collect() }
+            let mut all: Vec<Hex> = Hex::all().filter(|&h| h.0 >= THEIRS && f.free(h) && f.board.tile(h) != Tile::Thorn).collect();
+            if all.is_empty() { all = Hex::all().filter(|&h| h.0 > YOURS && f.free(h)).collect() }
             f.dice.shuffle(&mut all);
             let back = b.body.base().5 > 1;
             // Nobody stands straight behind somebody else, or you couldn't tell them apart.
             let behind = |h: &Hex| f.units.iter().filter(|u| !u.man() && u.at.1 != h.1 && u.at.dist(*h) == 1).count() as i32;
-            let at = all.iter().enumerate().min_by_key(|(i, h)| if back { -h.0 } else { h.0 } * 3 + *i as i32 % 5 + 6 * behind(h)).map_or(Hex(7, 2), |x| *x.1);
+            let at = all.iter().enumerate().min_by_key(|(i, h)| if back { -h.0 } else { h.0 } * 3 + *i as i32 % 5 + 6 * behind(h)).map_or(Hex(COLS - 1, ROWS / 2), |x| *x.1);
             let mut u = Figure::of_beast(b, role, at);
             (u.max, u.hp) = (u.max + c.extra, u.hp + c.extra);
             f.units.push(u);
@@ -469,14 +469,14 @@ impl Fight {
     pub(crate) fn turns(&self) -> bool {
         let kin = |f: &Self| f.signs().iter().filter_map(|n| match &n.does { Does::Hits { hits, deed, .. } if hits[0] < FOLK => Some((*deed, f.find(n.id)?.at.dist(f.find(hits[0])?.at))), _ => None }).collect::<Vec<_>>();
         let after = |id: u32, h: Hex| { let mut f = self.clone(); f.place(id, h) && kin(&f).iter().any(|k| k.0 == Deed::Trick(Trick::Charge) && k.1 > 1) };
-        kin(self).is_empty() && self.side(true).into_iter().map(|i| self.units[i].id).flat_map(|id| Hex::all().filter(|h| h.0 < 3).map(move |h| (id, h))).filter(|&(id, h)| after(id, h)).nth(2).is_some()
+        kin(self).is_empty() && self.side(true).into_iter().map(|i| self.units[i].id).flat_map(|id| Hex::all().filter(|h| h.0 < YOURS).map(move |h| (id, h))).filter(|&(id, h)| after(id, h)).nth(2).is_some()
     }
 
     // ---- before the first round
-    /// Puts one of yours on a hex of the three left columns. Whoever of yours stands there takes the old place.
+    /// Puts one of yours on a hex of the columns on the left that are `YOURS`. Whoever of yours stands there takes the old place.
     pub fn place(&mut self, id: u32, to: Hex) -> bool {
         let Some(i) = self.no(id).filter(|&i| self.next() == Next::Place && self.units[i].man() && !self.units[i].is(Quirk::Sleepwalker)) else { return false };
-        if !to.valid() || to.0 > 2 || !self.board.tile(to).stands() { return false }
+        if !to.valid() || to.0 >= YOURS || !self.board.tile(to).stands() { return false }
         if let Some(o) = self.who(to) {
             if !self.units[o].man() || self.units[o].is(Quirk::Sleepwalker) { return false }
             self.units[o].at = self.units[i].at;
@@ -485,9 +485,9 @@ impl Fight {
         self.wants();
         true
     }
-    /// Turns a free hex of the five left columns into thorns.
+    /// Turns a free hex on your side of the beasts into thorns.
     pub fn stake(&mut self, at: Hex) -> bool {
-        if self.next() != Next::Place || self.stakes == 0 || !at.valid() || at.0 > 4 || self.board.tile(at) != Tile::Ground || self.who(at).is_some() { return false }
+        if self.next() != Next::Place || self.stakes == 0 || !at.valid() || at.0 >= THEIRS || self.board.tile(at) != Tile::Ground || self.who(at).is_some() { return false }
         self.board.tiles[at.idx()] = Tile::Thorn;
         self.stakes -= 1;
         self.ev.push(Event::Stake(at));
@@ -629,7 +629,7 @@ impl Fight {
     }
     /// Who watches this hex.
     fn watcher(&self, h: Hex) -> Option<usize> {
-        (0..self.units.len()).find(|&w| { let o = &self.units[w]; o.up && o.watch && o.at.dist(h) <= 5 && self.board.sees(o.at, h) })
+        (0..self.units.len()).find(|&w| { let o = &self.units[w]; o.up && o.watch && o.at.dist(h) <= 6 && self.board.sees(o.at, h) })
     }
     /// Shoots whoever came near. False: its turn is over. Only a swift one goes on.
     fn shot(&mut self, i: usize, by: Option<usize>) -> bool {
@@ -942,6 +942,8 @@ impl Fight {
     }
     fn flee(&mut self, t: usize) {
         self.units[t].runs = Some(self.round);
+        // The way to the border is long, and who gets away is what the wood learns from.
+        self.units[t].steps += 1;
         self.ev.push(Event::Runs(self.units[t].id));
     }
     fn fall(&mut self, t: usize, by: Option<usize>, way: Option<Way>) {
@@ -1445,7 +1447,7 @@ impl Fight {
             Brace => { self.units[i].brace = true; self.ev.push(Event::Set(u.id, s)) }
             Roar => {
                 for e in self.side(false) {
-                    if self.units[e].at.dist(me) <= 3 { (self.units[e].roar, self.units[e].weak) = (Some(u.id), true); self.ev.push(Event::Set(self.units[e].id, s)) }
+                    if self.units[e].at.dist(me) <= 4 { (self.units[e].roar, self.units[e].weak) = (Some(u.id), true); self.ev.push(Event::Set(self.units[e].id, s)) }
                 }
             }
             Stomp => {
@@ -1503,7 +1505,7 @@ impl Fight {
                     }
                     RopeArrow => {
                         let hit = self.strike(i, t, lo, hi, way);
-                        self.pull(t, me, 3, i);
+                        self.pull(t, me, 4, i);
                         self.knock(i, hit, 0);
                     }
                     Switch => {
@@ -1580,20 +1582,25 @@ impl Fight {
                 f.settle();
             }
             // Whoever falls and gets up again has still been hurt, so it is read from what happened.
-            let mut hp: Vec<(i32, i32)> = self.units.iter().map(|u| (u.hp, 0)).collect();
+            // Last comes what is lost for certain: after a coin on the Edge there may be nobody left to lose more.
+            let mut hp: Vec<(i32, i32, i32)> = self.units.iter().map(|u| (u.hp, 0, i32::MAX)).collect();
             for e in &f.ev {
                 match *e {
-                    Event::Hurt { id, much, left, .. } => { let x = &mut hp[self.units.iter().position(|u| u.id == id)?]; *x = (left, x.1 + if x.0 > 0 { much.min(x.0) } else { much }) }
+                    Event::Hurt { id, much, left, .. } => { let x = &mut hp[self.units.iter().position(|u| u.id == id)?]; *x = (left, x.1 + if x.0 > 0 { much.min(x.0) } else { much }, x.2) }
                     Event::Heal(id, _, left) => hp[self.units.iter().position(|u| u.id == id)?].0 = left,
                     // A coin on the Edge is never certain.
-                    Event::Coin(id, _) => if !s.falls.iter().any(|h| h.0 == id) { s.falls.push((id, false)) },
+                    Event::Coin(id, _) => {
+                        if !s.falls.iter().any(|h| h.0 == id) { s.falls.push((id, false)) }
+                        let x = &mut hp[self.units.iter().position(|u| u.id == id)?];
+                        x.2 = x.2.min(x.1);
+                    }
                     _ => {}
                 }
             }
-            for ((was, now), (_, n)) in self.units.iter().zip(&f.units).zip(hp) {
+            for ((was, now), (_, n, sure)) in self.units.iter().zip(&f.units).zip(hp) {
                 match s.harm.iter_mut().find(|h| h.0 == was.id) {
-                    Some(h) => (h.1, h.2) = (h.1.min(n), h.2.max(n)),
-                    None => if n > 0 { s.harm.push((was.id, if k == 0 { n } else { 0 }, n)) },
+                    Some(h) => (h.1, h.2) = (h.1.min(n).min(sure), h.2.max(n)),
+                    None => if n > 0 { s.harm.push((was.id, if k == 0 { n.min(sure) } else { 0 }, n)) },
                 }
                 match s.falls.iter_mut().find(|h| h.0 == was.id) {
                     Some(h) => h.1 &= !now.up,
