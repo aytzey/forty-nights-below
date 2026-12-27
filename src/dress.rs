@@ -278,11 +278,11 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
         // Bristles and feelers hide a head behind the first one: these two have a painted one.
         Some(Wild::TwoHeaded) if b.body == Body::Boar => {
             crowned = from(eye, 0., -0.5, -0.5);
-            front.push(stick(f, "parts/head-boar", 0, crowned, vec2(0.66, 0.41), eye.distance(nose) * 3., 1., -0.35 - nod));
+            front.push(stick(f, "parts/head-boar", 0, crowned, vec2(0.67, 0.5), eye.distance(nose) * 3., 1., -0.35 - nod));
         }
         Some(Wild::TwoHeaded) if b.body == Body::Moth => {
             crowned = from(eye, 0., -0.85, -0.2);
-            front.push(stick(f, "parts/head-moth", 0, crowned, vec2(0.76, 0.47), 1.9 * l, -1., 0.25 + nod));
+            front.push(stick(f, "parts/head-moth", 0, crowned, vec2(0.74, 0.56), 1.9 * l, -1., 0.25 + nod));
         }
         Some(Wild::TwoHeaded) => {
             let (up, look) = [(0.34, 0.5), (0.3, 0.5), (0., 0.), (0., 0.), (0.38, 0.42), (0.3, 0.42)][b.body as usize];

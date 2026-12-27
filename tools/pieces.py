@@ -81,6 +81,11 @@ T['props-camp'] = lambda im: likes(im, 2, 2, ['props/camp', 'props/grave', 'prop
 T['props-chest'] = lambda im: likes(im, 2, 2, ['props/chest-open', 'props/chest-shut', 'props/fruit', 'props/rope'])
 T['props-lantern'] = lambda im: likes(im, 2, 1, ['props/lantern', 'props/lantern-lit'])
 T['props-flat'] = lambda im: likes(im, 1, 2, ['props/flame', 'props/arrow'])
+def crown(im):
+    """The Elder's crown lies in the last field of the wild parts."""
+    _, q = next(things(im, 1, 1)); k = 244 / max(q.shape[:2]); q = shrink(q, (round(q.shape[1] * k), round(q.shape[0] * k)))
+    wild = np.array(Image.open(OUT / 'parts/wild.png')); wild[:, 7 * 256:] = 0; y, x = (256 - q.shape[0]) // 2, 7 * 256 + (256 - q.shape[1]) // 2; wild[y:y + q.shape[0], x:x + q.shape[1]] = q; save(bleed(wild), 'parts/wild')
+T['crown'] = crown
 T['parts-head'] = lambda im: likes(im, 2, 1, ['parts/head-boar', 'parts/head-moth'])
 T['ui-small'] = lambda im: likes(im, 3, 2, ['ui/stake', 'ui/heart', 'ui/heart-broken'])
 for n in 'rim fork down fire wood end-dark end-dawn story-1 story-2 story-3 story-4 story-5 story-6 story-7'.split(): T[n] = lambda im, n=n: whole(im, f'fields/{n}', (1672, 941))

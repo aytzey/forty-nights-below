@@ -34,6 +34,15 @@ The engine (5.8.4) is on the PC with the RTX 3070 (`ssh ev3070`, `~/UnrealEngine
 - Textures wait for the garbage collector, once a minute. Hence `ReleaseResource` when the game lets a painting go.
 - Two copies replaying a tape at full speed side by side filled 31 GB and the kernel killed one. Replay one at a time.
 
+## Pictures
+
+Since version 17 everything looks like a still from a film: real fur, cloth, stone and light. No outlines, no brush strokes, frames as thin lines in the page's own dark.
+
+- Figures are photographed pose by pose over the older ones, so bones, sizes and timing stay. `tools/skin.py` cuts the two sheets of a figure into its strip, `tools/rig.py fit` carries the joints over and `look` draws them, `build` makes `assets/rig/figures.bin` out of `tools/joints.json`. Look at every pose: a wrong joint tears an arm off, and a sheet can come with five legs.
+- A variety is photographed over the sheets of its own body: the same two sizes (`skin.py` prints them), and `rig.py same A=B` for its joints.
+- `tools/pieces.py` cuts all other sheets: stones, water, parts, pictures of skills, effects, pages.
+- `src/paint.rs` draws frames, cards, buttons and bars itself. There are no pictures for them.
+
 ## Light and depth
 
 - `tools/relief.py` reads the shape out of every painting once (MoGe v1, MIT; v2 and v3 may not be sold) and writes `assets/relief/<name>.png`: slope in red and green, nearness in blue. New or changed paintings need it again, on ev3070.
