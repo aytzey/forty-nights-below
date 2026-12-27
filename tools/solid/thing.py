@@ -1,5 +1,6 @@
 """blender -b -P thing.py -- <name> <folder with ham/ hiza/> <out folder>: a thing that never bends: <name>.fbx and its paintings. What ground.py made lies in the out folder as <name>.obj, in the engine's axes, and has none of its own. <beast>-two: a second head, cut off the beast itself."""
 import bpy, sys, json, os
+import numpy as np
 from mathutils import Matrix, Vector
 name, src, out = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; os.makedirs(out, exist_ok=True)
@@ -43,8 +44,16 @@ def img(sock):
         for l in todo.pop().links:
             if l.from_node.type == 'TEX_IMAGE': return l.from_node.image
             todo += list(l.from_node.inputs)
+def tame(i):
+    """Moss that came out like a marker pen: its brightest greens get darker and a little greyer, the stone stays."""
+    p = np.empty(len(i.pixels), np.float32); i.pixels.foreach_get(p); c = p.reshape(-1, 4)[:, :3]; g = c[:, 1]; low = c.min(1)
+    w = np.where(g >= c.max(1) - 1e-6, np.clip(((g - low) / np.maximum(g, 1e-3) - .4) / .3, 0, 1), 0)[:, None]
+    n = c * (np.where(g > .36, .36 + (g - .36) * .3, g) / np.maximum(g, 1e-3))[:, None]; n = n * .82 + n.mean(1, keepdims=True) * .18
+    c += (n - c) * w; i.pixels.foreach_set(p)
 for sock, t in () if own or name != whose else (('Base Color', 'd'), ('Roughness', 'm'), ('Normal', 'n')):
-    i = img(b.inputs[sock]); i.filepath_raw = f'{out}/{name}_{t}.png'; i.file_format = 'PNG'; i.save()
+    i = img(b.inputs[sock])
+    if t == 'd' and name in ('g-rock', 'b-stone'): tame(i)
+    i.filepath_raw = f'{out}/{name}_{t}.png'; i.file_format = 'PNG'; i.save()
 S.unit_settings.scale_length = 0.01
 bpy.ops.export_scene.fbx(filepath=f'{out}/{name}.fbx', use_selection=True, object_types={'MESH'}, bake_anim=False, mesh_smooth_type='FACE', apply_unit_scale=True, global_scale=1.0, axis_forward='-Z', axis_up='Y')
 up = sum(p.normal.z * p.area for p in o.data.polygons) / sum(p.area for p in o.data.polygons); assert not own or name == 'shaft' or (up > .1 if name != 'far' else o.data.polygons[0].normal.x < -.9), 'inside out'
