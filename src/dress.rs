@@ -65,10 +65,13 @@ pub fn gait(body: Option<Body>, hexes: f32) -> (Pose, Pose, f32) {
 
 /// Poses by the clock, for a scene: each starts at its second, in order, and takes so long to get into.
 pub fn scene(f: &mut Puppet, hero: bool, t: f32, script: &[(f32, f32, Pose)]) {
+    let (was, now, mix) = clock(t, script);
+    (f.now, f.was, f.mix) = (now.frame(hero), was.frame(hero), mix);
+}
+fn clock(t: f32, script: &[(f32, f32, Pose)]) -> (Pose, Pose, f32) {
     let i = script.iter().rposition(|s| s.0 <= t).unwrap_or(0);
     let (from, long, pose) = script[i];
-    let k = ((t - from) / long).clamp(0., 1.);
-    (f.now, f.was, f.mix) = (pose.frame(hero), script[i.saturating_sub(1)].2.frame(hero), pose.ease(k));
+    (script[i.saturating_sub(1)].2, pose, pose.ease(((t - from) / long).clamp(0., 1.)))
 }
 /// Knees that give after a landing, so many seconds ago.
 pub fn thump(t: f32, much: f32) -> f32 {
@@ -78,25 +81,35 @@ pub fn thump(t: f32, much: f32) -> f32 {
 pub fn walk(f: &mut Puppet, body: Option<Body>, hexes: f32) {
     let (was, now, mix) = gait(body, hexes);
     (f.was, f.now, f.mix) = (was.frame(body.is_none()), now.frame(body.is_none()), mix);
+    f.gait = Some(hexes);
 }
-/// Growing up, `bloom` seconds before or after the new body breaks out. It gathers itself (a moth into its wings), lifts off the ground, swells with
-/// three heartbeats and turns to light, opens as somebody else, lands and calls. `old` and `new` are sheet and height.
+/// Growing up, `bloom` seconds before or after the new body breaks out: how much it swells (three heartbeats) and how high it is off the ground.
+pub fn surge(bloom: f32) -> (f32, f32) {
+    let (k, soft) = (|from: f32, len: f32| ((bloom - from) / len).clamp(0., 1.), |k: f32| k * k * (3. - 2. * k));
+    let beat = |at: f32| (-((bloom - at) / 0.055).powi(2)).exp();
+    let swell = if bloom < 0. { 0.07 * beat(-0.56) + 0.1 * beat(-0.34) + 0.13 * beat(-0.13) + 0.04 * soft(k(-0.7, 0.7)) } else { 0.16 * (-bloom * 7.).exp() };
+    (swell, 34. * soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2)))
+}
+/// What it does meanwhile. It gathers itself (a moth into its wings), opens as somebody else, lands and calls.
+pub fn surging(bloom: f32) -> (Pose, Pose, f32) {
+    clock(bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (1.15, 0.22, Pose::Rest)])
+}
+/// All of it on a painted body, which turns to light on the way. `old` and `new` are sheet and height.
 pub fn evolve(f: &mut Puppet, old: (String, f32), new: (String, f32), bloom: f32) {
     let k = |from: f32, len: f32| ((bloom - from) / len).clamp(0., 1.);
     let soft = |k: f32| k * k * (3. - 2. * k);
+    let (swell, air) = surge(bloom);
     if bloom < 0. {
-        let beat = |at: f32| (-((bloom - at) / 0.055).powi(2)).exp();
-        let swell = 0.07 * beat(-0.56) + 0.1 * beat(-0.34) + 0.13 * beat(-0.13) + 0.04 * soft(k(-0.7, 0.7));
-        (f.sheet, f.h) = (old.0, old.1 + (new.1 - old.1).max(0.) * soft(k(-0.5, 0.5)) + old.1 * swell);
+        (f.sheet, f.h) = (old.0, old.1 * (1. + swell) + (new.1 - old.1).max(0.) * soft(k(-0.5, 0.5)));
         f.x += (bloom * 260.).sin() * 2.6 * k(-0.7, 0.6);
     } else {
-        (f.sheet, f.h) = (new.0, new.1 * (1. + 0.16 * (-bloom * 7.).exp()));
+        (f.sheet, f.h) = (new.0, new.1 * (1. + swell));
         f.squash *= thump(bloom - 0.27, 0.15);
     }
-    let air = soft(k(-0.6, 0.45)) * (1. - k(0.08, 0.19).powi(2));
-    f.y -= 34. * air;
+    f.y -= air;
     f.drag = vec2(0., -46. * soft(k(-0.6, 0.3)) * (1. - k(0., 0.12))) + vec2(0., 60. * k(0.08, 0.1) * (1. - k(0.27, 0.2)));
-    scene(f, human(&f.sheet), bloom, &[(-9., 0.1, Pose::Rest), (-0.9, 0.3, Pose::Wind), (-0.03, 0.15, Pose::Call), (1.15, 0.22, Pose::Rest)]);
+    let ((was, now, mix), hero) = (surging(bloom), human(&f.sheet));
+    (f.now, f.was, f.mix) = (now.frame(hero), was.frame(hero), mix);
     f.flash = (BONE, soft(k(-0.62, 0.42)) * (1. - k(0.05, 0.22)));
     f.glow = (BONE, (0.5 + 0.5 * k(-0.6, 0.5)) * (1. - k(0.5, 0.4)));
     f.grey = 0.;
@@ -249,7 +262,7 @@ fn hang(p: &Canvas, f: &Puppet, b: Body, g: Gift) -> Option<(Puppet, bool)> {
     Some((stick(f, "ui/parts", g as u32, at, Vec2::splat(0.5), size * l, 1., way.to_angle() + turn + live), behind))
 }
 /// The body itself, with what the wild has done to its paint.
-fn hide(f: &Puppet, b: &Beast) -> Puppet {
+pub fn hide(f: &Puppet, b: &Beast) -> Puppet {
     let mut f = f.clone();
     let rim = |f: &mut Puppet, c: u32| if f.glow.1 == 0. { f.glow = (c, 0.5) };
     match b.wild {
@@ -309,7 +322,7 @@ fn grown(p: &Canvas, f: &Puppet, b: &Beast, behind: &mut Vec<Puppet>, front: &mu
     b.elder.then(|| stick(f, "parts/wild", 7, from(crowned, brow, skull.0, skull.1), vec2(0.5, 0.74), 1.05 * l, 1., brow))
 }
 /// Two beats of a heart and a rest.
-fn beat(t: f32) -> f32 {
+pub fn beat(t: f32) -> f32 {
     let k = (t * 0.9).fract();
     (-((k - 0.12) / 0.07).powi(2)).exp() + 0.7 * (-((k - 0.36) / 0.08).powi(2)).exp()
 }
@@ -337,6 +350,7 @@ fn gleam(p: &mut Canvas, f: &Puppet, b: &Beast) {
 }
 /// Draws somebody with everything on the body. `f` is the figure `wear` gives for `k`; the same everywhere, on the board and off it.
 pub fn dressed(p: &mut Canvas, f: &Puppet, k: &Kind) {
+    if p.filmed(f, k, None) { return }
     let (mut behind, mut front, mut gold) = (vec![], vec![], None);
     let body = match k {
         Kind::Person(q) => { worn(p, f, q, &mut behind, &mut front); Puppet { show: if q.parts[Place::Leg as usize].is_some() { Shown::Bare } else { Shown::All }, ..f.clone() } }
@@ -369,9 +383,19 @@ pub fn part_pic(p: &mut Canvas, w: Part, x: f32, y: f32, s: f32) {
 /// Head and shoulders in a square of size `s`, for the row of turns, cards and lists. `face` is 1 for somebody who looks right.
 pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
     p.slab(x, y, s, s);
-    // In a scene they are other people than on the painted pages.
-    if let (Kind::Person(q), Some(true)) = (k, p.art.solid.as_ref().map(|q| q.on)) {
-        return p.stamp(["solid/face-archer", "solid/face-warden", "solid/face-witch"][q.class as usize], None, x, y, s, s, 0., WHITE, 1.);
+    if p.art.solid.is_some() {
+        match k {
+            // A painted portrait, as long as nothing hides the face.
+            Kind::Person(q) if q.parts[0].is_none() && q.parts[1].is_none() => return p.stamp(["solid/face-archer", "solid/face-warden", "solid/face-witch"][q.class as usize], None, x, y, s, s, 0., WHITE, 1.),
+            _ => {}
+        }
+        let near = match k {
+            Kind::Person(_) => 36.,
+            Kind::Beast(b) => [52., 62., 62., 84., 58., 50.][b.body as usize] * if b.wild == Some(Wild::TwoHeaded) || b.elder { 1.25 } else { 1. },
+        };
+        // As large as its square asks for: `h` is what the whole body would have then.
+        let h = s / (2. * near) * crate::solid::frame(k).0 / crown(k);
+        if p.filmed(&Puppet { x, y, h, face, ..default() }, k, Some((near, s))) { return }
     }
     let from = p.sheet.pieces.len();
     let (sheet, _) = wear(k, p.art);

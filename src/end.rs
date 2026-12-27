@@ -339,13 +339,13 @@ fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, a: f32) -> Option<(Kind, 
         all => format!("{} {} along next time", list(all), if all.len() == 1 { "comes" } else { "come" }),
     };
     let mut look = None;
-    if a > 0.05 {
+    if a > 0.3 {
         p.text(1530., 752., 22., GOLD, a, 2, 1, text);
         for (i, q) in then.people.iter().enumerate() {
             let x = 900. + 98. * i as f32;
             let fresh = run.people.iter().all(|o| o.id != q.id);
             p.rect(x, 812., 84., 84., if fresh { GOLD } else { RIM }, a);
-            p.pic(&person_sheet(q.class, q.look, p.art).replace("units/", "people/"), x, 812., 80., 80., WHITE, a);
+            bust(p, &Kind::Person(*q), x, 812., 80., 1.);
             p.murmur(x, 866., 16., if fresh { GOLD } else { MILK }, a, q.name());
             if p.inside(x, 812., 82., 82.) { look = Some((Kind::Person(*q), x)) }
         }

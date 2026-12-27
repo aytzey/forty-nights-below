@@ -189,6 +189,8 @@ pub enum Layer {
     Air,
     /// A painting that knows how near everything in it is: what is near slides over what is far.
     Deep,
+    /// A picture from the studio (solid.rs). It has no image of its own.
+    Cast,
 }
 /// NIGHTS_PLAIN: only what the reference painter (examples/snap.rs) knows too, for comparing the two.
 pub fn plain() -> bool {
@@ -307,13 +309,15 @@ pub struct Puppet {
     /// How much thicker the trunk is than its painting.
     pub fat: f32,
     pub show: Shown,
+    /// How many hexes it has walked, if it walks.
+    pub gait: Option<f32>,
 }
 impl Default for Puppet {
     fn default() -> Self {
         Self {
             sheet: String::new(), now: 0, was: 0, mix: 1., x: 0., y: 0., h: 150., face: 1., squash: 1., lean: 0., sway: 0., breath: 0.,
             tint: WHITE, fade: 1., flash: (WHITE, 0.), glow: (WHITE, 0.), grey: 0., burn: 0., light: Vec3::ONE, lamp: Lamp::default(),
-            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, fat: 0., show: Shown::All,
+            t: 0., look: 0., drag: Vec2::ZERO, feet: Vec2::ZERO, fat: 0., show: Shown::All, gait: None,
         }
     }
 }
@@ -907,6 +911,10 @@ impl<'a> Canvas<'a> {
     }
     /// The shadow a figure throws on the ground at `y`.
     pub fn shade(&mut self, p: &Puppet, y: f32, a: f32) {
+        // Under a body from the studio lies the soft dark of the ground it stands on.
+        if self.art.solid.is_some() && p.sheet.starts_with("units/") {
+            return self.pic("gen/glow", p.x, y - p.h * 0.01, p.h * 0.95, p.h * 0.2, 0x030608, (1.5 * a).min(0.9));
+        }
         let (count, aspect, feet) = self.art.cut(&p.sheet);
         let mut body = self.lying(count, limb::have(count as u32, p.now), p.face < 0., feet, p.x, y, p.h * aspect, p.h, a, p.lamp);
         bend(self.art, p, &mut body);
@@ -960,6 +968,27 @@ impl<'a> Canvas<'a> {
             body.scale = vec2(p.h * aspect * p.face.abs().max(0.12), p.h) * k;
         }
         self.lay(Layer::Figure, &p.sheet, body);
+    }
+    /// The same body as a picture from the studio, if there is a model of it. With `face` only the head, in a square of that size around the place of the figure.
+    pub fn filmed(&mut self, p: &Puppet, k: &nights_rules::Kind, face: Option<(f32, f32)>) -> bool {
+        if p.fade <= 0. { return true }
+        let size = self.size(p.y);
+        // One and a half points of the film for each of a full window.
+        let sharp = 1.8 * size.max(0.2);
+        let told = self.falls(vec2(p.x, p.y)).filter(|_| p.lamp == Lamp::default()).map_or(p.light, |(light, _)| p.light * light);
+        let Some(shot) = self.art.solid.as_mut().and_then(|s| s.shoot(k, p, sharp, face.map(|f| f.0))) else { return false };
+        let [r, g, b, a] = ink(p.tint, p.fade.min(1.));
+        let coat = Coat { flash: ink(p.flash.0, p.flash.1.clamp(0., 1.)), warp: [0., 0., p.grey, p.burn], ..default() };
+        let on = match face { Some((_, s)) => Rect::from_center_size(Vec2::ZERO, Vec2::splat(s)), None => shot.on };
+        let turn = Vec2::from_angle(p.lean);
+        let at = [on.min, vec2(on.max.x, on.min.y), vec2(on.min.x, on.max.y), on.max].map(|q| (self.place(p.x, p.y) + turn.rotate(q * vec2(1., if face.is_none() { p.squash } else { 1. })) * if face.is_none() { size } else { self.lens.1 }, 0.));
+        self.sheet.piece(Layer::Cast, 0, 0, coat, false);
+        let n = self.sheet.corners.len() as u32;
+        self.sheet.pieces.last_mut().unwrap().count += 6;
+        self.sheet.faces.extend([n, n + 1, n + 2, n + 1, n + 3, n + 2]);
+        let uv = [shot.uv.min, vec2(shot.uv.max.x, shot.uv.min.y), vec2(shot.uv.min.x, shot.uv.max.y), shot.uv.max];
+        self.sheet.corners.extend(at.iter().zip(uv).map(|(q, uv)| Corner { at: q.0.to_array(), uv: uv.to_array(), col: [r * told.x, g * told.y, b * told.z, a], far: 0. }));
+        true
     }
     /// Where joints of a figure are right now, as places for `place`: whatever it wears hangs there. None for a figure without bones.
     pub fn joints<const N: usize>(&self, p: &Puppet, which: [usize; N]) -> Option<[Vec2; N]> {

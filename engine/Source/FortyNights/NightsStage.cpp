@@ -87,7 +87,7 @@ ANightsStage::ANightsStage()
 void ANightsStage::BeginPlay()
 {
 	Super::BeginPlay();
-	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light"), TEXT("/Game/Paint/Water"), TEXT("/Game/Paint/Air"), TEXT("/Game/Paint/Deep") })
+	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light"), TEXT("/Game/Paint/Water"), TEXT("/Game/Paint/Air"), TEXT("/Game/Paint/Deep"), TEXT("/Game/Paint/Cast") })
 		Styles.Add(LoadObject<UMaterialInterface>(nullptr, Name));
 	Kinds = Styles.Num();
 	for (const TCHAR* Where : { TEXT("Over"), TEXT("Far") })
@@ -319,14 +319,15 @@ void ANightsStage::Paint(const NightsPage& Page)
 		const NightsPiece& P = Page.Pieces[I];
 		FNightsImage* Image = Images.Find(P.Image);
 		// Still being read.
-		if (!Image || !P.Count) continue;
+		const bool Cast = P.Kind == ENightsLayer::Cast;
+		if (!(Image || Cast) || !P.Count) continue;
 		const int32 Where = !Page.Scene ? 0 : Page.Corners[P.Corner].Far > 0 ? 2 : 1, Style = int32(P.Kind) + Where * Kinds;
-		if (!Image->Paint[Where])
+		if (!Cast && !Image->Paint[Where])
 		{
 			Image->Paint[Where] = UMaterialInstanceDynamic::Create(Styles[Where * Kinds], this);
 			Image->Paint[Where]->SetTextureParameterValue(SheetName, Image->Texture);
 		}
-		UMaterialInterface* Wears = Image->Paint[Where];
+		UMaterialInterface* Wears = Cast ? nullptr : Image->Paint[Where].Get();
 		if (P.Kind == ENightsLayer::Water)
 		{
 			if (!Image->Wet)
@@ -341,7 +342,7 @@ void ANightsStage::Paint(const NightsPage& Page)
 			FNightsRack& Rack = Racks[Style];
 			if (Rack.Worn == Rack.Coats.Num()) Rack.Coats.Add(UMaterialInstanceDynamic::Create(Styles[Style], this));
 			UMaterialInstanceDynamic* Coat = Rack.Coats[Rack.Worn++];
-			Coat->SetTextureParameterValue(SheetName, Image->Texture);
+			Coat->SetTextureParameterValue(SheetName, Cast ? static_cast<UTexture*>(Scene->Film) : Image->Texture);
 			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp, P.Lamp, P.Hue };
 			for (int32 K = 0; K < UE_ARRAY_COUNT(CoatNames); K++) Coat->SetVectorParameterValue(CoatNames[K], Four(Values[K]));
 			// Without its relief, or before that is read, paint is flat.

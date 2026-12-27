@@ -241,7 +241,7 @@ const HANGS: f32 = 268.;
 /// How large things are that stand at `y` of the clearing.
 fn deep(y: f32) -> f32 { (y - 60.) / 640. }
 /// Everybody is painted larger here than on the board.
-const BIG: f32 = 1.9;
+const BIG: f32 = 1.55;
 fn stand(p: &Canvas, g: &Game, b: &Beast, at: Vec2, face: f32) -> Puppet {
     let (sheet, size) = wear(&Kind::Beast(*b), p.art);
     figure(sheet, at.x, at.y, size * BIG * deep(at.y), face, g.now)
@@ -520,7 +520,7 @@ fn prove(p: &mut Canvas, b: &Beast, gift: Gift, mut f: Puppet, t: f32, side: f32
                 f.face = fast.signum();
                 (f.now, f.was, f.mix) = (Pose::Push.frame(false), Pose::Push.frame(false), 1.);
                 (f.lean, f.squash) = (0.1 * f.face, 0.94);
-                for j in (1..5).rev() { p.puppet(&Puppet { x: at.x + dash(t - 0.022 * j as f32), fade: 0.42 - 0.08 * j as f32, flash: (0xbfeaff, 0.6), glow: (WHITE, 0.), ..f.clone() }) }
+                for j in (1..5).rev() { dressed(p, &Puppet { x: at.x + dash(t - 0.022 * j as f32), fade: 0.42 - 0.08 * j as f32, flash: (0xbfeaff, 0.6), glow: (WHITE, 0.), ..f.clone() }, &kind) }
             }
             f.x += now;
             shadow(p, &f, 1.);

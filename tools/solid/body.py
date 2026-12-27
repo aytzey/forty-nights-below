@@ -14,6 +14,11 @@ def swing(a, b):
 def frame(z, x):
     """A turn whose third axis is z and whose first is as near to x as that allows."""
     z = z / np.linalg.norm(z); x = x - z * (x @ z); x = x / np.linalg.norm(x); return np.stack([x, np.cross(z, x), z], 1)
+def quat(m):
+    q = np.array([m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], 1 + np.trace(m)])
+    if q[3] < 1e-3:  # half a turn: the axis is what stays
+        w, v = np.linalg.eigh((m + m.T) / 2); a = v[:, 2]; return np.r_[a, 0]
+    return q / np.linalg.norm(q)
 
 class Body:
     """bones: name -> (parent, head, tail). legs: name -> (upper, lower, foot, pole). arms: name -> (upper, lower, hand, pole)"""

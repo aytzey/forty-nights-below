@@ -40,13 +40,20 @@ pub struct Page {
     /// The scene behind the page: its bodies and their bones.
     pub solids: *const Solid,
     pub solid_count: u32,
+    /// Those in the studio, whose picture the page shows.
+    pub cast_count: u32,
+    pub casts: *const Solid,
     pub bones: *const Bone,
+    /// The name of the place.
+    pub land: *const std::ffi::c_char,
     /// The lens over it, how dark the day is, and which hexes are holes.
     pub zoom: f32,
     pub off: [f32; 2],
     pub dark: f32,
     pub holes: [f32; 4],
     pub scene: bool,
+    /// The studio has to take its picture again.
+    pub expose: bool,
     pub full_screen: bool,
     pub quit: bool,
 }
@@ -126,11 +133,17 @@ pub unsafe extern "C" fn nights_frame(n: *mut Nights, hands: &Input, page: &mut 
     };
     n.loops = n.ear.playing.iter().map(|l| Bed { id: l.id, name: name(l.name), volume: l.volume, paused: l.paused, round: l.round }).collect();
     n.once = once.iter().map(|c| Call { name: name(&c.file), volume: c.volume, speed: c.speed }).collect();
-    let s = n.art.solid.as_ref().filter(|s| s.on);
+    let expose = n.art.solid.as_mut().is_some_and(|s| s.expose());
+    let all = n.art.solid.as_ref();
+    let s = all.filter(|s| s.on);
     *page = Page {
         solids: s.map_or(std::ptr::null(), |s| s.bodies.as_ptr()),
         solid_count: s.map_or(0, |s| s.bodies.len() as u32),
-        bones: s.map_or(std::ptr::null(), |s| s.bones.as_ptr()),
+        casts: all.map_or(std::ptr::null(), |s| s.studio.as_ptr()),
+        cast_count: all.map_or(0, |s| s.studio.len() as u32),
+        expose,
+        bones: all.map_or(std::ptr::null(), |s| s.bones.as_ptr()),
+        land: s.map_or(c"".as_ptr(), |s| s.place()),
         zoom: s.map_or(1., |s| s.zoom),
         off: s.map_or([0.; 2], |s| s.off.to_array()),
         dark: s.map_or(0., |s| s.dark),
@@ -196,7 +209,7 @@ fn both_sides_of_the_door_agree() {
     use std::mem::{offset_of, size_of};
     assert_eq!((size_of::<Input>(), offset_of!(Input, hit), offset_of!(Input, focused)), (32, 20, 28));
     assert_eq!((size_of::<Corner>(), size_of::<Piece>(), offset_of!(Piece, coat)), (36, 120, 24));
-    assert_eq!((size_of::<Page>(), offset_of!(Page, loops), offset_of!(Page, bones), offset_of!(Page, quit)), (144, 48, 96, 138));
-    assert_eq!((size_of::<Solid>(), offset_of!(Solid, at), offset_of!(Solid, glow), size_of::<Bone>()), (96, 32, 80, 32));
+    assert_eq!((size_of::<Page>(), offset_of!(Page, loops), offset_of!(Page, bones), offset_of!(Page, quit)), (160, 48, 104, 155));
+    assert_eq!((size_of::<Solid>(), offset_of!(Solid, at), offset_of!(Solid, glow), size_of::<Bone>()), (112, 32, 80, 32));
     assert_eq!((size_of::<Bed>(), size_of::<Call>(), size_of::<Picture>(), offset_of!(Picture, bytes)), (24, 16, 48, 40));
 }

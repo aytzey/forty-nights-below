@@ -4,12 +4,7 @@ import os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cast import CAST, FAR
-from body import timeline
-def quat(m):
-    q = np.array([m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], 1 + np.trace(m)])
-    if q[3] < 1e-3:  # half a turn: the axis is what stays
-        w, v = np.linalg.eigh((m + m.T) / 2); a = v[:, 2]; return np.r_[a, 0]
-    return q / np.linalg.norm(q)
+from body import timeline, quat
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/solid'); os.makedirs(out, exist_ok=True)
 for n, (body, moves) in CAST.items():
     names = list(body.bones); line = timeline(moves); b = struct.pack('<II', len(names), 75 + 6)

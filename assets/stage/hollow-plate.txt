@@ -1,9 +1,27 @@
-# The clearing in the Hollow: its hour, and what stands round the board.
+# The clearing in the Hollow: its hour, the skins of its ground, and what stands round the board.
 # light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun (how narrow, where it begins)
 light sun 1 .64 .34 11 -40 110
 light sky 1 .82 .68 1.45 0 0
 light haze .2 .3 .3 .35 1.2 1950
 light glow 1 .5 .16 .8 4 1900
+skin board slab
+skin yard slab
+skin land soil
+skin far far
+tone board MossLow .035 .03 .008 1
+tone board MossHigh .12 .1 .018 1
+tone yard MossLow .035 .03 .008 1
+tone yard MossHigh .12 .1 .018 1
+tone board Stone 1 1 1 1
+tone yard Stone 1 1 1 1
+tone land Floor 1.1 .9 .55 .6
+tone land Lift 1 0 0 0
+tone shaft Beam 1 .7 .36 1
+# tile <what> <model> <how deep> <size>: what lies on a hex nobody can enter, in turn
+tile rock p-rock2 11 .56
+tile rock p-rock 7 .67
+tile rock p-rock 7 .67
+tile thorn p-bramble 2 .667
 # model x y z yaw size. x away from the eye, y to the right, in centimetres; the board is x -690..110, y -740..720, and old paving goes on for a stone or two round it.
 # The painted wood stands at x = 470 and hides everything behind it. There the page ends 1.8 m above the ground, at x = 300 2.6 m.
 far 470 212 -75 0 1.08

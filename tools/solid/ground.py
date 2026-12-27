@@ -19,6 +19,11 @@ def skin(pic, name, rough):
     for x, k in ((a, 'd'), (n * .5 + .5, 'n'), (np.stack([ao, rough - .15 * h, h], 2), 'm')): Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).save(f'{out}/{name}_{k}.png')
     return g(h, 6)
 slab, soil, dots = skin('t-slab', 'slab', .9), skin('t-soil', 'soil', .95), {}
+# The skins of the other lands lie on the same stones and the same earth.
+for f in sorted(os.listdir(src)):
+    n = f[2:-4]
+    if f[:2] == 't-' and n[1:2] == '-' and n[-4:] in ('slab', 'soil'): skin(f[:-4], n, .9 if n[-4:] == 'slab' else .95)
+    if f[:2] == 't-' and n[-4:] == '-far': Image.open(f'{src}/{f}').convert('RGB').save(f'{out}/{n}_d.png')
 for pic, name in (('t-pool', 'water'), ('t-ice', 'ice')): Image.open(f'{src}/{pic}.png').convert('RGB').resize((512, 512), 1).save(f'{out}/{name}_d.png')
 Image.open(f'{src}/t-far2.png').convert('RGB').save(f'{out}/far_d.png')
 high = lambda soft, x, y, s: map_coordinates(soft, [(y / TILE % 1) * N, (x / TILE % 1) * N], order=1, mode='wrap') * s   # texture: u along y of the world, v along -x

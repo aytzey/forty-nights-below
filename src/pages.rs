@@ -1,5 +1,5 @@
 //! The first page, the menus, and what every page needs.
-use crate::{book, game::*, icon, kit::*, paint::*};
+use crate::{book, dress::bust, game::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
 /// A figure that only breathes.
@@ -117,8 +117,7 @@ pub fn list(all: &[String]) -> String {
 }
 /// The face of one of yours in a gold setting, with the name under the cursor.
 pub fn face(p: &mut Canvas, q: &Person, x: f32, y: f32, s: f32) {
-    p.slab(x, y, s, s);
-    p.pic(&format!("people/{}{}", ["lal", "boran", "saye"][q.class as usize], ["", "-b", "-c"][q.look as usize % 3]), x, y, s, s, WHITE, 1.);
+    bust(p, &Kind::Person(*q), x, y, s, 1.);
     if p.inside(x, y, s, s) { p.tip = Some((q.name().into(), format!("{}, {} of {} HP", q.class.name(), q.hp, q.max_hp()))) }
 }
 /// A small picture in its setting. Under the cursor it says what it is.

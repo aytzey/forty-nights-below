@@ -8,8 +8,10 @@
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
+class USceneCaptureComponent2D;
 class USkyLightComponent;
 class UStaticMeshComponent;
+class UTextureRenderTarget2D;
 
 /** The eye over the board. Its picture can be shifted without turning it, as the page's lens does. */
 UCLASS()
@@ -58,7 +60,11 @@ public:
 	ANightsScene();
 	virtual void BeginPlay() override;
 	void Show(const NightsPage& Page);
+	/** What the studio sees. It is as wide as FILM in src/solid.rs, and so many centimetres are on it. */
+	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> Film;
 private:
+	void Settle(const FString& Place);
+	void Stand(const NightsSolid& B, const NightsBone* Bones, const FVector& From);
 	void Dress(FNightsSolid& Who, bool Clear);
 	void Pace();
 	/** How large the scene is drawn, in hundredths of the window, and which of these it is now. */
@@ -68,8 +74,16 @@ private:
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<USkyLightComponent> Sky;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Air;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Ground;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Soil;
+	/** What every place has: board, land, yard, far, shaft, and the paint of each. */
+	UPROPERTY() TMap<FName, TObjectPtr<UStaticMeshComponent>> Ground;
+	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Soil;
+	FString Here;
+	/** Whoever is on a page without a board stands far below it, before an eye of their own. */
+	static constexpr int32 FilmSize = 2048;
+	static const FVector Studio;
+	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> Lens;
+	/** Paint that is still being read when the picture is taken comes a moment later: the picture is taken again until then. */
+	double Again = 0, Fresh = 0;
 	UPROPERTY() TMap<uint32, FNightsSolid> Solids;
 	UPROPERTY() TMap<FName, TObjectPtr<UObject>> Models;
 	bool Lit = true;
