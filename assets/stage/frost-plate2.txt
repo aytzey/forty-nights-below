@@ -21,7 +21,7 @@ tone water Tint .3 .36 .72 1
 tone ice Tint .55 .6 .7 1
 tile rock f-rock 8 0.6
 tile rock f-rock 8 0.54
-tile thorn f-bramble 2 0.667
+tile thorn f-bramble 2 .53
 far 470 212 -75 0 1.08
 yard 0 0 0 0 1
 shaft 0 0 0 0 1
