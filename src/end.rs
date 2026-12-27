@@ -49,7 +49,7 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
         return all.into_iter().flatten().collect();
     }
     if let Some(e) = slew { say(true, format!("Struck down {e}. Talks of nothing else.")) }
-    say(p.mark == Some(Quirk::OtherHalf) && run.people.iter().any(|q| q.dead), "Still sets out three cups.".into());
+    say(p.mark == Some(Quirk::OtherHalf) && run.trio().any(|q| q.dead), "Still sets out three cups.".into());
     say(rose > 0 && edge > 0, "Was nearly dead and more afraid than ever. Got up anyway.".into());
     say(edge > 1, format!("Stood on the Edge {}. Is still standing.", if edge == 2 { "twice".into() } else { format!("{} times", count(edge).to_lowercase()) }));
     say(broke > 0, match p.nature {
@@ -97,7 +97,7 @@ fn lines(p: &Person, run: &Run) -> Vec<String> {
 /// One line for each of them, and never the same twice.
 fn epilogue(run: &Run) -> Vec<String> {
     let mut said: Vec<String> = vec![];
-    for p in &run.people {
+    for p in run.trio() {
         let all = lines(p, run);
         let line = all.iter().find(|l| !said.contains(l)).or(all.first()).cloned().unwrap_or_default();
         said.push(line);
@@ -112,8 +112,8 @@ fn heads(run: &Run, fate: Fate) -> (String, String) {
         (Fate::Won, None) => ("The Elder is dead".into(), "The wood is quiet. Not for long.".into()),
         (Fate::Lost, _) => {
             // Whoever fell last let the others go.
-            let last = run.people.iter().find(|p| p.dead).map_or("Nobody", |p| p.name());
-            let up: Vec<String> = run.alive().map(|p| p.name().into()).collect();
+            let last = run.trio().find(|p| p.dead).map_or("Nobody", |p| p.name());
+            let up: Vec<String> = run.trio().filter(|p| !p.dead).map(|p| p.name().into()).collect();
             let so = if by.is_some() { "is dead too" } else { "is still down there" };
             (format!("{last} stayed behind"), format!("{last} held the stairs until {} were up. {} {so}.", list(&up), e.name()))
         }
@@ -160,18 +160,18 @@ pub fn draw(p: &mut Canvas, g: &Game, run: &Run, fate: Fate) {
     if !g.save.still { p.off = vec2((g.now * 91.).sin(), (g.now * 77.).cos()) * 8. * shake }
     lair(p, g, run, fate, t);
     let said = epilogue(run);
-    for (i, q) in run.people.iter().enumerate() { one(p, g, run, q, SPOTS[i.min(2)], t - 0.3 * i as f32) }
+    for (i, q) in run.trio().enumerate() { one(p, g, run, q, SPOTS[i.min(2)], t - 0.3 * i as f32) }
     p.off = Vec2::ZERO;
     let (head, line) = heads(run, fate);
     p.murmur(800., 22., 16., GRAY, span(t, 0.1, 0.4), format!("Expedition {}", run.trip));
     dark(p, 800., 122., 90. + 13. * line.len() as f32, 80.);
     p.whisper(800., 66., 58., if fate == Fate::Lost { CORAL } else { BONE }, span(t, 0.1, 0.4), head);
     p.whisper(800., 122., 25., GOLD, span(t, 0.5, 0.4), line);
-    for (i, (q, l)) in run.people.iter().zip(&said).enumerate() { told(p, run, q, SPOTS[i.min(2)], l, span(t, 0.5 + 0.3 * i as f32, 0.3)) }
+    for (i, (q, l)) in run.trio().zip(&said).enumerate() { told(p, run, q, SPOTS[i.min(2)], l, span(t, 0.5 + 0.3 * i as f32, 0.3)) }
     // What the night will make of it is known already, if one looks.
     let mut then = run.clone();
     then.wake();
-    let mut look = run.people.iter().zip(SPOTS).filter(|(q, x)| !q.dead && p.inside(*x, 420., 200., 280.)).map(|(q, x)| (Kind::Person(*q), x)).next();
+    let mut look = run.trio().zip(SPOTS).filter(|(q, x)| !q.dead && p.inside(*x, 420., 200., 280.)).map(|(q, x)| (Kind::Person(*q), x)).next();
     if let Some((e, _)) = elder(run) && p.inside(LAIR.x, 430., 420., 300.) { look = Some((Kind::Beast(e), LAIR.x)) }
     look = still_there(p, run, &then, fate, span(t, ROAR + 0.3, 0.4)).or(look);
     look = go(p, g, &then, run, span(t, ROAR + 0.6, 0.4)).or(look);
@@ -192,7 +192,7 @@ fn one(p: &mut Canvas, g: &Game, run: &Run, q: &Person, x: f32, t: f32) {
         ground_shadow(p, x, FEET, 300. * k, k);
         let light = p.falls(vec2(x, FEET)).map_or((Vec3::ONE, Lamp::default()), |l| l);
         p.lit("props/mound", x, FEET + 8. - h * k * 0.5, w, h * k, false, light.0, light.1, 0.);
-        let on = run.graves.iter().find(|b| b.0.id == q.id).map_or(run.trip, |b| b.1);
+        let on = run.graves.iter().find(|b| b.who.id == q.id).map_or(run.trip, |b| b.trip);
         let y = FEET + 8. - h * 0.635;
         p.text(x + 4., y - 9., 27., 0x1e0f05, span(k, 0.8, 0.2), 2, 0, q.name());
         p.text(x + 4., y + 16., 15., 0x3a2210, span(k, 0.8, 0.2), 1, 0, format!("Expedition {on}"));
@@ -331,29 +331,31 @@ fn still_there(p: &mut Canvas, run: &Run, then: &Run, fate: Fate, a: f32) -> Opt
     if all.len() > shown { p.text(left + 118. * shown as f32, 812., 22., MILK, a, 1, -1, format!("+{}", all.len() - shown)) }
     look
 }
-/// Who goes next, and the way there.
+/// What this has changed at home, who has come there, and the way there.
 fn go(p: &mut Canvas, g: &Game, then: &Run, run: &Run, a: f32) -> Option<(Kind, f32)> {
-    let new: Vec<String> = then.people.iter().filter(|q| run.people.iter().all(|o| o.id != q.id)).map(|q| q.name().to_string()).collect();
-    let text = match &new[..] {
-        [] => "All three want to know what grew".into(),
-        all => format!("{} {} along next time", list(all), if all.len() == 1 { "comes" } else { "come" }),
-    };
+    let new = then.people.iter().find(|q| run.people.iter().all(|o| o.id != q.id));
+    let over = matches!(then.stage, Stage::Spring(_));
+    let said: Vec<String> = [
+        (then.mend > run.mend).then(|| "A ruin can be mended.".to_string()),
+        then.fell.map(|h| format!("The {} has fallen in.", h.name())),
+        new.map(|q| format!("{} has come to stay.", q.name())),
+    ].into_iter().flatten().collect();
+    let text = if over { "That was the last expedition.".into() } else if said.is_empty() { "Home is as you left it.".into() } else { said.join(" ") };
     let mut look = None;
     if a > 0.3 {
-        p.text(1530., 752., 22., GOLD, a, 2, 1, text);
-        for (i, q) in then.people.iter().enumerate() {
-            let x = 900. + 98. * i as f32;
-            let fresh = run.people.iter().all(|o| o.id != q.id);
-            p.rect(x, 812., 84., 84., if fresh { GOLD } else { RIM }, a);
-            bust(p, &Kind::Person(*q), x, 812., 80., 1.);
-            p.murmur(x, 866., 16., if fresh { GOLD } else { MILK }, a, q.name());
-            if p.inside(x, 812., 82., 82.) { look = Some((Kind::Person(*q), x)) }
+        p.text(1530., 752., 22., if then.fell.is_some() { CORAL } else { GOLD }, a, 2, 1, text);
+        if let Some(q) = new {
+            const X: f32 = 1110.;
+            p.rect(X, 812., 84., 84., GOLD, a);
+            bust(p, &Kind::Person(*q), X, 812., 80., 1.);
+            p.murmur(X, 866., 16., GOLD, a, q.name());
+            if p.inside(X, 812., 82., 82.) { look = Some((Kind::Person(*q), X)) }
         }
     }
     // It breathes, a little.
     let pulse = 0.5 + 0.5 * (g.now * 2.2).sin();
     p.glow(1362., 822., 520., GOLD, 0.16 * a * pulse);
-    p.button(1362., 822., 340., 86., "Go down again", Cmd::Next, true);
+    p.button(1362., 822., 340., 86., if over { "The last morning" } else { "Go home" }, Cmd::Next, true);
     look
 }
 
@@ -367,7 +369,7 @@ mod tests {
             let all = epilogue(run);
             for (i, l) in all.iter().enumerate() {
                 assert!(!l.is_empty() && matches!(even(l).len(), 1 | 2), "{l}");
-                assert!(run.people[i].dead || !all[..i].contains(l), "{all:?}");
+                assert!(run.trio().nth(i).unwrap().dead || !all[..i].contains(l), "{all:?}");
             }
             for (_, c) in cues(run, fate) { assert!(crate::night::tests::sounds(c.0), "{}", c.0) }
             let (head, line) = heads(run, fate);

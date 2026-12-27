@@ -11,11 +11,11 @@ pub enum Note {
 }
 use Note::{Edge, Half, Learn, Page as Leaf, Place, Sew, Sign, State, Strike};
 const PAGES: [(&str, &str); 5] = [
-    ("Your three", "These three go down tonight. Lay the mouse on one of them to read everything about them. The question mark explains the rest."),
+    ("The village", "Click the three who go down tonight, then Go down. Lay the mouse on somebody to read everything about them. When the Elder falls, you can mend a ruin here."),
     ("Which way", "You can only go through one door. What waits behind it stands on it. The beasts behind the other one grow."),
     ("Something strange", "Only one of you can touch it. What it would do to each of them stands under their name, and that is certain. You can also leave it."),
     ("The night", "Now the wood has its turn. The beasts that got away learn from what hurt them most, and all of them get older. Click to go on."),
-    ("Home again", "Your people keep their parts and skills. Next time it is the same wood."),
+    ("The end of an expedition", "Your people keep their parts and skills. Whoever stays at home next time heals a wound. The wood stays the same."),
 ];
 /// Seconds one has to be up before it counts as read.
 const READ: f32 = 1.2;
@@ -83,7 +83,7 @@ pub fn now(g: &Game, art: &Art) -> Option<Slip> {
         // With a part in your hand its name and what it does stand there.
         Stage::Spoils { .. } if g.t > 1. && g.held.is_none() => button(|c| matches!(c, Cmd::Take(_))).and_then(|at| page(Sew, Some(at))),
         Stage::Camp if g.t > 1. => button(|c| matches!(c, Cmd::Learn(..))).and_then(|at| page(Learn, Some(at - vec2(0., 36.)))),
-        Stage::Party => page(Leaf(0), None),
+        Stage::Home => page(Leaf(0), None),
         Stage::Path => page(Leaf(1), None),
         Stage::Strange(_) => page(Leaf(2), None),
         Stage::Night(_) => page(Leaf(3), None),
@@ -124,11 +124,11 @@ fn fight(g: &Game, f: &Fight, art: &Art) -> Option<Slip> {
 pub fn learn(g: &mut Game, c: Cmd) {
     if g.lesson.is_some() { return }
     let did = match c { Cmd::Order(Act::Do(_, Some(_))) => Some(Strike), Cmd::Begin | Cmd::Place(..) => Some(Place), Cmd::Learn(..) => Some(Learn), Cmd::Sew(_) => Some(Sew), _ => None };
-    let on = matches!(c, Cmd::Order(_) | Cmd::Done | Cmd::Place(..) | Cmd::Begin | Cmd::Next | Cmd::Door(_) | Cmd::Touch(_) | Cmd::Pass);
+    let on = matches!(c, Cmd::Pick(_) | Cmd::Order(_) | Cmd::Done | Cmd::Place(..) | Cmd::Begin | Cmd::Next | Cmd::Door(_) | Cmd::Touch(_) | Cmd::Pass);
     let read = g.noted.filter(|n| on && n.1 > READ && n.0 != Strike).map(|n| n.0);
     for n in [did, read].into_iter().flatten().filter(|n| !n.known(&g.save)).collect::<Vec<_>>() {
-        // One a turn is enough.
-        g.taught = true;
+        // One a turn is enough, but whoever only looks at another of theirs goes on reading.
+        g.taught |= !matches!(c, Cmd::Pick(_));
         n.mark(&mut g.save);
     }
 }

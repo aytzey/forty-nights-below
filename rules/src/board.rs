@@ -100,7 +100,7 @@ impl Tile {
         matches!(self, Tile::Ground | Tile::Thorn | Tile::Ice)
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Board {
     pub tiles: Vec<Tile>,
     pub start: Hex,

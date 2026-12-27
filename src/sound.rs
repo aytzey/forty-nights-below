@@ -52,7 +52,7 @@ fn pieces(g: &Game, hot: bool) -> &'static [&'static str] {
     match &run.stage {
         Stage::End(Fate::Won) => &["music-won"],
         Stage::End(_) => &["music-lost"],
-        Stage::Party => &["music-home", "music-home-2", "music-home-3"],
+        Stage::Home => &["music-home", "music-home-2", "music-home-3"],
         Stage::Night(_) => &["music-dusk"],
         Stage::Fight(f) => match f.board.place % 4 {
             _ if f.units.iter().any(|u| u.role == Role::Boss) => &["music-elder"],
@@ -70,7 +70,7 @@ fn airs(g: &Game) -> Vec<(&'static str, f32)> {
     let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return vec![("air-dark", 0.6)] };
     let wind = |land: usize| ["air-hollow", "air-grotto", "air-frost", "air-brink"][land.min(3)];
     match &run.stage {
-        Stage::Party => vec![("air-home", 1.)],
+        Stage::Home => vec![("air-home", 1.)],
         Stage::Camp => vec![("air-fire", 0.6), ("air-dark", 0.4)],
         Stage::End(f) => vec![(if *f == Fate::Lost { "air-dark" } else { "air-dawn" }, 0.8)],
         Stage::Fight(f) => vec![(wind(f.board.place % 4), 1.), ("air-fire", 0.7 * f.fire.iter().filter(|&&n| n > 0).count().min(3) as f32 / 3.)],
@@ -221,7 +221,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
     let mut due: Vec<Cue> = std::mem::take(&mut g.sounds).into_iter().map(|s| (s, 0.5, 1.)).collect();
     due.append(&mut g.cues);
     // An owl, a stone, ice that cracks: something lives out there while you think.
-    let out = land.is_some() || g.page == Page::Run && g.run().is_some_and(|r| matches!(r.stage, Stage::Party));
+    let out = land.is_some() || g.page == Page::Run && g.run().is_some_and(|r| matches!(r.stage, Stage::Home));
     ear.far -= dt;
     if out && ear.far <= 0. {
         let k = (g.now * 7.31).fract();

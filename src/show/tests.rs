@@ -106,7 +106,7 @@ fn the_picture_ends_where_the_rules_do() {
 
 /// The first room as it opens, one of yours and one of the pack.
 fn scene() -> (Run, u32, u32) {
-    let mut run = Run::new(7);
+    let mut run = crate::home::ready(7);
     run.go();
     let Stage::Fight(f) = &run.stage else { panic!() };
     let of = |man: bool| f.units.iter().find(|u| u.man() == man && u.role == Role::Plain).unwrap().id;

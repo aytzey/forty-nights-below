@@ -38,7 +38,7 @@ pub fn title(p: &mut Canvas, g: &Game) {
         for (i, q) in r.alive().enumerate() { face(p, q, 162. + 100. * i as f32, 432., 88.) }
         y = 546.;
         p.button(292., y, 360., 84., "Continue", Cmd::Resume, true);
-        p.left(490., y, 20., MILK, match &r.stage { Stage::Party => format!("Expedition {}, before the stairs", r.trip), Stage::Night(_) | Stage::End(_) => format!("Expedition {}", r.trip), Stage::Camp => format!("Expedition {}, at the fire", r.trip), _ => format!("Expedition {}, room {}", r.trip, room(r.layer.min(LAYERS - 1))) });
+        p.left(490., y, 20., MILK, match &r.stage { Stage::Home => format!("Night {} of {}", r.night(), TRIPS * NIGHTS), Stage::Spring(_) => "Forty nights are over".into(), Stage::Night(_) | Stage::End(_) => format!("Expedition {}", r.trip), Stage::Camp => format!("Expedition {}, at the fire", r.trip), _ => format!("Expedition {}, room {}", r.trip, room(r.layer.min(LAYERS - 1))) });
         y += 96.;
     }
     p.button(292., y, 360., if run.is_some() { 66. } else { 84. }, "New wood", Cmd::New, run.is_none());
@@ -167,9 +167,9 @@ pub fn steps(p: &mut Canvas, run: &Run, x: f32, y: f32) {
         let (pic, name) = match (i, took) {
             (CAMP, _) => ("goods/fire", "The fire"),
             _ if i == LAYERS - 1 => ("icons/elder", "The Elder"),
-            (_, Some(Room::Beasts(_))) => ("icons/beast", "A fight"),
-            (_, Some(Room::Strange(t))) => ("icons/root", t.name()),
-            (_, Some(Room::Chest)) => ("goods/chest", "A chest"),
+            (_, Some(Door { room: Room::Beasts(_), .. })) => ("icons/beast", "A fight"),
+            (_, Some(Door { room: Room::Strange(t), .. })) => ("icons/root", t.name()),
+            (_, Some(Door { room: Room::Chest, .. })) => ("goods/chest", "A chest"),
             _ => ("goods/lair", "Two doors"),
         };
         let (now, done) = (i == run.layer, i < run.layer);

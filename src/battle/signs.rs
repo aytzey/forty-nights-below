@@ -737,7 +737,7 @@ mod tests {
     }
     #[test]
     fn the_same_bite_twice_is_said_once() {
-        let mut run = Run::new(1);
+        let mut run = crate::home::ready(1);
         run.go();
         let f = run.fight().unwrap();
         let of = |man: bool| f.units.iter().find(|u| u.man() == man).unwrap();

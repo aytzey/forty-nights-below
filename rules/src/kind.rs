@@ -35,6 +35,8 @@ kinds!(/// What a grown beast of each body can do besides biting.
     Trick, TRICKS: Pounce, Quake, Dust, Charge, Tongue, Blaze);
 kinds!(/// What yours can do with all of it. Named when it has happened.
     Ruse, RUSES: Landslide, Goad, Avalanche, Backfire, Lullaby, Domino, Pyre, Undertow, Sleepwalk, SittingDuck, Feint, Ambush);
+kinds!(/// What can stand at home. Each fallen Elder mends one, each lost expedition ruins the last.
+    House, HOUSES: Den, Market, Forge, Tower);
 
 impl Body {
     /// What every one of them is born with.
@@ -140,6 +142,19 @@ impl Ruse {
             "Stand where a beast can only get to you through thorns.",
             "Let somebody watch. Their shot must stop a beast on the way to its trick.",
         ][self as usize]
+    }
+}
+impl House {
+    pub fn name(self) -> &'static str {
+        ["Den", "Market", "Forge", "Tower"][self as usize]
+    }
+    /// Who lives there.
+    pub fn who(self) -> &'static str {
+        ["Bly", "Tamsin", "Orrin", "Edda"][self as usize]
+    }
+    /// What it does while it stands.
+    pub fn text(self) -> &'static str {
+        ["Six people live here instead of four", "Every evening three beast parts lie there, one is yours", "Before every fight: one hex of thorns, where you want it", "From home you see room one and both doors behind it"][self as usize]
     }
 }
 impl Wild {
@@ -415,12 +430,16 @@ pub struct Person {
     pub hp: i32,
     pub fear: i32,
     pub broken: bool,
-    /// Went down in a fight that was won.
-    pub wound: bool,
+    /// Went down, and what hurt them last. 4 HP less until they stay home for one expedition.
+    pub wound: Option<Way>,
     pub dead: bool,
     /// Expeditions they have come back from, and beasts they have killed.
     pub trips: u8,
     pub kills: u16,
+    /// In how many fights they did each ruse, in the order of `RUSES`.
+    pub ruses: [u8; 12],
+    /// The one they are called by: `second`.
+    pub nick: Option<Ruse>,
 }
 pub const PEOPLE: [&str; 27] = [
     "Wren", "Bram", "Hazel", "Ansel", "Berta", "Corin", "Dorrit", "Emmet", "Freya", "Gil", "Hilde", "Isolde", "Jory", "Kit", "Lotte", "Milo", "Nora", "Osric",
@@ -434,7 +453,7 @@ impl Person {
         free.sort();
         let mut p = Self {
             id, name, class, look, nature: NATURES[rng.pick(7)], mark: None, flaw: QUIRKS[6 + rng.pick(7)], skills: [Some(class.skills()[0]), Some(free[0]), Some(free[1]), None],
-            parts: [None; 6], hp: 0, fear: 0, broken: false, wound: false, dead: false, trips: 0, kills: 0,
+            parts: [None; 6], hp: 0, fear: 0, broken: false, wound: None, dead: false, trips: 0, kills: 0, ruses: [0; 12], nick: None,
         };
         p.hp = p.max_hp();
         p
@@ -442,8 +461,23 @@ impl Person {
     pub fn name(&self) -> &'static str {
         PEOPLE[self.name as usize % PEOPLE.len()]
     }
+    /// The ruse they have done most, twice at least. It changes only when another one gets ahead.
+    pub fn second(&self) -> Option<Ruse> {
+        self.nick
+    }
+    /// "Bram", and later "Bram Landslide".
+    pub fn called(&self) -> String {
+        self.second().map_or(self.name().into(), |r| format!("{} {}", self.name(), r.name()))
+    }
+    /// They have done this one in a fight.
+    pub fn did(&mut self, r: Ruse) {
+        let n = &mut self.ruses[r as usize];
+        *n = n.saturating_add(1);
+        let n = *n;
+        if n > 1 && self.nick.is_none_or(|o| n > self.ruses[o as usize]) { self.nick = Some(r) }
+    }
     pub fn max_hp(&self) -> i32 {
-        self.class.base().0 - 4 * (self.is(Quirk::OldWound) as i32 + self.wound as i32)
+        self.class.base().0 - 4 * (self.is(Quirk::OldWound) as i32 + self.wound.is_some() as i32)
     }
     pub fn is(&self, q: Quirk) -> bool {
         self.mark == Some(q) || self.flaw == q
@@ -484,10 +518,8 @@ pub struct Beast {
     /// The last of your people it has killed, by the number of the name.
     pub killed: Option<u8>,
     /// It leads the wood and wears the crown.
-    #[serde(default)]
     pub elder: bool,
     /// What you did to it on the last day it got away: it carries the mark.
-    #[serde(default)]
     pub scar: Option<Way>,
 }
 /// Nights until a beast is grown, and until it is old.

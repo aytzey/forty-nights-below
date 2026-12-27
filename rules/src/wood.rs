@@ -98,7 +98,7 @@ pub fn deal(herd: &[Beast], first: &[u32], sizes: &[usize], rng: &mut Dice) -> V
     rng.shuffle(&mut free);
     let mut packs = vec![];
     for (k, &n) in sizes.iter().enumerate() {
-        if free.is_empty() { packs.push(vec![]); continue }
+        if n == 0 || free.is_empty() { packs.push(vec![]); continue }
         let lead = first.get(k).and_then(|id| free.iter().position(|b| b.id == *id)).unwrap_or(0);
         let lead = free.remove(lead);
         let mut pack = vec![lead];

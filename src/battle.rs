@@ -157,7 +157,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if set {
         // Where yours may stand before it begins.
         let all: Vec<Hex> = Hex::all().filter(|&h| g.may(h)).collect();
-        for &h in &all { hex(p, "gen/hex", h, 1., DEEP, if g.carried.is_some() { 0.24 } else { 0.1 }) }
+        for &h in &all { hex(p, "gen/hex", h, 1., DEEP, if g.carried.is_some() || g.thorns { 0.24 } else { 0.1 }) }
         outline(p, &all, DEEP, 1.);
         if let Some(u) = g.carried.and_then(|id| f.find(id)) { hex(p, "gen/ring", u.at, 1., BONE, 0.7) }
     }
@@ -194,7 +194,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.pic("gen/ring", a.at.x, a.at.y, HEX.x * 1.04, HEX.y * 1.04, c, 0.8 + 0.2 * (g.now * 4.).sin());
     }
     if let Some(h) = over.filter(|&h| f.board.tile(h) != Tile::Rock) {
-        let can = play && (targets.contains(&h) || reach.contains(&h)) || g.carried.is_some() && g.may(h);
+        let can = play && (targets.contains(&h) || reach.contains(&h)) || (g.carried.is_some() || g.thorns) && g.may(h);
         hex(p, "gen/ring", h, 1., if can { GOLD } else { INK }, if can { 1. } else { 0.5 });
     }
     if let (Some(u), Some(to)) = (me, from) {

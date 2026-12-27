@@ -210,6 +210,7 @@ fn people() -> Vec<Leaf> {
 fn way() -> Vec<Leaf> {
     // What a strange thing does to somebody plain, as the rules would do it.
     let mut run = Run::new(1);
+    run.party = run.people.iter().map(|p| p.id).take(PARTY).collect();
     run.people[0].nature = Nature::Brave;
     let pics = [("props/fruit", 0.78), ("props/grave", 1.43), ("props/ring", 1.96), ("props/rope", 0.44)];
     let mut odd: Vec<Row> = THINGS.iter().map(|&t| {
@@ -230,10 +231,16 @@ fn way() -> Vec<Leaf> {
             row(icon("lore"), "After a fight", format!("Parts lie on the ground. You may take {}, and one more if no beast got away.", ["none", "one", "two"][TAKE])),
             row(Pic::Name("goods/fire".into()), "The fire", format!("Everybody heals {FIRE} HP and loses 3 fear, whoever is broken is well again, and one of the three learns a skill.")),
             row(icon("watch"), "The night", "It comes after the fire, and when you are home. Every beast you met or passed by gets older, those that got away have learnt, and there are young ones."),
-            row(icon("elder"), "The Elder", "It leads the wood. It acts twice in a round, never runs, and nothing moves it. Kill it and another one takes its place."),
-            row(Pic::Name("goods/home".into()), "Going home", "Before any two doors you can turn back. The parts and skills stay with your people, and at home they get well."),
-            row(icon("nature-loyal"), "The next time", "The same people and the same wood. The beasts have more HP then, and they remember you."),
+            row(icon("elder"), "The Elder", "It leads the wood. It acts twice in a round, never runs, and nothing moves it. Kill it and a ruin at home can be mended. Then the beast you know best leads the wood."),
+            row(Pic::Name("goods/home".into()), "Going home", "Before any two doors you can turn back. The parts and skills stay with your people."),
+            row(icon("nature-loyal"), "The next time", format!("The same wood, {TRIPS} expeditions long. The beasts have more HP each time, and they remember you.")),
         ]),
+        leaf("The village", format!("Up to {} live here, or {} once the Den stands. {PARTY} of them go down each time.", ["none", "one", "two", "three", "four", "five", "six"][BEDS[0]], ["none", "one", "two", "three", "four", "five", "six"][BEDS[1]]), std::iter::once(row(Pic::Name("goods/home".into()), "A ruin", "When the Elder falls you may mend one. When an expedition is lost, the house that was mended last falls in again."))
+            .chain(HOUSES.iter().map(|h| row(Pic::Name("goods/home".into()), format!("The {}, with {}", h.name(), h.who()), point(h.text()))))
+            .chain([
+                row(icon("nature-stubborn"), "Staying at home", "Whoever goes down keeps their wound. Whoever stays at home for one expedition is rid of it."),
+                row(Pic::Wide("props/grave", 1.43), "Somebody new", "While there is a bed left somebody comes to stay after every expedition, and already wears a few parts."),
+            ]).collect()),
         leaf("Strange things", "Behind some doors is no beast. One of yours may touch what is there, or nobody. What it would do is shown before you click.", odd),
     ]
 }
@@ -250,9 +257,9 @@ pub fn about(g: &Game) -> Menu {
             Some((_, Some(_))) => (GROUND, 0),
             _ => (ROUND, 0),
         },
-        Some(Stage::Party) => (PEOPLE_, 0),
+        Some(Stage::Home | Stage::Spring(_)) => (WAY, 1),
         Some(Stage::Path) => (WAY, 0),
-        Some(Stage::Strange(_)) => (WAY, 1),
+        Some(Stage::Strange(_)) => (WAY, 2),
         Some(Stage::Spoils { parts, .. }) => (PART, match g.hot { Some(Cmd::Take(i)) => Some(i), _ => g.held }.and_then(|i| parts.get(i)).or(parts.first()).map_or(0, |w| w.0 as usize / 2)),
         Some(Stage::Camp) => (SKILL, if let Some(Cmd::Learn(id, _)) = g.hot { class(id) } else { 0 }),
         Some(Stage::Night(_)) => (LEARN, 0),
