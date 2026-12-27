@@ -454,11 +454,11 @@ impl Fight {
         (f, ev)
     }
 
-    /// Nobody is about to run into its own kind yet, but on three hexes or more one of yours would make it so.
+    /// Nobody is about to hit its own kind yet, but on three hexes or more one of yours would make a charge do so, and over some way: beside each other nobody would see it.
     pub(crate) fn turns(&self) -> bool {
-        let kin = |f: &Self| f.signs().iter().any(|n| matches!(&n.does, Does::Hits { hits, deed: Deed::Trick(Trick::Charge), .. } if hits.first().is_some_and(|&h| f.find(h).is_some_and(|u| !u.man()))));
-        let after = |id: u32, h: Hex| { let mut f = self.clone(); f.place(id, h) && kin(&f) };
-        !kin(self) && self.side(true).into_iter().map(|i| self.units[i].id).flat_map(|id| Hex::all().filter(|h| h.0 < 3).map(move |h| (id, h))).filter(|&(id, h)| after(id, h)).nth(2).is_some()
+        let kin = |f: &Self| f.signs().iter().filter_map(|n| match &n.does { Does::Hits { hits, deed, .. } if hits[0] < FOLK => Some((*deed, f.find(n.id)?.at.dist(f.find(hits[0])?.at))), _ => None }).collect::<Vec<_>>();
+        let after = |id: u32, h: Hex| { let mut f = self.clone(); f.place(id, h) && kin(&f).iter().any(|k| k.0 == Deed::Trick(Trick::Charge) && k.1 > 1) };
+        kin(self).is_empty() && self.side(true).into_iter().map(|i| self.units[i].id).flat_map(|id| Hex::all().filter(|h| h.0 < 3).map(move |h| (id, h))).filter(|&(id, h)| after(id, h)).nth(2).is_some()
     }
 
     // ---- before the first round
@@ -1359,7 +1359,7 @@ impl Fight {
             _ => Hex::all().filter(|&a| spots.iter().any(|&h| self.can(i, slot, h, a))).collect(),
         }
     }
-    /// The best hex to use a skill from: `near` for whoever fights hand to hand, else as safe and as far as can be.
+    /// The best hex to use a skill from: `near` for whoever fights hand to hand. Everybody else stays where they are if they can, so that what the beasts are up to stays as it is, or goes as safe and as far as can be.
     pub fn stand(&self, slot: usize, at: Hex, near: Option<Hex>) -> Option<Hex> {
         let Next::You(id) = self.next() else { return None };
         let i = self.no(id)?;
@@ -1370,7 +1370,9 @@ impl Fight {
         let bite = |h: Hex| self.units.iter().filter(|o| o.up && !o.man() && !o.asleep && o.runs.is_none() && o.at.dist(h) <= if o.pinned { 0 } else { o.steps } + o.reach).count();
         Hex::all().filter(|&h| map[h.idx()].is_some() && self.can(i, slot, h, at)).min_by_key(|&h| {
             let (harm, steps, _) = map[h.idx()].unwrap();
-            if s.reach().1 <= 1 { (harm, near.map_or(0, |n| n.dist(h)) as usize, 0, steps, h) } else { (harm, bite(h), -h.dist(at), steps, h) }
+            // It burns whoever is still there next turn.
+            let harm = harm + (self.fire[h.idx()] > 0) as i32;
+            if s.reach().1 <= 1 { (harm, near.map_or(0, |n| n.dist(h)) as usize, 0, steps, h) } else if h == u.at { (harm, 0, i32::MIN, 0, h) } else { (harm, bite(h), -h.dist(at), steps, h) }
         })
     }
     pub fn act(&mut self, a: Act) -> Result<Vec<Event>, &'static str> {

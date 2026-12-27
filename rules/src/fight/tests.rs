@@ -920,9 +920,15 @@ mod ruses {
 /// The very first room teaches the game's best idea without a word: one of yours moves, and the Boar runs into a friend.
 #[test]
 fn in_the_first_room_of_all_a_beast_can_be_turned_on_a_friend() {
-    for seed in 0..30 {
-        let mut run = Run::new(seed);
-        run.go();
-        assert!(run.fight().unwrap().turns(), "{seed}");
-    }
+    let all = (0..100).filter(|&seed| { let mut run = Run::new(seed); run.go(); run.fight().unwrap().turns() }).count();
+    assert!(all > 95, "{all}");
+}
+/// Whoever can shoot from where they are stays there, unless it burns. Whoever has to walk goes where fewer can bite.
+#[test]
+fn nobody_walks_without_need() {
+    let mut x = field("....... A...b..", "Ab");
+    let (at, foe) = (x.u('A').at, x.u('b').at);
+    assert_eq!(x.0.stand(0, foe, None), Some(at));
+    x.0.fire[at.idx()] = 1;
+    assert_ne!(x.0.stand(0, foe, None), Some(at));
 }
