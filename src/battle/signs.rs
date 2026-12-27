@@ -111,6 +111,11 @@ pub(super) fn yarn(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, loo
 fn turned(g: &Game, n: &Sign, nth: usize) -> bool {
     !g.signs.iter().filter(|o| o.id == n.id).nth(nth).is_some_and(|o| same(o, n))
 }
+/// Where on the ground a red thread ends: before whoever is hit, but never on the number at their feet.
+fn tip(t: &Thread) -> Vec2 {
+    let way = (t.to - t.from).normalize_or_zero();
+    t.to - vec2(way.x, way.y.max(0.)) * 44.
+}
 /// The red threads to their own kind, over the bodies but under everything that is written.
 pub(super) fn red(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, look: Option<u32>) {
     let all = plan.map_or(&g.signs, |q| &q.signs);
@@ -125,7 +130,7 @@ pub(super) fn red(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, look
             p.shine("gen/wave", t.to, w, w * 0.76, 0., BLOOD, 1. - since);
             p.lie = Lie::Page;
         }
-        rope(p, t.from, t.to, (20., 44.), (44., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
+        rope(p, t.from, tip(t), (20., 0.), (48., 24. + 0.12 * t.from.distance(t.to)), (6., 11.), BLOOD, k);
     }
 }
 /// A thread with a dark edge that thickens on its way from one place on the board to another. It keeps so far from both, hangs so high over the ground and bends upward by so much.
@@ -300,7 +305,7 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         boxes.push(Rect::from_center_size(c, vec2(w + 9., 37.)));
     }
     // What no sign should lie on: faces, and where the red threads end.
-    let mut clear: Vec<Rect> = memory.threads.iter().filter(|t| t.says == Says::Kin).map(|t| { let (at, k) = far(t.to - (t.to - t.from).normalize_or_zero() * 44.); Rect::from_center_size(at - vec2(0., 44. * k), Vec2::splat(22.)) }).collect();
+    let mut clear: Vec<Rect> = memory.threads.iter().filter(|t| t.says == Says::Kin).map(|t| { let (at, k) = far(tip(t)); Rect::from_center_size(at - vec2(0., 48. * k), Vec2::splat(22.)) }).collect();
     clear.extend(s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); Rect::from_center_size(at + vec2(if a.man() { 0. } else { 26. * a.face * k }, 24. * k), if a.man() { vec2(42., 44.) } else { vec2(70., 48.) } * k) }));
     // The nearest first: it has the least room to give.
     let mut who: Vec<&Actor> = s.units.iter().filter(|a| a.stands() && all.iter().any(|n| n.id == a.id)).collect();
