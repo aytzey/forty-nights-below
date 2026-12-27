@@ -56,6 +56,7 @@ fn houses_rise_and_fall() {
     // The Den: somebody comes the same evening, and one more each evening after.
     assert!(run.mend(House::Den) && !run.mend(House::Forge));
     assert!(run.people.len() == 5 && run.came.is_some());
+    assert!(run.people.iter().all(|p| nights_rules::suits(p.name, p.class, p.look)), "a name that does not go with the face");
     over(&mut run, Fate::Back);
     assert_eq!((run.houses.clone(), run.people.len(), run.mend, run.fell), (vec![House::Den], 6, 0, None));
     over(&mut run, Fate::Won);

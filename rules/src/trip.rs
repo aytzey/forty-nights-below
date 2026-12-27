@@ -249,7 +249,11 @@ impl Run {
         let names: Vec<u8> = (FIRST.len() as u8..PEOPLE.len() as u8).filter(|&n| !self.people.iter().chain(self.graves.iter().map(|g| &g.who)).any(|p| p.name == n)).collect();
         let class = classes[self.dice.pick(classes.len())];
         let looks: Vec<u8> = (0..3).filter(|&l| last != Some((class, l)) && !self.people.iter().any(|p| (p.class, p.look) == (class, l))).collect();
-        let (name, look) = (names[self.dice.pick(names.len())], looks[self.dice.pick(looks.len())]);
+        let look = looks[self.dice.pick(looks.len())];
+        // One that goes with the painted face, as long as there is one.
+        let fit: Vec<u8> = names.iter().copied().filter(|&n| suits(n, class, look)).collect();
+        let names = if fit.is_empty() { names } else { fit };
+        let name = names[self.dice.pick(names.len())];
         // They have met the wood already.
         let mut places = PLACES.to_vec();
         self.dice.shuffle(&mut places);

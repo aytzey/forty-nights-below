@@ -83,7 +83,8 @@ pub fn now(g: &Game, art: &Art) -> Option<Slip> {
         // With a part in your hand its name and what it does stand there.
         Stage::Spoils { .. } if g.t > 1. && g.held.is_none() => button(|c| matches!(c, Cmd::Take(_))).and_then(|at| page(Sew, Some(at))),
         Stage::Camp if g.t > 1. => button(|c| matches!(c, Cmd::Learn(..))).and_then(|at| page(Learn, Some(at - vec2(0., 36.)))),
-        Stage::Home => page(Leaf(0), None),
+        // The card of whoever is under the mouse needs the same corner.
+        Stage::Home if !matches!(g.hot, Some(Cmd::Choose(_) | Cmd::No(_))) => page(Leaf(0), None),
         Stage::Path => page(Leaf(1), None),
         Stage::Strange(_) => page(Leaf(2), None),
         Stage::Night(_) => page(Leaf(3), None),

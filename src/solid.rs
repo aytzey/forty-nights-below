@@ -339,10 +339,6 @@ impl Set {
         let mut body = if let Some(t) = surge { let (was, now, k) = dress::surging(t); mix(&pose(was), &pose(now), k.clamp(0., 1.12)) } else if a.lies { mix(&pose(Pose::Rest), &pose(Pose::Down), a.tilt) } else { mix(&pose(a.was), &pose(a.pose), a.mix.clamp(0., 1.12)) };
         if let Some(h) = m.head { body[h].turn *= Quat::from_rotation_y(a.nod * 0.8) }
         if let Kind::Beast(b) = &a.kind { grow_wild(m, b, &mut body) }
-        // Who walks on the feet of a beast has no boots on: they shrink into the ankle.
-        if s.worn.iter().any(|w| w.0.ends_with("-leg")) {
-            for (n, j) in m.names.to_str().unwrap().split(' ').zip(&mut body) { if n.starts_with("foot") { j.size = 0.05 } }
-        }
         // Cloth, tails and ears stay behind whoever moves, and swing in the wind.
         let back = Quat::from_rotation_z(-s.yaw) * vec3(-a.drag.0.y * DEEP, a.drag.0.x, 0.) / 60.;
         let gust = vec3(0., 1., 0.) * ((now * 1.9 + a.id as f32).sin() * 0.05 + (now * 3.1 + a.at.x * 0.01).sin() * 0.03);
@@ -363,7 +359,10 @@ impl Set {
 #[expect(clippy::too_many_arguments)]
 fn lay(m: &Model, bones: &mut Vec<Bone>, bodies: &mut Vec<Solid>, mut me: Solid, body: &[Joint], pull: Vec3, side: f32, worn: &[(String, f32)], now: f32) {
     let (first, who) = (bones.len(), me.id);
-    for (i, j) in body.iter().enumerate() {
+    // Who walks on the feet of a beast has no boots on: they shrink into the ankle.
+    let bare = worn.iter().any(|w| w.0.ends_with("-leg"));
+    for ((i, j), name) in body.iter().enumerate().zip(m.names.to_str().unwrap().split(' ')) {
+        let j = &Joint { size: if bare && name.starts_with("foot") { 0.05 } else { j.size }, ..*j };
         let own = match m.parent[i] {
             Some(p) => { let p = bones[first + p]; let q = Quat::from_array(p.turn); Joint { turn: q * j.turn, at: Vec3::from(p.at) + q * j.at, size: j.size } }
             None => *j,
@@ -384,6 +383,7 @@ fn lay(m: &Model, bones: &mut Vec<Bone>, bodies: &mut Vec<Solid>, mut me: Solid,
             let (q, swing) = (Quat::from_array(b.turn), h.swing * (now * h.pace + who as f32).sin() + vec3(0., 0., side * 1.2) * (h.swing.z != 0.) as i32 as f32);
             let turn = q * Quat::from_scaled_axis(swing) * h.lies.turn;
             (me.first, me.count, me.model, me.names) = (bones.len() as u32, 1, h.model.as_ptr(), c"".as_ptr());
+            me.coat[3] = 0.;
             me.id = 1 << 28 | who & 1 << 27 | (who & 0x1fffff) << 6 | n;
             me.flash = if what == "hearts" { vec3(0.7, 0.02, 0.01).extend(0.22 * dress::beat(now)).to_array() } else { hit };
             bones.push(Bone { turn: turn.normalize().to_array(), at: (Vec3::from(b.at) + q * h.lies.at * b.size).to_array(), size: h.lies.size * grew });
@@ -405,6 +405,8 @@ fn coat(k: &Kind, grey: f32) -> ([f32; 4], f32) {
     match k {
         Kind::Beast(Beast { wild: Some(Wild::Golden), .. }) => ([0.85, 0.7, 0.8, 0.], 1.9),
         Kind::Beast(Beast { wild: Some(Wild::Glass), .. }) => ([0.8, 0.1, 1., 0.], 1.5),
+        // The last says whose cloth it is: `NightsDress`.
+        Kind::Person(p) => ([grey, 0., 0., (3 * p.class as u8 + p.look) as f32], 1. - 0.2 * grey),
         _ => ([grey, 0., 0., 0.], 1. - 0.2 * grey),
     }
 }
@@ -475,9 +477,10 @@ impl Set {
         };
         let (first, from) = (self.bones.len(), self.studio.len());
         lay(m, &mut self.bones, &mut self.studio, me, &body, back + vec3(0., gust, 0.), back.y, &since, now);
-        // How far all of it reaches from the feet, as the camera sees it (y down). Wings are the longest thing one can wear.
+        // How far all of it reaches from the feet, as the camera sees it (y down). Wings are the longest thing one can wear, then tails.
         let flat = |p: [f32; 3]| { let q = Quat::from_rotation_z(yaw) * Vec3::from(p); vec2(q.y, q.x * TILT.sin() - q.z * TILT.cos()) };
-        let loose = if since.iter().any(|w| w.0 == "wings" || w.0 == "moth-back") { 112. } else { 64. };
+        let wears = |all: &[&str]| since.iter().any(|w| all.iter().any(|a| w.0.ends_with(a)));
+        let loose = if wears(&["wings", "moth-back"]) { 112. } else if wears(&["-tail", "swift"]) { 100. } else { 64. };
         let (mut lo, mut hi) = (Vec2::splat(-thick), Vec2::splat(thick * 0.4));
         for s in &self.studio[from..] {
             for b in &self.bones[s.first as usize..][..s.count as usize] {

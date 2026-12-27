@@ -386,7 +386,7 @@ pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
     if p.art.solid.is_some() {
         match k {
             // A painted portrait, as long as nothing hides the face.
-            Kind::Person(q) if q.parts[0].is_none() && q.parts[1].is_none() => return p.stamp(["solid/face-archer", "solid/face-warden", "solid/face-witch"][q.class as usize], None, x, y, s, s, 0., WHITE, 1.),
+            Kind::Person(q) if q.parts[0].is_none() && q.parts[1].is_none() => return p.stamp(&format!("solid/face-{}{}", ["archer", "warden", "witch"][q.class as usize], ["", "1", "2"][q.look as usize]), None, x, y, s, s, 0., WHITE, 1.),
             _ => {}
         }
         let near = match k {

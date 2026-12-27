@@ -445,6 +445,15 @@ pub const PEOPLE: [&str; 27] = [
     "Wren", "Bram", "Hazel", "Ansel", "Berta", "Corin", "Dorrit", "Emmet", "Freya", "Gil", "Hilde", "Isolde", "Jory", "Kit", "Lotte", "Milo", "Nora", "Osric",
     "Petra", "Quint", "Runa", "Selma", "Tilda", "Ulric", "Viola", "Wyn", "Yorick",
 ];
+/// Whether a name goes with the face painted for a look. Kit and Wyn go with every one.
+pub fn suits(name: u8, class: Class, look: u8) -> bool {
+    let man = matches!((class, look), (Class::Archer, 1) | (Class::Warden, 0 | 2) | (Class::Witch, 2));
+    match PEOPLE[name as usize] {
+        "Kit" | "Wyn" => true,
+        "Bram" | "Ansel" | "Corin" | "Emmet" | "Gil" | "Jory" | "Milo" | "Osric" | "Quint" | "Ulric" | "Yorick" => man,
+        _ => !man,
+    }
+}
 impl Person {
     pub fn new(id: u32, name: u8, class: Class, look: u8, rng: &mut Dice) -> Self {
         let mut free: Vec<Skill> = class.skills()[1..].to_vec();

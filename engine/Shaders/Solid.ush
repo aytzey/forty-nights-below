@@ -8,6 +8,23 @@ float3 NightsVivid(float3 C, float K)
 	const float Has = max(C.r, max(C.g, C.b)) - min(C.r, min(C.g, C.b));
 	return max(lerp(L.xxx, C, 1 + K * (1 - saturate(Has * 1.4))), 0);
 }
+// The cloth of the second and the third look of each class, told by its own hue: Look is 3 * class + look. Skin, hair, leather and steel stay.
+// The same sum as tools/solid/dress.py, which shows what comes out of it.
+float3 NightsDress(float3 Lit, float Look)
+{
+	const int I = (int)round(Look), Who = I / 3, L = I - 3 * Who;
+	if (L == 0) return Lit;
+	const float3 Cloth[3] = { float3(0.985, 0.035, 0.55), float3(0.125, 0.035, 0.5), float3(0.83, 0.1, 0.2) };
+	const float3 To[6] = { float3(0.33, 0.7, 1), float3(0.585, 1, 1), float3(0.99, 0.8, 1), float3(0.56, 0.72, 1), float3(0.47, 1, 1), float3(0.985, 1.35, 1.5) };
+	const float3 C = pow(saturate(Lit), 1 / 2.2), T = To[Who * 2 + L - 1];
+	const float Hi = max(C.r, max(C.g, C.b)), D = max(Hi - min(C.r, min(C.g, C.b)), 1e-5);
+	const float H = (Hi == C.r ? (C.g - C.b) / D : Hi == C.g ? (C.b - C.r) / D + 2 : (C.r - C.g) / D + 4) / 6;
+	const float S = D / max(Hi, 1e-5), Off = frac(H - Cloth[Who].x + 1.5) - 0.5;
+	const float W = (1 - smoothstep(Cloth[Who].y * 0.8, Cloth[Who].y * 1.4, abs(Off))) * smoothstep(Cloth[Who].z, Cloth[Who].z + 0.15, S) * smoothstep(0.04, 0.12, Hi);
+	const float3 Pure = saturate(abs(frac(T.x + Off * 0.5 + 1 + float3(1, 2.0 / 3, 1.0 / 3)) * 6 - 3) - 1);
+	const float3 New = min(Hi * T.y, 1) * (1 + min(S * T.z, 0.9) * 0.85 * (Pure - 1));
+	return pow(lerp(C, New, W), 2.2);
+}
 // The forward renderer has one sun, so the cool light of the open sky behind the eye is laid on here, and with it
 // the light round the edge that faces up and away: whose body it is, and one reads it in the darkest corner.
 float3 NightsEdge(float3 Normal, float3 Eye, float4 Glow, float4 Flash, float3 Base)
