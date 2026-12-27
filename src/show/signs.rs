@@ -256,14 +256,14 @@ fn stamp(p: &mut Canvas, x: &Stamp) {
     // It goes as it came, at once and in one piece.
     let gone = span(x.age, SEEN, 0.25);
     let at = vec2(800., 158. - 420. * gone * gone);
-    band(p, 172., 176., 0.95 * (1. - gone));
+    band(p, 178., 196., 0.95 * (1. - gone));
     // It comes down on the page like a stamp.
     p.lens = (at, 1. + 0.7 * (1. - (t / 0.1).min(1.)).powi(2) + 0.03 * (t / 0.7).min(1.));
     let k = (t / 0.45).min(1.);
     let out = p.art.letters.line(2, px, name).wide * 0.5 + 34. + side * 0.5;
     p.shine("gen/wave", at, 2. * out + 260. + 800. * k, 240. + 200. * k, 0., GOLD, 0.8 * (1. - k));
     p.whisper(at.x, at.y, px, GOLD, 1., name);
-    p.whisper(at.x, at.y + 76., 27., BONE, 1., cause(x.ruse, &x.who));
+    p.whisper(at.x, at.y + 88., 27., BONE, 1., cause(x.ruse, &x.who));
     for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x05090d, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }
     p.pic(&icon, at.x - out, at.y, side, side, WHITE, 1.);
     bust(p, &x.who, at.x + out, at.y, side, -1.);

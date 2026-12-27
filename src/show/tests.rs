@@ -164,3 +164,15 @@ fn what_happens_to_yours_is_read_before_the_next_turn() {
     while s.turn != Some(me) || s.queue.len() == 3 { s.step(TICK, f); seen += (s.turn == Some(foe) && !s.floats.is_empty()) as i32 as f32 * TICK }
     assert!((READ..READ + 0.1).contains(&seen), "{seen}");
 }
+/// A quake hurts neighbours at once: "-12" beside "-12" would read as one number.
+#[test]
+fn numbers_of_neighbours_stay_apart() {
+    let (run, ..) = scene();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let mut s = Show::new(f);
+    let who: Vec<u32> = s.units.iter().map(|a| a.id).collect();
+    for (i, id) in who.iter().enumerate() { let a = s.units.iter_mut().find(|a| a.id == *id).unwrap(); a.at = spot(Hex(3 + i as i32 % 3, 1 + i as i32 / 3)) }
+    for (i, &id) in who.iter().enumerate() { s.count(id, -12 * (1 + i as i32 % 3), WHITE, false, false) }
+    let at: Vec<Vec2> = s.floats.iter().map(|x| x.at + x.go).collect();
+    for i in 0..at.len() { for j in 0..i { let d = (at[i] - at[j]).abs(); assert!(d.x > 50. || d.y > 30., "{:?} and {:?}", s.floats[i].text, s.floats[j].text) } }
+}

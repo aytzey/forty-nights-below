@@ -356,8 +356,10 @@ impl Show {
         let (px, life) = if sum <= -GREAT { (px * 1.35, 1.4) } else { (px, 1.1) };
         // Two numbers side by side would read as one.
         let go = vec2(side * 74., -44.);
-        while self.floats.iter().any(|f| f.sum != 0 && ((f.at + f.go - at - go) / vec2(100., 44.)).abs().max_element() < 1.) { at.y -= 12. }
-        self.floats.push(Float { id, sum, at, line: 0, go, text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life });
+        let text = format!("{sum:+}");
+        let near = |f: &Float, at: Vec2| { let d = (f.at + f.go - at - go).abs(); d.y < 0.42 * (f.px + px) && d.x < 0.27 * (f.text.len() as f32 * f.px + text.len() as f32 * px) + 8. };
+        while self.floats.iter().any(|f| f.sum != 0 && near(f, at)) { at.y -= 12. }
+        self.floats.push(Float { id, sum, at, line: 0, go, text, icon: None, half, col, px, age: 0., life });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
