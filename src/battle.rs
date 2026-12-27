@@ -7,7 +7,7 @@ pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::{Memory, lesson, wish};
+pub use signs::{Memory, Omen, from_kin, lesson, omens, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.
@@ -205,7 +205,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // While somebody acts the rules are ahead of the picture, so the signs wait.
     let told = shown && !s.busy();
     if told { yarn(p, g, f, plan, look) }
-    let bitten = if told { plan.map_or_else(|| bitten(f, &g.signs), |q| bitten(&q.then, &q.signs)) } else { vec![] };
+    let bitten = if told { bitten(plan.map_or(&g.signs, |q| &q.signs)) } else { vec![] };
 
     // ---- everything that stands, back to front
     let mut stands: Vec<(f32, Result<&Actor, Hex>)> = Hex::all().filter(|&h| f.board.tile(h) == Tile::Rock).map(|h| (spot(h).y, Err(h))).collect();
@@ -236,6 +236,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 if a.stands() {
                     // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
                     fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.9) } else { (TEAL, 0.7) } } else if a.heavy() { (0xffd873, 1.) } else { (0x14060a, 1.) };
+                    // Whoever can't be moved before it begins isn't lit.
+                    if set && f.find(a.id).is_some_and(|u| u.is(Quirk::Sleepwalker)) { fig.glow = (0x14060a, 0.7) }
                     if acting.is_some_and(|o| o.id == a.id) { fig.glow = (if a.man() { BONE } else { CORAL }, 1.) }
                     if bitten.contains(&a.id) { fig.glow = (BLOOD, 1.) }
                     if look == Some(a.id) { fig.glow = (if a.man() { BONE } else { GOLD }, 1.) }
@@ -283,19 +285,22 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         p.hot = Some(g.click(h, beside(p, h, high)));
     }
     if set && let Some(h) = over { p.hot = g.lay(h) }
-    if (play || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
+    if (play || set || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, look) }
     // Whatever the mouse lies on meanwhile.
     if play && let Some(h) = g.keyed { p.hot = Some(g.click(h, None)) }
-    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, &g.signs, s, u, from.filter(|_| aim.is_some())) }
+    if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) {
+        // With somebody to aim at it tells what they would do then, as their sign does.
+        beside_card(p, plan.map_or(f, |q| &q.then), plan.map_or(&g.signs, |q| &q.signs), s, u, from.filter(|_| aim.is_some()))
+    }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),
     }
 }
 /// The card of somebody, where it hides the fewest, and never the one it is about or the place you would go to.
-fn beside_card(p: &mut Canvas, f: &Fight, signs: &[Sign], s: &Show, u: &Figure, to: Option<Hex>) {
-    let on = signs.iter().find_map(|n| if let Does::Hits { hits, .. } = &n.does && n.id == u.id { hits.first().copied() } else { None });
+fn beside_card(p: &mut Canvas, f: &Fight, signs: &[Omen], s: &Show, u: &Figure, to: Option<Hex>) {
+    let on = signs.iter().filter(|n| n.id == u.id).find_map(|n| n.hits.first()).map(|h| h.0);
     let hides = |x: f32| s.units.iter().filter(|a| a.stands()).map(|a| {
         if (far(a.at).0.x - x).abs() > 240. { 0. } else if a.id == u.id { 99. } else if Some(a.id) == on || f.who_acts() == Some(a.id) { 3. } else { 1. }
     }).sum::<f32>() + if to.is_some_and(|h| (far(spot(h)).0.x - x).abs() < 240.) { 50. } else { 0. };

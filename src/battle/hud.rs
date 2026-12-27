@@ -10,11 +10,11 @@ const TELL: f32 = 286.;
 fn acts(f: &Fight, s: &Show) -> Option<u32> {
     s.turn.filter(|_| s.busy()).or(f.who_acts())
 }
-/// Your people, and the square in the bar where each has a face. Whoever acts comes last and has a large one, beside what is told about them.
+/// Your people, and the square in the bar where each has a face. Whoever acts has a large one, and yet everybody keeps their place: a second click finds the same one.
 pub(super) fn seats(f: &Fight, s: &Show) -> Vec<(u32, Rect)> {
     let all = s.units.iter().filter(|a| a.man() && a.stands() && f.find(a.id).is_some_and(|u| u.up));
     let mut all: Vec<u32> = all.map(|a| a.id).collect();
-    all.sort_by_key(|&id| (acts(f, s) == Some(id), id));
+    all.sort();
     let mut x = 16.;
     all.into_iter().map(|id| {
         let w = if acts(f, s) == Some(id) { 100. } else { 68. };
@@ -60,7 +60,7 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
     for (id, r) in seats(f, s) {
         let Some(a) = s.actor(id) else { continue };
         let (c, w) = (r.center(), r.width());
-        let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0);
+        let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0 && !f.find(id).is_some_and(|u| u.is(Quirk::Sleepwalker)));
         let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { 0x57b5ab } else { 0x3a4a4c };
         p.rect(c.x, c.y, w, w, 0x04090d, 0.9);
         p.rect(c.x, c.y, w - 3., w - 3., rim, 1.);
@@ -71,7 +71,7 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
         let then = g.plan.as_ref().filter(|_| play).and_then(|q| q.then.find(id));
         let (edge, broken) = then.map_or((a.hp <= 0, is_broken(a)), |u| (u.edge() || !u.up, u.broken));
         if edge || broken { p.pic(if edge { "ui/heart-broken" } else { "icons/fear" }, r.max.x - 14., r.max.y - 14., 28., 28., WHITE, 1.) }
-        if (play || g.placing()) && can { p.hit(c.x, c.y, w, w, Cmd::Pick(id)); }
+        if play && can || g.placing() { p.hit(c.x, c.y, w, w, Cmd::Pick(id)); }
     }
 }
 /// As far as the picture has got.

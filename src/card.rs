@@ -1,5 +1,5 @@
 //! Everything there is to know about somebody, on one card. The same on the board and on every page.
-use crate::{dress::*, icon, kit::*, paint::*};
+use crate::{battle::{Omen, from_kin, lesson, wish}, dress::*, icon, kit::*, paint::*};
 use nights_rules::*;
 
 /// Whatever is small and has a name: its picture, its name, what it does.
@@ -59,6 +59,8 @@ pub fn state(f: &Fight, u: &Figure) -> Vec<Word> {
 enum Mark {
     Pic(String),
     Part(Part),
+    /// Two heads: its own kind.
+    Kin,
 }
 struct Row {
     mark: Mark,
@@ -69,7 +71,7 @@ const WIDE: f32 = 340.;
 /// How high a card is at most, if it can be helped: above the skills.
 const LOW: f32 = 660.;
 /// Somebody as they stand in a fight, and what the beasts there are up to. `x` is the middle of the card, 340 wide, from y 120 down.
-pub fn card(p: &mut Canvas, f: &Fight, u: &Figure, signs: &[Sign], x: f32) {
+pub fn card(p: &mut Canvas, f: &Fight, u: &Figure, signs: &[Omen], x: f32) {
     full(p, Some((f, signs)), u, x)
 }
 /// Somebody outside of a fight, once the mouse has moved: a page doesn't open under a card.
@@ -87,7 +89,7 @@ pub fn meets(run: &Run, k: &Kind) -> Figure {
         }
     }
 }
-fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
+fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
     let k = &u.kind;
     let mut rows: Vec<Row> = vec![];
     let mut add = |mark: Mark, name: &str, text: &str| rows.push(Row { mark, name: name.into(), text: text.lines().flat_map(|l| even(l, 35)).collect() });
@@ -98,17 +100,18 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
     let under = match k {
         Kind::Beast(b) => {
             // Asleep or in the water: that stands over it already.
-            let next = f.filter(|_| !u.asleep && !u.wet).map_or(String::new(), |(f, signs)| crate::battle::wish(f, signs, u.id));
+            let next = f.filter(|(f, _)| f.find(u.id).is_some_and(|u| !u.asleep && !u.wet)).map_or(String::new(), |(f, signs)| wish(f, signs, u.id));
             let (pic, wants) = if u.runs.is_some() { ("icons/runs", "On its way out") } else if b.wild == Some(Wild::Moonmad) { ("icons/focus", "Wants whoever is nearest") } else { ("icons/focus", b.body.wants()) };
             add(Mark::Pic(pic.into()), wants, &next);
+            if let Some(why) = f.and_then(|(f, signs)| from_kin(f, signs, u.id)) { add(Mark::Kin, "In the way", &why) }
             if u.role == Role::Boss { add(Mark::Pic("icons/elder".into()), "Acts twice", "It never runs, and nothing moves it") }
             words(b).into_iter().for_each(|(i, n, t)| add(Mark::Pic(i), n, &t));
             // What the wood gets out of it, if it can still run.
-            let back = crate::battle::lesson(u);
+            let back = lesson(u);
             match half(u).filter(|_| f.is_some()) {
                 Some("Changes") => add(Mark::Pic("icons/runs".into()), "At half its HP", "Changes"),
-                Some(what) => add(Mark::Pic("icons/runs".into()), "At half its HP", &format!("{what}.\n{back}")),
-                None => if u.runs.is_some() { add(Mark::Pic("icons/lore".into()), "If it gets away", back) }
+                Some(what) => add(Mark::Pic("icons/runs".into()), "At half its HP", &back.map_or(what.into(), |b| format!("{what}.\n{b}"))),
+                None => if let Some(b) = back.filter(|_| u.runs.is_some()) { add(Mark::Pic("icons/lore".into()), "If it gets away", b) }
             }
             let age = ["Young", "Grown", "Old"][b.stage()];
             let what = if b.named() || b.elder { b.kind() } else { age.into() };
@@ -167,6 +170,7 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Sign])>, u: &Figure, x: f32) {
         match r.mark {
             Mark::Pic(i) => p.pic(&i, left + 32., mid, s, s, WHITE, 1.),
             Mark::Part(w) => part_pic(p, w, left + 32., mid, 42.),
+            Mark::Kin => emblem(p, Way::Kin, left + 32., mid, 36., 1.),
         }
         p.text(left + 58., y + 7., 17.5, GOLD, 1., 1, -1, &r.name);
         for l in &r.text { y += line; p.left(left + 58., y + 7., 16., MILK, l) }
@@ -202,7 +206,7 @@ mod tests {
         let room = (0..9).find(|&i| { let mut r = run.clone(); r.enter(i); r.fight().is_some() }).unwrap();
         run.enter(room);
         let f = run.fight().unwrap();
-        let signs = f.signs();
+        let signs = crate::battle::omens(f);
         let mut look = |k: &Kind, u: &Figure| {
             let mut p = Canvas::new(&mut art, Vec2::splat(-99.), vec2(1600., 900.), 1.);
             card(&mut p, f, u, &signs, 204.);

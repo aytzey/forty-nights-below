@@ -293,7 +293,7 @@ fn yours_stand_where_you_put_them() {
     let mut then = t.g.fight().unwrap().clone();
     then.place(men[0], Hex(0, 1));
     for _ in 0..3 { t.look(&point(on(Hex(0, 1)))) }
-    assert_eq!((t.g.carried, t.g.plan.as_ref().map(|p| &p.signs)), (Some(men[0]), Some(&then.signs())));
+    assert_eq!((t.g.carried, t.g.plan.as_ref().map(|p| &p.signs)), (Some(men[0]), Some(&crate::battle::omens(&then))));
     t.look(&Input { right_hit: true, ..point(on(Hex(0, 1))) });
     assert_eq!((t.g.carried, all(&t)[0]), (None, Hex(2, 1)), "a right click takes it back");
     for h in [Hex(2, 1), Hex(0, 1)] { t.look(&point(on(h))); t.look(&click(on(h))) }

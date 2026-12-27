@@ -230,7 +230,7 @@ pub fn play(g: &mut Game, ear: &mut Ear, dt: f32) -> Vec<Once> {
     }
     // A sign swings round to one of its own kind: something clicks, very quietly, once for each beast until somebody acts.
     let signs = g.plan.as_ref().map_or(&g.signs, |p| &p.signs);
-    let mut now = signs.iter().filter(|s| matches!(&s.does, Does::Hits { hits, .. } if hits.first().is_some_and(|&h| h < FOLK))).map(|s| s.id);
+    let mut now = signs.iter().filter(|s| s.hits.first().is_some_and(|h| h.0 < FOLK)).map(|s| s.id);
     match &mut ear.astray {
         _ if g.signs.is_empty() => ear.astray = None,
         Some(known) => if let Some(id) = now.find(|id| !known.contains(id)) { known.push(id); due.push(("turned", 0.14, 1.3)) },

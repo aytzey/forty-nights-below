@@ -6,32 +6,63 @@ pub(super) const BLOOD: u32 = 0xff2c16;
 /// The threads to yours.
 const YARN: u32 = 0xffb8a0;
 
-/// Everybody a sign hits, whoever stands in the way first, and what that takes from each at most.
-fn blows(f: &Fight, n: &Sign) -> Vec<(u32, i32)> {
-    let (Does::Hits { hits, deed, most, .. }, Some(u)) = (&n.does, f.find(n.id)) else { return vec![] };
-    let mut all: Vec<(u32, i32)> = vec![];
-    for (i, v) in hits.iter().enumerate().filter_map(|(i, &h)| Some((i, f.find(h)?))) {
-        // The number of the rules is for the first, and for both heads together.
-        let two = u.wild(Wild::TwoHeaded) && *deed == Deed::Bite;
-        let much = if i == 0 { if two { (most + 1) / 2 } else { *most } } else { much(u, *deed, v) };
-        match all.iter_mut().find(|b| b.0 == v.id) { Some(b) => b.1 += much, None => all.push((v.id, much)) }
+/// A sign, and what comes of it: everybody who is hurt or put to sleep, whoever is hit first before the others, and the most each can lose without a critical hit, with everything a push does.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Omen {
+    pub sign: Sign,
+    pub hits: Vec<(u32, i32)>,
+}
+impl std::ops::Deref for Omen {
+    type Target = Sign;
+    fn deref(&self) -> &Sign { &self.sign }
+}
+/// What all of theirs will do. The numbers are read from the round as it goes when everything they roll is high.
+pub fn omens(f: &Fight) -> Vec<Omen> {
+    let read = |f: &Fight| { let (all, then) = f.forecast(); let hits = blows(&then); (all, hits) };
+    let (all, hits) = read(f);
+    let mut high = f.clone();
+    for u in high.units.iter_mut().filter(|u| !u.man()) { u.lo = u.hi }
+    let (tops, most) = read(&high);
+    let blow = |n: &&Sign| matches!(n.does, Does::Hits { .. });
+    let mut tops = tops.iter().filter(blow).zip(most).collect::<Vec<_>>();
+    let mut hits = hits.into_iter();
+    all.iter().map(|n| {
+        if !blow(&n) { return Omen { sign: n.clone(), hits: vec![] } }
+        let mut hits = hits.next().unwrap_or_default();
+        // Hit harder, somebody may fall before it, and then it is another round.
+        if let Some(i) = tops.iter().position(|t| t.0.id == n.id) { let (t, most) = tops.remove(i); if alike(t, n) { hits = most } }
+        if let (true, Does::Hits { hits: said, .. }) = (hits.is_empty(), &n.does) { hits = vec![(said[0], 0)] }
+        Omen { sign: n.clone(), hits }
+    }).collect()
+}
+/// Whom each deed of a round that has been played through has hurt or put to sleep, in the order in which they were done.
+fn blows(f: &Fight) -> Vec<Vec<(u32, i32)>> {
+    let man = |id: u32| f.find(id).is_some_and(Figure::man);
+    let (mut all, mut by_whom): (Vec<Vec<(u32, i32)>>, Option<u32>) = (vec![], None);
+    for e in f.told() {
+        let (id, much) = match *e {
+            Event::Cast(id, ..) => { all.push(vec![]); by_whom = Some(id); continue }
+            // The next one's turn.
+            Event::Walk(..) | Event::Skips(_) | Event::Gone(_) => { by_whom = None; continue }
+            Event::Leap(id, _) if !man(id) => { by_whom = None; continue }
+            Event::Hurt { id, much, by, way, .. } if by == by_whom || by.is_none() && !matches!(way, Some(Way::Fire | Way::Poison)) => (id, much),
+            Event::Asleep(id) => (id, 0),
+            _ => continue,
+        };
+        let Some(hits) = all.last_mut().filter(|_| by_whom.is_some_and(|b| b != id)) else { continue };
+        match hits.iter_mut().find(|h| h.0 == id) { Some(h) => h.1 += much, None => hits.push((id, much)) }
     }
     all
 }
-/// The most one hit of this deed does to somebody.
-fn much(u: &Figure, deed: Deed, v: &Figure) -> i32 {
-    let n = match deed { Deed::Trick(Trick::Quake) => u.hi - 1, Deed::Trick(Trick::Blaze) => 3, Deed::Trick(Trick::Dust) => 0, _ => u.hi };
-    let n = n * if u.wild(Wild::Glass) { 2 } else { 1 } * if v.man() { 1 } else { 3 };
-    if u.weak || v.brace || v.gift(Gift::Tusks) { (n + 1) / 2 } else { n }
-}
-/// Whoever is about to be hit by its own kind: by whom, with what and how hard.
-fn kin<'a>(f: &'a Fight, all: &'a [Sign]) -> impl Iterator<Item = (u32, &'a Sign, i32)> + 'a {
-    all.iter().flat_map(move |n| blows(f, n).into_iter().filter(|&(id, _)| f.find(id).is_some_and(|u| !u.man())).map(move |(id, much)| (id, n, much)))
+/// Whoever is about to be hit by its own kind: by whom, with what and how hard. Not those a body is only thrown against: their HP tell that.
+fn kin(all: &[Omen]) -> impl Iterator<Item = (u32, &Omen, i32)> {
+    let meant = |n: &Omen, id: u32| n.hits[0].0 == id || matches!(&n.does, Does::Hits { hits, .. } if hits.contains(&id));
+    all.iter().flat_map(move |n| n.hits.iter().filter(move |h| h.0 < FOLK && meant(n, h.0)).map(move |&(id, much)| (id, n, much)))
 }
 
 /// Those of them who stand in the way of somebody else.
-pub(super) fn bitten(f: &Fight, all: &[Sign]) -> Vec<u32> {
-    all.iter().filter_map(|n| blows(f, n).first().map(|b| b.0)).filter(|&id| f.find(id).is_some_and(|u| !u.man())).collect()
+pub(super) fn bitten(all: &[Omen]) -> Vec<u32> {
+    all.iter().filter_map(|n| n.hits.first()).map(|h| h.0).filter(|&id| id < FOLK).collect()
 }
 
 /// What a thread says.
@@ -54,16 +85,16 @@ struct Thread {
     to: Vec2,
 }
 /// The threads of these signs: to whoever is hit first, and from there on to whom it wanted.
-fn threads(f: &Fight, all: &[Sign]) -> Vec<Thread> {
+fn threads(f: &Fight, all: &[Omen]) -> Vec<Thread> {
     let at = |id: u32| f.find(id).map(|u| spot(u.at));
     let mut out = vec![];
     for (i, n) in all.iter().enumerate() {
-        let Does::Hits { on, hits, .. } = &n.does else { continue };
-        let Some(first) = hits.first().and_then(|&h| f.find(h)) else { continue };
+        let Does::Hits { on, .. } = &n.does else { continue };
+        let Some(first) = n.hits.first().and_then(|h| f.find(h.0)) else { continue };
         let act = all[..i].iter().filter(|o| o.id == n.id).count();
         let mut add = |says: Says, from: u32, to: u32| if let (Some(from), Some(to)) = (at(from), at(to)) { out.push(Thread { key: (n.id, act, says == Says::Wanted), says, from, to }) };
         add(if first.man() { Says::Yours } else { Says::Kin }, n.id, first.id);
-        if !hits.contains(on) { add(Says::Wanted, first.id, *on) }
+        if !n.hits.iter().any(|h| h.0 == *on) { add(Says::Wanted, first.id, *on) }
     }
     out
 }
@@ -73,10 +104,10 @@ pub struct Memory {
     seen: f32,
     threads: Vec<Thread>,
     /// Each sign, and since when it is like that.
-    signs: Vec<(Sign, f32)>,
+    signs: Vec<(Omen, f32)>,
 }
 impl Memory {
-    fn follow(&mut self, f: &Fight, all: &[Sign], now: f32) {
+    fn follow(&mut self, f: &Fight, all: &[Omen], now: f32) {
         // While somebody acts there are no signs. After that every thread grows out of its beast.
         let fresh = !(0. ..0.3).contains(&(now - self.seen));
         if fresh { *self = Self { seen: now, ..default() } }
@@ -93,7 +124,10 @@ impl Memory {
     }
 }
 /// The same deed to the same ones. From where doesn't matter.
-fn same(a: &Sign, b: &Sign) -> bool {
+fn same(a: &Omen, b: &Omen) -> bool {
+    alike(a, b) && a.hits.iter().map(|h| h.0).eq(b.hits.iter().map(|h| h.0))
+}
+fn alike(a: &Sign, b: &Sign) -> bool {
     a.pit == b.pit && match (&a.does, &b.does) { (Does::Hits { hits: a, deed: x, .. }, Does::Hits { hits: b, deed: y, .. }) => a == b && x == y, (a, b) => a == b }
 }
 /// The threads to yours, on the ground under everybody. Call it once a frame while signs are shown.
@@ -101,14 +135,20 @@ pub(super) fn yarn(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, loo
     let (then, all) = plan.map_or((f, &g.signs), |q| (&q.then, &q.signs));
     g.memory.borrow_mut().follow(then, all, g.now);
     let mine = |t: &Thread| look.is_none_or(|l| f.find(l).is_none() || t.key.0 == l || then.find(l).is_some_and(|u| spot(u.at).distance(t.to) < 40.));
+    let new = |t: &Thread| all.iter().filter(|n| n.id == t.key.0).nth(t.key.1).is_some_and(|n| turned(g, n, t.key.1));
     for t in g.memory.borrow().threads.iter().filter(|t| t.says != Says::Kin) {
-        let k = if g.look || mine(t) || plan.is_some() { 1. } else { 0.25 };
+        // Whoever aims looks at what the blow does, and at what it changes.
+        let k = if g.look || match plan { Some(q) if aims(q) => new(t), Some(_) => true, None => mine(t) } { 1. } else { 0.25 };
         let (w, c) = if t.says == Says::Yours { (4.6, YARN) } else { (2.6, BONE) };
         rope(p, t.from, t.to, (44., 58.), (6., 0.05 * t.from.distance(t.to)), (w, w), c, if t.says == Says::Yours { 0.95 } else { 0.6 } * k);
     }
 }
+/// The cursor is on a target, not only on a hex to go to.
+fn aims(q: &Plan) -> bool {
+    matches!(q.act, Act::Do(_, Some(_)))
+}
 /// What the cursor would make of this sign isn't what it was, the first or the second of the same beast.
-fn turned(g: &Game, n: &Sign, nth: usize) -> bool {
+fn turned(g: &Game, n: &Omen, nth: usize) -> bool {
     !g.signs.iter().filter(|o| o.id == n.id).nth(nth).is_some_and(|o| same(o, n))
 }
 /// Where on the ground a red thread ends: before whoever is hit, but never on the number at their feet.
@@ -121,7 +161,8 @@ pub(super) fn red(p: &mut Canvas, g: &Game, f: &Fight, plan: Option<&Plan>, look
     let all = plan.map_or(&g.signs, |q| &q.signs);
     let memory = g.memory.borrow();
     for t in memory.threads.iter().filter(|t| t.says == Says::Kin) {
-        let k = if g.look || plan.is_some() || look.is_none_or(|l| f.find(l).is_none_or(|u| t.key.0 == l || spot(u.at).distance(t.to) < 40.)) { 1. } else { 0.4 };
+        // While you place yours they are what it is about, wherever the mouse lies.
+        let k = if g.look || plan.is_some() || g.placing() || look.is_none_or(|l| f.find(l).is_none_or(|u| t.key.0 == l || spot(u.at).distance(t.to) < 40.)) { 1. } else { 0.4 };
         // The moment it turns on its own kind.
         let since = all.iter().zip(&memory.signs).filter(|n| n.0.id == t.key.0).nth(t.key.1).filter(|(n, _)| plan.is_some() && turned(g, n, t.key.1)).map_or(1., |(_, m)| ((g.now - m.1) / 0.5).min(1.));
         if since < 1. {
@@ -155,10 +196,10 @@ fn rope(p: &mut Canvas, from: Vec2, to: Vec2, gap: (f32, f32), (high, arch): (f3
     p.lie = lie;
 }
 /// What a beast will do, a sentence for each of its signs, two lines on a card at most.
-pub fn wish(f: &Fight, signs: &[Sign], id: u32) -> String {
-    let name = |id: u32| f.find(id).map_or(String::new(), |u| match u.beast() { Some(b) if !b.named() && u.role == Role::Plain => format!("the {}", b.body.name()), _ => card::called(&u.kind, u.role) });
+pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
+    let name = |id: u32| name(f, id);
     let Some(u) = f.find(id).filter(|u| !u.man()) else { return String::new() };
-    let all: Vec<String> = signs.iter().filter(|n| n.id == id).map(|n| match &n.does {
+    let mut all: Vec<String> = signs.iter().filter(|n| n.id == id).map(|n| match &n.does {
         Does::Skips => "It loses its turn.".into(),
         Does::Falls => "Falls before its turn.".into(),
         Does::Half => "Half dead by then. It runs, or it changes.".into(),
@@ -167,39 +208,55 @@ pub fn wish(f: &Fight, signs: &[Sign], id: u32) -> String {
         Does::Comes if u.pinned => "Held. It reaches nobody.".into(),
         Does::Comes => "Reaches nobody. It comes closer.".into(),
         Does::Hits { on, deed, .. } => {
-            let hits: Vec<u32> = blows(f, n).iter().map(|b| b.0).collect();
-            let most = blows(f, n).first().map_or(0, |b| b.1);
+            let hits: Vec<u32> = n.hits.iter().map(|h| h.0).collect();
+            let most = n.hits.first().map_or(0, |h| h.1);
             let whom = match &hits[..] { [a] => name(*a), [a, b] => format!("{} and {}", name(*a), name(*b)), [a, more @ ..] => format!("{} and {} more", name(*a), more.len()), [] => "nobody".into() };
-            let deed = if let Deed::Trick(t) = deed { t.name() } else { "Its bite" };
-            let what = match n.pit { Some(t) if hits.contains(&t) => format!("{deed} throws {} into the pit.", name(t)), _ if most == 0 => format!("{deed} puts {whom} to sleep."), _ => format!("{deed} hits {whom}, up to {most}.") };
+            let deed = deed_of(*deed);
+            let what = match n.pit { Some(t) if hits.contains(&t) => format!("{deed} throws {} into the pit.", name(t)), _ if most == 0 && f.find(hits[0]).is_some_and(|u| u.is(Quirk::LightSleeper)) => format!("{deed} can't put {whom} to sleep."), _ if most == 0 => format!("{deed} puts {whom} to sleep."), _ => format!("{deed} hits {whom}, up to {most}.") };
             what + &if hits.contains(on) { String::new() } else { format!(" It wanted {}.", name(*on)) }
         }
     }).collect();
+    // An Elder that does the same twice says it once.
+    if let [a, b] = &all[..] && a == b { all = vec![match a.strip_prefix("Its bite hits ").and_then(|a| a.split_once(", up to ")) { Some((whom, much)) => format!("Bites {whom} twice, up to {} each.", much.trim_end_matches('.')), None => a.clone() }] }
     all.join("\n")
 }
+/// Somebody in the middle of a sentence.
+fn name(f: &Fight, id: u32) -> String {
+    f.find(id).map_or(String::new(), |u| match u.beast() { Some(b) if !b.named() && u.role == Role::Plain => format!("the {}", b.body.name()), _ => card::called(&u.kind, u.role) })
+}
+fn deed_of(d: Deed) -> &'static str {
+    if let Deed::Trick(t) = d { t.name() } else { "Its bite" }
+}
+/// What one of its own kind will do to this beast, and whether it walks into that itself: the thread ends where it stands now.
+pub fn from_kin(f: &Fight, signs: &[Omen], id: u32) -> Option<String> {
+    let (_, n, much) = kin(signs).filter(|k| k.2 > 0).find(|k| k.0 == id)?;
+    let (Does::Hits { deed: Deed::Trick(t), .. }, by) = (&n.does, name(f, n.id)) else { return None };
+    let walks = signs.iter().take_while(|o| *o != n).any(|o| o.id == id && match &o.does { Does::Hits { from, .. } => f.find(id).is_some_and(|u| u.at != *from), d => matches!(d, Does::Comes | Does::Runs) });
+    Some(if walks { format!("It walks into {by}'s {}, up to {much}.", t.name()) } else { let by = by.replacen("the", "The", 1); format!("{by}'s {} hits it, up to {much}.", t.name()) })
+}
 /// What a beast will have learnt from you if it gets away now.
-pub fn lesson(u: &Figure) -> &'static str {
+pub fn lesson(u: &Figure) -> Option<&'static str> {
     let sore = Beast { hurt: u.hurt, ..*u.beast().expect("a beast") }.sore();
-    match sore.map(Way::answer).filter(|&g| !u.gift(g)) {
-        Some(g) => ["It will come back Swift.", "It will come back Shelled.", "It will come back Winged.", "It will come back Tusked.", "It will come back Venomous.", "It will come back Burning."][g as usize],
-        None => "It learns nothing new.",
-    }
+    sore.map(Way::answer).filter(|&g| !u.gift(g)).map(|g| ["It will come back Swift.", "It will come back Shelled.", "It will come back Winged.", "It will come back Tusked.", "It will come back Venomous.", "It will come back Burning."][g as usize])
 }
 /// Everybody's HP at their feet, with what your click takes of it. Below it the fear of your people, beside it what is wrong with them.
 /// Says whose is where, and all the room it takes.
 pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<&Plan>, look: Option<u32>) -> Vec<(u32, Vec2, Rect)> {
     let (then, signs) = plan.map_or((f, &g.signs), |q| (&q.then, &q.signs));
-    let threat = |id: u32| signs.iter().flat_map(|n| blows(then, n)).filter(|b| b.0 == id).map(|b| b.1).sum::<i32>();
+    let threat = |id: u32| signs.iter().flat_map(|n| &n.hits).filter(|h| h.0 == id).map(|h| h.1).sum::<i32>();
+    let aim = |a: &Actor| plan.is_some_and(|q| matches!(q.act, Act::Do(_, Some((_, h))) if h == a.hex));
     let mut all: Vec<(&Actor, Vec2, f32, Vec<String>)> = s.units.iter().filter(|a| a.stands()).map(|a| {
         // Why it is held shows on the body and in its sign. Here stands what it is good for.
         let holds = |n: &String| ["asleep", "pinned", "undertow"].iter().any(|h| n.ends_with(h));
         let mut icons: Vec<String> = a.marks.iter().filter(|n| if a.man() { !n.ends_with("pinned") } else { !holds(n) }).cloned().collect();
-        if !a.man() && (a.marks.iter().any(holds) || plan.is_some() && then.find(a.id).is_some_and(Figure::held)) { icons.insert(0, format!("x{}", times(f, a.id))) }
+        if !a.man() && !aim(a) && (a.marks.iter().any(holds) || plan.is_some() && then.find(a.id).is_some_and(Figure::held)) { icons.insert(0, format!("x{}", times(f, a.id))) }
         if signs.iter().any(|n| n.pit == Some(a.id)) { icons.insert(0, "icons/pit".into()) }
         // Whoever will lose the last HP if everybody does what the signs say.
         if a.hp > 0 && threat(a.id) >= a.hp { icons.insert(0, "ui/heart-broken".into()) }
+        // What your click does to those beside the one you aim at.
+        if !aim(a) && let Some(&(_, low, high)) = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)) { icons.insert(0, if low == high { format!("-{high}") } else { format!("-{low} to {high}") }) }
         let half = if a.heavy() { 58. } else { 40. };
-        (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 13. * icons.len() as f32, icons)
+        (a, far(a.at + vec2(apart(s, a), 47.)).0, half + 0.5 * icons.iter().map(|n| cell(n)).sum::<f32>(), icons)
     }).collect();
     let faces: Vec<Vec2> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); at + vec2(0., 20. * k) }).collect();
     let chests: Vec<(f32, Vec2)> = s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = far(a.at + vec2(apart(s, a), 0.)); (a.at.y, at - vec2(0., tall(a, p.art) * 0.45 * k)) }).collect();
@@ -228,13 +285,25 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
     for (a, at, half, icons) in all {
         // What your click takes, or else what the others are going to.
         let harm = plan.and_then(|q| q.sight.harm.iter().find(|h| h.0 == a.id)).map_or((0, threat(a.id)), |h| (h.1, h.2));
-        let w = (half - 13. * icons.len() as f32) * 2. - 4.;
-        let x = at.x - 13. * icons.len() as f32;
+        let more = 0.5 * icons.iter().map(|n| cell(n)).sum::<f32>();
+        let w = (half - more) * 2. - 4.;
+        let x = at.x - more;
         bar(p, g, a, f.find(a.id), vec2(x, at.y), w, harm, look == Some(a.id));
         // Whom you have met before has a name.
         if named(a) { p.loud(x, at.y + 19., 17., if a.heavy() { GOLD } else { 0xffd0c4 }, 1., card::called(&a.kind, a.role)) }
-        for (i, n) in icons.iter().enumerate() {
-            let q = vec2(x + w * 0.5 + 18. + 26. * i as f32, at.y + 1.);
+        let mut left = x + w * 0.5 + 5.;
+        for n in &icons {
+            let q = vec2(left + cell(n) * 0.5, at.y + 1.);
+            left += cell(n);
+            if n.starts_with('-') {
+                let (fall, col) = (plan.and_then(|q| q.sight.falls.iter().find(|h| h.0 == a.id)).map(|h| h.1), if a.man() { CORAL } else { GOLD });
+                let sure = fall == Some(true);
+                p.rect(q.x, q.y, cell(n), 26., 0x04090d, 0.95);
+                if sure { p.rect(q.x, q.y, cell(n) - 2., 24., col, 1.) }
+                p.cap(q.x, q.y - 1., 21., if sure { 0x2a1204 } else { col }, n);
+                if fall.is_some() { p.glyph(Icon::Skull, q.x, q.y - 26., 26., 26., col, 1.) }
+                continue
+            }
             p.rect(q.x, q.y, 26., 26., 0x04090d, 0.95);
             if n.starts_with('x') {
                 p.rect(q.x, q.y, 25., 24., GOLD, 1.);
@@ -246,6 +315,10 @@ pub(super) fn plates(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option
         }
     }
     places
+}
+/// The room something small needs beside the HP: a picture, or what your click takes.
+fn cell(n: &str) -> f32 {
+    if n.starts_with('-') { 10. + 10. * n.len() as f32 } else { 26. }
 }
 /// How many times harder a critical hit of yours is on this one.
 fn times(f: &Fight, id: u32) -> i32 {
@@ -289,11 +362,12 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
     // With the cursor on something you could do, the signs already show what comes of it.
     let (then, all) = plan.map_or((f, &g.signs), |q| (&q.then, &q.signs));
     let memory = g.memory.borrow();
-    let new = |n: &Sign, nth: usize| plan.is_some() && turned(g, n, nth);
+    let new = |n: &Omen, nth: usize| plan.is_some() && turned(g, n, nth);
+    let aiming = plan.is_some_and(aims);
     // What will hit it stands on whoever is hit, right over its HP.
     let mut boxes: Vec<Rect> = plates.iter().map(|q| q.2).collect();
     let mut on: Vec<u32> = vec![];
-    for (id, n, much) in kin(then, all) {
+    for (id, n, much) in kin(all) {
         let Some(&(_, at, _)) = plates.iter().find(|q| q.0 == id) else { continue };
         let c = at - vec2(0., 32. + 37. * on.iter().filter(|&&o| o == id).count() as f32);
         on.push(id);
@@ -304,6 +378,12 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         if much > 0 { p.cap(c.x + 14., c.y - 1., 26., WHITE, v) }
         boxes.push(Rect::from_center_size(c, vec2(w + 9., 37.)));
     }
+    // What your click does to the one you aim at comes first: no sign lies on it.
+    if let Some(q) = plan && let Act::Do(_, Some((_, h))) = q.act && let Some(a) = s.units.iter().find(|a| a.stands() && Some(a.id) != f.who_acts() && a.hex == h) {
+        let (at, k) = head(s, a, p.art);
+        let b = wound(p, f, q, a, at - vec2(0., 7. * k), &boxes);
+        boxes.extend(b);
+    }
     // What no sign should lie on: faces, and where the red threads end.
     let mut clear: Vec<Rect> = memory.threads.iter().filter(|t| t.says == Says::Kin).map(|t| { let (at, k) = far(tip(t)); Rect::from_center_size(at - vec2(0., 48. * k), Vec2::splat(22.)) }).collect();
     clear.extend(s.units.iter().filter(|a| a.stands()).map(|a| { let (at, k) = head(s, a, p.art); Rect::from_center_size(at + vec2(if a.man() { 0. } else { 26. * a.face * k }, 24. * k), if a.man() { vec2(42., 44.) } else { vec2(70., 48.) } * k) }));
@@ -311,14 +391,17 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
     let mut who: Vec<&Actor> = s.units.iter().filter(|a| a.stands() && all.iter().any(|n| n.id == a.id)).collect();
     who.sort_by(|a, b| b.at.y.total_cmp(&a.at.y).then(a.id.cmp(&b.id)));
     for a in who {
-        let mine: Vec<(&Sign, String, bool, f32)> = all.iter().zip(&memory.signs).filter(|n| n.0.id == a.id).enumerate().map(|(i, (n, m))| (n, short(then, n), new(n, i), g.now - m.1)).collect();
-        let size = vec2(mine.iter().map(|m| wide(&m.1)).fold(0., f32::max) + 9., 43. * mine.len() as f32);
+        let mine: Vec<(&Omen, Option<String>, bool, f32)> = all.iter().zip(&memory.signs).filter(|n| n.0.id == a.id).enumerate().map(|(i, (n, m))| {
+            let new = new(n, i);
+            // What stays as it is says no more than when, as long as you aim.
+            (n, (!aiming || new || kin(std::slice::from_ref(n)).next().is_some()).then(|| short(then, n)), new, g.now - m.1)
+        }).collect();
+        let size = vec2(mine.iter().map(|m| wide(m.1.as_deref())).fold(0., f32::max) + 9., 43. * mine.len() as f32);
         let (at, k) = head(s, a, p.art);
         let home = vec2(at.x, (at.y - 2. * k - size.y * 0.5).max(118. + size.y * 0.5));
         let cost = |d: Vec2| {
             let r = Rect::from_center_size(home + d, size);
-            let lies = |all: &[Rect]| all.iter().map(|o| r.intersect(*o)).filter(|b| !b.is_empty()).map(|b| b.size().element_product()).sum::<f32>();
-            lies(&boxes) * 25. + lies(&clear) * 3. + d.length_squared() * 0.5 + (8. - r.min.x).max(r.max.x - 1592.).max(0.) * 999.
+            overlap(&r, &boxes) * 25. + overlap(&r, &clear) * 3. + d.length_squared() * 0.5 + (8. - r.min.x).max(r.max.x - 1592.).max(0.) * 999.
         };
         let d = (0..13 * 10).map(|i| vec2([0., 15., -15., 30., -30., 45., -45., 60., -60., 75., -75., 90., -90.][i % 13], [0., -10., -20., -30., -40., 10., 20., 40., -60., -80.][i / 13])).min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap();
         boxes.push(Rect::from_center_size(home + d, size));
@@ -327,30 +410,26 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
             // It jumps once when it changes under the cursor.
             let jump = if new { let k = (since / 0.3).min(1.); 0.35 * (k * std::f32::consts::PI).sin() * (1. - 0.5 * k) } else { 0. };
             let lens = std::mem::replace(&mut p.lens, (c, 1. + jump));
-            sign(p, then, n, &v, c, new);
+            sign(p, then, n, v.as_deref(), c, new);
             p.lens = lens;
         }
     }
-    let Some(q) = plan else { return };
-    // Whom you aim at comes last, over all others.
-    let aim = |a: &Actor| matches!(q.act, Act::Do(_, Some((_, h))) if h == a.hex);
-    for first in [false, true] {
-        for a in s.units.iter().filter(|a| a.stands() && Some(a.id) != f.who_acts() && aim(a) == first) {
-            let (at, k) = head(s, a, p.art);
-            wound(p, f, q, a, at - vec2(0., if a.man() { 8. } else { 48. } * k), first);
-        }
-    }
+}
+/// How much of it lies on others.
+fn overlap(r: &Rect, all: &[Rect]) -> f32 {
+    all.iter().map(|o| r.intersect(*o)).filter(|b| !b.is_empty()).map(|b| b.size().element_product()).sum()
 }
 /// The number on a sign, or the one word it needs. For whoever hits its own kind the number stands there.
-fn short(f: &Fight, n: &Sign) -> String {
+fn short(f: &Fight, n: &Omen) -> String {
     match &n.does {
-        Does::Hits { .. } => blows(f, n).first().filter(|b| b.1 > 0 && f.find(b.0).is_some_and(Figure::man)).map_or(String::new(), |b| b.1.to_string()),
+        Does::Hits { .. } => n.hits.first().filter(|h| h.1 > 0 && h.0 >= FOLK).map_or(String::new(), |h| h.1.to_string()),
         Does::Runs if f.goes(n.id) => "Gone".into(),
         _ => String::new(),
     }
 }
-fn wide(v: &str) -> f32 {
-    72. + match v.len() { 0 => 0., 4 => 54., n => 8. + 15. * n as f32 }
+/// How wide a sign with this on it is. With nothing it is only a number in the order.
+fn wide(v: Option<&str>) -> f32 {
+    v.map_or(34., |v| 72. + match v.len() { 0 => 0., 4 => 54., n => 8. + 15. * n as f32 })
 }
 /// What it does, painted: its deed, or why it does nothing.
 fn deed(p: &mut Canvas, f: &Fight, n: &Sign, c: Vec2, s: f32) {
@@ -373,22 +452,23 @@ fn deed(p: &mut Canvas, f: &Fight, n: &Sign, c: Vec2, s: f32) {
     };
     p.pic(&pic, c.x, c.y, s * 0.94, s * 0.94, WHITE, 1.);
 }
-fn sign(p: &mut Canvas, f: &Fight, n: &Sign, v: &str, c: Vec2, new: bool) {
-    let kin = kin(f, std::slice::from_ref(n)).next().is_some();
+fn sign(p: &mut Canvas, f: &Fight, n: &Omen, v: Option<&str>, c: Vec2, new: bool) {
+    let kin = kin(std::slice::from_ref(n)).next().is_some();
     let w = wide(v);
     pill(p, c, w, 34., if kin { BLOOD } else if new { GOLD } else { 0xa8604c }, 0x0b161c);
     let left = c.x - w * 0.5;
     p.glyph(Icon::Dot, left + 17., c.y, 35., 35., BONE, 1.);
     p.cap(left + 17., c.y - 1., 27., 0x1c0c08, n.order);
+    let Some(v) = v else { return };
     deed(p, f, n, vec2(left + 53., c.y), 32.);
     if !v.is_empty() { p.cap(left + 72. + (w - 72. - 6.) * 0.5, c.y - 1., if v.len() > 2 { 21. } else { 27. }, if new { GOLD } else { WHITE }, v) }
 }
-/// What your click takes from somebody, whether they fall, and what else comes of it. `at` is the middle of its lower edge.
-fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
-    let (Some(&(_, low, high)), Some(u)) = (q.sight.harm.iter().find(|h| h.0 == a.id), f.find(a.id)) else { return };
+/// What your click takes from the one you aim at, whether they fall, and what else comes of it. `at` is the middle of its lower edge, as long as nothing in `boxes` is there. Says where it lies.
+fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, boxes: &[Rect]) -> Option<Rect> {
+    let (&(_, low, high), u) = (q.sight.harm.iter().find(|h| h.0 == a.id)?, f.find(a.id)?);
     let fall = q.sight.falls.iter().find(|h| h.0 == a.id).map(|h| h.1);
     let man = a.man();
-    let (big, sure) = (if aim { 34. } else { 27. }, fall == Some(true));
+    let (big, sure) = (34., fall == Some(true));
     let col = if man { CORAL } else { GOLD };
     // Dark on gold can't be taken for gold on dark.
     let c = if sure { 0x2a1204 } else { col };
@@ -403,21 +483,34 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
         },
     }
     let me = f.who_acts();
-    if aim && !sure && q.sight.critical >= 100 {
+    if !sure && q.sight.critical >= 100 {
         lines.push((17., GOLD, format!("Critical, x{}", times(f, a.id))))
+    }
+    // What a push throws them into does as much as the blow.
+    let mut after = q.then.told().iter().skip_while(|e| !matches!(e, Event::Shove(id, ..) if *id == a.id));
+    if let Some(Event::Shove(_, path, crash, _)) = after.next() {
+        let more: i32 = after.filter_map(|e| if let Event::Hurt { id, much, .. } = e && *id == a.id { Some(*much) } else { None }).sum();
+        let into = |t: fn(&Fight, Hex) -> bool| path[1..].iter().any(|&h| t(f, h));
+        let all = [(into(|f, h| f.board.tile(h) == Tile::Thorn), "Thorns"), (into(|f, h| f.fire[h.idx()] > 0), "Fire"), (*crash == Crash::Water, "Water"), (matches!(crash, Crash::Rock | Crash::Body(_)), "Knock")];
+        let all: Vec<&str> = all.into_iter().filter(|n| n.0).map(|n| n.1).collect();
+        if more > 0 && !all.is_empty() { lines.push((17., c, format!("{} {more}", all.join(", ")))) }
     }
     // The parts, quirks and natures that make it work say so.
     let mut fired: Vec<Perk> = vec![];
-    for e in q.then.told().iter().filter(|_| aim) { if let Event::Fires(id, k) = e && Some(*id) == me && !fired.contains(k) { fired.push(*k) } }
+    for e in q.then.told() { if let Event::Fires(id, k) = e && Some(*id) == me && !fired.contains(k) { fired.push(*k) } }
     fired.truncate(3);
     let reasons: Vec<(Perk, &str)> = fired.into_iter().filter_map(|k| Some((k, match k { Perk::Part(w) => w.name(), Perk::Quirk(k) => k.name(), Perk::Nature(n) => n.name(), _ => return None }))).collect();
     let wide = reasons.iter().map(|r| r.1.len() as f32 * 8.6 + 50.).fold(0., f32::max);
     let w = wide.max(lines.iter().map(|l| l.0 * l.2.len() as f32 * 0.53).fold(0., f32::max) + 26. + if fall.is_some() { 26. } else { 0. });
     let h = lines.iter().map(|l| l.0 * 1.12).sum::<f32>() + 8. + 29. * reasons.len() as f32;
-    let x = at.x.clamp(w * 0.5 + 8., 1592. - w * 0.5);
-    let top = (at.y - h).max(112.);
+    let place = |d: Vec2| Rect::from_center_size(vec2((at.x + d.x).clamp(w * 0.5 + 8., 1592. - w * 0.5), (at.y + d.y - h).max(112.) + h * 0.5), vec2(w, h) + 8.);
+    let r = (0..7 * 3).map(|i| place(vec2([0., 20., -20., 40., -40., 60., -60.][i % 7], [0., -16., -32.][i / 7]))).min_by(|a, b| {
+        let cost = |r: &Rect| overlap(r, boxes) * 25. + r.center().distance_squared(place(Vec2::ZERO).center());
+        cost(a).total_cmp(&cost(b))
+    }).unwrap();
+    let (x, top) = (r.center().x, r.min.y + 4.);
     p.rect(x, top + h * 0.5, w + 7., h + 7., 0x04090d, 0.9);
-    if aim || sure { p.rect(x, top + h * 0.5, w + 3., h + 3., col, 1.) }
+    p.rect(x, top + h * 0.5, w + 3., h + 3., col, 1.);
     p.rect(x, top + h * 0.5, w, h, if sure { col } else { 0x0b161c }, 1.);
     let mut y = top + 4.;
     for (i, (px, c, text)) in lines.iter().enumerate() {
@@ -432,6 +525,7 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, aim: bool) {
         p.text(left + 11., y + 13., 16., if sure { 0x2a1204 } else { BONE }, 1., 1, -1, name);
         y += 29.;
     }
+    Some(r)
 }
 
 /// Everybody whom your click moves, as ghosts where they end up, and what fires on the way.
@@ -470,7 +564,6 @@ pub(super) fn after(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, q: &Plan) {
 mod tests {
     use super::*;
     use nights_rules::bot::*;
-    use std::collections::BTreeSet;
     /// Every field in which one of yours could act, in so many expeditions of the bot.
     fn fields(seeds: std::ops::Range<u64>, mut look: impl FnMut(&Fight)) {
         for seed in seeds {
@@ -482,13 +575,13 @@ mod tests {
     #[test]
     fn a_thread_ends_on_whoever_is_hit_first() {
         let (mut fights, mut kin, mut last, mut memory, mut now) = (0, 0, 99, Memory::default(), 0.);
-        fields(0..60, |f| {
+        fields(0..70, |f| {
             fights += (f.round < last) as i32;
             last = f.round;
             // The next field comes while the threads of the last one still hang there.
-            let all = f.signs();
+            let all = omens(f);
             for _ in 0..40 { now += 1. / 60.; memory.follow(f, &all, now) }
-            let hits: Vec<(u32, u32)> = all.iter().filter_map(|n| if let Does::Hits { hits, .. } = &n.does { Some((n.id, hits[0])) } else { None }).collect();
+            let hits: Vec<(u32, u32)> = all.iter().filter_map(|n| Some((n.id, n.hits.first()?.0))).collect();
             let who = |at: Vec2| hex_at(at).and_then(|h| f.on(h)).map(|u| u.id);
             let ends: Vec<(u32, u32)> = memory.threads.iter().filter(|t| t.says != Says::Wanted).map(|t| (who(t.from).unwrap(), who(t.to).unwrap())).collect();
             assert_eq!(ends, hits);
@@ -496,19 +589,35 @@ mod tests {
         });
         assert!(fights >= 200 && kin > 100, "{fights} fights, {kin} threads to their own kind");
     }
-    /// The page works out itself what a deed does to those it hits besides the first. For the first the rules say it, and both agree.
+    /// Yours stay and the beasts have their turn: nobody loses more than the number over them says, but for a critical hit, and whoever comes to 0 HP had the broken heart.
     #[test]
-    fn everybody_who_is_hit_has_the_number_of_the_rules() {
-        let mut seen = BTreeSet::new();
-        fields(0..20, |f| for n in f.signs() {
-            let Does::Hits { hits, deed: deed @ Deed::Trick(t @ (Trick::Quake | Trick::Blaze | Trick::Dust)), most, .. } = &n.does else { continue };
-            let (u, v) = (f.find(n.id).unwrap(), f.find(hits[0]).unwrap());
-            // Somebody before it may have changed that.
-            if u.weak || v.brace || v.asleep { continue }
-            assert_eq!(much(u, *deed, v), *most, "{t:?} on {:?}", v.kind);
-            seen.insert((*t as u8, v.man()));
+    fn nobody_loses_more_than_the_number_says() {
+        // How often it was right and wrong for yours, for their own kind, and for the heart.
+        let mut seen = [[0; 2]; 3];
+        fields(0..40, |f| {
+            let mut g = f.clone();
+            let round = g.round;
+            while g.round == round && let Next::You(id) = g.next() { let at = g.find(id).unwrap().at; g.act(Act::Do(at, None)).unwrap(); }
+            let all = omens(f);
+            let mut signs = all.iter().filter(|n| matches!(n.does, Does::Hits { .. } | Does::Comes | Does::Runs));
+            let mut lost = std::collections::BTreeMap::new();
+            while g.round == round && let Next::Other(id) = g.next() {
+                let ev = g.step();
+                let Some(n) = signs.next().filter(|n| n.id == id) else { return };
+                let did = ev.iter().find_map(|e| if let Event::Cast(who, d, _) = e && *who == id { Some(*d) } else { None });
+                // From here on it is another round than the one the signs told of.
+                let other = ev.iter().any(|e| matches!(e, Event::Hurt { crit: true, id, .. } if *id >= FOLK) || matches!(e, Event::Breaks(_) | Event::Rises(_) | Event::Changes(..) | Event::Runs(_) | Event::Down(_)));
+                if other || matches!(&n.does, Does::Hits { deed, .. } if did != Some(*deed)) { return }
+                let turn = |e: &&Event| !matches!(e, Event::Turn(_) | Event::Round(_));
+                for &(v, most) in n.hits.iter().filter(|h| h.1 > 0) {
+                    let real: i32 = ev.iter().take_while(turn).filter_map(|e| if let Event::Hurt { id, much, .. } = e && *id == v { Some(*much) } else { None }).sum();
+                    if real > 0 { seen[(v < FOLK) as usize][(real > most) as usize] += 1 }
+                }
+                for e in ev.iter().take_while(turn) { if let Event::Hurt { id, left: 0, .. } = e && f.find(*id).is_some_and(|u| u.hp > 0) && *id >= FOLK { lost.insert(*id, ()); } }
+            }
+            for id in lost.keys() { let sum: i32 = all.iter().flat_map(|n| &n.hits).filter(|h| h.0 == *id).map(|h| h.1).sum(); seen[2][(sum < f.find(*id).unwrap().hp) as usize] += 1 }
         });
-        assert!(seen.len() > 3, "{seen:?}");
+        assert!(seen.iter().all(|[right, wrong]| *right > 50 && wrong * 50 < *right), "{seen:?}");
     }
     /// Whenever a runner has its turn before anybody of yours, it is gone then exactly if its sign said so.
     #[test]

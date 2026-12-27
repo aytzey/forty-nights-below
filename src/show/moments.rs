@@ -174,7 +174,7 @@ impl Show {
                 let more = self.next(|e| matches!(e, Event::Gone(_)));
                 if !more {
                     self.word(0.2, id, if old { "It leaves" } else { "Got away" }, BONE, 54., 1.35);
-                    self.words.last_mut().unwrap().line = f.find(id).map_or("", crate::battle::lesson);
+                    self.words.last_mut().unwrap().line = f.find(id).and_then(crate::battle::lesson).unwrap_or("");
                 }
                 self.cry(id, Mood::Happy, 0.5);
                 self.cue_in(0.42, "leave", 0.6, 0.9);

@@ -221,7 +221,7 @@ pub struct Plan {
     pub sight: Sight,
     /// The field afterwards, with every roll in the middle, and what the beasts would do then.
     pub then: Fight,
-    pub signs: Vec<Sign>,
+    pub signs: Vec<battle::Omen>,
 }
 
 /// Something that has just happened to one of yours. It is shown before the page goes on.
@@ -247,7 +247,7 @@ pub struct Game {
     pub carried: Option<u32>,
     pub plan: Option<Plan>,
     /// What the beasts will do if you do nothing more. Empty while somebody acts.
-    pub signs: Vec<Sign>,
+    pub signs: Vec<battle::Omen>,
     pub memory: std::cell::RefCell<battle::Memory>,
     /// You have been asked whether you mean this order. And whether the others should really stay.
     warned: bool,
@@ -839,10 +839,11 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
                 Some(id) => { let mut then = f.clone(); then.place(id, to); (then, default()) }
                 None => (f.after(act, 2)?, f.foresee(act)?),
             };
-            Some(Plan { act, sight, signs: then.signs(), then })
+            Some(Plan { act, sight, signs: battle::omens(&then), then })
         });
+        if g.plan.is_some() && let Some(s) = &mut g.show { s.fade() }
     }
-    if g.signs.is_empty() && (g.idle() || g.placing()) && let Some(f) = g.fight() { g.signs = f.signs() }
+    if g.signs.is_empty() && (g.idle() || g.placing()) && let Some(f) = g.fight() { g.signs = battle::omens(f) }
     let fresh = std::mem::take(&mut g.fresh);
     if fresh && let Some(run) = g.run().filter(|_| g.page == Page::Run) {
         // Every figure of the scene, before it steps up. Those of the last one can go.
