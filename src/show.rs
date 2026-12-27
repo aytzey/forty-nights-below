@@ -117,6 +117,8 @@ pub struct Show {
     /// Everybody this blow has touched so far, and how many bodies and walls its push has run into.
     cast: Vec<u32>,
     row: usize,
+    /// Whoever is about to be hurt by what a push has thrown them against, and by what.
+    against: Vec<(u32, &'static str)>,
     /// The rock that was hit last: where, which way, how long ago.
     pub jolt: (Vec2, Vec2, f32),
     /// Whose blow is landing, and how that looks.
@@ -168,7 +170,7 @@ pub struct Show {
 impl Show {
     pub fn new(f: &Fight) -> Self {
         let mut s = Self {
-            units: vec![], queue: default(), wait: 0., stop: 0., rush: false, floats: vec![], bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], pops: vec![], words: vec![], slam: None, stamp: None, found: f.ruses.iter().map(|r| r.0).collect(), waited: 0., seen: vec![], haste: (1., 0.), cast: vec![], row: 0, jolt: (Vec2::ZERO, Vec2::ZERO, 9.),
+            units: vec![], queue: default(), wait: 0., stop: 0., rush: false, floats: vec![], bolts: vec![], bits: vec![], rings: vec![], puffs: vec![], pops: vec![], words: vec![], slam: None, stamp: None, found: f.ruses.iter().map(|r| r.0).collect(), waited: 0., seen: vec![], haste: (1., 0.), cast: vec![], row: 0, against: vec![], jolt: (Vec2::ZERO, Vec2::ZERO, 9.),
             striker: None, look: deeds::PLAIN, chain: 0, met: vec![], kills: 0, focus: (None, None, 0.), lone: (0, 0.), coin: None, graves: vec![], later: vec![], veil: 0., night: 0., calm: false, cam: Vec2::ZERO, cam_v: Vec2::ZERO, zoom: 1.,
             eye: vec2(800., 300.), push: Dolly { from: (Vec2::ZERO, 1.), to: (Vec2::ZERO, 1.), rise: 1., hold: 0., age: 9. }, shake: 0., dusk: 0., tiles: f.board.tiles.clone(), flames: vec![], stakes: vec![], turn: None, round: 0, since: 0., over: None, sounds: vec![], dice: Dice(7),
         };
@@ -339,8 +341,8 @@ impl Show {
             self.bits.push(Bit { at, v, col: col[i % col.len()], size: 5. + 5. * r, age: 0., life: 0.2 + 0.25 * l, fall: 300., cell: None, angle: 0., spin: 0., floor: 9999. });
         }
     }
-    /// One number for one body. It adds up while it is fresh.
-    fn count(&mut self, id: u32, n: i32, col: u32, half: bool, big: bool) {
+    /// One number for one body, and why. It adds up while it is fresh.
+    fn count(&mut self, id: u32, n: i32, why: String, col: u32, half: bool, big: bool) {
         let from = self.striker.filter(|s| s.0 != id).map(|s| self.at(s.0));
         let Some(a) = self.actor(id) else { return };
         // Off the chest and away from the blow. Straight from above or below it goes where there is room.
@@ -348,24 +350,33 @@ impl Show {
         let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
         let side = if a.at.x > 1300. { -1. } else { side };
         let mut at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
-        let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or(0, |f| f.sum);
+        let (old, was) = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or((0, String::new()), |f| (f.sum, f.why.clone()));
         self.floats.retain(|f| f.id != id || f.sum == 0);
         let sum = old + n;
+        // Of a sum it says how much of it was what.
+        let named = |n: i32, why: &str| if why.is_empty() || why.starts_with(|c: char| c.is_ascii_digit()) { why.to_string() } else { format!("{} {why}", n.abs()) };
+        let why = if old == 0 { why } else { [named(old, &was), named(n, &why)].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ") };
         let px = (38. + 3.5 * sum.abs().min(10) as f32) * if big { 1.25 } else { 1. };
         // What only a beast does to a beast, or a friend to one that is held, looks like it.
         let (px, life) = if sum <= -GREAT { (px * 1.35, 1.4) } else { (px, 1.1) };
         // Two numbers side by side would read as one.
         let go = vec2(side * 74., -44.);
         let text = format!("{sum:+}");
-        let near = |f: &Float, at: Vec2| { let d = (f.at + f.go - at - go).abs(); d.y < 0.42 * (f.px + px) && d.x < 0.27 * (f.text.len() as f32 * f.px + text.len() as f32 * px) + 8. };
+        let wide = |text: &str, px: f32, why: &str| (text.len() as f32 * px * 0.27).max(why.len() as f32 * 6.);
+        let near = |f: &Float, at: Vec2| {
+            let d = f.at + f.go - at - go;
+            // The words hang under their number.
+            let line = if (if d.y > 0. { &why } else { &f.why }).is_empty() { 0. } else { 20. };
+            d.y.abs() < 0.42 * (f.px + px) + line && d.x.abs() < wide(&f.text, f.px, &f.why) + wide(&text, px, &why) + 8.
+        };
         while self.floats.iter().any(|f| f.sum != 0 && near(f, at)) { at.y -= 12. }
-        self.floats.push(Float { id, sum, at, line: 0, go, text, icon: None, half, col, px, age: 0., life });
+        self.floats.push(Float { id, sum, at, line: 0, go, text, why, icon: None, half, col, px, age: 0., life });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
         let Some(a) = self.actor(id) else { return };
         let (at, line) = (a.at, self.line(id));
-        self.floats.push(Float { id, sum: 0, at, line, go: Vec2::ZERO, text: text.into(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
+        self.floats.push(Float { id, sum: 0, at, line, go: Vec2::ZERO, text: text.into(), why: String::new(), icon: Some(icon.into()), half: false, col, px: 30., age: 0., life: 1. });
     }
     /// Where the next word over somebody has room: one above the other, so that none hides another.
     fn line(&self, id: u32) -> usize {
@@ -522,7 +533,7 @@ impl Show {
                 a.lean(&[(0., (a.at - at).normalize_or_zero() * 22., 22.), (0.45, Vec2::ZERO, 8.)]);
                 let at = a.at;
                 self.floats.retain(|x| x.id != id || x.sum != 0);
-                self.floats.push(Float { id, sum: 0, at, line: 0, go: Vec2::ZERO, text: "!".into(), icon: None, half: false, col: BONE, px: 72., age: 0., life: 0.8 });
+                self.floats.push(Float { id, sum: 0, at, line: 0, go: Vec2::ZERO, text: "!".into(), why: String::new(), icon: None, half: false, col: BONE, px: 72., age: 0., life: 0.8 });
                 self.cry(id, Mood::Call, 0.22);
             }
             Late::Grow(id, hp, max) => if let Some(a) = self.of(id) { (a.hp, a.max_hp) = (hp, max) },

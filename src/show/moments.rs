@@ -102,7 +102,7 @@ impl Show {
             }
             Event::Heal(id, n, left) => {
                 if let Some(a) = self.of(id) { a.hp = left }
-                self.count(id, n, 0xa7e58a, false, false);
+                self.count(id, n, String::new(), 0xa7e58a, false, false);
                 let at = self.at(id);
                 self.burst(at - vec2(0., 60.), 14, 120., &[0xa7e58a, 0xe6ffc8], -90.);
                 self.cue("mote", 0.45, 1.);
@@ -328,6 +328,30 @@ impl Show {
     }
 
     // ---- blows
+    /// What a number comes from, in a word or two. Nothing for a plain blow: that has just been seen.
+    fn why(&mut self, id: u32, by: Option<u32>, crit: bool, half: bool, way: Option<Way>) -> String {
+        if !crit && by.is_some() && let Some(k) = self.against.iter().position(|a| a.0 == id) { return self.against.remove(k).1.into() }
+        let Some(a) = self.actor(id) else { return String::new() };
+        let is = |v: &str| a.marks.iter().any(|m| m.ends_with(v));
+        let beasts = !a.man() && by.and_then(|b| self.actor(b)).is_some_and(|b| !b.man());
+        let much = if a.man() { 2 } else if !beasts && self.units.iter().any(|u| u.stands() && u.person().is_some_and(|q| q.has(Part(Body::Moth, Place::Tail)))) { 4 } else { 3 };
+        let what = match (by, way) {
+            (None, Some(Way::Push)) => "thorns",
+            (None, Some(Way::Fire)) => "burning",
+            (None, Some(Way::Poison)) => "poison",
+            (None, _) => "it burst",
+            _ if !crit => "",
+            _ if beasts => "its own kind",
+            _ if a.man() => "critical",
+            _ if a.asleep => "asleep",
+            _ if is("undertow") => "in the water",
+            _ if is("pinned") => "pinned",
+            _ => "critical",
+        };
+        let hard = match what { "its own kind" | "critical" => 3.min(much), _ => much };
+        let gift = a.beast().and_then(|b| WAYS.iter().find(|w| Some(**w) == if beasts { Some(Way::Kin) } else { way }).map(|w| w.answer()).filter(|&g| b.has(g)));
+        [what.to_string() + &if crit { format!(" x{hard}") } else { String::new() }, if half { gift.map_or("half".into(), |g| format!("{}: half", g.name())) } else { String::new() }].into_iter().filter(|v| !v.is_empty()).collect::<Vec<_>>().join(", ")
+    }
     fn hurt(&mut self, id: u32, by: Option<u32>, (much, left): (i32, i32), crit: bool, half: bool, way: Option<Way>) -> f32 {
         // Somebody else than the one who strikes: it was thrown back.
         if by.is_some_and(|b| self.striker.is_none_or(|s| s.0 != b)) {
@@ -342,6 +366,7 @@ impl Show {
         // Nobody is as hard on a beast as another beast.
         let kin = crit && by.and_then(|b| self.actor(b)).is_some_and(|b| !b.man()) && self.actor(id).is_some_and(|a| !a.man());
         self.cast.push(id);
+        let why = self.why(id, by, crit, half, way);
         let Some(a) = self.of(id) else { return 0. };
         let foe = !a.man();
         let dir = from.map_or(vec2(0., -0.3), |p| (a.at - p).normalize_or_zero());
@@ -358,7 +383,7 @@ impl Show {
         let (at, kind, big) = (a.at, a.kind, crit || much * 2 >= a.max_hp || falls);
         let hard = much.min(6) as f32;
         let sick = by.is_none() && way == Some(Way::Poison);
-        self.count(id, -much, if sick { 0xb9e45a } else if !foe { CORAL } else if crit { GOLD } else { BONE }, half, crit);
+        self.count(id, -much, why, if sick { 0xb9e45a } else if !foe { CORAL } else if crit { GOLD } else { BONE }, half, crit);
         if crit {
             self.ring(0., at, GOLD, 240.);
             self.burst(at + MIDDLE, 18, 300., &[GOLD, 0xfff0c0], 300.);
@@ -423,6 +448,10 @@ impl Show {
     fn shove(&mut self, id: u32, way: &[Hex], crash: Crash, pulled: bool) -> f32 {
         let (end, far) = (*way.last().unwrap(), way.len() - 1);
         let by = self.striker.map(|s| self.at(s.0));
+        let from = self.striker.and_then(|s| self.actor(s.0)).map(|a| a.hex);
+        let next = end.step(if far > 0 { way[far - 1].closest(end) } else { from.map_or(0, |h| h.closest(end)) });
+        let what = match crash { Crash::Free => "", Crash::Water => "deep water", Crash::Pit => "the pit", Crash::Body(_) => "knocked together", Crash::Rock if next.valid() => "rock", Crash::Rock => "the edge" };
+        self.against = if let Crash::Body(o) = crash { vec![(id, what), (o, what)] } else if what.is_empty() { vec![] } else { vec![(id, what)] };
         let tossed = self.striker.is_some_and(|s| s.1 == Deed::Skill(Skill::Heave)) && far > 0;
         self.cast.push(id);
         let Some(a) = self.of(id) else { return 0. };
@@ -667,7 +696,7 @@ impl Show {
         self.puff_in(BREAK + 0.27, DUST, at + vec2(0., 12.), (90., 240.), 0.5, 0., 0.45);
         self.word(BREAK + 0.08, id, w.name(), GOLD, 74., LIGHT);
         self.words.last_mut().unwrap().line = w.text();
-        self.floats.push(Float { id, sum: healed, at: at + beside, line: 0, go: vec2(0., -26.), text: format!("+{healed}"), icon: Some("ui/heart".into()), half: false, col: 0xa7e58a, px: 40., age: -(BREAK + 0.35), life: 1.1 });
+        self.floats.push(Float { id, sum: healed, at: at + beside, line: 0, go: vec2(0., -26.), text: format!("+{healed}"), why: String::new(), icon: Some("ui/heart".into()), half: false, col: 0xa7e58a, px: 40., age: -(BREAK + 0.35), life: 1.1 });
         for a in self.units.iter_mut().filter(|a| a.id != id && a.stands()) {
             a.lean(&[(BREAK + 0.02, (a.at - at).normalize_or_zero() * 16., 24.), (0.3, Vec2::ZERO, 7.)]);
         }

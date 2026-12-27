@@ -55,6 +55,8 @@ pub struct Float {
     /// A word goes along with its body, on this line over the head.
     pub line: usize,
     pub text: String,
+    /// Where a number comes from, if it is more than the blow itself.
+    pub why: String,
     pub icon: Option<String>,
     /// The body took only half of it.
     pub half: bool,
@@ -477,6 +479,7 @@ fn float(p: &mut Canvas, s: &Show, x: &Float) {
     // It bounced off.
     if x.half { p.glyph(Icon::Shield, at.x - wide - 16., at.y, x.px * 0.8, x.px * 0.9, 0x8ff0e4, a) }
     outlined(p, at, px, x.col, a, 1, &x.text);
+    outlined(p, at + vec2(0., x.px * 0.5 + 12.), 23., x.col, a, 1, &x.why);
 }
 /// Over the body it is about, but never off the page or under the row of turns.
 fn word(p: &mut Canvas, s: &Show, x: &Word, (eye, zoom): (Vec2, f32)) {

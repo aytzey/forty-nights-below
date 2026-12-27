@@ -172,7 +172,34 @@ fn numbers_of_neighbours_stay_apart() {
     let mut s = Show::new(f);
     let who: Vec<u32> = s.units.iter().map(|a| a.id).collect();
     for (i, id) in who.iter().enumerate() { let a = s.units.iter_mut().find(|a| a.id == *id).unwrap(); a.at = spot(Hex(3 + i as i32 % 3, 1 + i as i32 / 3)) }
-    for (i, &id) in who.iter().enumerate() { s.count(id, -12 * (1 + i as i32 % 3), WHITE, false, false) }
+    for (i, &id) in who.iter().enumerate() { s.count(id, -12 * (1 + i as i32 % 3), ["", "thorns", "its own kind x3"][i % 3].into(), WHITE, false, false) }
     let at: Vec<Vec2> = s.floats.iter().map(|x| x.at + x.go).collect();
     for i in 0..at.len() { for j in 0..i { let d = (at[i] - at[j]).abs(); assert!(d.x > 50. || d.y > 30., "{:?} and {:?}", s.floats[i].text, s.floats[j].text) } }
+}
+/// Every number that is more than a plain blow says where it comes from, and a sum says how much of it.
+#[test]
+fn a_number_says_why() {
+    let (run, me, foe) = scene();
+    let Stage::Fight(f) = &run.stage else { panic!() };
+    let other = f.units.iter().rfind(|u| !u.man()).unwrap().id;
+    let hit = |id: u32, by: Option<u32>, much: i32, crit: bool, way: Way| Event::Hurt { id, by, much, left: 20, crit, half: false, way: Some(way) };
+    let say = |asleep: bool, events: Vec<Event>| {
+        let mut s = Show::new(f);
+        s.of(foe).unwrap().asleep = asleep;
+        s.play(events);
+        let mut last = (0, String::new());
+        while s.busy() { s.step(TICK, f); if let Some(x) = s.floats.iter().find(|x| x.id == foe && x.sum < 0) { last = (x.sum, x.why.clone()) } }
+        last
+    };
+    let hammer = || Event::Cast(me, Deed::Skill(Skill::Hammer), Hex(4, 1));
+    assert_eq!(say(false, vec![hammer(), hit(foe, Some(me), 4, false, Way::Blow)]), (-4, String::new()));
+    assert_eq!(say(false, vec![hit(foe, None, 12, false, Way::Push)]), (-12, "thorns".into()));
+    assert_eq!(say(false, vec![hit(foe, None, 12, false, Way::Fire)]), (-12, "burning".into()));
+    assert_eq!(say(true, vec![hammer(), hit(foe, Some(me), 15, true, Way::Blow)]), (-15, "asleep x3".into()));
+    assert_eq!(say(false, vec![hammer(), hit(foe, Some(me), 15, true, Way::Blow)]), (-15, "critical x3".into()));
+    assert_eq!(say(false, vec![Event::Cast(other, Deed::Bite, Hex(4, 1)), hit(foe, Some(other), 9, true, Way::Kin)]), (-9, "its own kind x3".into()));
+    let push = |to: Hex, crash: Crash| vec![hammer(), hit(foe, Some(me), 4, false, Way::Blow), Event::Shove(foe, vec![Hex(4, 1), to], crash, false), hit(foe, Some(me), 12, false, Way::Push)];
+    assert_eq!(say(false, push(Hex(5, 1), Crash::Rock)), (-16, "12 rock".into()));
+    assert_eq!(say(false, push(Hex(7, 1), Crash::Rock)).1, "12 the edge");
+    assert_eq!(say(false, push(Hex(5, 1), Crash::Body(other))).1, "12 knocked together");
 }
