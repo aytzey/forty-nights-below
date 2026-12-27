@@ -55,7 +55,7 @@ fn the_picture_ends_where_the_rules_do() {
     // From your last order until you may act again: seconds, how many of theirs, and whether something great was in it.
     let mut rounds: Vec<(f32, usize, bool)> = vec![];
     let mut dice = Dice(99);
-    for n in 0..40 {
+    for n in 0..160 {
         let bot = if n % 2 == 0 { bot::CAREFUL } else { bot::CLUMSY };
         let (mut show, mut waits): (Option<Show>, _) = (None, false);
         bot.expedition(&mut Run::new(n), &mut dice, |run, events| {

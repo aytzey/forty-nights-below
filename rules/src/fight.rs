@@ -1140,10 +1140,7 @@ impl Fight {
         if self.over.is_none() {
             let (men, pack) = (!self.side(true).is_empty(), !self.side(false).is_empty());
             if men && pack && self.round > NOON {
-                for i in self.side(false) {
-                    (self.units[i].up, self.units[i].away) = (false, true);
-                    self.ev.push(Event::Gone(self.units[i].id));
-                }
+                self.vanish();
                 return self.ends();
             }
             if !men || !pack {
@@ -1153,6 +1150,26 @@ impl Fight {
             }
         }
         self.over.is_some()
+    }
+    /// All beasts that are left get away.
+    fn vanish(&mut self) {
+        for i in self.side(false) {
+            (self.units[i].up, self.units[i].away) = (false, true);
+            self.ev.push(Event::Gone(self.units[i].id));
+        }
+    }
+    /// Every beast that is left only wants to get away.
+    pub fn routed(&self) -> bool {
+        let left = self.side(false);
+        !left.is_empty() && left.into_iter().all(|i| self.units[i].runs.is_some())
+    }
+    /// You let them run: the fight is won, and they are gone with their parts.
+    pub fn release(&mut self) -> Vec<Event> {
+        if self.routed() && matches!(self.next(), Next::You(_)) {
+            self.vanish();
+            self.ends();
+        }
+        std::mem::take(&mut self.ev)
     }
     fn begin_round(&mut self) {
         self.round += 1;

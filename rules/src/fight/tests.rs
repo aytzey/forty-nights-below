@@ -920,8 +920,23 @@ mod ruses {
 /// The very first room teaches the game's best idea without a word: one of yours moves, and the Boar runs into a friend.
 #[test]
 fn in_the_first_room_of_all_a_beast_can_be_turned_on_a_friend() {
-    let all = (0..100).filter(|&seed| { let mut run = Run::new(seed); run.go(); run.fight().unwrap().turns() }).count();
-    assert!(all > 95, "{all}");
+    for seed in 0..200 {
+        let mut run = Run::new(seed);
+        run.go();
+        let f = run.fight().unwrap();
+        assert!(f.turns(), "{seed}");
+        assert!(!f.units.iter().any(|u| u.is(Quirk::Sleepwalker)), "{seed}: somebody can't be placed");
+    }
+}
+/// Whoever has only runners left may let them go. Not before.
+#[test]
+fn runners_may_be_let_go() {
+    let mut x = field("A..W..b. ......m.", "AWbm");
+    x.u('b').runs = Some(0);
+    assert!(!x.0.routed() && x.0.release().is_empty() && x.0.over.is_none());
+    x.u('m').runs = Some(1);
+    assert_eq!(x.0.release(), [Event::Gone(id('b')), Event::Gone(id('m')), Event::Over(true)]);
+    assert!(x.0.over == Some(true) && x.u('b').away && x.u('m').away);
 }
 /// Whoever can shoot from where they are stays there, unless it burns. Whoever has to walk goes where fewer can bite.
 #[test]

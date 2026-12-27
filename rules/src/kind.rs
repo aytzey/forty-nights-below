@@ -81,7 +81,7 @@ impl Trick {
         [
             "Leaps 5 hexes over anything and bites harder",
             "Hits everybody beside it and pushes them",
-            "Puts somebody to sleep, and every beast beside them",
+            "Puts somebody to sleep, and beasts within 2 hexes of them",
             "Runs straight at the first in its way. Hits harder, pushes",
             "Pulls the first in its way to its side and bites",
             "Three hexes in a line burn",

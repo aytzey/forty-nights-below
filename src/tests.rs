@@ -407,6 +407,19 @@ fn a_double_click_is_one_click() {
         assert_eq!(t.g.fight().unwrap().round, was + 1, "Done, {apart} s");
     }
 }
+/// When everything that is left only runs, one click ends the fight.
+#[test]
+fn runners_are_let_go_by_a_click() {
+    let mut t = before("release", 1);
+    t.g.command(Cmd::Begin);
+    t.rest();
+    for u in t.board().units.iter_mut().filter(|u| !u.man()) { u.runs = Some(1) }
+    t.look(&hands());
+    let at = t.spot(Cmd::Release);
+    t.look(&click(at));
+    t.wait(8.);
+    assert_eq!(t.page(), "spoils");
+}
 /// Whoever clicks to hurry the beasts clicks once or twice too often, and Stay lies there.
 #[test]
 fn a_click_that_hurries_the_others_spends_no_turn() {

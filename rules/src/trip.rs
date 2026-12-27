@@ -207,8 +207,8 @@ impl Run {
             };
             self.folk += 1;
             let mut p = Person::new(self.folk, name, c, look, &mut self.dice);
-            // Three people, three natures and no flaw twice.
-            while self.people.iter().any(|o| o.nature == p.nature || o.flaw == p.flaw) { p = Person::new(self.folk, name, c, look, &mut self.dice) }
+            // Three people, three natures and no flaw twice. A sleepwalker can't be placed, and placing is the first thing the game shows.
+            while first && p.is(Quirk::Sleepwalker) || self.people.iter().any(|o| o.nature == p.nature || o.flaw == p.flaw) { p = Person::new(self.folk, name, c, look, &mut self.dice) }
             if first { p.skills = FIRST[c as usize].map(Some).into_iter().chain([None]).collect::<Vec<_>>().try_into().unwrap() }
             // Whoever comes later has met the wood already.
             let mut places = PLACES.to_vec();
@@ -325,7 +325,7 @@ impl Run {
             let (f, ev) = Fight::new(cast, &mut self.dice);
             tries += 1;
             // And in it a beast can be turned on a friend by moving one of yours. Nothing else shows that they can be.
-            if !gentle || tries == 60 || f.turns() { break (f, ev) }
+            if !gentle || tries == 200 || f.turns() { break (f, ev) }
         };
         self.shape = f.board.shape;
         self.stage = Stage::Fight(Box::new(f));

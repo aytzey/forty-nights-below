@@ -29,7 +29,9 @@ pub enum Cmd {
     Order(Act),
     /// Everybody of yours who hasn't acted stays where they are.
     Done,
-    /// The same by a key: asks first while two or more could act.
+    /// Whatever is left only runs: the fight is over.
+    Release,
+    /// Done by a key: asks first while two or more could act.
     Enough,
     /// The keys go through whom a skill can be used on, as if the mouse lay there.
     Point(Hex),
@@ -464,7 +466,7 @@ impl Game {
     /// On the board a click counts when it is your turn. One that came a moment before counts as soon as it is, if nothing under it has changed.
     fn timely(&mut self, hit: bool, at: Vec2) -> Option<Cmd> {
         const EARLY: f32 = 0.4;
-        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done | Cmd::Begin | Cmd::No(_));
+        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done | Cmd::Release | Cmd::Begin | Cmd::No(_));
         let again = hit && self.hasty();
         let waits = self.idle() || self.placing();
         if again || hit && !waits && !self.mine { self.pressed = (at, self.now) }
@@ -536,7 +538,7 @@ impl Game {
         self.warned = self.warned.filter(|w| *w == c);
         self.sounds.extend(match c {
             Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
-            Cmd::Order(_) | Cmd::Done | Cmd::Enough | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
+            Cmd::Order(_) | Cmd::Done | Cmd::Release | Cmd::Enough | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
             Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Party)) => Some("stair"),
             Cmd::Learn(..) if self.menu.is_some() => Some("yeni"),
@@ -598,6 +600,7 @@ impl Game {
                 while f.round == round && let Next::You(id) = f.next() { let at = f.find(id).unwrap().at; all.extend(f.act(Act::Do(at, None)).unwrap_or_default()) }
                 all
             }),
+            Cmd::Release => self.board(Fight::release),
             Cmd::Pick(id) if self.placing() => {
                 if self.fight().and_then(|f| f.find(id)).is_some_and(|u| u.is(Quirk::Sleepwalker)) { return self.refuse(SLEEPWALKS) }
                 (self.carried, self.plan) = (Some(id), None);
@@ -918,7 +921,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     // Space counts as a held button, but it carries nothing.
     g.grip = if hands.left_hit { Some(at) } else { g.grip }.filter(|_| hands.left);
     let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit) }.or(drop);
-    if matches!(click, Some(Cmd::Order(_) | Cmd::Begin | Cmd::Done)) || g.idle() && matches!(click, Some(Cmd::Pick(_))) { g.pressed = (at, g.now) }
+    if matches!(click, Some(Cmd::Order(_) | Cmd::Begin | Cmd::Done | Cmd::Release)) || g.idle() && matches!(click, Some(Cmd::Pick(_))) { g.pressed = (at, g.now) }
     if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && g.menu.is_none() && let Some(s) = &mut g.show {
         s.skip();
         // You have seen how it ended.

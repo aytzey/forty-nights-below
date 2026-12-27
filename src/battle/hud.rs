@@ -142,7 +142,9 @@ fn things(p: &mut Canvas, g: &Game, f: &Fight, u: &Figure, play: bool, dark: boo
         if play && p.hit(x, Y, 88., 88., cmd) || !play && over && !dark { p.tip = Some((k.name().into(), tells(u, k, rest) + if k.aim() == Aim::Me && ready { "\nChoose it, then click it again." } else { "" })) }
     }
     if !play { return }
-    if f.hands().len() > 1 && p.button(1296., Y, 150., 60., "Done", Cmd::Done, false) { p.tip = Some(("Done".into(), "Everybody who hasn't acted stays, and the beasts have their turn.".into())) }
+    if f.routed() {
+        if p.button(1280., Y, 190., 60., "Let them run", Cmd::Release, false) { p.tip = Some(("Let them run".into(), "The fight is won. They get away with their parts, and you'll meet them again.".into())) }
+    } else if f.hands().len() > 1 && p.button(1296., Y, 150., 60., "Done", Cmd::Done, false) { p.tip = Some(("Done".into(), "Everybody who hasn't acted stays, and the beasts have their turn.".into())) }
     let walks = g.stand.is_some_and(|h| h != u.at);
     if p.button(1480., Y, 188., 60., if walks { "Only walk" } else { "Stay" }, Cmd::Order(Act::Do(from, None)), false) { p.tip = Some(if walks { ("Only walk".into(), "Go there and end the turn.".into()) } else { ("Stay".into(), "Do nothing and end the turn.".into()) }) }
 }
