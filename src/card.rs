@@ -146,7 +146,7 @@ fn full(p: &mut Canvas, f: Option<(&Fight, &[Omen])>, u: &Figure, x: f32) {
     p.slab(x, 118. + high * 0.5, WIDE, high);
     let left = x - WIDE * 0.5;
     let man = matches!(k, Kind::Person(_));
-    p.rect(left + 52., 166., 79., 79., if man { 0x57b5ab } else { 0xc0432e }, 1.);
+    p.rect(left + 52., 166., 79., 79., if man { 0x3b8478 } else { 0xa33827 }, 1.);
     bust(p, k, left + 52., 166., 74., if man { 1. } else { -1. });
     let mut y = 138.;
     for l in &name { p.title_left(left + 100., y, if l.len() > 13 { 21. } else { 26. }, if man { BONE } else { 0xffb0a0 }, l); y += 24. }
@@ -196,6 +196,7 @@ pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::*;
     /// The longest of everything, on one card: nothing leaves the page or its card, and no line lies on another.
     #[test]
     fn every_card_holds_what_it_says() {

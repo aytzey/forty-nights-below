@@ -332,17 +332,17 @@ fn bar(p: &mut Canvas, g: &Game, a: &Actor, u: Option<&Figure>, at: Vec2, w: f32
     let (hp, max, h) = (a.hp.max(0), a.max_hp.max(1) as f32, if a.heavy() { 19. } else { 16. });
     let edge = a.man() && hp == 0;
     let beat = (g.now * 2.2).sin().max(0.).powi(3);
-    let rim = if look { GOLD } else if edge { blend(0x9a2a1c, CORAL, beat) } else if a.man() { 0x57b5ab } else if a.heavy() { GOLD } else { 0xb84a36 };
-    p.rect(at.x, at.y, w + 8., h + 8., 0x04090d, 0.95);
-    p.rect(at.x, at.y, w + 4., h + 4., rim, 1.);
-    p.rect(at.x, at.y, w, h, 0x131c22, 1.);
+    let rim = if look { GOLD } else if edge { blend(0x9a2a1c, CORAL, beat) } else if a.heavy() { GOLD } else { RIM };
+    p.rect(at.x, at.y, w + 6., h + 6., 0x070707, 0.95);
+    p.rect(at.x, at.y, w + 3., h + 3., rim, 1.);
+    p.rect(at.x, at.y, w, h, 0x171816, 1.);
     let part = |p: &mut Canvas, from: f32, to: f32, c: u32, k: f32| {
         let (from, to) = ((from / max).clamp(0., 1.) * w, (to / max).clamp(0., 1.) * w);
         if to > from { p.rect(at.x - w * 0.5 + (from + to) * 0.5, at.y, to - from, h, c, k) }
     };
     let (now, lag) = (hp as f32, a.lag.max(0.));
     part(p, now, lag, 0xfff0c8, 1.);
-    part(p, 0., now, if a.man() { 0x2f978c } else { 0xc0432e }, 1.);
+    part(p, 0., now, if a.man() { 0x3b8478 } else { 0xa33827 }, 1.);
     // What is certainly lost shines, what is perhaps lost glimmers.
     let blink = 0.5 + 0.5 * (g.now * 5.).sin();
     part(p, now - low as f32, now, 0xffe9b8, 0.75 + 0.25 * blink);

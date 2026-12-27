@@ -136,7 +136,7 @@ pub fn state(p: &mut Canvas, q: &Person, x: f32, y: f32, w: f32, hp: i32, fear: 
     p.pic("gen/glow", x, y + 18., w * 2.1, 130., INK, 0.6);
     p.whisper(x, y, 26., if q.broken { CORAL } else { BONE }, 1., q.name());
     let (max, then) = (q.max_hp() as f32, (q.hp + hp).clamp(0, q.max_hp()));
-    p.bar(x, y + 26., w, 17., q.hp.min(then) as f32 / max, q.hp.max(then) as f32 / max, if q.hp * 3 <= q.max_hp() { 0xc9503c } else { 0x2f8f8a });
+    p.bar(x, y + 26., w, 17., q.hp.min(then) as f32 / max, q.hp.max(then) as f32 / max, if q.hp * 3 <= q.max_hp() { 0xa33827 } else { 0x3b8478 });
     if hp != 0 {
         let (a, b) = (q.hp.min(then) as f32 / max * w, q.hp.max(then) as f32 / max * w);
         p.rect(x - w * 0.5 + (a + b) * 0.5, y + 26., b - a, 17., if hp > 0 { 0x5fae3c } else { 0x7a1f1a }, 1.);

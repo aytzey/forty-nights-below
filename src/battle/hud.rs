@@ -61,7 +61,7 @@ fn faces(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, look: Option
         let Some(a) = s.actor(id) else { continue };
         let (c, w) = (r.center(), r.width());
         let (mine, can) = (acts(f, s) == Some(id), hands.contains(&id) || f.round == 0 && !f.find(id).is_some_and(|u| u.is(Quirk::Sleepwalker)));
-        let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { 0x57b5ab } else { 0x3a4a4c };
+        let rim = if mine { GOLD } else if look == Some(id) { BONE } else if can { TEAL } else { RIM };
         p.rect(c.x, c.y, w, w, 0x070707, 0.9);
         p.rect(c.x, c.y, w - 3., w - 3., rim, 1.);
         bust(p, &a.kind, c.x, c.y, w - 9., 1.);
@@ -91,7 +91,7 @@ fn who(p: &mut Canvas, a: &Actor) {
     let name = card::called(&a.kind, a.role);
     let q = match &a.kind {
         Kind::Beast(b) => {
-            p.rect(TELL + 46., Y, 97., 97., if a.heavy() { GOLD } else { 0xc0432e }, 1.);
+            p.rect(TELL + 46., Y, 97., 97., if a.heavy() { GOLD } else { 0xa33827 }, 1.);
             bust(p, &a.kind, TELL + 46., Y, 91., -1.);
             p.title_left(TELL + 108., 822., 30., 0xffb0a0, &name);
             return row(p, TELL + 126., 864., card::words(b).into_iter().map(|(i, n, t)| (i, n.into(), format!("{t}."))).collect());
@@ -101,7 +101,7 @@ fn who(p: &mut Canvas, a: &Actor) {
     p.title_left(TELL, 814., if name.len() > 12 { 22. } else { 30. }, BONE, &name);
     let edge = a.hp <= 0;
     p.pic(if edge { "ui/heart-broken" } else { "ui/heart" }, TELL + 11., 846., 24., 24., WHITE, 1.);
-    p.bar(TELL + 112., 846., 170., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, 0x3fb3a6);
+    p.bar(TELL + 112., 846., 170., 14., a.hp.max(0) as f32 / a.max_hp as f32, a.lag.max(0.) / a.max_hp as f32, 0x3b8478);
     p.loud(TELL + 112., 845., 19., BONE, 1., if edge { "On the Edge".to_string() } else { format!("{} of {}", a.hp.max(0), a.max_hp) });
     if edge && p.inside(TELL + 96., 846., 220., 26.) { p.tip = Some(("On the Edge".into(), "From here one hit in four brings them down.".into())) }
     p.pic("icons/fear", TELL + 11., 876., 24., 24., WHITE, 1.);
