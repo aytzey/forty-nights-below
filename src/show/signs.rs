@@ -224,9 +224,26 @@ pub fn air_layer(p: &mut Canvas, s: &Show) {
     // Words are read on the page, however close the camera is.
     let (lens, off) = (std::mem::replace(&mut p.lens, (Vec2::ZERO, 1.)), std::mem::take(&mut p.off));
     p.lie = Lie::Page;
-    for x in s.words.iter().filter(|x| x.age >= 0. && s.stamp.is_none()) { word(p, s, x, lens) }
+    for x in s.words.iter().filter(|x| x.age >= 0. && s.stamp.as_ref().is_none_or(|t| t.age > SEEN)) { word(p, s, x, lens) }
     if let Some(x) = &s.stamp { stamp(p, x) }
     (p.lens, p.off) = (lens, off);
+}
+/// What has happened, for whoever did it without knowing.
+fn cause(r: Ruse, who: &Kind) -> String {
+    match r {
+        Ruse::Landslide => "A beast went down a pit.",
+        Ruse::Goad => "The Boar ran into one of its own.",
+        Ruse::Avalanche => "The quake hit one of its own.",
+        Ruse::Backfire => "The blaze hit one of its own.",
+        Ruse::Lullaby => "The dust put a beast to sleep.",
+        Ruse::Domino => "One push, and they all had some of it.",
+        Ruse::Pyre => "A beast landed in the fire.",
+        Ruse::Undertow => "Hit while it was in the water.",
+        Ruse::Sleepwalk => "It was asleep when it went in.",
+        Ruse::SittingDuck => "Pinned, and hit again.",
+        Ruse::Feint => return format!("It ran through thorns to get at {}.", crate::card::called(who, Role::Plain)),
+        Ruse::Ambush => "Shot before it could do its trick.",
+    }.into()
 }
 /// The name of a trick, its picture and the face of whoever did it, above the board, where nobody stands.
 fn stamp(p: &mut Canvas, x: &Stamp) {
@@ -237,15 +254,16 @@ fn stamp(p: &mut Canvas, x: &Stamp) {
     let t = x.age - HUSH;
     if t < 0. { return }
     // It goes as it came, at once and in one piece.
-    let gone = span(x.age, STAMP, 0.25);
-    let at = vec2(800., 166. - 420. * gone * gone);
-    band(p, 166., 150., 0.95 * (1. - gone));
+    let gone = span(x.age, SEEN, 0.25);
+    let at = vec2(800., 158. - 420. * gone * gone);
+    band(p, 172., 176., 0.95 * (1. - gone));
     // It comes down on the page like a stamp.
     p.lens = (at, 1. + 0.7 * (1. - (t / 0.1).min(1.)).powi(2) + 0.03 * (t / 0.7).min(1.));
     let k = (t / 0.45).min(1.);
     let out = p.art.letters.line(2, px, name).wide * 0.5 + 34. + side * 0.5;
     p.shine("gen/wave", at, 2. * out + 260. + 800. * k, 240. + 200. * k, 0., GOLD, 0.8 * (1. - k));
     p.whisper(at.x, at.y, px, GOLD, 1., name);
+    p.whisper(at.x, at.y + 76., 27., BONE, 1., cause(x.ruse, &x.who));
     for (x, c) in [(at.x - out, GOLD), (at.x + out, TEAL)] { p.rect(x, at.y, side + 10., side + 10., 0x05090d, 1.); p.rect(x, at.y, side + 5., side + 5., c, 1.) }
     p.pic(&icon, at.x - out, at.y, side, side, WHITE, 1.);
     bust(p, &x.who, at.x + out, at.y, side, -1.);

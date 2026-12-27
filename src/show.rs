@@ -66,9 +66,10 @@ struct Slam {
     dir: Vec2,
 }
 
-/// Seconds of nothing before the name of a trick, and until the fight goes on.
+/// Seconds of nothing before the name of a trick, until the fight goes on, and until the name has been read.
 const HUSH: f32 = 0.5;
 const STAMP: f32 = 1.2;
+const SEEN: f32 = 2.2;
 /// A trick that has just been found: its name stands over the board.
 pub struct Stamp {
     pub ruse: Ruse,
@@ -283,10 +284,13 @@ impl Show {
         // The click before was meant for the blow, not for what came of it. The next one hurries this too.
         self.rush = false;
         self.lone = (id, secs);
-        // What was before is over.
-        self.floats.iter_mut().for_each(|f| f.age = f.age.max(f.life - 0.3));
+        self.fade();
         let at = self.at(id);
         for a in self.units.iter_mut().filter(|a| a.id != id && a.stands()) { a.glance(at, secs) }
+    }
+    /// What the last blow took has been seen.
+    pub fn fade(&mut self) {
+        self.floats.iter_mut().for_each(|f| f.age = f.age.max(f.life - 0.3));
     }
     fn puff(&mut self, cell: u8, at: Vec2, size: (f32, f32), flat: f32, angle: f32, life: f32) {
         self.puff_in(0., cell, at, size, flat, angle, life);
@@ -343,14 +347,17 @@ impl Show {
         let dx = from.map_or(0., |f| a.at.x - f.x);
         let side = if dx.abs() > 30. { dx.signum() } else if a.at.x > 800. { -1. } else { 1. };
         let side = if a.at.x > 1300. { -1. } else { side };
-        let at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
+        let mut at = a.at - vec2(0., a.tall() * 0.5) + vec2(side * 22., 0.);
         let old = self.floats.iter().find(|f| f.id == id && f.sum.signum() == n.signum() && f.sum != 0 && f.age < 0.45 && f.half == half).map_or(0, |f| f.sum);
         self.floats.retain(|f| f.id != id || f.sum == 0);
         let sum = old + n;
         let px = (38. + 3.5 * sum.abs().min(10) as f32) * if big { 1.25 } else { 1. };
         // What only a beast does to a beast, or a friend to one that is held, looks like it.
         let (px, life) = if sum <= -GREAT { (px * 1.35, 1.4) } else { (px, 1.1) };
-        self.floats.push(Float { id, sum, at, line: 0, go: vec2(side * 74., -44.), text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life });
+        // Two numbers side by side would read as one.
+        let go = vec2(side * 74., -44.);
+        while self.floats.iter().any(|f| f.sum != 0 && ((f.at + f.go - at - go) / vec2(100., 44.)).abs().max_element() < 1.) { at.y -= 12. }
+        self.floats.push(Float { id, sum, at, line: 0, go, text: format!("{sum:+}"), icon: None, half, col, px, age: 0., life });
     }
     /// A word over somebody's head, or only a picture.
     fn say(&mut self, id: u32, text: &str, icon: impl Into<String>, col: u32) {
@@ -411,7 +418,9 @@ impl Show {
         let hush = self.stamp.as_ref().is_some_and(|s| s.age < HUSH);
         let real = if hush { 0. } else { dt };
         if let Some(s) = &mut self.stamp { s.age += dt }
-        self.stamp = self.stamp.take().filter(|s| s.age < STAMP + 0.25);
+        // The next great word needs the room.
+        if self.words.iter().any(|w| w.age >= 0.) && let Some(s) = self.stamp.as_mut().filter(|s| s.age > STAMP) { s.age = s.age.max(SEEN) }
+        self.stamp = self.stamp.take().filter(|s| s.age < SEEN + 0.25);
         for a in self.units.iter_mut().filter(|a| a.stands()) {
             a.deep = if self.tiles[a.hex.idx()] == Tile::Water && !a.flies && !a.travelling() { 0.36 } else { 0. };
         }

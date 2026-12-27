@@ -97,7 +97,7 @@ fn the_picture_ends_where_the_rules_do() {
     assert!(mine.0 < 0.6 && mine.1 < 0.8, "{mine:?}");
     // Five of them and nothing great: five seconds. With everything that can happen nine, but for a few.
     let long: Vec<f32> = rounds.iter().filter(|r| r.1 < 6 && r.0 > if r.2 { 9. } else { 5. }).map(|r| r.0).collect();
-    assert!(long.len() * 50 < rounds.len() && long.iter().all(|&t| t < 11.), "{} of {}: {long:?}", long.len(), rounds.len());
+    assert!(long.len() * 50 < rounds.len() && long.iter().all(|&t| t < 12.), "{} of {}: {long:?}", long.len(), rounds.len());
     let files: Vec<String> = std::fs::read_dir(crate::assets().join("audio")).unwrap().map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();
     assert!(heard.len() > 40, "{heard:?}");
     let lost: Vec<_> = heard.iter().filter(|n| !files.iter().any(|f| f == *n)).collect();
