@@ -95,7 +95,8 @@ float4 NightsFigure(Texture2D Sheet, SamplerState Smooth, float2 Uv, float4 Tint
 		const float Edge = max(saturate(C.a - Past), pow(1 - Shape.z, 2) * 1.4 * saturate(dot(Shape.xy, Way) * 1.5 - 0.2));
 		Rgb += Hue.rgb * (Rgb * 1.9 + 0.13 * max(Tint.r, max(Tint.g, Tint.b))) * Edge * Power * (0.7 + 0.6 * Sun);
 	}
-	Rgb = lerp(Rgb, Flash.rgb, Flash.a);
+	// It glows from within: every hair and scale is still there.
+	Rgb = lerp(Rgb, Flash.rgb * (0.1 + 2 * sqrt(saturate(dot(Rgb, float3(0.3, 0.59, 0.11))))), Flash.a);
 	Rgb = lerp(Rgb, float3(1.6, 0.62, 0.16), Rim);
 	float A = C.a * Left;
 

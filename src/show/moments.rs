@@ -342,13 +342,15 @@ impl Show {
             (None, _) => "it burst",
             _ if !crit => "",
             _ if beasts => "its own kind",
-            _ if a.man() => "critical",
+            _ if a.man() => "lucky hit",
             _ if a.asleep => "asleep",
             _ if is("undertow") => "in the water",
             _ if is("pinned") => "pinned",
-            _ => "critical",
+            // On watch, or with parts that see to it.
+            _ if by.and_then(|b| self.actor(b)).is_some_and(|b| b.marks.iter().any(|m| m.ends_with("watch")) || b.person().is_some_and(|q| q.has(Part(Body::Fox, Place::Head)) || q.has(Part(Body::Toad, Place::Eyes)))) => "critical",
+            _ => "lucky hit",
         };
-        let hard = match what { "its own kind" | "critical" => 3.min(much), _ => much };
+        let hard = match what { "its own kind" | "critical" | "lucky hit" => 3.min(much), _ => much };
         let gift = a.beast().and_then(|b| WAYS.iter().find(|w| Some(**w) == if beasts { Some(Way::Kin) } else { way }).map(|w| w.answer()).filter(|&g| b.has(g)));
         [what.to_string() + &if crit { format!(" x{hard}") } else { String::new() }, if half { gift.map_or("half".into(), |g| format!("{}: half", g.name())) } else { String::new() }].into_iter().filter(|v| !v.is_empty()).collect::<Vec<_>>().join(", ")
     }
@@ -450,7 +452,7 @@ impl Show {
         let by = self.striker.map(|s| self.at(s.0));
         let from = self.striker.and_then(|s| self.actor(s.0)).map(|a| a.hex);
         let next = end.step(if far > 0 { way[far - 1].closest(end) } else { from.map_or(0, |h| h.closest(end)) });
-        let what = match crash { Crash::Free => "", Crash::Water => "deep water", Crash::Pit => "the pit", Crash::Body(_) => "knocked together", Crash::Rock if next.valid() => "rock", Crash::Rock => "the edge" };
+        let what = match crash { Crash::Free => "", Crash::Water => "deep water", Crash::Pit => "the pit", Crash::Body(_) => "knocked together", Crash::Rock if next.valid() => "rock", Crash::Rock => "the border" };
         self.against = if let Crash::Body(o) = crash { vec![(id, what), (o, what)] } else if what.is_empty() { vec![] } else { vec![(id, what)] };
         let tossed = self.striker.is_some_and(|s| s.1 == Deed::Skill(Skill::Heave)) && far > 0;
         self.cast.push(id);

@@ -69,7 +69,7 @@ def likes(im, cols, rows, names):
 def whole(im, name, size): save(np.array(Image.fromarray(im).resize(size, Image.LANCZOS)), name)
 
 KIT = {'hollow': ['rock', 'stone', 'tree', 'knot', 'stones'], 'grotto': ['rock', 'stone', 'tree'], 'frost': ['rock', 'stone', 'tree'], 'brink': ['rock', 'stone', 'tree']}
-ICONS = sorted(p.stem for p in (OUT / 'icons').glob('*.png') if p.stem not in ('flies', 'bites', 'kin', 'claws')); ICONS = ['icons/' + n for n in ICONS] + ['goods/' + n for n in ('chest', 'fire', 'home', 'lair')]
+ICONS = sorted(p.stem for p in (OUT / 'icons').glob('*.png') if p.stem not in ('flies', 'bites', 'kin', 'claws', 'is-weak')); ICONS = ['icons/' + n for n in ICONS] + ['goods/' + n for n in ('chest', 'fire', 'home', 'lair')]
 T = {}
 for land, big in KIT.items():
     T[f'{land}-big'] = lambda im, land=land, big=big: close(im, 3, 2 if len(big) > 3 else 1, [f'kit/{land}-{n}' for n in big], 420)
@@ -94,6 +94,7 @@ T['parts-head'] = lambda im: likes(im, 2, 1, ['parts/head-boar', 'parts/head-mot
 T['ui-small'] = lambda im: likes(im, 3, 2, ['ui/stake', 'ui/heart', 'ui/heart-broken'])
 for n in 'rim fork down fire wood end-dark end-dawn story-1 story-2 story-3 story-4 story-5 story-6 story-7'.split(): T[n] = lambda im, n=n: whole(im, f'fields/{n}', (1672, 941))
 T['folk-edda'] = lambda im: whole(im[:round(im.shape[0] * .86), round(im.shape[1] * .1):round(im.shape[1] * .96)], 'folk/edda', (384, 384))
+T['icon-weak'] = lambda im: photos(im, ['icons/is-weak'])
 T['ways'] = lambda im: photos(im, ['icons/flies', 'icons/bites', 'icons/kin', 'icons/claws'])
 T['below'] = lambda im: whole(im, 'art/below', Image.open(OUT / 'art/below.png').size)
 for k, n in (('archer', 'lal'), ('warden', 'boran'), ('witch', 'saye')):

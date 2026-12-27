@@ -919,7 +919,9 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         });
         if g.plan.is_some() && let Some(s) = &mut g.show { s.fade() }
     }
-    if g.signs.is_empty() && (g.idle() || g.placing()) && let Some(f) = g.fight() { g.signs = battle::omens(f) }
+    // While she tells why it worked, the signs she speaks of are there.
+    let told = g.lesson.as_ref().is_some_and(|l| l.waits()) && g.fight().is_some_and(|f| matches!(f.next(), Next::You(_))) && g.show.as_ref().is_some_and(|s| !s.busy());
+    if g.signs.is_empty() && (g.idle() || g.placing() || told) && let Some(f) = g.fight() { g.signs = battle::omens(f) }
     let fresh = std::mem::take(&mut g.fresh);
     if fresh && let Some(run) = g.run().filter(|_| g.page == Page::Run) {
         // Every figure of the scene, before it steps up. Those of the last one can go.

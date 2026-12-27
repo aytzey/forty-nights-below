@@ -73,11 +73,13 @@ fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32
     let c = body(t, p, u, v, level);
     let mut rgb: [f32; 3] = std::array::from_fn(|i| c[i] / c[3].max(0.001));
     let luma = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+    // As in Figure.ush: a glow keeps the shape.
+    let lit = 0.1 + 2. * luma.clamp(0., 1.).sqrt();
     let away = body(t, p, u + (one[0] * 2.).min(0.011) * p.coat.frame[3].signum(), v - (one[1] * 2.).min(0.013), level)[3];
     for i in 0..3 {
         rgb[i] = mix(rgb[i], luma * [0.72, 0.8, 0.95][i], warp[2]) * tint[i];
         rgb[i] += [1., 0.8, 0.5][i] * (c[3] - away).clamp(0., 1.) * 0.3 * tint[i];
-        rgb[i] = mix(rgb[i], flash[i], flash[3]);
+        rgb[i] = mix(rgb[i], flash[i] * lit, flash[3]);
     }
     // The dead burn away.
     let left = if warp[3] <= 0. { 1. } else {

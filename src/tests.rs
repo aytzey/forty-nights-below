@@ -237,7 +237,8 @@ fn every_lesson_ends_by_clicking_what_it_points_at() {
         assert!(n < 9000, "stuck in {seen:?}");
         let Some(l) = &t.g.lesson else { break };
         seen.insert(l.n);
-        let rests = t.g.veil == 0. && (t.g.idle() || l.waits());
+        // The name of a trick leaves over the top of the page.
+        let rests = t.g.veil == 0. && (t.g.idle() || l.waits()) && t.g.show.as_ref().is_none_or(|s| s.stamp.is_none());
         if rests && l.want(&t.g).is_none() { assert!(t.g.show.as_ref().unwrap().busy(), "nothing to click in lesson {}", l.n) }
         if rests { text.extend(t.smudges()) }
         hand.play(&t.g, &mut h);

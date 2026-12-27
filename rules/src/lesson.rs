@@ -98,7 +98,7 @@ impl Lesson {
             "Read the sign over a beast, and stand somewhere else.",
             "Push them into thorns, rocks, water, pits and each other.",
             "The Boar runs into the first in its way. Let that be its friend.",
-            "Pinned, asleep or in the water: every hit does three times as much.",
+            "On a beast that is pinned, asleep or in the water.",
             "It runs or it changes. And if it gets away, it has learnt.",
             "0 HP isn't dead yet. Ten fear isn't the end either.",
         ][self as usize]
@@ -146,7 +146,7 @@ impl Lesson {
                 step(
                     set(board(["", "", "...W.nt.", "", ""], 0), &[]), Some((BRAM, None, Some((0, ONE)))),
                     "No thorns this time. But another one stands right behind it.",
-                    format!("Whoever is pushed into somebody loses {SLAM} HP, and whoever they run into loses {SLAM} too. A rock or the edge of the field does the same."),
+                    format!("Whoever is pushed into somebody loses {SLAM} HP, and whoever they run into loses {SLAM} too. A rock or the border of the field does the same."),
                     "They didn't run into each other. Push the Newt straight at the Toad.", |_, ev| ev.iter().any(|e| matches!(e, Event::Shove(_, _, Crash::Body(_), _))),
                 ),
                 step(
@@ -160,7 +160,7 @@ impl Lesson {
                 step(
                     set(board(["", ".H......", "....t..B", "", ""], 0), &[]), Some((HAZEL, Some(Hex(1, 2)), None)),
                     "A grown Boar runs straight at whoever it wants and hits the first body in its way. It doesn't care whose. So let it run into the Toad.",
-                    "A beast that hits its own kind always does three times as much. That was a trick of yours, and we call it Goad. There are twelve, and my book has them all.".into(),
+                    "A beast that hits its own kind always does three times as much: that was the red number on the Toad. And it was a trick of yours, and we call it Goad. There are twelve, and my book has them all.".into(),
                     "The Toad wasn't in its way. Boar, Toad, Hazel, all on one straight line.", |_, ev| ev.iter().any(|e| matches!(e, Event::Ruse(Ruse::Goad, _))),
                 ),
             ],
@@ -174,13 +174,13 @@ impl Lesson {
                 step(
                     None, Some((WREN, None, Some((0, ONE)))),
                     "Now let Wren shoot it.",
-                    "A hit on whoever sleeps does three times as much. That is a critical hit. It woke up from it, so you only get one.".into(),
+                    "A hit on a beast that sleeps does three times as much. We call that critical. It woke up from it, so you only get one.".into(),
                     "Wren didn't hit it in its sleep.", |_, ev| thrice(ev, WREN),
                 ),
                 step(
                     set(board(["", "", ".W..B~..", ".A......", ""], 1), &[]), Some((WREN, None, Some((1, ONE)))),
                     "Another way. Wren's second skill pins a beast to the ground.",
-                    "It can't walk in its next turn, and until then every hit on it is critical. Not only one.".into(),
+                    "It can't walk in its next turn, and until then every hit on it does three times as much, not only the first.".into(),
                     "The Boar isn't pinned.", |_, ev| ev.iter().any(|e| matches!(e, Event::Pinned(ONE))),
                 ),
                 step(
@@ -200,13 +200,13 @@ impl Lesson {
                 Step { dice: 0, ..step(
                     None, Some((BRAM, None, Some((0, TWO)))),
                     "Now the Toad.",
-                    "Or it stays, and something grows on it.".into(),
+                    "Or it stays, and something wild grows on it. That frightens your people: the purple dots are their fear.".into(),
                     "Bram didn't hit the Toad.", |f, ev| ev.iter().any(|e| matches!(e, Event::Changes(TWO, _))) && f.round > 1,
                 ) },
                 step(
                     None, None,
-                    "The Boar is at the edge and will be gone. Let it go, this once.",
-                    format!("An arrow hurt it, so it learns the answer to arrows. {}. Whoever is dead learns nothing.", Way::Arrow.answer().text()),
+                    "Now the Boar. It is at the border and leaves at its next turn. Let it go, this once.",
+                    format!("The Boar got away, and one night it comes back. An arrow hurt it, so by then it has learnt the answer to arrows: {}. Only the dead learn nothing.", Way::Arrow.answer().text()),
                     "This time it should get away.", |_, ev| ev.iter().any(|e| matches!(e, Event::Gone(ONE))),
                 ),
             ],
@@ -214,13 +214,13 @@ impl Lesson {
                 step(
                     set(board(["", "", "...H..f.", ".W......", ""], 0), &[(HAZEL, |u| u.hp = 2), (ONE, |u| u.hp = 3)]), None,
                     "Hazel has 2 HP left, and nobody outruns a Fox. End the round and see what happens.",
-                    format!("At 0 HP she isn't dead. She stands on the Edge: from now on every hit brings her down {}. And everybody who saw it gets {DREAD} fear.", often(DEATH)),
+                    format!("At 0 HP she isn't dead. She stands on the Edge: from now on every hit kills her {}, until somebody heals her. And everybody who saw it gets {DREAD} fear, the purple dots.", often(DEATH)),
                     "End the round, just this once.", |_, ev| ev.iter().any(|e| matches!(e, Event::Edge(HAZEL))),
                 ),
                 step(
                     None, Some((HAZEL, None, Some((0, ONE)))),
-                    "On the Edge she can do everything she could before. The Fox is almost dead too.",
-                    format!("A kill takes 1 fear away. At {TERROR} fear somebody breaks and stops listening to you. Or, {}, rises above it and is stronger than before.", often(RISES)),
+                    "She can still do everything she could before. The Fox is almost dead too, so hit it first.",
+                    format!("A kill takes 1 fear from whoever did it. At {TERROR} fear they break: until the next fire they don't always do what you say. Or, {}, they rise above it and are stronger than before.", often(RISES)),
                     "Hazel didn't hit the Fox.", |_, ev| ev.iter().any(|e| matches!(e, Event::Die(ONE))),
                 ),
             ],

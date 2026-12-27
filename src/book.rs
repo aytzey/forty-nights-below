@@ -77,7 +77,7 @@ fn chapter(g: &Game, n: usize) -> Vec<Leaf> {
             vec![leaf("The ground", format!("Your own hits are small. The ground isn't: whatever a beast is pushed into costs it {SLAM} HP, and one of yours only {SCRAPE}."), vec![
                 of(Pic::Wide("kit/hollow-bramble", 1.31), Tile::Thorn, 0),
                 of(Pic::Wide("kit/hollow-rock", 1.11), Tile::Rock, 0),
-                row(icon("domino"), "Somebody else", format!("A beast that is pushed into another one: both lose {SLAM} HP, and the other one is pushed on by 1. The edge of the board is as hard as a rock.")),
+                row(icon("domino"), "Somebody else", format!("A beast that is pushed into another one: both lose {SLAM} HP, and the other one is pushed on by 1. The border of the board is as hard as a rock.")),
                 of(icon("undertow"), Tile::Water, 0),
                 of(icon("pit"), Tile::Pit, 0),
                 of(icon("frost"), Tile::Ice, 0),
@@ -97,7 +97,7 @@ fn chapter(g: &Game, n: usize) -> Vec<Leaf> {
                 let u = Figure::of_beast(&one, Role::Plain, Hex(0, 0));
                 row(Pic::Head(Box::new(Kind::Beast(one))), format!("{}: {} HP, {} to {} damage, {} steps", b.name(), u.max + EXTRA[0], u.lo, u.hi, u.steps), format!("{}.\n{}: {}.\n{}.", b.wants(), b.trick().name(), low(b.trick().text()), b.against()))
             }).collect();
-            vec![leaf("The six beasts", format!("Each kind always wants the same one of yours, so you can decide whom it goes for. Young ones only bite. From their {} on they have a trick, which rests for 2 turns after that. After {OLD} nights they are old and never run. The numbers are those of a grown one on the first expedition.", if GROWN == 1 { "first night".into() } else { format!("night {GROWN}") }), all)]
+            vec![leaf("The six beasts", format!("Each kind has its own rule for whom it wants, so you can decide whom it goes for. Young ones only bite. From their {} on they have a trick, which rests for 2 turns after that. After {OLD} nights they are old and never run. The numbers are those of a grown one on the first expedition.", if GROWN == 1 { "first night".into() } else { format!("night {GROWN}") }), all)]
         }
         LEARN => vec![
             leaf("What they learn", "A beast that gets away learns the answer to what hurt it most, and comes back with it. The Elder learns from what hurt the whole wood most. So change how you hunt, and let none of them go.", WAYS.iter().map(|&w| {
@@ -128,12 +128,12 @@ fn round() -> Vec<Leaf> {
             row(icon("brace"), "Skills rest", "The first skill is always ready. The others have to rest, and the number on them says for how many turns."),
             row(icon("nature-stubborn"), "Done", "Whoever hasn't acted yet stays where they are, and the beasts have their turn."),
             row(icon("goad"), "Before the first round", "Drag yours to any lit hex. The threads show whom each beast will go for."),
-            row(icon("runs"), "The end", "You have won when no beast is left. If those that are left only run you can let them. If all three of yours go down, the expedition is over."),
+            row(icon("runs"), "The end", "You have won when no beast is left. If those that are left only run you can let them. If all three of yours fall, the expedition is over."),
         ]),
         leaf("How hard a hit is", "Under your mouse stands what a hit will do, with everything in it. This is what it is made of.", vec![
             row(icon("hammer"), "Damage", format!("Between two numbers. For an Archer that is {lo} to {hi}.")),
-            row(icon("mark"), "A critical hit", format!("Three times the damage to a beast, twice the damage to one of yours. By luck that is {}.", often(CRITICAL).replace("time in", "hit in"))),
-            row(Pic::Name(icon::is("pinned")), "Critical for sure", "Every hit of yours on a beast that is asleep, pinned or in the water. A gold x3 stands beside its HP then."),
+            row(icon("mark"), "A critical hit", format!("Three times the damage to a beast, twice the damage to one of yours. By luck that is {}, and then it says lucky hit.", often(CRITICAL).replace("time in", "hit in"))),
+            row(Pic::Name(icon::is("pinned")), "Critical for sure", "Every hit of yours on a beast that is pinned or in the water, and the first one on a beast that sleeps. A gold x3 stands beside its HP then."),
             row(icon("goad"), "Its own kind", "When a beast hits another beast, that is always critical: three times the damage."),
             row(icon("shell"), "Half", "A beast with the answer to your kind of damage takes half of it. One of yours takes half behind a Brace."),
             row(Pic::Way(Way::Arrow), "Kinds of damage", format!("There are {}: arrows, blows, pushes, fire, poison, and its own kind. The wood remembers which one hurt it.", ["none", "one", "two", "three", "four", "five", "six"][WAYS.len()])),
@@ -157,8 +157,8 @@ fn signs() -> Vec<Leaf> {
             row(icon("stride"), "It walks", "It reaches nobody, and only comes closer."),
             row(Pic::Name(icon::is("pinned")), "Pinned", "It can't walk, and from where it is it reaches nobody."),
             row(Pic::Name(icon::is("asleep")), "Asleep, or in the water", "It loses its turn."),
-            row(icon("runs"), "It runs", "It wants out of the wood at the far side. Gone: at its next turn it is."),
-            row(Pic::Half, "Half a heart", "By then half its HP is gone. It will run, or change."),
+            row(icon("runs"), "It runs", "To the border on the far side. If the sign says Gone, it leaves at its next turn."),
+            row(Pic::Half, "Half a heart", "By then half its HP is gone, and it will run or change."),
             row(Pic::Glyph(Icon::Skull), "A skull", "It falls before its turn comes."),
         ]) },
         leaf("Threads, numbers and hearts", "What the signs say is drawn on the board as well.", vec![
@@ -167,7 +167,7 @@ fn signs() -> Vec<Leaf> {
             row(Pic::Thread(BLOOD), "A red thread", "It will hit one of its own kind, for three times the damage. The red number stands on whoever is hit."),
             row(Pic::Name("ui/heart-broken".into()), "A broken heart", "Whoever has it loses the last HP this round if you change nothing."),
             row(icon("pit"), "A pit beside the HP", "They will be thrown into it this round."),
-            row(icon("mark"), "A gold x3", "Every hit of yours on this one is critical now: three times the damage."),
+            row(icon("mark"), "A gold x3", "Your next hit on this one is critical: three times the damage."),
             row(icon("scene-edge"), "The bar", "The number is what is left of the HP. The two small lines in the middle of a beast's bar mark half: there it runs or changes. What glimmers is what it would lose."),
             row(icon("fear"), "Ten small lights", "The fear of one of yours. When all ten are lit they break, or they rise above it."),
         ]),
@@ -201,9 +201,9 @@ fn people() -> Vec<Leaf> {
             row(icon("fear"), "Fear", format!("It comes from critical hits, from Moths, from beasts that change, and most of all from seeing a friend fall to 0 HP: {DREAD}. A kill or a critical hit of their own takes some away.")),
             row(icon("nature-coward"), "Broken", format!("At {TERROR} fear they break. One turn in three their nature does something else than you want, until you reach the fire. At {TERROR} again they fall to 0 HP.")),
             row(icon("nature-brave"), "Risen", format!("Or they rise above it, {}: no more fear in this fight, 2 more damage, and some HP back.", often(RISES))),
-            row(Pic::Name("ui/heart-broken".into()), "The Edge", format!("That is 0 HP. They still stand and act. But from then on every hit brings them down {}.", often(DEATH))),
+            row(Pic::Name("ui/heart-broken".into()), "The Edge", format!("That is 0 HP. They still stand and act. But from then on every hit brings them down {}. Whoever is healed is off the Edge.", often(DEATH))),
             row(icon("feint"), "Down", format!("If the others win the fight they get up again, with {}% of their HP and a wound: 4 HP less until you are home.", 100 / RISE)),
-            row(Pic::Wide("props/grave", 1.43), "Dead", "If all three go down the last one of them stays in the wood for good. The other two come home, and somebody new joins them."),
+            row(Pic::Wide("props/grave", 1.43), "Dead", "If all three fall the last one of them stays in the wood for good. The other two come home, and somebody new joins them."),
         ]),
     ]
 }

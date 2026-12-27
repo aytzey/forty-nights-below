@@ -212,7 +212,7 @@ pub fn wish(f: &Fight, signs: &[Omen], id: u32) -> String {
         Does::Falls => "Falls before its turn.".into(),
         Does::Half => "Half dead by then. It runs, or it changes.".into(),
         Does::Runs if u.pinned || u.wet => "It can't run next turn.".into(),
-        Does::Runs => if f.goes(id) { "Gone at its next turn." } else { "Runs for the edge of the wood." }.into(),
+        Does::Runs => if f.goes(id) { "Gone at its next turn." } else { "Runs for the border of the wood." }.into(),
         Does::Comes if u.pinned => "Pinned. It reaches nobody.".into(),
         Does::Comes => "Reaches nobody. It comes closer.".into(),
         Does::Hits { on, deed, .. } => {
@@ -242,7 +242,7 @@ pub fn tale(f: &Fight, n: &Omen) -> (String, String) {
         Does::Half => "By then it has lost half its HP. So it runs, or something wild grows on it.".into(),
         Does::Runs if u.pinned || u.wet => "It wants to run, but it can't move next turn.".into(),
         Does::Runs if f.goes(n.id) => "Then it is gone, and it has learnt from what hurt it most.".into(),
-        Does::Runs => "It runs for the edge of the wood.".into(),
+        Does::Runs => "It runs for the border of the wood.".into(),
         Does::Comes if u.pinned => "It is pinned and reaches nobody.".into(),
         Does::Comes => "It reaches nobody, so it only comes closer.".into(),
         Does::Hits { on, deed, .. } => {
@@ -453,10 +453,11 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
         boxes.push(Rect::from_center_size(c, vec2(w + 9., 37.)));
     }
     // What your click does to the one you aim at comes first: no sign lies on it.
+    let mut harm = None;
     if let Some(q) = plan && let Act::Do(_, Some((_, h))) = q.act && let Some(a) = s.units.iter().find(|a| a.stands() && Some(a.id) != f.who_acts() && a.hex == h) {
         let (at, k) = head(s, a, p.art);
-        let b = wound(p, f, q, a, at - vec2(0., 7. * k), &boxes);
-        boxes.extend(b);
+        harm = wound(p, f, q, a, at - vec2(0., 7. * k), &boxes);
+        boxes.extend(harm);
     }
     // What no sign should lie on: faces, and where the red threads end.
     let mut clear: Vec<Rect> = memory.threads.iter().filter(|t| t.says == Says::Kin).map(|t| { let (at, k) = far(tip(t)); Rect::from_center_size(at - vec2(0., 48. * k), Vec2::splat(22.)) }).collect();
@@ -478,7 +479,16 @@ pub(super) fn signs(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, plan: Option<
             overlap(&r, &boxes) * 25. + overlap(&r, &clear) * 3. + d.length_squared() * 0.5 + (8. - r.min.x).max(r.max.x - 1592.).max(0.) * 999.
         };
         let d = (0..13 * 10).map(|i| vec2([0., 15., -15., 30., -30., 45., -45., 60., -60., 75., -75., 90., -90.][i % 13], [0., -10., -20., -30., -40., 10., 20., 40., -60., -80.][i / 13])).min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap();
-        boxes.push(Rect::from_center_size(home + d, size));
+        let r = Rect::from_center_size(home + d, size);
+        boxes.push(r);
+        // A stalk to the head of whoever it belongs to: in a crowd it may hang nearer to somebody else.
+        let (from, to) = (at.clamp(r.min + 14., (r.max - 14.).max(r.min + 14.)), at + vec2(0., 8. * k));
+        if from.distance(to) > 18. && harm.is_none_or(|b| !b.contains(from.lerp(to, 0.5))) {
+            p.strand(from, to, 7., 0x0b161c, 0.9);
+            p.strand(from, to, 3.5, BONE, 0.95);
+            p.glyph(Icon::Dot, to.x, to.y, 11., 11., 0x0b161c, 1.);
+            p.glyph(Icon::Dot, to.x, to.y, 7., 7., BONE, 1.);
+        }
         for (i, (n, v, new, since)) in mine.into_iter().enumerate() {
             let c = home + d + vec2(0., 43. * i as f32 - size.y * 0.5 + 21.5);
             // It jumps once when it changes under the cursor.
@@ -562,8 +572,8 @@ fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, boxes: &[Rect
     let c = if sure { 0x2a1204 } else { col };
     let mut lines: Vec<(f32, u32, String)> = vec![(big, c, if low == high { format!("{high}") } else { format!("{low} to {high}") })];
     match fall {
-        Some(true) => lines.insert(0, (22., c, if man { "Goes down" } else { "Falls" }.into())),
-        Some(false) => lines.push((18., col, if man { "May go down" } else { "May fall" }.into())),
+        Some(true) => lines.insert(0, (22., c, "Falls".into())),
+        Some(false) => lines.push((18., col, "May fall".into())),
         None if man && u.hp > 0 && high >= u.hp => lines.push((18., CORAL, if low >= u.hp { "To the Edge" } else { "Maybe the Edge" }.into())),
         None => if let Some(what) = card::half(u) {
             let half = |n: i32| (u.hp - n) * 2 <= u.max || what == "Runs";

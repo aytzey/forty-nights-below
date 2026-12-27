@@ -106,6 +106,8 @@ fn says(g: &Game, c: Cmd) -> String {
 }
 /// Over the page of the fight: what she says, and where to click.
 pub fn draw(p: &mut Canvas, g: &Game, l: &Lecture) {
+    // The name of a trick stands where she speaks. She lets it.
+    if g.show.as_ref().is_some_and(|s| s.stamp.is_some()) { return }
     let (step, want) = (&l.steps[l.k], l.want(g));
     let fresh = l.said.as_ref().is_none_or(|s| !s.0);
     // Her face on the left, what she says beside it.
@@ -114,7 +116,7 @@ pub fn draw(p: &mut Canvas, g: &Game, l: &Lecture) {
     // What its sign is made of, beside the words about it.
     let sign = fresh && LESSONS[l.n] == Lesson::Signs && l.k == 0;
     let all = even(text, if sign { 74 } else { 90 });
-    let more = (l.said.as_ref().is_some_and(|s| !s.0) || fresh) as usize;
+    let more = l.said.as_ref().is_some_and(|s| !s.0) as usize + (fresh && want.is_some()) as usize;
     let h = 74_f32.max(all.len() as f32 * 28. + more as f32 * 30.) + 46.;
     p.slab(x, 14. + h * 0.5, w, h);
     p.pic("folk/edda", x - w * 0.5 + 66., 14. + h * 0.5, 104., 104., WHITE, 1.);
@@ -126,7 +128,7 @@ pub fn draw(p: &mut Canvas, g: &Game, l: &Lecture) {
     if fresh && let Some(c) = want { p.left(left, y, 21., GOLD, says(g, c)) }
     if sign {
         let parts = example(p, vec2(x + w * 0.5 - 150., 14. + h * 0.5 - 12.), 1.9);
-        for ((at, v), side) in parts.into_iter().zip(["when", "what", "how hard"]).zip([-8., 0., 22.]) { p.cap(at.x + side, at.y + 52., 17., GOLD, v) }
+        for ((at, v), side) in parts.into_iter().zip(["when", "what", "at most"]).zip([-8., 0., 22.]) { p.cap(at.x + side, at.y + 52., 17., GOLD, v) }
     }
     if g.menu.is_some() { return }
     p.button(1452., 116., 200., 48., "Skip the lessons", Cmd::Skip, false);

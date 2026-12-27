@@ -198,10 +198,10 @@ fn yours(run: &Run, w: Way) -> Option<String> {
 }
 /// What it means for you that most of them have this.
 fn means(run: &Run, g: Gift) -> String {
-    let half = |w: Way, or: &str| yours(run, w).map_or(or.into(), |y| format!("{y} will do half damage"));
+    let half = |w: Way, or: &str| yours(run, w).map_or(or.into(), |y| format!("{y} will only do half"));
     match g {
         Gift::Swift => half(Way::Arrow, "they will be there before you are"),
-        Gift::Shell => half(Way::Blow, "blows will do half damage"),
+        Gift::Shell => half(Way::Blow, "blows will only do half"),
         Gift::Ember => half(Way::Fire, "whoever they bite burns"),
         Gift::Wings => "nobody can push them any more".into(),
         Gift::Tusks => "they hit harder, and they push".into(),

@@ -196,10 +196,10 @@ fn a_number_says_why() {
     assert_eq!(say(false, vec![hit(foe, None, 12, false, Way::Push)]), (-12, "thorns".into()));
     assert_eq!(say(false, vec![hit(foe, None, 12, false, Way::Fire)]), (-12, "burning".into()));
     assert_eq!(say(true, vec![hammer(), hit(foe, Some(me), 15, true, Way::Blow)]), (-15, "asleep x3".into()));
-    assert_eq!(say(false, vec![hammer(), hit(foe, Some(me), 15, true, Way::Blow)]), (-15, "critical x3".into()));
+    assert_eq!(say(false, vec![hammer(), hit(foe, Some(me), 15, true, Way::Blow)]), (-15, "lucky hit x3".into()));
     assert_eq!(say(false, vec![Event::Cast(other, Deed::Bite, Hex(4, 1)), hit(foe, Some(other), 9, true, Way::Kin)]), (-9, "its own kind x3".into()));
     let push = |to: Hex, crash: Crash| vec![hammer(), hit(foe, Some(me), 4, false, Way::Blow), Event::Shove(foe, vec![Hex(4, 1), to], crash, false), hit(foe, Some(me), 12, false, Way::Push)];
     assert_eq!(say(false, push(Hex(5, 1), Crash::Rock)), (-16, "12 rock".into()));
-    assert_eq!(say(false, push(Hex(7, 1), Crash::Rock)).1, "12 the edge");
+    assert_eq!(say(false, push(Hex(7, 1), Crash::Rock)).1, "12 the border");
     assert_eq!(say(false, push(Hex(5, 1), Crash::Body(other))).1, "12 knocked together");
 }

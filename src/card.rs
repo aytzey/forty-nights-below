@@ -57,8 +57,8 @@ pub fn states(f: &Fight, u: &Figure) -> Vec<(u8, Word)> {
     let all: [(bool, Word); 12] = [
         (u.broken, ("icons/fear".into(), "Broken", nature)),
         (u.asleep, (is("asleep"), "Asleep", if man { "Loses the turn. A hit wakes" } else { "Loses its turn. The next hit does three times as much and wakes it" }.into())),
-        (u.wet, ("icons/undertow".into(), "In the water", if man { "Loses the next turn" } else { "Loses its turn. Every hit does three times as much" }.into())),
-        (u.weak, (is("hexed"), "Weak", "Bites for half next turn".into())),
+        (u.wet, ("icons/undertow".into(), "In the water", if man { "Loses the next turn" } else { "Can't act until it has climbed out. Every hit does three times as much" }.into())),
+        (u.weak, (is("weak"), "Weak", "Bites for half next turn".into())),
         (u.pinned, (is("pinned"), "Pinned", if man { "Can't walk next turn" } else { "Can't walk. Every hit does three times as much" }.into())),
         (u.poison > 0, (is("poisoned"), "Poisoned", format!("Loses {} when the next turn begins, then 1 less each turn", u.poison))),
         (u.burning, (is("burning"), "Burning", format!("Loses {} when a turn begins, until it goes out", u.bruise()))),
@@ -212,7 +212,7 @@ pub fn half(u: &Figure) -> Option<&'static str> {
 }
 /// The picture of a kind of damage.
 pub fn way_pic(way: Way) -> &'static str {
-    ["icons/shoot", "icons/hammer", "icons/heave", "icons/is-burning", "icons/is-poisoned", "icons/kin"][way as usize]
+    ["icons/shoot", "icons/hammer", "icons/heave", "icons/blaze", "icons/is-poisoned", "icons/kin"][way as usize]
 }
 /// How a beast hits, in one picture: jaws for a bite, an arrow for whatever flies, two heads for a beast that hits its own kind.
 pub fn emblem(p: &mut Canvas, way: Way, x: f32, y: f32, s: f32, a: f32) {

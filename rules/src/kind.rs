@@ -105,10 +105,10 @@ impl Gift {
         [Body::Fox, Body::Shell, Body::Moth, Body::Boar, Body::Toad, Body::Newt][self as usize]
     }
     pub fn name(self) -> &'static str {
-        ["Swift", "Shelled", "Winged", "Tusked", "Venomous", "Burning"][self as usize]
+        ["Swift", "Shelled", "Winged", "Tusked", "Venomous", "Fiery"][self as usize]
     }
     pub fn text(self) -> &'static str {
-        ["2 more steps. Arrows do half damage and don't stop it", "Blows do half damage", "Flies over all but rock. Nothing moves it", "Hits 1 harder, pushes 1. Its own kind does half damage", "Its bite poisons. Poison can't hurt it", "Its bite burns. Fire does half damage"][self as usize]
+        ["2 more steps. Arrows do only half and don't stop it", "Takes half damage from blows", "Flies over all but rock. Can't be pushed while awake", "Hits 1 harder, pushes 1. Takes half from other beasts", "Its bite poisons. Poison can't hurt it", "Its bite burns. Takes half damage from fire"][self as usize]
     }
 }
 impl Way {
