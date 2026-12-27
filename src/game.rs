@@ -249,8 +249,8 @@ pub struct Game {
     /// What the beasts will do if you do nothing more. Empty while somebody acts.
     pub signs: Vec<battle::Omen>,
     pub memory: std::cell::RefCell<battle::Memory>,
-    /// You have been asked whether you mean this order. And whether the others should really stay.
-    warned: bool,
+    /// You have been asked whether you mean this. And whether the others should really stay.
+    warned: Option<Cmd>,
     asked: bool,
     /// The last moment something moved on the board or Space went down.
     stirred: f32,
@@ -284,7 +284,7 @@ pub struct Game {
     pub over: Option<Hex>,
     /// A click on the board that came before your turn did.
     early: Option<Early>,
-    /// Where and when you gave the last order.
+    /// Where and when you last clicked for something that counts, or only to hurry the others.
     pressed: (Vec2, f32),
     /// What plays now is your own order, not somebody else's.
     mine: bool,
@@ -320,7 +320,7 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: false, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: None, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: None, came: None, mouse: Vec2::ZERO, lean: Vec2::ZERO, path,
         }
     }
@@ -346,7 +346,8 @@ impl Game {
     /// Every hex a skill can be used on this turn, from where you want to stand if it happens there.
     pub fn aims(&self, slot: usize) -> Vec<Hex> {
         let (Some(f), Some(u)) = (self.fight(), self.me()) else { return vec![] };
-        let Some(h) = self.stand.filter(|_| !f.again) else { return f.aims(slot) };
+        // The hex they are on already is no choice.
+        let Some(h) = self.stand.filter(|&h| !f.again && h != u.at) else { return f.aims(slot) };
         let all = match u.person().and_then(|p| p.skills[slot]).map(Skill::aim) {
             Some(Aim::Me) => vec![h],
             Some(Aim::Line) => h.near().collect(),
@@ -357,7 +358,8 @@ impl Game {
     /// What a click on this hex means, if you come from the side of `near`.
     pub fn click(&self, h: Hex, near: Option<Hex>) -> Cmd {
         let (Some(f), Some(u)) = (self.fight(), self.me()) else { return Cmd::No("Wait.") };
-        if self.aims(self.slot).contains(&h) && let Some(from) = self.stand.or_else(|| f.stand(self.slot, h, near)) { return Cmd::Order(Act::Do(from, Some((self.slot, h)))) }
+        let there = |s: &Hex| *s != u.at || f.after(Act::Do(*s, Some((self.slot, h))), 0).is_some();
+        if self.aims(self.slot).contains(&h) && let Some(from) = self.stand.filter(there).or_else(|| f.stand(self.slot, h, near)) { return Cmd::Order(Act::Do(from, Some((self.slot, h)))) }
         match f.on(h) {
             // Only the skill you have chosen yourself reaches a friend. Any other click on one who can still act picks them.
             Some(o) if o.id != u.id && f.hands().contains(&o.id) => Cmd::Pick(o.id),
@@ -435,14 +437,14 @@ impl Game {
     }
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
-        (self.slot, self.stand, self.keyed, self.carried, self.plan, self.warned, self.noted, self.taught) = (0, None, None, None, None, false, None, false);
+        (self.slot, self.stand, self.keyed, self.carried, self.plan, self.warned, self.noted, self.taught) = (0, None, None, None, None, None, None, false);
         self.signs.clear();
         // Whatever was said has been answered.
         self.refusal = None;
     }
     /// What is asked before an order is given, once: its walk alone could kill whoever takes it, or the click may have been meant to pick a friend.
     fn doubt(&self, a: Act) -> Option<String> {
-        let u = self.me().filter(|_| !self.warned)?;
+        let u = self.me().filter(|_| self.warned != Some(Cmd::Order(a)))?;
         let (f, Act::Do(to, skill)) = (self.fight()?, a);
         if let Some((slot, at)) = skill && let Some(o) = f.on(at).and_then(Figure::person).filter(|o| o.id != u.id && f.hands().contains(&o.id)) {
             return Some(format!("Click again for {} on {}. The face below picks them instead.", u.person()?.skills[slot]?.name(), o.name()))
@@ -455,22 +457,24 @@ impl Game {
         let who = self.over.and_then(|h| self.show.as_ref()?.units.iter().find(|a| a.stands() && a.hex == h));
         (self.over, who.map(|a| (a.id, a.beast().and_then(|b| b.wild))), self.show.as_ref().filter(|_| self.over.is_none()).and_then(|s| s.turn))
     }
+    /// The mouse has just clicked right here, for something that counts or to hurry the others. The second half of a double click is no new order, and neither is one click too many.
+    pub fn hasty(&self) -> bool {
+        self.pressed.0.distance(self.mouse) < 30. && self.now - self.pressed.1 < 0.5
+    }
     /// On the board a click counts when it is your turn. One that came a moment before counts as soon as it is, if nothing under it has changed.
     fn timely(&mut self, hit: bool, at: Vec2) -> Option<Cmd> {
         const EARLY: f32 = 0.4;
-        const DOUBLE: f32 = 0.35;
-        let again = |when: f32| self.pressed.0.distance(at) < 12. && when - self.pressed.1 < DOUBLE;
-        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done);
-        // Whoever you carry goes back when you click beside the board.
-        if self.placing() { return self.hot.or(self.carried.map(|_| Cmd::Drop)).filter(|_| hit) }
-        if !self.idle() {
-            if hit && !again(self.now) { self.early = Some(Early { at, on: self.under(), when: self.now, lone: self.early.is_none() }) }
-            return self.hot.filter(|c| hit && !orders(c) && !matches!(c, Cmd::No(_)));
+        let orders = |c: &Cmd| matches!(c, Cmd::Order(_) | Cmd::Stand(_) | Cmd::Aim(_) | Cmd::Pick(_) | Cmd::Done | Cmd::Begin | Cmd::No(_));
+        let again = hit && self.hasty();
+        let waits = self.idle() || self.placing();
+        if again || hit && !waits && !self.mine { self.pressed = (at, self.now) }
+        if !waits {
+            if hit && !again { self.early = Some(Early { at, on: self.under(), when: self.now, lone: self.early.is_none() }) }
+            return self.hot.filter(|c| hit && !orders(c));
         }
-        // The second half of a double click is no new order.
-        let twice = again(self.now);
         let early = self.early.take();
-        if hit { return self.hot.filter(|c| !twice || !matches!(c, Cmd::Order(_) | Cmd::No(_))) }
+        // Whoever you carry goes back when you click beside the board.
+        if hit { return self.hot.or(self.carried.map(|_| Cmd::Drop)).filter(|c| !again || !orders(c)) }
         // Whoever clicks again and again only wants them to hurry.
         early.filter(|e| self.now - e.when < EARLY && (e.lone || self.mine) && e.at.distance(at) < 12. && e.on == self.under()).and(self.hot).filter(orders)
     }
@@ -529,6 +533,7 @@ impl Game {
     pub fn command(&mut self, c: Cmd) {
         notes::learn(self, c);
         self.asked &= c == Cmd::Enough;
+        self.warned = self.warned.filter(|w| *w == c);
         self.sounds.extend(match c {
             Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
             Cmd::Order(_) | Cmd::Done | Cmd::Enough | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
@@ -581,7 +586,7 @@ impl Game {
                 self.sounds.push("shut")
             }
             Cmd::Order(a) if let Some(why) = self.doubt(a) => {
-                self.warned = true;
+                self.warned = Some(c);
                 self.refuse(why)
             }
             Cmd::Order(a) => {
@@ -603,7 +608,9 @@ impl Game {
             }
             Cmd::Enough => {
                 let left = self.fight().map_or(0, |f| f.hands().len());
-                if left < 2 || std::mem::replace(&mut self.asked, true) { return self.command(Cmd::Done) }
+                // The last one may have another walk after this, and that is not decided yet.
+                if let Some(at) = self.me().filter(|_| left < 2).map(|u| u.at) { return self.command(Cmd::Order(Act::Do(at, None))) }
+                if std::mem::replace(&mut self.asked, true) { return self.command(Cmd::Done) }
                 self.refuse(format!("{} of yours can still act. Once more if they should stay.", if left == 2 { "Two" } else { "All three" }))
             }
             Cmd::Place(id, h) => self.board(|f| { f.place(id, h); vec![] }),
@@ -630,8 +637,7 @@ impl Game {
                 self.menu = None;
                 self.advance(|r| { r.turn_back(); vec![] })
             }
-            // Whoever takes one is asked again before the others stay behind.
-            Cmd::Take(i) => (self.held, self.warned) = (if self.held == Some(i) { None } else { Some(i) }, false),
+            Cmd::Take(i) => self.held = if self.held == Some(i) { None } else { Some(i) },
             Cmd::Sew(id) => {
                 let (Some(i), Some(Stage::Spoils { parts, .. })) = (self.held, self.run().map(|r| &r.stage)) else { return };
                 let all = parts.get(i).map(|&w| Deal::Grows(w)).into_iter().collect();
@@ -643,8 +649,8 @@ impl Game {
                 if let Stage::Spoils { parts, .. } = &mut was.stage { parts.remove(i); }
             }
             // What lies there is gone for good, so that is asked once.
-            Cmd::Pass if !self.warned && matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { parts, .. }) if !parts.is_empty()) => {
-                self.warned = true;
+            Cmd::Pass if self.warned.is_none() && matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { parts, .. }) if !parts.is_empty()) => {
+                self.warned = Some(c);
                 self.refuse("You may still take something. Click again to leave it here.")
             }
             Cmd::Pass => self.tend("leave", Run::pass),
@@ -725,7 +731,8 @@ impl Game {
         // Growing is looked at first, also where the page has no button for it.
         if self.waits().is_some() { return go.then_some(Cmd::Next) }
         match &run.stage {
-            Stage::Fight(_) if self.placing() => go.then_some(Cmd::Begin),
+            // Whoever pressed it twice to get here has seen nothing yet.
+            Stage::Fight(_) if self.placing() => (go && self.t > 1.5 && self.now - self.stirred > 0.5).then_some(Cmd::Begin),
             Stage::Fight(f) => {
                 let u = self.me().filter(|_| self.idle())?;
                 let skill = |d: usize| match u.person().and_then(|q| q.skills[d]).map(Skill::aim) {
@@ -822,7 +829,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     if at != g.mouse || hands.left_hit { g.keyed = None }
     if g.came.is_some_and(|c| c.0.distance(at) > 6.) { g.came = None }
     g.mouse = at;
-    if !g.idle() { g.stirred = g.now }
+    if !g.idle() && !g.placing() { g.stirred = g.now }
 
     // The cursor is on something you could do: work out where it leads, once.
     let act = match g.hot {
@@ -911,7 +918,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     // Space counts as a held button, but it carries nothing.
     g.grip = if hands.left_hit { Some(at) } else { g.grip }.filter(|_| hands.left);
     let click = if g.show.is_some() && g.menu.is_none() { g.timely(hands.left_hit, at) } else { hot.filter(|_| hands.left_hit) }.or(drop);
-    if matches!(click, Some(Cmd::Order(_))) { g.pressed = (at, g.now) }
+    if matches!(click, Some(Cmd::Order(_) | Cmd::Begin | Cmd::Done)) || g.idle() && matches!(click, Some(Cmd::Pick(_))) { g.pressed = (at, g.now) }
     if (hands.left_hit || hands.just_pressed(KeyCode::Space)) && g.menu.is_none() && let Some(s) = &mut g.show {
         s.skip();
         // You have seen how it ended.

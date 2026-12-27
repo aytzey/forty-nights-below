@@ -250,7 +250,8 @@ fn before(name: &str, seed: u64) -> Table {
     t.g.command(Cmd::Next);
     for _ in 0..200 {
         t.look(&hands());
-        if t.g.placing() && t.g.veil == 0. { return t }
+        // Keys wait until there was something to see.
+        if t.g.placing() && t.g.t > 1.5 { return t }
     }
     panic!("nobody asks who stands where");
 }
@@ -368,6 +369,138 @@ fn a_click_on_a_friend_never_costs_a_turn() {
     let at = on(t.g.fight().unwrap().find(friend).unwrap().at);
     for _ in 0..2 { t.look(&point(at)); t.look(&click(at)); t.wait(0.1); for _ in 0..5 { t.look(&point(at)) } }
     assert!(!t.g.fight().unwrap().hands().contains(&witch), "nobody traded places");
+}
+/// Lets go of the button and presses it again so many seconds later, in the frames of a fast machine.
+fn double(t: &mut Table, at: [f32; 2], apart: f32) {
+    let quick = Input { dt: 1. / 60., ..point(at) };
+    for _ in 0..3 { t.look(&quick) }
+    for _ in 0..2 {
+        t.look(&Input { left: true, left_hit: true, ..quick });
+        for i in 0..(apart * 60.) as usize { t.look(&Input { left: i < 4, ..quick }) }
+    }
+}
+#[test]
+fn a_double_click_is_one_click() {
+    for apart in [0.12, 0.25, 0.36] {
+        let mut t = before(&format!("double-{apart}"), 1);
+        let at = t.spot(Cmd::Begin);
+        double(&mut t, at, apart);
+        t.wait(1.);
+        t.rest();
+        assert_eq!(t.g.fight().unwrap().hands().len(), 3, "Begin, {apart} s");
+        let me = t.g.me().unwrap().id;
+        for to in t.g.fight().unwrap().hands().into_iter().filter(|&id| id != me) {
+            let at = t.spot(Cmd::Pick(to));
+            double(&mut t, at, apart);
+            assert_eq!(t.g.me().unwrap().id, to, "a face, {apart} s");
+            t.wait(0.5);
+        }
+        // The last of theirs sleeps, so the next round is there at once.
+        let mut n = 0;
+        for u in t.board().units.iter_mut().filter(|u| !u.man()) { (u.up, u.asleep) = (n == 0, true); n += 1 }
+        t.g.show = t.g.fight().map(crate::show::Show::new);
+        t.rest();
+        let (at, was) = (t.spot(Cmd::Done), t.g.fight().unwrap().round);
+        double(&mut t, at, apart);
+        t.wait(0.4);
+        t.rest();
+        assert_eq!(t.g.fight().unwrap().round, was + 1, "Done, {apart} s");
+    }
+}
+/// Whoever clicks to hurry the beasts clicks once or twice too often, and Stay lies there.
+#[test]
+fn a_click_that_hurries_the_others_spends_no_turn() {
+    for more in 0..3 {
+        let mut t = before(&format!("hurry-{more}"), 1);
+        t.look(&press(KeyCode::Space));
+        t.rest();
+        let (at, mut left) = (t.spot(Cmd::Order(Act::Do(t.g.me().unwrap().at, None))), more);
+        t.g.command(Cmd::Done);
+        for n in 0.. {
+            assert!(n < 9000);
+            let hit = n % 18 == 0;
+            t.look(&Input { dt: 1. / 60., left_hit: hit, ..point(at) });
+            if hit && t.g.idle() { if left == 0 { break } left -= 1 }
+        }
+        t.wait(0.4);
+        assert_eq!(t.g.fight().unwrap().hands().len(), 3, "{more} clicks too many");
+    }
+}
+/// The one with fox paws has killed and may walk once more. Space ends that, and not the turns of the others.
+#[test]
+fn a_space_ends_one_walk_and_not_the_round() {
+    let mut t = before("paws", 1);
+    t.look(&press(KeyCode::Space));
+    t.rest();
+    let me = t.g.me().unwrap().id;
+    let f = t.board();
+    f.board.tiles.fill(Tile::Ground);
+    let u = f.units.iter_mut().find(|u| u.id == me).unwrap();
+    u.at = Hex(1, 2);
+    if let Kind::Person(p) = &mut u.kind { p.parts[nights_rules::Place::Leg as usize] = Some(Body::Fox) }
+    let b = f.units.iter_mut().find(|u| !u.man()).unwrap();
+    (b.at, b.hp) = (Hex(4, 2), 1);
+    t.g.show = t.g.fight().map(crate::show::Show::new);
+    t.g.command(Cmd::Order(Act::Do(Hex(1, 2), Some((0, Hex(4, 2))))));
+    t.rest();
+    assert!(t.g.fight().unwrap().again);
+    t.wait(1.);
+    t.look(&press(KeyCode::Space));
+    t.rest();
+    let f = t.g.fight().unwrap();
+    assert_eq!((f.round, f.hands().len(), f.again), (1, 2, false));
+}
+/// "Click one of yours, then a beast": also when it is the one who acts already, and also with a double click.
+#[test]
+fn whoever_clicks_the_one_who_acts_still_reaches_everybody() {
+    let (mut all, body) = (0, |h: Hex| { let at: [f32; 2] = far(spot(h)).0.into(); [at[0], at[1] - 60.] });
+    for seed in 1..9 {
+        let mut t = before(&format!("slip-{seed}"), seed);
+        t.look(&press(KeyCode::Space));
+        t.rest();
+        let at = body(t.g.me().unwrap().at);
+        t.look(&point(at));
+        t.look(&click(at));
+        assert!(t.g.stand.is_some());
+        for h in t.g.fight().unwrap().aims(0) { assert!(matches!(t.g.click(h, None), Cmd::Order(_)), "seed {seed}, {h:?}: {:?}", t.g.click(h, None)); all += 1 }
+    }
+    assert!(all > 5);
+}
+/// The second press of a key that led here begins nothing: you have not seen who stands where.
+#[test]
+fn a_key_pressed_twice_leaves_you_the_placing() {
+    for gap in [0.2, 0.5, 1.] {
+        let mut t = Table::sent(&format!("twice-{gap}"), 1);
+        t.wait(2.);
+        for _ in 0..2 { t.look(&press(KeyCode::Space)); t.wait(gap) }
+        t.wait(1.);
+        assert!(t.g.placing(), "{gap} s apart");
+    }
+}
+/// One question answered is not the other one.
+#[test]
+fn every_question_is_asked_for_itself() {
+    let mut t = before("asked", 1);
+    t.look(&press(KeyCode::Space));
+    t.rest();
+    let me = t.g.me().unwrap().id;
+    let f = t.board();
+    f.gentle = false;
+    f.board.tiles.fill(Tile::Ground);
+    f.board.tiles[Hex(2, 2).idx()] = Tile::Thorn;
+    for (n, u) in f.units.iter_mut().enumerate() {
+        u.at = if u.id == me { Hex(1, 2) } else if u.man() { Hex(0, n as i32 % 3 + 1) } else { Hex(7, n as i32 % 5) };
+        if u.id == me { u.hp = 0; if let Kind::Person(p) = &mut u.kind { p.skills[1] = Some(Skill::Switch) } }
+    }
+    let friend = f.units.iter().find(|u| u.man() && u.id != me && u.at.dist(Hex(1, 2)) == 1).unwrap().at;
+    t.g.show = t.g.fight().map(crate::show::Show::new);
+    t.rest();
+    let walk = Cmd::Order(Act::Do(Hex(2, 2), None));
+    for c in [Cmd::Order(Act::Do(Hex(1, 2), Some((1, friend)))), Cmd::Drop, walk] { t.g.command(c) }
+    assert!(t.g.refusal.is_some() && t.g.fight().unwrap().find(me).unwrap().at == Hex(1, 2));
+    // Twice means it.
+    t.g.command(walk);
+    assert!(t.g.fight().unwrap().find(me).is_none_or(|u| u.at != Hex(1, 2) || !u.up));
 }
 /// From the first Space to the last blow without touching the mouse.
 #[test]

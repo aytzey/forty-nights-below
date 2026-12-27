@@ -78,6 +78,7 @@ impl Hand {
         let Some(c) = want else { return false };
         self.want = want;
         if g.hot == Some(c) && self.look > 0 {
+            if g.hasty() { return false }
             h.left_hit = true;
             (self.want, self.look) = (None, 0);
             let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_) | Cmd::Pick(_) | Cmd::Place(..));
