@@ -369,6 +369,10 @@ pub fn part_pic(p: &mut Canvas, w: Part, x: f32, y: f32, s: f32) {
 /// Head and shoulders in a square of size `s`, for the row of turns, cards and lists. `face` is 1 for somebody who looks right.
 pub fn bust(p: &mut Canvas, k: &Kind, x: f32, y: f32, s: f32, face: f32) {
     p.slab(x, y, s, s);
+    // In a scene they are other people than on the painted pages.
+    if let (Kind::Person(q), Some(true)) = (k, p.art.solid.as_ref().map(|q| q.on)) {
+        return p.stamp(["solid/face-archer", "solid/face-warden", "solid/face-witch"][q.class as usize], None, x, y, s, s, 0., WHITE, 1.);
+    }
     let from = p.sheet.pieces.len();
     let (sheet, _) = wear(k, p.art);
     // How much of a pose cell the square shows, and what of the head lies in the middle of it.

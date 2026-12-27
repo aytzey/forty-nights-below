@@ -5,7 +5,8 @@
 #include "NightsStage.generated.h"
 
 class UAudioComponent;
-class UCameraComponent;
+class ANightsScene;
+class UNightsEye;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UNightsSheet;
@@ -18,7 +19,8 @@ struct FNightsImage
 {
 	GENERATED_BODY()
 	UPROPERTY() TObjectPtr<UTexture2DDynamic> Texture;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint;
+	/** By place: alone, over a scene, in a scene. */
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint[3];
 	/** The same picture as water, for those that ever are. */
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Wet;
 };
@@ -44,6 +46,7 @@ public:
 	virtual void Tick(float Dt) override;
 private:
 	NightsInput Hands(float Dt) const;
+	void Look(const NightsPage& Page, float HalfWide, float HalfHigh);
 	void Pictures();
 	void Slices(int64& Room);
 	void Paint(const NightsPage& Page);
@@ -51,8 +54,11 @@ private:
 	USoundWave* Wave(const char* Name);
 	UFUNCTION() void Played(UAudioComponent* Who);
 
-	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
+	UPROPERTY() TObjectPtr<UNightsEye> Eye;
+	UPROPERTY() TObjectPtr<ANightsScene> Scene;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Grade;
 	UPROPERTY() TObjectPtr<UNightsSheet> Sheet;
+	/** For a page alone, then the same for what lies over a scene, then for what lies in it. */
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Styles;
 	UPROPERTY() TMap<uint32, FNightsImage> Images;
 	/** By kind. Whatever has a coat wears its own, by its place in the page. */
@@ -60,6 +66,8 @@ private:
 	UPROPERTY() TMap<uint32, TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundWave>> Waves;
 	Nights* Game = nullptr;
+	/** How many styles there are for each of the three places. */
+	int32 Kinds = 0;
 	/** -NightsTape=file: an evening recorded by examples/snap.rs plays instead of the player, takes its pictures, tells its times and quits. */
 	void Tape(NightsInput& In);
 	FString ReelFile;

@@ -54,11 +54,25 @@ Since version 17 everything looks like a still from a film: real fur, cloth, sto
 - `Canvas::backdrop` holds the list of painted flames; every one of them burns.
 - `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page; set `r.Tonemapper.Sharpen=0` in `Engine.ini` before every run, the game deletes that file.
 
+## The scene (version 17)
+
+A fight in the Hollow is no longer painted: it is a small lit scene of real models, and the page of before (hexes, bars, arrows, words) lies in it and over it. The other lands are still painted. So is a fight with anybody who has no model, and every fight with `NIGHTS_FLAT` in the environment. `examples/snap.rs` and the tests always paint.
+
+- **Rust says what is where.** `src/solid.rs` works out every bone of every body and hands them over as `Solid` and `Bone` (`src/bridge.rs`). One unit of the board is one centimetre; `world` turns a place on the page into a place in the scene, and a test proves that the camera shows both on the same spot. `assets/stage/hollow.txt` says what stands round the board, a line each: change it and start the game again.
+- **Unreal lights and draws it.** `NightsScene.cpp`: one sun with a shadow, the sky, haze, shading in the corners, and `Pace`, which draws the scene smaller when the graphics card needs more than 14.6 ms and larger when it has time. What is written on the page stays at full size. `engine/Shaders/Solid.ush` holds the paint of bodies, stone, water, holes, sun shafts and the last grade.
+- **A piece of the page can lie in the scene**: its corners carry `far`, how much smaller things are at that place. Every paint material exists three times: alone, over a scene, in a scene.
+- **Making a model** (all on ev3070, `~/ucboyut`): a picture on plain grey (`art/raw/v18`), Pixal3D turns it into a model, `hiza` stands it upright and to size, and `tools/solid/` does the rest. `cast.py` holds a skeleton and the moves of each body, in centimetres and degrees; `rig.py` hangs the model on it and writes the `.fbx` (`sheet` draws every move first: look at it); `moves.py` writes `assets/solid/<name>.moves`, which is all the game reads; `thing.py` is for what never bends; `ground.py` makes slabs, soil, water, the wood far behind and the shafts. `make.py` then imports whatever is new.
+- A list in Unreal's Python hands out copies. `slots[i].x = 1` changes nothing; put the slot back.
+- An uncooked game paints new materials black for its first seconds. Judge pictures of the packed game only.
+- Kill the game itself, not `FortyNights.sh`: the script dies and the game goes on in the dark.
+
 ## Where it stands (27 December 2026, version 16.1)
 
 Version 16 is the fight in which every beast shows what it will do and can be made to do it to its own kind. 16.1 has the same rules, new pictures throughout (see Pictures) and explains itself: seven lessons, a book, and a slip the first time something turns up. The village and the winter of eight expeditions are not in it yet: their rules are on the branch `v16-winter`, and `folk/*` but Edda, `village/*` and `hart*` are still the old drawings.
 
 Measured with the packed game on the laptop's Vega at 1920x1080: the graphics card draws half of a fight's frames in 9 ms and 99 of 100 in 12.5, the worst in 13.5. Whole frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
+
+On top of 16.1, branch `v17` holds a trial: the fights of the Hollow as a scene (see The scene). On the same laptop, with other work running on it, half of the frames need 13 to 14 ms of the graphics card and 99 of 100 stay under 21; whole frames, 99 of 100 under 26. Not in the scene yet: parts a beast or a person has taken on, the coats of the varieties and the second head (a body only grows), the other three lands, and every page that is not a fight.
 
 The painter of `examples/snap.rs` draws no water and no ice: look at those in the engine.
 

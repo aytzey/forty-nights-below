@@ -161,3 +161,7 @@ From [Kenney](https://kenney.nl), CC0 1.0:
 | Impact Sounds | bark, crit, fur, glass, latch, no, sec, shell, slam, thud | https://kenney.nl/assets/impact-sounds |
 | RPG Audio | chest, coin, door, far-home, fur, paper, shut, wear | https://kenney.nl/assets/rpg-audio |
 | Interface Sounds | snap | https://kenney.nl/assets/interface-sounds |
+
+## Models
+
+The models of version 17 were made for this game from its own pictures, with [Pixal3D](https://github.com/TencentARC/Pixal3D) (MIT), the decoders of TRELLIS.2 (MIT) and DINOv3 (Meta, DINOv3 License) in ComfyUI; the background was cut away with [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) (MIT). Skeletons and moves are the game's own.

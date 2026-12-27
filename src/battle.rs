@@ -112,8 +112,10 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     p.lens = (s.eye, s.zoom);
     // The deeper, the darker.
     let dark = 0.14 + 0.09 * g.run().map_or(0, |r| r.layer) as f32;
-    p.backdrop(here.plate, 0., 0x3a4048);
-    p.ground(here.plate);
+    // Real bodies in a real valley: the page then only holds what is written over it.
+    let solid = p.art.solid.as_ref().is_some_and(|q| here.land == "hollow" && s.units.iter().all(|a| q.has(&a.kind)));
+    if solid && let Some(q) = &mut p.art.solid { q.open(|h| s.tiles[h.idx()], g.now, dark, p.lens, p.off) }
+    if !solid { p.backdrop(here.plate, 0., 0x3a4048); p.ground(here.plate) }
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);
 
@@ -146,7 +148,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let from = plan.map(|q| { let Act::Do(h, _) = q.act; h }).or(g.stand).or(me.map(|u| u.at));
     let aim = plan.and_then(|q| if let Act::Do(_, Some((_, at))) = q.act { Some(at) } else { None });
 
-    let light = ground_layer(p, g, f, s, &here, dark);
+    let light = if solid { lamps(g, f, s, &here, dark) } else { ground_layer(p, g, f, s, &here, dark) };
+    if solid { waves(p, s) }
     let hex = |p: &mut Canvas, name: &str, h: Hex, k: f32, col: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, col, a);
     if set {
         // Where yours may stand before it begins.
@@ -219,6 +222,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     }).collect();
     for (_, x) in stands {
         match x {
+            Err(_) if solid => {}
             Err(h) => {
                 let (c, k) = (spot(h), salt(h, 3));
                 let (kind, w, high) = block(here.land, k);
@@ -232,7 +236,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                 let mut fig = puppet(a, g, p.art);
                 (fig.light, fig.lamp) = (light.at(a.at, if a.man() { 0.95 } else { 0.84 }) * s.glare(a), light.lamp(a.at));
                 p.lie = Lie::Foot(a.at);
-                p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade);
+                if !solid { p.pic("gen/glow", fig.x - a.lunge.x * 0.4, a.at.y + 21., fig.h * 1.1, fig.h * 0.34, 0x030608, 0.75 * fig.fade) }
                 if a.stands() {
                     // Whose it is shows in the rim, however much burns around them: yours are light, theirs dark.
                     fig.glow = if a.man() { if a.hp <= 0 { (CORAL, 0.7) } else { (TEAL, 0.34) } } else if a.heavy() { (GOLD, 0.5) } else { (0x14060a, 0.7) };
@@ -253,9 +257,11 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
                     let high = if a.man() { 66. } else { 82. } * (1. + 0.05 * (g.now * 10. + a.id as f32).sin());
                     p.puppet(&Puppet { sheet: "props/flame".into(), x: fig.x, y: a.at.y + 16., h: high, sway: (g.now * 8. + a.id as f32).sin() * 0.16, ..default() });
                 }
-                let from = p.sheet.pieces.len();
-                dressed(p, &fig, &a.kind);
-                settle(p, a, &fig, from);
+                if solid && let Some(q) = &mut p.art.solid { q.enter(a, &fig) } else {
+                    let from = p.sheet.pieces.len();
+                    dressed(p, &fig, &a.kind);
+                    settle(p, a, &fig, from);
+                }
                 p.holes.clear();
             }
         }

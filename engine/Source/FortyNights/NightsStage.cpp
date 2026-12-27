@@ -1,5 +1,4 @@
 #include "NightsStage.h"
-#include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -17,6 +16,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "NightsScene.h"
 #include "NightsSheet.h"
 #include "Sound/SoundWave.h"
 #include "TextureResource.h"
@@ -60,7 +60,7 @@ ANightsStage::ANightsStage()
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 	Sheet = CreateDefaultSubobject<UNightsSheet>("Sheet");
 	Sheet->SetupAttachment(RootComponent);
-	Eye = CreateDefaultSubobject<UCameraComponent>("Eye");
+	Eye = CreateDefaultSubobject<UNightsEye>("Eye");
 	Eye->SetupAttachment(RootComponent);
 	Eye->SetRelativeLocation(FVector(-Far, 0, 0));
 	Eye->bConstrainAspectRatio = false;
@@ -83,7 +83,12 @@ void ANightsStage::BeginPlay()
 	Super::BeginPlay();
 	for (const TCHAR* Name : { TEXT("/Game/Paint/Picture"), TEXT("/Game/Paint/Figure"), TEXT("/Game/Paint/Shadow"), TEXT("/Game/Paint/Light"), TEXT("/Game/Paint/Water"), TEXT("/Game/Paint/Air"), TEXT("/Game/Paint/Deep") })
 		Styles.Add(LoadObject<UMaterialInterface>(nullptr, Name));
+	Kinds = Styles.Num();
+	for (const TCHAR* Where : { TEXT("Over"), TEXT("Far") })
+		for (int32 I = 0; I < Kinds; I++) Styles.Add(LoadObject<UMaterialInterface>(nullptr, *(Styles[I]->GetPathName().Replace(*Styles[I]->GetName(), *(Styles[I]->GetName() + Where)))));
 	Racks.SetNum(Styles.Num());
+	Scene = GetWorld()->SpawnActor<ANightsScene>();
+	Grade = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Solid/Grade"));
 	Sheet->Paints = Styles;
 	Sheet->MarkRenderStateDirty();
 	UObjectLibrary* Library = UObjectLibrary::CreateLibrary(USoundWave::StaticClass(), false, false);
@@ -124,9 +129,10 @@ void ANightsStage::Tick(float Dt)
 	NightsInput In = Hands(Dt);
 	Tape(In);
 	const float Scale = FMath::Max(FMath::Min(In.Size[0] / Wide, In.Size[1] / High), 0.01f);
-	Eye->SetFieldOfView(FMath::RadiansToDegrees(2 * FMath::Atan(In.Size[0] / Scale / 2 / Far)));
 	NightsPage Page;
 	nights_frame(Game, &In, &Page);
+	Look(Page, In.Size[0] / Scale / 2, In.Size[1] / Scale / 2);
+	Scene->Show(Page);
 	Sound(Page);
 	Pictures();
 	Paint(Page);
@@ -141,6 +147,22 @@ void ANightsStage::Tick(float Dt)
 		else S->SetScreenResolution(FIntPoint(1440, 810));
 		S->ApplyResolutionSettings(false);
 	}
+}
+
+void ANightsStage::Look(const NightsPage& Page, float HalfWide, float HalfHigh)
+{
+	const double Lens = Page.Scene ? UNightsEye::Lens * Page.Zoom : Far;
+	Eye->SetFieldOfView(FMath::RadiansToDegrees(2 * FMath::Atan(HalfWide / Lens)));
+	Eye->Shift = Page.Scene ? FVector2D(Page.Off[0] / HalfWide, -Page.Off[1] / HalfHigh) : FVector2D::ZeroVector;
+	Eye->SetRelativeTransform(Page.Scene ? UNightsEye::Place : FTransform(FVector(-Far, 0, 0)));
+	Sheet->SetRelativeTransform(Page.Scene ? UNightsEye::Place : FTransform::Identity);
+	FPostProcessSettings& P = Eye->PostProcessSettings;
+	P.WeightedBlendables.Array.Reset();
+	if (Page.Scene) P.AddBlendable(Grade, 1);
+	P.bOverride_AmbientOcclusionIntensity = P.bOverride_AmbientOcclusionRadius = P.bOverride_AmbientOcclusionPower = P.bOverride_AmbientOcclusionStaticFraction = true;
+	P.AmbientOcclusionIntensity = Page.Scene ? 0.85f : 0;
+	P.AmbientOcclusionRadius = 70;
+	P.AmbientOcclusionPower = 1.6f;
 }
 
 NightsInput ANightsStage::Hands(float Dt) const
@@ -219,8 +241,6 @@ void ANightsStage::Slices(int64& Room)
 	if (Mip < Half.Copies) return;
 	FNightsImage& Image = Images.Add(Half.Id);
 	Image.Texture = Coming;
-	Image.Paint = UMaterialInstanceDynamic::Create(Styles[int32(ENightsLayer::Picture)], this);
-	Image.Paint->SetTextureParameterValue(SheetName, Coming);
 	Coming = nullptr;
 }
 
@@ -273,7 +293,13 @@ void ANightsStage::Paint(const NightsPage& Page)
 	{
 		const NightsCorner& C = Page.Corners[I];
 		FDynamicMeshVertex& V = F->Corners[I];
-		V.Position = FVector3f(0, C.At[0] - Wide / 2, High / 2 - C.At[1]);
+		if (Page.Scene)
+		{
+			// Back along the ray of the eye, as far as it is, or at the lens if it only lies on the page.
+			const double Deep = UNightsEye::Lens / (C.Far > 0 ? C.Far : 1), K = Deep / (UNightsEye::Lens * Page.Zoom);
+			V.Position = FVector3f(Deep, (C.At[0] - Wide / 2 - Page.Off[0]) * K, (High / 2 - C.At[1] + Page.Off[1]) * K);
+		}
+		else V.Position = FVector3f(0, C.At[0] - Wide / 2, High / 2 - C.At[1]);
 		V.SetTangents(FVector3f(0, 1, 0), FVector3f(0, 0, -1), FVector3f(-1, 0, 0));
 		V.Color = FColor::White;
 		V.TextureCoordinate[0] = FVector2f(C.Uv[0], C.Uv[1]);
@@ -290,7 +316,13 @@ void ANightsStage::Paint(const NightsPage& Page)
 		FNightsImage* Image = Images.Find(P.Image);
 		// Still being read.
 		if (!Image || !P.Count) continue;
-		UMaterialInterface* Wears = Image->Paint;
+		const int32 Where = !Page.Scene ? 0 : Page.Corners[P.Corner].Far > 0 ? 2 : 1, Style = int32(P.Kind) + Where * Kinds;
+		if (!Image->Paint[Where])
+		{
+			Image->Paint[Where] = UMaterialInstanceDynamic::Create(Styles[Where * Kinds], this);
+			Image->Paint[Where]->SetTextureParameterValue(SheetName, Image->Texture);
+		}
+		UMaterialInterface* Wears = Image->Paint[Where];
 		if (P.Kind == ENightsLayer::Water)
 		{
 			if (!Image->Wet)
@@ -302,8 +334,8 @@ void ANightsStage::Paint(const NightsPage& Page)
 		}
 		if (P.Kind != ENightsLayer::Picture && P.Kind != ENightsLayer::Water)
 		{
-			FNightsRack& Rack = Racks[int32(P.Kind)];
-			if (Rack.Worn == Rack.Coats.Num()) Rack.Coats.Add(UMaterialInstanceDynamic::Create(Styles[int32(P.Kind)], this));
+			FNightsRack& Rack = Racks[Style];
+			if (Rack.Worn == Rack.Coats.Num()) Rack.Coats.Add(UMaterialInstanceDynamic::Create(Styles[Style], this));
 			UMaterialInstanceDynamic* Coat = Rack.Coats[Rack.Worn++];
 			Coat->SetTextureParameterValue(SheetName, Image->Texture);
 			const float* Values[] = { P.Frame, P.Flash, P.Glow, P.Warp, P.Lamp, P.Hue };

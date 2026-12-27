@@ -36,6 +36,8 @@ pub struct Actor {
     pub(super) script: VecDeque<(f32, Pose)>,
     pub face: f32,
     pub(super) look: f32,
+    /// Where it really looks, on the board: a real body can turn all the way.
+    pub way: Vec2,
     /// Where the body leans out to: when, how far, how fast.
     pub(super) reach: VecDeque<(f32, Vec2, f32)>,
     pub(super) goal: Vec2,
@@ -100,7 +102,7 @@ impl Actor {
         let at = spot(u.at);
         Self {
             id: u.id, kind: u.kind, role: u.role, hex: u.at, hp: u.hp, max_hp: u.max, lag: u.hp as f32, at, path: default(), leg: 0.1, from: at, k: 1., hop: 0., gone_by: 0., stem: Pose::Rest, lift: 0., pose: Pose::Rest,
-            was: Pose::Rest, mix: 1., done: 1., melt: 0.1, slow: 1., script: default(), face: look, look, reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
+            was: Pose::Rest, mix: 1., done: 1., melt: 0.1, slow: 1., script: default(), face: look, look, way: vec2(look, 0.), reach: default(), goal: Vec2::ZERO, pace: 12., lunge: Vec2::ZERO, speed: Vec2::ZERO, drag: default(), feet: Vec2::ZERO,
             gaze: None, nod: 0., last: at, glance: (at, 0.), jig: (0., 0.), fidget: 2., footfall: false, landed: false, aiming: false, sting: 0., flash: 0., flash_col: WHITE,
             stretch: 0., spring: 0., asleep: u.asleep, ails: ails(u), marks: vec![], fear: u.fear, runs: u.runs.is_some(), bloom: None, winding: u.watch, eye: None, gone: None, lies: false, tilt: 0., sunk: 0., deep: 0., flies: u.flies(),
         }
@@ -171,6 +173,7 @@ impl Actor {
         self.jig = (HOP, high);
     }
     pub(super) fn toward(&mut self, p: Vec2) {
+        if p.distance(self.at) > 8. { self.way = (p - self.at).normalize() }
         if (p.x - self.at.x).abs() > 8. {
             self.look = (p.x - self.at.x).signum();
         }
@@ -187,7 +190,7 @@ impl Actor {
             self.toward(p);
         }
     }
-    pub(super) fn walking(&self) -> bool {
+    pub fn walking(&self) -> bool {
         !self.path.is_empty() && self.hop == WALK
     }
     pub(super) fn travelling(&self) -> bool {

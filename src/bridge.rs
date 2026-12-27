@@ -1,6 +1,6 @@
 //! The door between the game and its engine, in plain C. engine/Source/FortyNights/Nights.h says the same in the engine's words.
 //! Everything a call hands out stays valid until the next `nights_frame`. One thread only.
-use crate::{film, game::{self, Game}, hand::Hand, kit::Input, paint::{Art, Corner, Painting, Piece, Sheet}, sound::{self, Ear, Once}};
+use crate::{film, game::{self, Game}, hand::Hand, kit::Input, paint::{Art, Corner, Painting, Piece, Sheet}, solid::{Bone, Set, Solid}, sound::{self, Ear, Once}};
 use std::ffi::{CStr, CString, c_char};
 
 pub struct Nights {
@@ -37,6 +37,16 @@ pub struct Page {
     /// Something that sounds once, now.
     pub calls: *const Call,
     pub call_count: u32,
+    /// The scene behind the page: its bodies and their bones.
+    pub solids: *const Solid,
+    pub solid_count: u32,
+    pub bones: *const Bone,
+    /// The lens over it, how dark the day is, and which hexes are holes.
+    pub zoom: f32,
+    pub off: [f32; 2],
+    pub dark: f32,
+    pub holes: [f32; 4],
+    pub scene: bool,
     pub full_screen: bool,
     pub quit: bool,
 }
@@ -85,7 +95,9 @@ pub unsafe extern "C" fn nights_open(assets: *const c_char) -> *mut Nights {
         let _ = crate::ROOT.set(unsafe { CStr::from_ptr(assets) }.to_string_lossy().into_owned().into());
     }
     let game = Game::load();
-    Box::into_raw(Box::new(Nights { game, art: Art::new(), ear: Ear::new(), sheet: Sheet::default(), painting: None, patch: vec![], loops: vec![], once: vec![], names: vec![], hand: Hand::new(5) }))
+    let mut art = Art::new();
+    art.solid = Set::load().filter(|_| std::env::var_os("NIGHTS_FLAT").is_none());
+    Box::into_raw(Box::new(Nights { game, art, ear: Ear::new(), sheet: Sheet::default(), painting: None, patch: vec![], loops: vec![], once: vec![], names: vec![], hand: Hand::new(5) }))
 }
 /// # Safety
 /// `n` comes from `nights_open` and is not used again.
@@ -100,6 +112,7 @@ pub unsafe extern "C" fn nights_frame(n: *mut Nights, hands: &Input, page: &mut 
     let n = unsafe { &mut *n };
     n.art.letters.tidy();
     n.names.clear();
+    if let Some(s) = &mut n.art.solid { s.clear() }
     let once: Vec<Once> = if let Ok(script) = std::env::var("NIGHTS_FILM") {
         n.sheet = film::roll(&mut n.art, &script, hands);
         vec![]
@@ -113,7 +126,16 @@ pub unsafe extern "C" fn nights_frame(n: *mut Nights, hands: &Input, page: &mut 
     };
     n.loops = n.ear.playing.iter().map(|l| Bed { id: l.id, name: name(l.name), volume: l.volume, paused: l.paused, round: l.round }).collect();
     n.once = once.iter().map(|c| Call { name: name(&c.file), volume: c.volume, speed: c.speed }).collect();
+    let s = n.art.solid.as_ref().filter(|s| s.on);
     *page = Page {
+        solids: s.map_or(std::ptr::null(), |s| s.bodies.as_ptr()),
+        solid_count: s.map_or(0, |s| s.bodies.len() as u32),
+        bones: s.map_or(std::ptr::null(), |s| s.bones.as_ptr()),
+        zoom: s.map_or(1., |s| s.zoom),
+        off: s.map_or([0.; 2], |s| s.off.to_array()),
+        dark: s.map_or(0., |s| s.dark),
+        holes: s.map_or([0.; 4], |s| s.holes),
+        scene: s.is_some(),
         corners: n.sheet.corners.as_ptr(),
         corner_count: n.sheet.corners.len() as u32,
         faces: n.sheet.faces.as_ptr(),
@@ -173,7 +195,8 @@ pub unsafe extern "C" fn nights_played(n: *mut Nights, id: u32) {
 fn both_sides_of_the_door_agree() {
     use std::mem::{offset_of, size_of};
     assert_eq!((size_of::<Input>(), offset_of!(Input, hit), offset_of!(Input, focused)), (32, 20, 28));
-    assert_eq!((size_of::<Corner>(), size_of::<Piece>(), offset_of!(Piece, coat)), (32, 120, 24));
-    assert_eq!((size_of::<Page>(), offset_of!(Page, loops), offset_of!(Page, quit)), (80, 48, 77));
+    assert_eq!((size_of::<Corner>(), size_of::<Piece>(), offset_of!(Piece, coat)), (36, 120, 24));
+    assert_eq!((size_of::<Page>(), offset_of!(Page, loops), offset_of!(Page, bones), offset_of!(Page, quit)), (144, 48, 96, 138));
+    assert_eq!((size_of::<Solid>(), offset_of!(Solid, at), offset_of!(Solid, glow), size_of::<Bone>()), (96, 32, 80, 32));
     assert_eq!((size_of::<Bed>(), size_of::<Call>(), size_of::<Picture>(), offset_of!(Picture, bytes)), (24, 16, 48, 40));
 }

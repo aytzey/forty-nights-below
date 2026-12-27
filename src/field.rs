@@ -21,7 +21,7 @@ pub fn near(p: Vec2) -> Vec2 {
     vec2(800. + (p.x - 800.) / k, 246. + t * (ROWS - 1) as f32 * HEX.y * 0.75)
 }
 /// How large things are in the last row and in the first, where the page puts these rows, and what follows from that.
-const BACK: f32 = 0.82;
+pub const BACK: f32 = 0.82;
 const FRONT: f32 = 1.10;
 const REAR_ROW: f32 = 398.;
 const FRONT_ROW: f32 = 716.;
@@ -95,7 +95,7 @@ pub fn block(place: &str, k: usize) -> (&'static str, f32, f32) {
 /// Pixels, before the valley makes it smaller or larger.
 const HIGH: f32 = 116.;
 /// The hour and every lamp of this valley.
-fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
+pub fn lamps(g: &Game, f: &Fight, s: &Show, here: &Place, dark: f32) -> Light {
     // The day of a place is in its paint already. Night only cools it.
     let (day, night) = (here.room, here.room * vec3(0.1, 0.14, 0.24));
     // While the pack acts the ground goes dark and the figures stay lit.
@@ -221,13 +221,17 @@ pub fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place,
     p.lie = Lie::Page;
     p.mist(&l, 0.03 + 0.18 * dark);
     p.lie = Lie::Ground;
+    waves(p, s);
+    l
+}
+/// The waves of whatever has just burst, on the ground.
+pub fn waves(p: &mut Canvas, s: &Show) {
     for r in s.rings.iter().filter(|r| r.age >= 0.) {
         let k = (r.age / 0.5).min(1.);
         let w = r.size * (0.3 + 0.95 * (1. - (1. - k).powi(3)));
         p.shine("gen/wave", r.at, w, w * 0.6, 0., r.col, 0.75 * (1. - k).powf(1.4));
         p.shine("gen/glow", r.at, w * 1.3, w * 0.8, 0., r.col, 0.5 * (1. - k).powi(2));
     }
-    l
 }
 /// One line round a whole area.
 pub fn outline(p: &mut Canvas, area: &[Hex], c: u32, a: f32) {

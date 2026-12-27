@@ -22,6 +22,7 @@ struct NightsCorner
 	float At[2];
 	float Uv[2];
 	float Col[4];
+	float Far;
 };
 
 struct NightsPiece
@@ -48,6 +49,24 @@ struct NightsCall
 	float Volume, Speed;
 };
 
+struct NightsBone
+{
+	float Turn[4];
+	float At[3];
+	float Size;
+};
+
+struct NightsSolid
+{
+	uint32_t Id, First, Count;
+	float Yaw;
+	const char* Model;
+	const char* Names;
+	float At[3];
+	float Size;
+	float Tint[4], Flash[4], Glow[4];
+};
+
 struct NightsPage
 {
 	const NightsCorner* Corners;
@@ -60,7 +79,14 @@ struct NightsPage
 	uint32_t LoopCount;
 	const NightsCall* Calls;
 	uint32_t CallCount;
-	bool FullScreen, Quit;
+	const NightsSolid* Solids;
+	uint32_t SolidCount;
+	const NightsBone* Bones;
+	float Zoom;
+	float Off[2];
+	float Dark;
+	float Holes[4];
+	bool Scene, FullScreen, Quit;
 };
 
 enum class ENightsPicture : uint32_t { New, Patch, Gone };
@@ -83,6 +109,7 @@ void nights_played(Nights*, uint32_t Loop);
 }
 
 static_assert(sizeof(NightsInput) == 32 && offsetof(NightsInput, Hit) == 20 && offsetof(NightsInput, Focused) == 28);
-static_assert(sizeof(NightsCorner) == 32 && sizeof(NightsPiece) == 120 && offsetof(NightsPiece, Frame) == 24);
-static_assert(sizeof(NightsPage) == 80 && offsetof(NightsPage, Loops) == 48 && offsetof(NightsPage, Quit) == 77);
+static_assert(sizeof(NightsCorner) == 36 && sizeof(NightsPiece) == 120 && offsetof(NightsPiece, Frame) == 24);
+static_assert(sizeof(NightsPage) == 144 && offsetof(NightsPage, Loops) == 48 && offsetof(NightsPage, Bones) == 96 && offsetof(NightsPage, Quit) == 138);
+static_assert(sizeof(NightsSolid) == 96 && offsetof(NightsSolid, At) == 32 && offsetof(NightsSolid, Glow) == 80 && sizeof(NightsBone) == 32);
 static_assert(sizeof(NightsLoop) == 24 && sizeof(NightsCall) == 16 && sizeof(NightsPicture) == 48 && offsetof(NightsPicture, Bytes) == 40);

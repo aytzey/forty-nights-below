@@ -1,5 +1,5 @@
 //! What the pages need besides the rules: vectors, the hands of the player, and a short word for Default.
-pub use bevy_math::{FloatExt, Rect, Vec2, Vec3, Vec4, Vec4Swizzles, vec2, vec3, vec4};
+pub use bevy_math::{FloatExt, Quat, Rect, Vec2, Vec3, Vec4, Vec4Swizzles, vec2, vec3, vec4};
 
 pub fn default<T: Default>() -> T {
     T::default()

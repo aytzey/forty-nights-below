@@ -21,6 +21,7 @@ mod pages;
 pub mod paint;
 mod road;
 mod show;
+mod solid;
 mod sound;
 mod story;
 mod talk;

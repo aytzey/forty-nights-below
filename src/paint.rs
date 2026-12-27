@@ -93,6 +93,8 @@ pub struct Art {
     card: limb::Skin,
     /// For the tests: paintings that were asked for and are not there.
     pub lost: Vec<String>,
+    /// The engine's own scene, for whoever has an engine. Without it everything is painted.
+    pub solid: Option<crate::solid::Set>,
 }
 impl Art {
     pub fn get(&mut self, name: &str) -> u32 {
@@ -201,6 +203,8 @@ pub struct Corner {
     pub uv: [f32; 2],
     /// Linear light. The lamp sheet multiplies by it, up to twice.
     pub col: [f32; 4],
+    /// How large things are where it is, if it is part of the scene, and 0 if it lies on the page.
+    pub far: f32,
 }
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
@@ -237,20 +241,20 @@ pub struct Sheet {
     pub pieces: Vec<Piece>,
 }
 impl Sheet {
-    fn piece(&mut self, kind: Layer, image: u32, relief: u32, coat: Coat) -> &mut Piece {
+    fn piece(&mut self, kind: Layer, image: u32, relief: u32, coat: Coat, deep: bool) -> &mut Piece {
         // Neighbours from the same painting go to the screen together.
-        let joins = matches!(kind, Layer::Picture | Layer::Water | Layer::Air) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image);
+        let joins = matches!(kind, Layer::Picture | Layer::Water | Layer::Air) && self.pieces.last().is_some_and(|p| p.kind == kind && p.image == image && self.corners.get(p.corner as usize).is_none_or(|c| (c.far > 0.) == deep));
         if !joins {
             self.pieces.push(Piece { kind, image, first: self.faces.len() as u32, count: 0, corner: self.corners.len() as u32, relief, coat });
         }
         self.pieces.last_mut().unwrap()
     }
-    fn square(&mut self, kind: Layer, image: u32, at: [Vec2; 4], uv: Rect, col: [f32; 4]) {
+    fn square(&mut self, kind: Layer, image: u32, at: [(Vec2, f32); 4], uv: Rect, col: [f32; 4]) {
         let n = self.corners.len() as u32;
-        self.piece(kind, image, 0, default()).count += 6;
+        self.piece(kind, image, 0, default(), at[0].1 > 0.).count += 6;
         self.faces.extend([n, n + 1, n + 2, n + 1, n + 3, n + 2]);
         let uv = [[uv.min.x, uv.min.y], [uv.max.x, uv.min.y], [uv.min.x, uv.max.y], [uv.max.x, uv.max.y]];
-        self.corners.extend(at.iter().zip(uv).map(|(p, uv)| Corner { at: p.to_array(), uv, col }));
+        self.corners.extend(at.iter().zip(uv).map(|(p, uv)| Corner { at: p.0.to_array(), uv, col, far: p.1 }));
     }
 }
 
@@ -351,7 +355,7 @@ fn clip(cut: &mut Vec<Corner>, was: &mut Vec<Corner>, out: impl Fn(&Corner) -> f
         if (da <= 0.) != (db <= 0.) {
             let t = da / (da - db);
             let mix = |x: f32, y: f32| x + (y - x) * t;
-            cut.push(Corner { at: [0, 1].map(|i| mix(a.at[i], b.at[i])), uv: [0, 1].map(|i| mix(a.uv[i], b.uv[i])), col: [0, 1, 2, 3].map(|i| mix(a.col[i], b.col[i])) });
+            cut.push(Corner { at: [0, 1].map(|i| mix(a.at[i], b.at[i])), uv: [0, 1].map(|i| mix(a.uv[i], b.uv[i])), col: [0, 1, 2, 3].map(|i| mix(a.col[i], b.col[i])), far: mix(a.far, b.far) });
         }
     }
 }
@@ -529,6 +533,11 @@ impl<'a> Canvas<'a> {
         let (eye, k) = self.lens;
         eye + (v - eye) * k + self.off
     }
+    /// How large things are at `y` for the engine's scene, 0 on a flat page.
+    fn depth(&self, y: f32) -> f32 {
+        if !self.art.solid.as_ref().is_some_and(|s| s.on) { return 0. }
+        match self.lie { Lie::Page => 0., Lie::Ground => far(vec2(0., y)).1, Lie::Foot(f) => far(f).1 }
+    }
     /// How large things are at `y`.
     fn size(&self, y: f32) -> f32 {
         self.lens.1 * match self.lie { Lie::Page => 1., Lie::Ground => far(vec2(0., y)).1, Lie::Foot(f) => far(f).1 }
@@ -540,7 +549,7 @@ impl<'a> Canvas<'a> {
     #[expect(clippy::too_many_arguments)]
     fn paint_as(&mut self, kind: Layer, image: u32, uv: Rect, x: f32, y: f32, w: f32, h: f32, angle: f32, col: [f32; 4]) {
         let (half, turn) = (vec2(w, h) * 0.5, Vec2::from_angle(angle));
-        let at = [vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.)].map(|q| { let v = vec2(x, y) + turn.rotate(q * half); self.place(v.x, v.y) });
+        let at = [vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.)].map(|q| { let v = vec2(x, y) + turn.rotate(q * half); (self.place(v.x, v.y), self.depth(v.y)) });
         self.sheet.square(kind, image, at, uv, col);
     }
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
@@ -576,7 +585,7 @@ impl<'a> Canvas<'a> {
         let white = self.art.get("gen/white");
         let c = (l.room * vec3(0.13, 0.23, 0.26)).min(Vec3::ONE);
         let coat = Coat { lamp: [0., 0., l.shine, 0.], hue: l.beam.extend(0.).to_array(), ..default() };
-        self.sheet.piece(Layer::Air, white, 0, coat);
+        self.sheet.piece(Layer::Air, white, 0, coat, self.depth(450.) > 0.);
         self.paint_as(Layer::Air, white, WHOLE, 800., 450., self.view.x + 60., self.view.y + 60., 0., c.extend(a).to_array());
     }
     /// A spark, brighter than the page.
@@ -742,7 +751,7 @@ impl<'a> Canvas<'a> {
         // The light finds the stones and the grass of the plate that it falls on.
         let (plate, frame) = self.under;
         let relief = self.art.all[plate as usize].relief;
-        self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [l.sky, if plain() { 0. } else { l.grade }, if plain() { 0. } else { l.shine }, 0.], ..default() }).count += nx * ny * 6;
+        self.sheet.piece(Layer::Light, plate, relief, Coat { frame, lamp: [l.sky, if plain() { 0. } else { l.grade }, if plain() { 0. } else { l.shine }, 0.], ..default() }, false).count += nx * ny * 6;
         let lie = std::mem::replace(&mut self.lie, Lie::Page);
         let (n, hues) = (self.sheet.corners.len() as u32, l.lamps.iter().map(|l| hue(l.3) * l.2).collect::<Vec<_>>());
         for j in 0..=ny {
@@ -758,7 +767,7 @@ impl<'a> Canvas<'a> {
                 // The scenery above the ground only takes the hour, not the lamps.
                 let c = (l.room * 0.5 + 0.35 * l.room.max_element().min(1.)).lerp(c, ((page.y - l.sky) / 80.).clamp(0., 1.)).min(Vec3::splat(2.));
                 let p = self.place(page.x, page.y);
-                self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array() });
+                self.sheet.corners.push(Corner { at: p.to_array(), uv: l.lamp(at).from.to_array(), col: c.extend(1.).to_array(), far: 0. });
             }
         }
         for j in 0..ny {
@@ -969,7 +978,8 @@ impl<'a> Canvas<'a> {
         let cut = rig.filter(|_| b.show != Shown::All);
         if kind == Layer::Shadow { b.coat.warp = [b.size.z, 0., 0., 0.] }
         let (n, turn, mirror) = (self.sheet.corners.len() as u32, Vec2::from_angle(b.angle), b.coat.frame[3].signum());
-        self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat);
+        let deep = self.depth(if let Lie::Foot(f) = self.lie { f.y } else { 246. });
+        self.sheet.piece(kind, image, self.art.all[image as usize].relief, b.coat, deep > 0.);
         // Whatever is sewn on is one square: it has no corner in its middle to look through, so it gets clear as a whole.
         let whole = if b.pose.is_none() { seen(&self.holes, b.at) } else { 1. };
         self.sheet.corners.extend(skin.corners.iter().map(|c| {
@@ -989,7 +999,7 @@ impl<'a> Canvas<'a> {
             }
             let at = b.at + turn.rotate(q * b.scale);
             let [r, g, blue, a] = b.tint;
-            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * whole.min(seen(&self.holes, at)) * cut.map_or(1., |r| r.shows(b.show, c))] }
+            Corner { at: at.to_array(), uv: uv.to_array(), col: [r, g, blue, a * whole.min(seen(&self.holes, at)) * cut.map_or(1., |r| r.shows(b.show, c))], far: deep }
         }));
         let Sheet { corners, faces, pieces } = &mut self.sheet;
         let first = faces.len();
@@ -1059,7 +1069,7 @@ impl<'a> Canvas<'a> {
                 let image = self.art.words(g.page);
                 let whole = letters::SHEET as f32;
                 let four = [corner, corner + vec2(size.x, 0.), corner + vec2(0., size.y), corner + size].map(to);
-                self.sheet.square(Layer::Picture, image, four, Rect { min: g.cut.min / whole, max: g.cut.max / whole }, col);
+                self.sheet.square(Layer::Picture, image, four.map(|p| (p, 0.)), Rect { min: g.cut.min / whole, max: g.cut.max / whole }, col);
             }
         }
     }
@@ -1301,7 +1311,7 @@ impl Art {
             letters: Letters::new(["Lato-Bold", "Lato-Heavy", "NotoSerifDisplay-Bold"].map(font)),
             rigs: std::fs::read(root.join("rig/figures.bin")).ok().and_then(|f| limb::load(&f)).unwrap_or_default(),
             card: limb::quad(),
-            lost: vec![],
+            lost: vec![], solid: None,
         };
         art.draw("gen/white", 4, 4, |_| 1.);
         art.draw("gen/fade", 4, 64, |p| 0.5 - p.y);
