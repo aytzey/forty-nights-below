@@ -240,6 +240,10 @@ impl Set {
     pub fn knows(&self, plate: &str) -> bool {
         self.stages.iter().any(|s| s.name.to_str() == Ok(plate.trim_start_matches("kit/")))
     }
+    /// The picture of a place without anybody, for pages that only show the ground. NIGHTS_BARE takes them.
+    pub fn picture(&self, plate: &str) -> Option<String> {
+        self.knows(plate).then(|| plate.replace("kit/", "maps/"))
+    }
     /// The place the engine has to show.
     pub fn place(&self) -> *const std::ffi::c_char {
         self.stages.get(self.here).map_or(c"".as_ptr(), |s| s.name.as_ptr())

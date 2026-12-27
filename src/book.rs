@@ -202,7 +202,7 @@ fn people() -> Vec<Leaf> {
             row(icon("nature-coward"), "Broken", format!("At {TERROR} fear they break. One turn in three their nature does something else than you want, until you reach the fire. At {TERROR} again they fall to 0 HP.")),
             row(icon("nature-brave"), "Risen", format!("Or they rise above it, {}: no more fear in this fight, 2 more damage, and some HP back.", often(RISES))),
             row(Pic::Name("ui/heart-broken".into()), "The Edge", format!("That is 0 HP. They still stand and act. But from then on every hit brings them down {}. Whoever is healed is off the Edge.", often(DEATH))),
-            row(icon("feint"), "Down", format!("If the others win the fight they get up again, with {}% of their HP and a wound: 4 HP less until you are home.", 100 / RISE)),
+            row(icon("feint"), "Down", format!("If the others win the fight they get up again, with {}% of their HP and a wound: 4 HP less until they stay at home for one expedition.", 100 / RISE)),
             row(Pic::Wide("props/grave", 1.43), "Dead", "If all three fall the last one of them stays in the wood for good. The other two come home, and somebody new joins them."),
         ]),
     ]

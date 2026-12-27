@@ -197,6 +197,11 @@ pub fn plain() -> bool {
     static PLAIN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_PLAIN").is_some());
     *PLAIN
 }
+/// NIGHTS_BARE: a fight's page shows the empty place and nothing else, to take its picture for the doors (assets/maps).
+pub fn bare() -> bool {
+    static BARE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("NIGHTS_BARE").is_some());
+    *BARE
+}
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Corner {

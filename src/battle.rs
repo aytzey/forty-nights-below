@@ -117,7 +117,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     // Real bodies in a real valley: the page then only holds what is written over it.
     let solid = p.art.solid.as_ref().is_some_and(|q| q.knows(here.plate) && s.units.iter().all(|a| q.has(&a.kind)));
     crate::field::scene(solid);
-    if solid && let Some(q) = &mut p.art.solid { q.open(here.plate, |h| s.tiles[h.idx()], g.now, dark, p.lens, p.off) }
+    if solid && let Some(q) = &mut p.art.solid { q.open(here.plate, |h| if bare() { Tile::Ground } else { s.tiles[h.idx()] }, g.now, dark, p.lens, p.off) }
+    if solid && bare() { return }
     if !solid { p.backdrop(here.plate, 0., 0x3a4048); p.ground(here.plate) }
     p.lie = Lie::Ground;
     let mouse = near(p.mouse);

@@ -890,14 +890,15 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
         return [story::STORY.map(|s| format!("fields/{}", s.0)).to_vec(), fields(&["home"]), looks()].concat();
     };
     // How the ground will lie is only decided at the door, but for the den. The doors show what lies behind them.
-    let ground = |layer: usize| if layer + 1 >= LAYERS { vec![field::place(&run.den).plate.to_string()] } else { (0..3).map(|view| field::lies(PLACE[layer], view).plate.to_string()).collect() };
+    let plate = |q: &str| art.solid.as_ref().and_then(|s| s.picture(q)).unwrap_or(q.into());
+    let ground = |layer: usize| if layer + 1 >= LAYERS { vec![plate(field::place(&run.den).plate)] } else { (0..3).map(|view| plate(field::lies(PLACE[layer], view).plate)).collect() };
     let doors = |layer: usize| [fields(&[if layer + 1 < LAYERS { "fork" } else { "down" }]), ground(layer)].concat();
     let after = || match run.layer + 1 { CAMP => fields(&["fire"]), n if n < LAYERS => doors(n), _ => fields(&["end-dawn", "down"]) };
     let here = match &run.stage {
         Stage::Home => fields(&["home", "home-whole"]),
         Stage::Spring(_) => fields(&["end-dawn", "end-dark"]),
         Stage::Path => doors(run.layer),
-        Stage::Fight(f) => vec![field::place(&f.board).plate.to_string()],
+        Stage::Fight(f) => vec![plate(field::place(&f.board).plate)],
         Stage::Spoils { .. } | Stage::Strange(_) => ground(run.layer),
         Stage::Camp => fields(&["fire"]),
         Stage::Night(_) => fields(&["wood"]),
@@ -995,13 +996,13 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     }
     if let Some(l) = &g.lesson { lesson::draw(&mut page, g, l) }
     // What the mouse lies on in a fight speaks first.
-    let speaks = page.tip.is_some() && g.show.is_some();
+    let speaks = page.tip.is_some() && g.show.is_some() || bare();
     if let Some(slip) = notes::now(g, page.art).filter(|_| !speaks) {
         let t = g.noted.filter(|o| o.0 == slip.note).map_or(0., |o| o.1);
         notes::draw(&mut page, g, &slip, t);
         g.noted = Some((slip.note, t + dt));
     }
-    pages::ask(&mut page, g);
+    if !bare() { pages::ask(&mut page, g) }
     if let Some(m) = g.menu { pages::menu(&mut page, g, m) }
     let hot = page.hot.filter(|_| hands.focused);
     if let Some((why, t)) = &g.refusal {

@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "dipkok"
-version = "16.1.0"
+version = "17.0.0"
 dependencies = [
  "bevy_math",
  "hound",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "nights-rules"
-version = "16.1.0"
+version = "17.0.0"
 dependencies = [
  "serde",
  "serde_json",

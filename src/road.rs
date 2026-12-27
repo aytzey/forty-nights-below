@@ -84,13 +84,17 @@ pub fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     const LOW: f32 = 806.;
     let (here, mid, k) = (field::place(b), vec2(800., (TOP + LOW) * 0.5), w / 1600.);
     let high = (LOW - TOP) * k;
-    field::scene(false);
+    // Its picture is one of the scene, if there is one, and was taken with the same eye.
+    let real = p.art.solid.as_ref().and_then(|q| q.picture(here.plate));
+    field::scene(real.is_some());
     p.rect(at.x + 2., at.y + 5., w + 8., high + 8., 0x020609, 0.5);
     p.rect(at.x, at.y, w + 6., high + 6., 0x070707, 1.);
     p.rect(at.x, at.y, w + 3., high + 3., RIM, 1.);
     let was = (std::mem::replace(&mut p.lens, (Vec2::ZERO, k)), std::mem::replace(&mut p.off, at - mid * k));
-    let cut = p.art.size(here.plate) / PLATE;
-    p.stamp(here.plate, Some(Rect { min: (vec2(0., TOP) + EDGE) * cut, max: (vec2(1600., LOW) + EDGE) * cut }), mid.x, mid.y, 1600., LOW - TOP, 0., 0xc8ccd2, 1.);
+    let (size, edge) = if real.is_some() { (vec2(1600., 900.), Vec2::ZERO) } else { (PLATE, EDGE) };
+    let plate = real.as_deref().unwrap_or(here.plate);
+    let cut = p.art.size(plate) / size;
+    p.stamp(plate, Some(Rect { min: (vec2(0., TOP) + edge) * cut, max: (vec2(1600., LOW) + edge) * cut }), mid.x, mid.y, 1600., LOW - TOP, 0., if real.is_some() { WHITE } else { 0xc8ccd2 }, 1.);
     p.lie = Lie::Ground;
     let full = |p: &mut Canvas, name: &str, h: Hex, c: u32, a: f32| p.pic(name, spot(h).x, spot(h).y, HEX.x * 1.01, HEX.y * 1.01, c, a);
     for h in Hex::all() {
@@ -280,17 +284,18 @@ pub fn prop(p: &mut Canvas, name: &str, at: Vec2, h: f32, light: f32) {
 
 // ---- where a fight was, and where strange things are
 /// The ground of the layer you are in: that of the fight, if there was one.
-fn ground(p: &mut Canvas, g: &Game, run: &Run, lamp: Vec2) -> f32 {
+fn ground(p: &mut Canvas, g: &Game, run: &Run, lamp: Vec2) {
     let land = PLACE[run.layer.min(LAYERS - 1)];
     let (land, view) = g.save.ground.unwrap_or((land, (run.trip as usize + run.layer) % 3));
     let here = field::lies(land, view);
-    p.backdrop(here.plate, 0., 0x3a4048);
-    p.ground(here.plate);
+    match p.art.solid.as_ref().and_then(|q| q.picture(here.plate)) {
+        Some(real) => p.backdrop(&real, 0., 0xb4bac2),
+        None => { p.backdrop(here.plate, 0., 0x3a4048); p.ground(here.plate) }
+    }
     let light = Light { room: vec3(0.62, 0.66, 0.74), lamps: vec![(lamp, 760., 0.6, 0xffc98a)], sky: 0., grade: 0.15, ..default() };
     p.light(&light);
     p.hour = Some(light);
     p.vignette(0.6);
-    here.edge
 }
 pub fn heading(p: &mut Canvas, head: &str, line: &str) {
     p.glyph(Icon::ShadeTop, 800., 70., 5000., 210., INK, 0.85);
@@ -391,7 +396,7 @@ pub fn spoils(p: &mut Canvas, g: &Game, run: &Run, parts: &[Part], take: usize, 
             if lost == Some(w) { p.glyph(Icon::Cross, x, y, 36., 36., CORAL, 1.) }
         }
         let Some(w) = eye.filter(|_| got.is_none()) else {
-            if q.wound.is_some() { p.murmur(at.x, 858., 17., CORAL, 1., "Went down: 4 HP less until home") }
+            if q.wound.is_some() { p.murmur(at.x, 858., 17., CORAL, 1., "Went down: 4 HP less until a rest at home") }
             continue
         };
         let (c, t) = match lost { _ if same => (GRAY, "Wears it already".into()), Some(l) => (CORAL, format!("Loses {}", l.name())), None => (TEAL, "Nothing there yet".into()) };

@@ -117,6 +117,9 @@ void ANightsScene::BeginPlay()
 		Ground.Add(Name, C);
 		Soil.Add(Name, C->CreateDynamicMaterialInstance(0));
 	}
+	// Water and ice lie on many hexes and share one paint, so that a place can colour them.
+	for (const TCHAR* Name : { TEXT("water"), TEXT("ice") })
+		if (UStaticMesh* Mesh = Cast<UStaticMesh>(Models.FindRef(Name))) Soil.Add(Name, UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0), this));
 	Film = NewObject<UTextureRenderTarget2D>(this);
 	Film->ClearColor = FLinearColor(0, 0, 0, 1);
 	Film->InitCustomFormat(FilmSize, FilmSize, PF_FloatRGBA, true);
@@ -226,6 +229,7 @@ void ANightsScene::Stand(const NightsSolid& B, const NightsBone* Bones, const FV
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(Stone);
+			if (auto* Shared = Soil.Find(Model)) C->SetMaterial(0, *Shared);
 			Who.Mesh = C;
 		}
 		else

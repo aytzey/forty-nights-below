@@ -159,7 +159,7 @@ Board, Land = solid("BoardSkin", soil(1), tangent_space_normal=False), solid("La
 def pool(wet):
     def build(m, add):
         at, cell = add("WorldPosition"), add("TextureCoordinate"); n = node(m, f"return NightsWaves(P.xy, View.GameTime * {wet});", dict(P=at))
-        d = sheets(add, node(m, f"return 0.5 + (Cell - 0.5) * 0.9 + N.xy * {0.05 if wet else 0};", dict(Cell=cell, N=n), Out.CMOT_FLOAT2))[0]; c = node(m, f"return D * {'float3(0.42, 0.34, 0.46)' if wet else 0.55} * NightsBank(Cell);", dict(D=(d, "RGB"), Cell=cell))
+        d = sheets(add, node(m, f"return 0.5 + (Cell - 0.5) * 0.9 + N.xy * {0.05 if wet else 0};", dict(Cell=cell, N=n), Out.CMOT_FLOAT2))[0]; c = node(m, "return D * Tint * NightsBank(Cell);", dict(D=(d, "RGB"), Cell=cell, Tint=vec(add, "Tint", *((.42, .34, .46) if wet else (.55, .55, .55)), 1)))
         return dict(BASE_COLOR=c, ROUGHNESS=add("Constant", r=0.9), NORMAL=n if wet else node(m, "return float3(0, 0, 1);", {}), SPECULAR=add("Constant", r=0.0), EMISSIVE_COLOR=node(m, f"return C * {0.3 if wet else 0.15} + NightsGlint(N, Eye) * {wet};", dict(C=c, N=n, Eye=add("CameraVectorWS"))))
     return build
 Own = dict(water=solid("WaterSkin", pool(1), tangent_space_normal=False), ice=solid("IceSkin", pool(0), tangent_space_normal=False),
