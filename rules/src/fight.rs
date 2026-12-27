@@ -117,6 +117,8 @@ pub struct Figure {
     pushed: bool,
     rush: bool,
     pub hurt_by: Option<u32>,
+    /// And what hurt it last.
+    pub hit: Option<Way>,
     /// What has fired this turn, by number of the part.
     fired: u64,
     /// HP lost to people and to its own kind here, by way.
@@ -152,7 +154,7 @@ impl Figure {
         Self {
             id, kind, role: Role::Plain, at, hp: 0, max: 0, lo: 0, hi: 0, speed: 0, steps: 0, reach: 1, way: Way::Blow, up: true, away: false, rest: [0; 4], fear: 0, broken: false, risen: false,
             asleep: false, woken: false, wet: false, nap: 0, embers: 0, pinned: false, stung: 0, burning: false, poison: 0, hexed: 0, watch: false, brace: false, braced: false, roar: None, want: None, runs: None,
-            asked: false, beat: false, fresh: false, stub: 0, coin: false, cap: false, dodge: false, still: true, weak: false, struck: false, walked: (0, false), pushed: false, rush: false, hurt_by: None, fired: 0, hurt: [0; 6], earned: 0,
+            asked: false, beat: false, fresh: false, stub: 0, coin: false, cap: false, dodge: false, still: true, weak: false, struck: false, walked: (0, false), pushed: false, rush: false, hurt_by: None, hit: None, fired: 0, hurt: [0; 6], earned: 0,
         }
     }
     fn grow(&mut self, w: Option<Wild>) {
@@ -875,6 +877,7 @@ impl Fight {
         let way = if !f.man() && by.is_some_and(|b| !self.units[b].man()) { Some(Way::Kin) } else { way };
         if let (false, Some(w)) = (f.man(), way) { self.units[t].hurt[w as usize] += n.min(f.hp) }
         if by.is_some() { self.units[t].hurt_by = by.map(|b| self.units[b].id) }
+        self.units[t].hit = way.or(f.hit);
         let left = (f.hp - n).max(0);
         self.units[t].hp = left;
         self.ev.push(Event::Hurt { id: f.id, by: by.map(|b| self.units[b].id), much: n, left, crit, half, way });
@@ -1184,6 +1187,28 @@ impl Fight {
         }
         std::mem::take(&mut self.ev)
     }
+    /// The fight is won and there is nothing left to do: every beast is gone as soon as its turn begins, and no order of yours gets to one before. In doubt it goes on.
+    fn idle(&self) -> bool {
+        let left = self.side(false);
+        if left.iter().any(|&i| !self.goes(self.units[i].id)) { return false }
+        let hands: Vec<usize> = self.hands().into_iter().filter_map(|id| self.no(id)).collect();
+        !hands.iter().any(|&i| {
+            let u = &self.units[i];
+            // Also hexes where a friend still stands.
+            let map = self.ways(u);
+            u.person().unwrap().skills.into_iter().enumerate().filter(|s| u.rest[s.0] == 0).filter_map(|(k, s)| Some((k, s?))).any(|(k, s)| {
+                // Whoever can move a friend could bring them near enough.
+                hands.len() > 1 && s.aim() == Aim::Anybody || !self.again && left.iter().any(|&t| {
+                    let at = self.units[t].at;
+                    Hex::all().filter(|h| map[h.idx()].is_some()).any(|h| match s.aim() {
+                        Aim::Me => s == Skill::Stomp && h.dist(at) == 1,
+                        Aim::Line => h.dist(at) <= 3 && h.ray(at).is_some(),
+                        _ => self.can(i, k, h, at),
+                    })
+                })
+            })
+        })
+    }
     fn begin_round(&mut self) {
         self.round += 1;
         self.ev.push(Event::Round(self.round));
@@ -1221,7 +1246,11 @@ impl Fight {
             if self.queue.is_empty() { self.begin_round(); continue }
             let Slot { id, second } = self.queue[0];
             let Some(i) = self.no(id) else { self.queue.remove(0); continue };
-            if self.units[i].man() { return }
+            if self.units[i].man() {
+                if self.luck != Luck::Real || !self.idle() { return }
+                self.vanish();
+                continue;
+            }
             self.ev.push(Event::Turn(id));
             if self.begin(i, second) { return }
             self.done();
