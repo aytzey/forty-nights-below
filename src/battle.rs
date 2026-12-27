@@ -126,8 +126,9 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         // Where bodies overlap it is the one whose middle is nearest.
         (d.x.abs() < if a.man() { 36. } else { h * 0.56 } && (24. - h * crown(&a.kind) * 0.88..24.).contains(&d.y)).then_some((d.x.abs(), a))
     }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|b| b.1);
-    // While others act Tab or Shift tells about whoever the cursor is on. Nothing opens by itself then: it would hide the blow, and it knows how that ends.
-    let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| g.menu.is_none() && (118. ..FLOOR).contains(&p.mouse.y));
+    // While others act Shift tells about whoever the cursor is on. Nothing opens by itself then: it would hide the blow, and it knows how that ends.
+    let over = body.map(|a| a.hex).or_else(|| hex_at(mouse)).filter(|_| (118. ..FLOOR).contains(&p.mouse.y));
+    let over = g.keyed.or(over).filter(|_| g.menu.is_none());
     p.over = over;
     let seat = seats(f, s).into_iter().find(|r| r.1.contains(p.mouse) && g.menu.is_none()).map(|r| r.0);
     let look = over.and_then(|h| s.units.iter().find(|a| a.stands() && a.hex == h)).map(|a| a.id).or(seat).filter(|_| g.carried.is_none());
@@ -284,6 +285,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     if set && let Some(h) = over { p.hot = g.lay(h) }
     if (play || g.look) && since > if plan.is_some() { 1.4 } else { 0.4 } && g.refusal.is_none() && s.night < 0.4 && let Some(h) = over.filter(|_| look.is_none()) { p.tip = lies(f, h) }
     if s.over.is_none() { hud(p, g, f, s, play, look) }
+    // Whatever the mouse lies on meanwhile.
+    if play && let Some(h) = g.keyed { p.hot = Some(g.click(h, None)) }
     if let Some(u) = look.filter(|_| s.night < 0.4).filter(|_| g.look || (play || set) && since > if aim.is_some() { 0.9 } else if set && look >= Some(FOLK) { 1.2 } else { 0.3 }).and_then(|id| f.find(id)).filter(|u| u.up) { beside_card(p, f, &g.signs, s, u, from.filter(|_| aim.is_some())) }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),

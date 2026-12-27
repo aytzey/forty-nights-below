@@ -122,6 +122,10 @@ impl Art {
     pub fn wanted(&self, id: u32) -> bool {
         self.ids.get(&self.all[id as usize].name) == Some(&id)
     }
+    /// How many paintings anybody has asked for. The next one gets this number.
+    pub fn count(&self) -> u32 {
+        self.all.len() as u32
+    }
     pub fn name(&self, id: u32) -> &str {
         &self.all[id as usize].name
     }

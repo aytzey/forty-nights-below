@@ -9,6 +9,8 @@ struct Table {
     g: Game,
     art: Art,
     ear: sound::Ear,
+    /// Wide paintings that a page needed and nobody had begun to read while the page before was up.
+    late: Vec<String>,
 }
 impl Drop for Table {
     fn drop(&mut self) {
@@ -23,7 +25,7 @@ impl Table {
         let mut art = Art::new();
         // Paintings by name and size only: nobody listens to the threads that read them, so they stop.
         art.ready = std::sync::mpsc::channel().1;
-        Self { g: Game::open(dir.join("nights-16.json")), dir, art, ear: sound::Ear::new() }
+        Self { g: Game::open(dir.join("nights-16.json")), dir, art, ear: sound::Ear::new(), late: vec![] }
     }
     /// The same, on the first page of an expedition.
     fn sent(name: &str, seed: u64) -> Self {
@@ -35,7 +37,10 @@ impl Table {
     }
     fn look(&mut self, h: &Input) {
         self.art.letters.tidy();
+        let known = self.art.count();
         let s = frame(&mut self.g, &mut self.art, h);
+        let (art, page) = (&self.art, self.page());
+        self.late.extend(s.pieces.iter().filter(|p| p.image >= known).map(|p| art.name(p.image)).filter(|n| n.starts_with("fields/") || n.contains("-plate")).map(|n| format!("{n} on {page}")));
         assert!(s.corners.iter().all(|c| c.at.iter().all(|v| v.is_finite())), "something is drawn nowhere on {}", self.page());
         sound::play(&mut self.g, &mut self.ear, h.dt);
         (self.art.made, self.art.gone) = (vec![], vec![]);
@@ -65,6 +70,10 @@ impl Table {
             if self.g.hot == Some(Cmd::Stand(h)) && self.g.fight().unwrap().on(h).is_none() { return (h, at) }
         }
         panic!("nowhere to go");
+    }
+    /// Where on the page this can be clicked.
+    fn spot(&self, c: Cmd) -> [f32; 2] {
+        self.g.spots.iter().find(|s| s.1 == c).unwrap_or_else(|| panic!("no {c:?} on {}", self.page())).0.center().into()
     }
     fn page(&self) -> &'static str {
         match self.g.run().filter(|_| self.g.page == Page::Run).map(|r| &r.stage) {
@@ -113,7 +122,7 @@ fn press(k: KeyCode) -> Input {
     Input { hit: 1 << k as u32, ..hands() }
 }
 
-/// Careful hands play a few expeditions in one wood, one after the other. Every page is stored, read again and looked at.
+/// Careful hands play a few expeditions in one wood, one after the other, with nothing but the mouse. Every page is stored, read again and looked at.
 #[test]
 fn whole_expeditions_by_clicking_what_is_on_the_page() {
     expeditions(0..2, 2);
@@ -133,13 +142,20 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
                 if t.g.t > 0.5 { hand.play(&t.g, &mut h); }
                 // Every other table holds the button down while the others act.
                 h.left = seed % 2 == 1 && !t.g.idle();
+                assert_eq!(h.hit, 0, "that was a key");
+                let stood = |t: &Table| t.g.fight().filter(|_| t.g.placing()).map(|f| f.units.iter().map(|u| u.at).collect::<Vec<_>>());
+                let was = stood(&t);
                 t.look(&h);
+                if was.is_some() && stood(&t).is_some_and(|now| Some(now) != was) { seen.insert("somebody was placed"); }
+                // The first page of all had nothing before it.
+                if n == 0 { t.late.clear() }
                 if t.g.run().unwrap().trip > trips { break }
                 let here = format!("{}-{}-{}", t.page(), t.g.run().unwrap().trip, t.g.run().unwrap().layer);
                 let calm = t.page() != "fight" || t.g.idle();
                 if here == last || !calm || t.g.veil > 0. { continue }
                 last = here;
                 seen.insert(t.page());
+                assert!(t.late.is_empty(), "seed {seed}: {:?}", t.late);
                 // Out to the title and in again, from the disk.
                 let (page, state) = (t.page(), t.state());
                 // The night plays its five moments first.
@@ -151,7 +167,9 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
                 hand.drop();
                 assert!(t.state() == state, "{page} is not what was stored");
                 t.wait(1.);
-                t.look(&press(KeyCode::Enter));
+                let at = t.spot(Cmd::Resume);
+                t.look(&point(at));
+                t.look(&click(at));
                 t.wait(1.);
                 assert!(t.page() == page && t.state() == state, "{page} opens again as {}", t.page());
                 for i in 0..12 { t.look(&Input { mouse: [(i * 397 % 1600) as f32, (i * 211 % 900) as f32], ..hands() }) }
@@ -160,7 +178,7 @@ fn expeditions(seeds: std::ops::Range<u64>, trips: u32) {
         })).collect();
         all.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
-    assert_eq!(seen.len(), 8, "some page was never seen: {seen:?}");
+    assert_eq!(seen.len(), 9, "something was never seen: {seen:?}");
 }
 /// The first evening of somebody who reads everything: the title, three pictures, the stairs, and every sign once.
 #[test]
@@ -303,6 +321,90 @@ fn every_lit_hex_can_be_stood_on() {
     }
 }
 
+/// Whoever is clicked and can still act is picked, whatever was in mind before. A skill for friends has to be chosen first, and asks: that click may have been meant to pick them.
+#[test]
+fn a_click_on_a_friend_never_costs_a_turn() {
+    let on = |h: Hex| -> [f32; 2] { far(spot(h)).0.into() };
+    let mut t = before("pick", 1);
+    t.look(&press(KeyCode::Space));
+    t.rest();
+    let men = t.g.fight().unwrap().hands();
+    let f = t.board();
+    f.board.tiles.fill(Tile::Ground);
+    for (id, h) in men.iter().zip([Hex(0, 1), Hex(1, 2), Hex(0, 3)]) {
+        let u = f.units.iter_mut().find(|u| u.id == *id).unwrap();
+        u.at = h;
+        if let Kind::Person(p) = &mut u.kind && p.class == Class::Witch { p.skills[2] = Some(Skill::Switch) }
+    }
+    // The rules were changed behind its back.
+    t.g.show = t.g.fight().map(crate::show::Show::new);
+    let (mut dice, mut asked) = (Dice(4), 0);
+    let sum = |t: &Table| { let f = t.g.fight().unwrap(); (f.round, f.hands().len(), men.iter().map(|&id| f.find(id).unwrap().at).collect::<Vec<_>>()) };
+    let was = sum(&t);
+    for n in 0..60 {
+        let me = t.g.me().unwrap().id;
+        let to = men[(men.iter().position(|&id| id == me).unwrap() + 1 + n % 2) % 3];
+        if n % 3 > 0 { t.look(&press([KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3][dice.pick(3)])) }
+        if n % 4 > 1 { let at = t.way().1; t.look(&click(at)); assert!(t.g.stand.is_some()) }
+        let at = on(t.g.fight().unwrap().find(to).unwrap().at);
+        t.look(&point(at));
+        t.look(&click(at));
+        if t.g.me().unwrap().id != to {
+            assert!(t.g.refusal.is_some(), "nothing happened and nobody said why");
+            asked += 1;
+            let at = t.spot(Cmd::Pick(to));
+            t.look(&point(at));
+            t.look(&click(at));
+        }
+        assert_eq!((t.g.me().unwrap().id, t.g.stand, t.g.slot, sum(&t)), (to, None, 0, was.clone()), "click {n}");
+        t.wait(0.4);
+    }
+    assert!(asked > 2, "Switch was never chosen");
+    // Whoever means it clicks again.
+    let witch = t.g.fight().unwrap().units.iter().find(|u| u.person().is_some_and(|p| p.class == Class::Witch)).unwrap().id;
+    let friend = *men.iter().find(|&&id| id != witch).unwrap();
+    if t.g.me().unwrap().id != witch { let at = t.spot(Cmd::Pick(witch)); t.look(&point(at)); t.look(&click(at)) }
+    t.look(&press(KeyCode::Digit3));
+    let at = on(t.g.fight().unwrap().find(friend).unwrap().at);
+    for _ in 0..2 { t.look(&point(at)); t.look(&click(at)); t.wait(0.1); for _ in 0..5 { t.look(&point(at)) } }
+    assert!(!t.g.fight().unwrap().hands().contains(&witch), "nobody traded places");
+}
+/// From the first Space to the last blow without touching the mouse.
+#[test]
+fn a_whole_fight_by_keys_alone() {
+    let mut t = before("fingers", 2);
+    let keys = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+    t.look(&press(KeyCode::Enter));
+    let (mut blows, mut idle) = (0, 0);
+    for n in 0.. {
+        assert!(n < 9000, "it never ends");
+        if t.page() != "fight" { break }
+        if !t.g.idle() { idle = 0; t.look(&hands()); continue }
+        let me = t.g.me().unwrap().id;
+        let acted = |t: &Table| !t.g.idle() || t.g.me().is_none_or(|u| u.id != me);
+        // The last skill that has a beast in reach.
+        for (d, &k) in keys.iter().enumerate().rev() {
+            for _ in 0..4 {
+                if acted(&t) || t.g.slot == d && t.g.keyed.is_some_and(|h| t.g.fight().unwrap().on(h).is_none_or(|u| !u.man())) { break }
+                t.look(&press(k));
+                t.look(&hands());
+            }
+            if !acted(&t) && t.g.slot == d && t.g.keyed.is_some() { t.look(&press(KeyCode::Space)); }
+            if acted(&t) { blows += 1; break }
+        }
+        if acted(&t) { continue }
+        // Nobody in reach: somebody else, and when all have been asked the round ends. That takes two presses while two could act.
+        if t.g.keyed.is_some() { t.look(&press(KeyCode::Escape)) }
+        idle += 1;
+        if idle <= 3 { t.look(&press(KeyCode::Tab)); continue }
+        let (round, left) = (t.g.fight().unwrap().round, t.g.fight().unwrap().hands().len());
+        t.wait(0.6);
+        for k in 0..2.min(left) { assert!(t.g.fight().unwrap().round == round && t.g.idle(), "press {k} of {left}"); t.look(&press(KeyCode::Space)) }
+        assert!(!t.g.idle(), "{left} could act");
+    }
+    assert!(blows > 8, "only {blows} orders");
+}
+
 /// The first fight, right after somebody has struck, when the next turn is yours again.
 fn between(name: &str) -> Table {
     let (mut t, mut hand, mut h) = (Table::sent(name, 1), Hand::new(1), hands());
@@ -371,7 +473,7 @@ fn a_click_that_does_nothing_says_why() {
     p.skills = [Some(Skill::Shoot), Some(Skill::Brace), Some(Skill::Blaze), None];
     u.rest = [0; 4];
     let rock = Hex(2, 2);
-    for (slot, who, at, why) in [(0, friend, Hex(3, 2), "Not at a friend."), (0, beast, Hex(2, 2), "Too near for that."), (0, beast, Hex(7, 2), "Out of reach."), (1, beast, Hex(3, 2), "That needs no target. Click the skill again.")] {
+    for (slot, who, at, why) in [(0, friend, Hex(3, 2), "That one is through for this round."), (0, beast, Hex(2, 2), "Too near for that."), (0, beast, Hex(7, 2), "Out of reach."), (1, beast, Hex(3, 2), "That needs no target. Click the skill again.")] {
         put(&mut t, who, at);
         t.g.slot = slot;
         assert_eq!(t.g.click(at, None), Cmd::No(why));

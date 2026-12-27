@@ -6,13 +6,15 @@ pub struct Hand {
     dice: Dice,
     /// What it has decided for this turn, as long as that takes several clicks.
     order: Option<(u32, Act)>,
+    /// Where it wants everybody to stand before it begins.
+    places: Option<Vec<(u32, Hex)>>,
     /// What it looks for on the page, and in how many places it has looked.
     want: Option<Cmd>,
     look: usize,
 }
 impl Hand {
     pub fn new(seed: u64) -> Self {
-        Self { dice: Dice(seed), order: None, want: None, look: 0 }
+        Self { dice: Dice(seed), order: None, places: None, want: None, look: 0 }
     }
     /// What it wants to click next.
     fn wish(&mut self, g: &Game) -> Option<Cmd> {
@@ -32,7 +34,12 @@ impl Hand {
                 }
             }
             Stage::Fight(f) => {
-                if g.placing() { return Some(Cmd::Begin) }
+                if g.placing() {
+                    let all = self.places.get_or_insert_with(|| { let mut f = f.clone(); CAREFUL.settle(&mut f, &mut self.dice); f.units.iter().filter(|u| u.man()).map(|u| (u.id, u.at)).collect() });
+                    let next = all.iter().find(|(id, h)| f.find(*id).is_some_and(|u| u.at != *h));
+                    return Some(next.map_or(Cmd::Begin, |&(id, h)| if g.carried == Some(id) { Cmd::Place(id, h) } else { Cmd::Pick(id) }))
+                }
+                self.places = None;
                 if !g.idle() { return None }
                 let (id, a) = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
                 match a {
@@ -49,13 +56,13 @@ impl Hand {
     /// Forgets what it was about to do: the game has been closed.
     #[cfg(test)]
     pub fn drop(&mut self) {
-        (self.order, self.want, self.look) = (None, None, 0);
+        (self.order, self.places, self.want, self.look) = (None, None, None, 0);
     }
     /// Where on the page that could be: buttons first, then the hex and the body on it.
     fn places(g: &Game, c: Cmd) -> Vec<Vec2> {
         // Something else may lie on the middle of it.
         let mut all: Vec<Vec2> = g.spots.iter().filter(|s| s.1 == c).flat_map(|s| [(0., 0.), (-0.4, -0.3), (0.4, 0.3), (-0.4, 0.3), (0.4, -0.3)].map(|(x, y)| s.0.center() + s.0.size() * vec2(x, y))).collect();
-        let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) => Some(h), _ => None };
+        let hex = match c { Cmd::Order(Act::Do(_, Some((_, h))) | Act::Do(h, None)) | Cmd::Stand(h) | Cmd::Place(_, h) => Some(h), _ => None };
         let hex = hex.or_else(|| if let Cmd::Pick(id) = c { Some(g.fight()?.find(id)?.at) } else { None });
         if let Some(h) = hex {
             let (at, k) = far(spot(h));
@@ -73,7 +80,7 @@ impl Hand {
         if g.hot == Some(c) && self.look > 0 {
             h.left_hit = true;
             (self.want, self.look) = (None, 0);
-            let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_) | Cmd::Pick(_));
+            let counts = !matches!(c, Cmd::Aim(_) | Cmd::Stand(_) | Cmd::Take(_) | Cmd::Pick(_) | Cmd::Place(..));
             if counts { self.order = None }
             return counts;
         }

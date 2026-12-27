@@ -17,13 +17,14 @@ Linux x86-64 with X11 or XWayland, Vulkan and ALSA.
 
 | | |
 | --- | --- |
-| Before the first round | click one of yours, then the hex where they should stand |
+| Before the first round | drag yours to where they should stand, or click one, then the hex |
 | Click one of yours | they are next. Yours act in any order |
 | Click a beast | walk there and use the chosen skill |
 | Click the ground, then a beast | choose where to stand first |
-| 1 to 4 | choose a skill. On other pages: a door, a part, what to learn at the camp |
-| Space, Enter | the golden button. While the others act: hurry them along |
-| Tab or Shift | hold it to look: whom every beast goes for |
+| 1 to 4 | choose a skill. The same key again goes on to the next target. On other pages: a door, a part, what to learn at the camp |
+| Tab | the next of yours who can act |
+| Space, Enter | the golden button. In a fight: strike whom the keys have gone to, walk to the hex you chose, or else end the round. While the others act: hurry them along |
+| Shift | hold it to look: whom every beast goes for |
 | Rest the cursor on anything | what it is, and what a click would do |
 | Right click, Esc | one step back. Esc with nothing to take back: the menu |
 | F11 | full screen |

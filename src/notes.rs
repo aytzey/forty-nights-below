@@ -28,7 +28,11 @@ pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
     let run = g.run().filter(|_| g.page == Page::Run && g.menu.is_none() && g.refusal.is_none() && g.waits().is_none() && !g.taught)?;
     let button = |c: fn(&Cmd) -> bool| g.spots.iter().find(|s| c(&s.1)).map(|s| vec2(s.0.center().x, s.0.min.y));
     let all = match &run.stage {
-        Stage::Fight(_) if g.placing() && g.t > TITLE => vec![(Note::Place, button(|c| *c == Cmd::Begin))],
+        // Over the last of them who may be moved.
+        Stage::Fight(f) if g.placing() && g.t > TITLE && g.carried.is_none() => {
+            let who = f.units.iter().rfind(|u| u.man() && !u.is(Quirk::Sleepwalker));
+            vec![(Note::Place, who.and_then(|u| g.show.as_ref()?.actor(u.id)).map(|a| head(g.show.as_ref().unwrap(), a, art).0 - vec2(0., 6.)))]
+        }
         Stage::Fight(f) if g.idle() => fight(g, f, art).to_vec(),
         Stage::Spoils { .. } if g.t > 1. => vec![(Sew, button(if g.held.is_some() { |c| matches!(c, Cmd::Sew(_)) } else { |c| matches!(c, Cmd::Take(_)) }))],
         Stage::Camp if g.t > 1. => vec![(Learn, button(|c| matches!(c, Cmd::Learn(..))).map(|at| at - vec2(0., 36.)))],
@@ -55,7 +59,7 @@ fn fight(g: &Game, f: &Fight, art: &Art) -> [(Note, Option<Vec2>); 5] {
 }
 /// What you do shows what you know. A sign that only tells you something is read when you go on.
 pub fn learn(g: &mut Game, c: Cmd) {
-    let did = match c { Cmd::Order(Act::Do(_, Some(_))) => Strike.bit(), Cmd::Begin => Note::Place.bit(), Cmd::Learn(..) => Learn.bit(), Cmd::Sew(_) => Sew.bit(), _ => 0 };
+    let did = match c { Cmd::Order(Act::Do(_, Some(_))) => Strike.bit(), Cmd::Begin | Cmd::Place(..) => Note::Place.bit(), Cmd::Learn(..) => Learn.bit(), Cmd::Sew(_) => Sew.bit(), _ => 0 };
     let on = matches!(c, Cmd::Order(_) | Cmd::Done | Cmd::Door(_) | Cmd::Pass);
     let read = g.noted.filter(|n| on && n.1 > READ && n.0 != Strike).map_or(0, |n| n.0.bit());
     // One a turn is enough.
@@ -87,5 +91,5 @@ pub fn all(p: &mut Canvas) {
         p.badge(icon, 366., y, 40., WHITE);
         p.left(406., y, 21., MILK, text);
     }
-    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill. Tab shows what all of them want. Right click takes it back.");
+    p.center(800., 694., 18., GRAY, "1 to 4 choose a skill, Tab the next of yours. Space ends the round. Right click takes back what you chose.");
 }
