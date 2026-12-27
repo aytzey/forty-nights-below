@@ -54,10 +54,12 @@ Since version 17 everything looks like a still from a film: real fur, cloth, sto
 - `Canvas::backdrop` holds the list of painted flames; every one of them burns.
 - `NIGHTS_PLAIN=1` turns off everything the software painter in `examples/snap.rs` cannot do. Then both must paint the same page; set `r.Tonemapper.Sharpen=0` in `Engine.ini` before every run, the game deletes that file.
 
-## Where it stands (26 December 2026, version 15)
+## Where it stands (27 December 2026, version 16.1)
 
-Version 15 is one expedition from the stairs to the Elder, playable to the end, and then again in the same wood. The rules, the pages and most of the figures are new; the engine side is the one of version 14. The village and the forty nights are not in it yet.
+Version 16 is the fight in which every beast shows what it will do and can be made to do it to its own kind. 16.1 has the same rules, new pictures throughout (see Pictures) and explains itself: seven lessons, a book, and a slip the first time something turns up. The village and the winter of eight expeditions are not in it yet: their rules are on the branch `v16-winter`, and `folk/*` but Edda, `village/*` and `hart*` are still the old drawings.
 
-Measured with version 14 on the laptop's Vega at 1920x1080: the graphics card draws half of a fight's frames in 10 ms and 99 of 100 in 11.4. Paintings go to the graphics card in slices of 6 MB a frame (`Slices` in `NightsStage.cpp`). Frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
+Measured with the packed game on the laptop's Vega at 1920x1080: the graphics card draws half of a fight's frames in 9 ms and 99 of 100 in 12.5, the worst in 13.5. Whole frames over 20 ms come almost only while a page is read in; a tape lists them in `ue/times.txt`.
 
-Never done: version 15 in the engine, sound judged by ear, other computers than these two, Windows, a whole expedition played by a person.
+The painter of `examples/snap.rs` draws no water and no ice: look at those in the engine.
+
+Never done: sound judged by ear, other computers than these two, Windows, the lessons timed with somebody who doesn't know the game.
