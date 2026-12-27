@@ -708,30 +708,32 @@ fn cast(run: &Run, art: &Art) -> Vec<String> {
 fn ahead(g: &Game, art: &Art) -> Vec<String> {
     let fields = |all: &[&str]| all.iter().map(|n| format!("fields/{n}")).collect::<Vec<_>>();
     let props = |all: &[&str]| all.iter().map(|n| format!("props/{n}")).collect::<Vec<_>>();
-    // How the ground will lie is only decided at the door.
-    let grounds = |layer: usize| (0..3).map(|view| field::lies(PLACE[layer.min(LAYERS - 1)], view).plate.to_string()).collect::<Vec<_>>();
     let looks = || ["lal", "boran", "saye"].iter().flat_map(|n| ["", "-b", "-c"].map(|l| format!("units/{n}{l}"))).collect::<Vec<_>>();
     let Some(run) = g.run() else {
         return [story::STORY.map(|s| format!("fields/{}", s.0)).to_vec(), fields(&["rim"]), looks()].concat();
     };
-    let door = if run.layer + 2 >= LAYERS { "down" } else { "fork" };
+    // How the ground will lie is only decided at the door, but for the den.
+    let ground = || if run.layer + 1 >= LAYERS { vec![field::place(&run.den).plate.to_string()] } else { (0..3).map(|view| field::lies(PLACE[run.layer], view).plate.to_string()).collect() };
+    let after = || fields(match run.layer + 1 { CAMP => &["fire"], n if n + 1 < LAYERS => &["fork"], n if n < LAYERS => &["down"], _ => &["end-dawn", "end-dark"] });
     let here = match &run.stage {
         Stage::Party => fields(&["rim"]),
         Stage::Path => fields(&["fork", "down"]),
         Stage::Fight(f) => vec![field::place(&f.board).plate.to_string()],
-        Stage::Spoils { .. } | Stage::Strange(_) => grounds(run.layer),
+        Stage::Spoils { .. } | Stage::Strange(_) => ground(),
         Stage::Camp => fields(&["fire"]),
         Stage::Night(_) => fields(&["wood"]),
         Stage::End(_) => fields(&["end-dawn", "end-dark"]),
     };
     if g.page != Page::Run { return [here, cast(run, art)].concat() }
     match &run.stage {
-        Stage::Party => grounds(0),
-        Stage::Path => [grounds(run.layer), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
-        Stage::Fight(_) | Stage::Spoils { .. } | Stage::Strange(_) => [fields(&[door, "fire"]), props(&["chest-shut"])].concat(),
-        Stage::Camp => [fields(&["wood", door]), props(&["things", "arrow"])].concat(),
-        Stage::Night(_) => fields(&[door, "end-dawn", "end-dark"]),
-        Stage::End(_) => [fields(&["rim"]), looks()].concat(),
+        Stage::Party => ground(),
+        Stage::Path => [ground(), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
+        // Every fight can be the last one.
+        Stage::Fight(_) => [after(), fields(&["end-dark"])].concat(),
+        Stage::Spoils { .. } | Stage::Strange(_) => [after(), props(&["chest-shut"])].concat(),
+        Stage::Camp => [fields(&["wood", "fork"]), props(&["things", "arrow"])].concat(),
+        Stage::Night(_) => fields(&[if run.layer > CAMP { "fork" } else { "rim" }]),
+        Stage::End(_) => [fields(&["wood", "rim"]), looks()].concat(),
     }
 }
 
