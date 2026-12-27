@@ -3,12 +3,14 @@ mod board;
 pub mod bot;
 mod fight;
 mod kind;
+mod lesson;
 mod mind;
 mod trip;
 mod wood;
 pub use board::*;
 pub use fight::*;
 pub use kind::*;
+pub use lesson::*;
 pub use trip::*;
 pub use wood::*;
 

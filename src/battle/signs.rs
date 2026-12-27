@@ -456,14 +456,27 @@ fn deed(p: &mut Canvas, f: &Fight, n: &Sign, c: Vec2, s: f32) {
 }
 fn sign(p: &mut Canvas, f: &Fight, n: &Omen, v: Option<&str>, c: Vec2, new: bool) {
     let kin = kin(std::slice::from_ref(n)).next().is_some();
+    if let Some(at) = plaque(p, n.order, v, c, if kin { BLOOD } else if new { GOLD } else { 0xa8604c }, if new { GOLD } else { WHITE }) { deed(p, f, n, at, 32.) }
+}
+/// A sign with its two numbers. Says where the picture between them goes.
+fn plaque(p: &mut Canvas, order: u8, v: Option<&str>, c: Vec2, rim: u32, col: u32) -> Option<Vec2> {
     let w = wide(v);
-    pill(p, c, w, 34., if kin { BLOOD } else if new { GOLD } else { 0xa8604c }, 0x0b161c);
+    pill(p, c, w, 34., rim, 0x0b161c);
     let left = c.x - w * 0.5;
     p.glyph(Icon::Dot, left + 17., c.y, 35., 35., BONE, 1.);
-    p.cap(left + 17., c.y - 1., 27., 0x1c0c08, n.order);
-    let Some(v) = v else { return };
-    deed(p, f, n, vec2(left + 53., c.y), 32.);
-    if !v.is_empty() { p.cap(left + 72. + (w - 72. - 6.) * 0.5, c.y - 1., if v.len() > 2 { 21. } else { 27. }, if new { GOLD } else { WHITE }, v) }
+    p.cap(left + 17., c.y - 1., 27., 0x1c0c08, order);
+    let v = v?;
+    if !v.is_empty() { p.cap(left + 72. + (w - 72. - 6.) * 0.5, c.y - 1., if v.len() > 2 { 21. } else { 27. }, col, v) }
+    Some(vec2(left + 53., c.y))
+}
+/// A sign to explain, `k` times as large: the third to act charges for 8. Says where the middle of each of its three pieces is.
+pub fn example(p: &mut Canvas, c: Vec2, k: f32) -> [Vec2; 3] {
+    let lens = std::mem::replace(&mut p.lens, (c, k));
+    let pic = plaque(p, 3, Some("8"), c, 0xa8604c, WHITE).unwrap_or(c);
+    p.pic(&icon::trick(Trick::Charge), pic.x, pic.y, 30., 30., WHITE, 1.);
+    p.lens = lens;
+    let left = c.x - wide(Some("8")) * 0.5;
+    [left + 17., left + 53., left + 80.].map(|x| vec2(c.x + (x - c.x) * k, c.y))
 }
 /// What your click takes from the one you aim at, whether they fall, and what else comes of it. `at` is the middle of its lower edge, as long as nothing in `boxes` is there. Says where it lies.
 fn wound(p: &mut Canvas, f: &Fight, q: &Plan, a: &Actor, at: Vec2, boxes: &[Rect]) -> Option<Rect> {

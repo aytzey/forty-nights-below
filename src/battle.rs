@@ -7,7 +7,7 @@ pub mod hud;
 use hud::*;
 pub use hud::TITLE;
 mod signs;
-pub use signs::{Memory, Omen, from_kin, lesson, omens, wish};
+pub use signs::{Memory, Omen, example, from_kin, lesson, omens, wish};
 use signs::*;
 
 /// Below this the page belongs to your skills.
@@ -268,8 +268,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     air_layer(p, s);
     p.lie = Lie::Page;
     if told { signs(p, g, f, s, plan, &places) }
-    // Whose turn it is.
-    if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none()) {
+    // Whose turn it is. In a lesson the arrow says where to click.
+    if let Some(a) = acting.filter(|a| play && a.man() && plan.is_none() && g.lesson.is_none()) {
         let (at, k) = head(s, a, p.art);
         wedge(p, at - vec2(0., (24. + 5. * (g.now * 4.).sin()) * k), 34. * k, Vec2::Y, GOLD, 1.);
     }
@@ -293,6 +293,8 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
         // With somebody to aim at it tells what they would do then, as their sign does.
         beside_card(p, plan.map_or(f, |q| &q.then), plan.map_or(&g.signs, |q| &q.signs), s, u, from.filter(|_| aim.is_some()))
     }
+    // A lesson has words of its own.
+    if g.lesson.is_some() { return }
     match s.over {
         Some((won, t)) => verdict(p, f, won, t),
         None => opening(p, f, s, g.t),

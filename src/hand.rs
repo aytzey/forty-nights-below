@@ -12,6 +12,17 @@ pub struct Hand {
     want: Option<Cmd>,
     look: usize,
 }
+/// The next click on the way to an order of whoever acts.
+pub fn toward(g: &Game, a: Act) -> Cmd {
+    let Some(f) = g.fight() else { return Cmd::Drop };
+    match a {
+        // The place comes first, with the everyday skill in hand: the others can have it for a target.
+        Act::Do(to, Some((slot, at))) if g.stand != Some(to) && (g.stand.is_some() || f.stand(slot, at, None) != Some(to)) => if g.slot != 0 { Cmd::Aim(0) } else { Cmd::Stand(to) },
+        Act::Do(_, Some((slot, _))) if g.slot != slot => Cmd::Aim(slot),
+        Act::Do(to, None) if !f.again && g.stand.or(g.me().map(|u| u.at)) != Some(to) => Cmd::Stand(to),
+        Act::Do(..) => Cmd::Order(a),
+    }
+}
 impl Hand {
     pub fn new(seed: u64) -> Self {
         Self { dice: Dice(seed), order: None, places: None, want: None, look: 0 }
@@ -20,6 +31,7 @@ impl Hand {
     fn wish(&mut self, g: &Game) -> Option<Cmd> {
         if let Some(m) = g.menu { return Some(if let Menu::Learn(id, s) = m { Cmd::Learn(id, s) } else { Cmd::Close }) }
         if g.waits().is_some() || matches!(g.page, Page::Story(_)) { return Some(Cmd::Next) }
+        if let Some(l) = &g.lesson { return l.want(g) }
         let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return Some(if g.run().is_some() { Cmd::Resume } else { Cmd::New }) };
         Some(match &run.stage {
             Stage::Party | Stage::Night(_) | Stage::End(_) => Cmd::Next,
@@ -42,14 +54,7 @@ impl Hand {
                 self.places = None;
                 if !g.idle() { return None }
                 let (id, a) = *self.order.get_or_insert_with(|| CAREFUL.order(f, &mut self.dice));
-                match a {
-                    _ if g.me().is_some_and(|u| u.id != id) => Cmd::Pick(id),
-                    // The place comes first, with the everyday skill in hand: the others can have it for a target.
-                    Act::Do(to, Some((slot, at))) if g.stand != Some(to) && (g.stand.is_some() || f.stand(slot, at, None) != Some(to)) => if g.slot != 0 { Cmd::Aim(0) } else { Cmd::Stand(to) },
-                    Act::Do(_, Some((slot, _))) if g.slot != slot => Cmd::Aim(slot),
-                    Act::Do(to, None) if !f.again && g.stand.or(g.me().map(|u| u.at)) != Some(to) => Cmd::Stand(to),
-                    Act::Do(..) => Cmd::Order(a),
-                }
+                if g.me().is_some_and(|u| u.id != id) { Cmd::Pick(id) } else { toward(g, a) }
             }
         })
     }

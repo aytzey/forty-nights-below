@@ -17,10 +17,21 @@ pub const DEATH: i32 = 25;
 pub const FLIGHT: i32 = 67;
 pub const CRITICAL: i32 = 10;
 pub const TERROR: i32 = 10;
+/// Whoever is there breaks. Or rises, so many times in a hundred.
+pub const RISES: i32 = 33;
+/// Fear of everybody who sees one of yours fall to the Edge or go down.
+pub const DREAD: i32 = 3;
 /// From this round on whatever can run runs.
 pub const DAWN: i32 = 12;
 /// After this one nobody is left, not even an Elder.
 pub const NOON: i32 = 24;
+
+/// "one time in four", for so many times in a hundred.
+pub fn often(of_100: i32) -> String {
+    let (n, of) = (1..=10).flat_map(|of| (1..=of).map(move |n| (n, of))).min_by_key(|&(n, of)| ((n * 100 - of_100 * of).abs() / of, of)).unwrap();
+    let word = |n: i32| ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n as usize - 1];
+    format!("{} time{} in {}", word(n), if n == 1 { "" } else { "s" }, word(of))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
@@ -889,7 +900,7 @@ impl Fight {
                 self.ev.push(Event::Coin(f.id, true));
             } else if left == 0 {
                 self.ev.push(Event::Edge(f.id));
-                for m in self.side(true) { self.dread(m, 3) }
+                for m in self.side(true) { self.dread(m, DREAD) }
             }
             return;
         }
@@ -946,7 +957,7 @@ impl Fight {
         if f.man() {
             self.last = Some(f.id);
             if let Some(b) = by && let Kind::Beast(b) = &mut self.units[b].kind { b.killed = f.person().map(|p| p.name) }
-            for m in self.side(true) { self.dread(m, 3) }
+            for m in self.side(true) { self.dread(m, DREAD) }
         }
     }
     /// What the kills of a turn set off. A kill made here can set off more, but every part only once a turn.
@@ -1114,7 +1125,7 @@ impl Fight {
                 self.units[i].hp = 0;
                 self.ev.push(Event::Edge(f.id));
             }
-        } else if self.chance(if f.nature(Nature::Brave) { 67 } else { 33 }) {
+        } else if self.chance(if f.nature(Nature::Brave) { 2 * RISES + 1 } else { RISES }) {
             (self.units[i].risen, self.units[i].fear) = (true, 0);
             self.ev.push(Event::Rises(f.id));
             self.heal(i, 8);

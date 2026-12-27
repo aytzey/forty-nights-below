@@ -25,7 +25,7 @@ impl Note {
 
 /// What there is to learn here and now, and the place on the page it is about.
 pub fn now(g: &Game, art: &Art) -> Option<(Note, Vec2)> {
-    let run = g.run().filter(|_| g.page == Page::Run && g.menu.is_none() && g.refusal.is_none() && g.waits().is_none() && !g.taught)?;
+    let run = g.run().filter(|_| g.page == Page::Run && g.menu.is_none() && g.refusal.is_none() && g.lesson.is_none() && g.waits().is_none() && !g.taught)?;
     let button = |c: fn(&Cmd) -> bool| g.spots.iter().find(|s| c(&s.1)).map(|s| vec2(s.0.center().x, s.0.min.y));
     // Whoever has the mouse on somebody reads their card.
     if g.fight().is_some_and(|f| g.over.is_some_and(|h| f.on(h).is_some())) { return None }

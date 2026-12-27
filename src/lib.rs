@@ -11,6 +11,7 @@ mod game;
 mod hand;
 mod icon;
 pub mod kit;
+mod lesson;
 mod letters;
 mod limb;
 mod night;

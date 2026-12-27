@@ -1,5 +1,5 @@
 //! The page you are on, the expedition you are in, and what your clicks mean.
-use crate::{battle, dress::*, end, field::{self, near, spot}, kit::*, night, notes, pages, paint::*, road, show::Show, story};
+use crate::{battle, dress::*, end, field::{self, near, spot}, kit::*, lesson::{self, Lecture}, night, notes, pages, paint::*, road, show::Show, story};
 use nights_rules::*;
 use serde::{Deserialize, Serialize};
 use std::{fs::{File, TryLockError}, io::ErrorKind, path::{Path, PathBuf}};
@@ -42,8 +42,10 @@ pub enum Cmd {
     No(&'static str),
     /// Down the stairs, on after the night, down once more.
     Next,
-    /// Past the pictures of the story.
+    /// Past the pictures of the story, or past the lessons.
     Skip,
+    /// This lesson, by its number.
+    Teach(usize),
     Door(usize),
     /// Turn back and go home.
     Back,
@@ -78,6 +80,8 @@ pub enum Page {
 const VERSION: u32 = 16;
 /// The bit of `learnt` for the story. The ones before it belong to the signs.
 const STORY: u64 = 1 << 32;
+/// And the one for the lessons.
+pub const TAUGHT: u64 = 1 << 33;
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Save {
@@ -240,6 +244,8 @@ pub struct Game {
     pub page: Page,
     pub menu: Option<Menu>,
     pub show: Option<Show>,
+    /// The lesson that is on. The expedition waits meanwhile.
+    pub lesson: Option<Box<Lecture>>,
     /// The skill you have chosen, and the hex you want to stand on first.
     pub slot: usize,
     pub stand: Option<Hex>,
@@ -322,19 +328,20 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: None, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            save, page: Page::Title, menu: None, show: None, lesson: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: None, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: None, came: None, mouse: Vec2::ZERO, lean: Vec2::ZERO, path,
         }
     }
+    /// Whatever is on the page: a lesson, or your expedition.
     pub fn run(&self) -> Option<&Run> {
-        self.save.run.as_ref()
+        self.lesson.as_ref().map(|l| &l.run).or(self.save.run.as_ref())
     }
     pub fn fight(&self) -> Option<&Fight> {
         self.run()?.fight()
     }
     /// The board waits for you.
     pub fn idle(&self) -> bool {
-        self.page == Page::Run && self.fight().is_some_and(|f| matches!(f.next(), Next::You(_))) && self.show.as_ref().is_some_and(|s| !s.busy())
+        self.page == Page::Run && self.lesson.as_ref().is_none_or(|l| !l.waits()) && self.fight().is_some_and(|f| matches!(f.next(), Next::You(_))) && self.show.as_ref().is_some_and(|s| !s.busy())
     }
     /// The board waits for you to say who stands where.
     pub fn placing(&self) -> bool {
@@ -433,7 +440,7 @@ impl Game {
     fn scene(&mut self) {
         (self.t, self.veil, self.fresh, self.held, self.told, self.came) = (0., 1., true, None, None, Some((self.mouse, self.now)));
         // What lies there after a fight lies on the ground of that fight.
-        if !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { (self.save.ground, self.save.took, self.save.bare) = (self.fight().map(|f| (f.board.place, f.board.view)), false, vec![]) }
+        if self.lesson.is_none() && !matches!(self.run().map(|r| &r.stage), Some(Stage::Spoils { .. })) { (self.save.ground, self.save.took, self.save.bare) = (self.fight().map(|f| (f.board.place, f.board.view)), false, vec![]) }
         self.show = self.fight().map(Show::new);
         self.turn();
     }
@@ -487,6 +494,19 @@ impl Game {
         self.refusal = Some((why.into(), 0.));
         self.sounds.push("no");
     }
+    /// This lesson begins, or the one after the last: back to where you came from.
+    fn teach(&mut self, n: usize, back: Page) {
+        self.lesson = (n < LESSONS.len()).then(|| Box::new(Lecture::new(n, back)));
+        if self.lesson.is_none() {
+            self.save.learnt |= TAUGHT;
+            self.store();
+        }
+        self.go(if self.lesson.is_some() { Page::Run } else { back });
+    }
+    /// Nobody has shown you anything yet, and nothing has begun.
+    fn green(&self) -> bool {
+        self.save.learnt & TAUGHT == 0 && self.save.run.as_ref().is_some_and(|r| r.trip == 1 && matches!(r.stage, Stage::Party))
+    }
     /// A step of the expedition that opens another page. What it tells is played there.
     fn advance(&mut self, step: impl FnOnce(&mut Run) -> Vec<Event>) {
         let Some(run) = &mut self.save.run else { return };
@@ -497,16 +517,21 @@ impl Game {
     }
     /// Something you do on the board.
     fn board(&mut self, step: impl FnOnce(&mut Fight) -> Vec<Event>) {
-        let Some(Stage::Fight(f)) = self.save.run.as_mut().map(|r| &mut r.stage) else { return };
+        let Some(Stage::Fight(f)) = played(&mut self.lesson, &mut self.save.run).map(|r| &mut r.stage) else { return };
         let events = step(f);
         self.done(events)
     }
     /// Your order is given: now it plays.
     fn done(&mut self, events: Vec<Event>) {
+        if let Some(l) = &mut self.lesson { l.seen.extend(events.iter().cloned()) }
         if let Some(s) = &mut self.show { s.play(events) }
         self.turn();
         self.mine = true;
         self.store();
+    }
+    /// In a lesson that is what the next look at the board is about.
+    fn given(&mut self) {
+        if let Some(l) = &mut self.lesson { l.given = true }
     }
     /// Something on the page you are on. If the page is another one afterwards, it opens.
     fn tend(&mut self, sound: &'static str, step: impl FnOnce(&mut Run)) {
@@ -555,17 +580,25 @@ impl Game {
                 let seed = std::env::var("NIGHTS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64));
                 self.save.run = Some(Run::new(seed));
                 self.store();
-                self.go(if self.save.learnt & STORY == 0 { Page::Story(0) } else { Page::Run });
+                if self.save.learnt & STORY == 0 { self.go(Page::Story(0)) } else { self.command(Cmd::Resume) }
             }
             Cmd::Next if let Page::Story(i) = self.page && i + 1 < story::STORY.len() => self.go(Page::Story(i + 1)),
             Cmd::Next | Cmd::Skip if self.page != Page::Run => {
                 self.save.learnt |= STORY;
                 self.store();
-                self.go(Page::Run)
+                self.command(Cmd::Resume)
             }
-            Cmd::Skip => {}
+            Cmd::Teach(n) => self.teach(n, self.lesson.as_ref().map_or(self.page, |l| l.back)),
+            Cmd::Skip => if let Some(l) = &self.lesson { self.teach(LESSONS.len(), l.back) },
+            Cmd::Next if let Some(l) = &mut self.lesson => match l.next() {
+                (true, true) => self.scene(),
+                (true, false) => self.turn(),
+                _ => { let (n, back) = (l.n + 1, l.back); self.teach(n, back) }
+            },
+            Cmd::Resume if self.green() => self.teach(0, Page::Run),
             Cmd::Resume => self.go(Page::Run),
             Cmd::Home => {
+                self.lesson = None;
                 self.store();
                 self.go(Page::Title)
             }
@@ -592,15 +625,19 @@ impl Game {
                 self.refuse(why)
             }
             Cmd::Order(a) => {
-                let Some(run) = &mut self.save.run else { return };
-                match run.act(a) { Ok(events) => self.done(events), Err(why) => self.refuse(why) }
+                let Some(run) = played(&mut self.lesson, &mut self.save.run) else { return };
+                match run.act(a) { Ok(events) => self.done(events), Err(why) => return self.refuse(why) }
+                self.given();
             }
-            Cmd::Done => self.board(|f| {
-                let (round, mut all) = (f.round, vec![]);
-                while f.round == round && let Next::You(id) = f.next() { let at = f.find(id).unwrap().at; all.extend(f.act(Act::Do(at, None)).unwrap_or_default()) }
-                all
-            }),
-            Cmd::Release => self.board(Fight::release),
+            Cmd::Done => {
+                self.board(|f| {
+                    let (round, mut all) = (f.round, vec![]);
+                    while f.round == round && let Next::You(id) = f.next() { let at = f.find(id).unwrap().at; all.extend(f.act(Act::Do(at, None)).unwrap_or_default()) }
+                    all
+                });
+                self.given();
+            }
+            Cmd::Release => { self.board(Fight::release); self.given() }
             Cmd::Pick(id) if self.placing() => {
                 if self.fight().and_then(|f| f.find(id)).is_some_and(|u| u.is(Quirk::Sleepwalker)) { return self.refuse(SLEEPWALKS) }
                 (self.carried, self.plan) = (Some(id), None);
@@ -682,26 +719,34 @@ impl Game {
         if let Some(t) = &mut self.told { t.t += dt }
         // A part has been looked at while it was in your hand.
         if self.waits().is_some_and(|t| t.t > 1.5 && matches!(t.was, Some(Run { stage: Stage::Spoils { .. }, .. }))) { self.scene() }
-        if let Some(run) = &self.save.run {
+        if let Some(run) = self.run() {
             let due = match &run.stage { Stage::Night(d) => night::cues(run, d), Stage::End(f) => end::cues(run, *f), _ => vec![] };
             self.cues.extend(due.into_iter().filter(|c| c.0 > self.t - dt && c.0 <= self.t).map(|c| c.1));
         }
-        let (Some(run), Some(show)) = (&mut self.save.run, &mut self.show) else { return };
+        if let Some(l) = &mut self.lesson { l.tick(dt) }
+        let (Some(run), Some(show)) = (played(&mut self.lesson, &mut self.save.run), &mut self.show) else { return };
         let Stage::Fight(f) = &run.stage else { return };
         show.calm = self.save.still;
         show.update(dt, f);
         self.cues.append(&mut show.sounds);
         if show.busy() { return }
-        match f.next() {
+        if let Some(l) = &mut self.lesson {
+            if l.judge() { return self.scene() }
+            if l.waits() { return }
+        }
+        let lesson = self.lesson.is_some();
+        let Some(run) = played(&mut self.lesson, &mut self.save.run) else { return };
+        match run.fight().map_or(Next::Place, Fight::next) {
             Next::Other(_) => {
                 let events = run.step();
+                if let Some(l) = &mut self.lesson { l.seen.extend(events.iter().cloned()) }
                 show.play(events);
                 self.turn();
                 self.mine = false;
                 // Your own turn is a good place to come back to.
                 if self.me().is_some() { self.store() }
             }
-            Next::Over(won) if show.over.is_some_and(|o| o.1 > if won { 1.8 } else { 3.5 }) => {
+            Next::Over(won) if !lesson && show.over.is_some_and(|o| o.1 > if won { 1.8 } else { 3.5 }) => {
                 self.save.bare = run.alive().filter(|p| p.mark.is_none()).map(|p| p.id).collect();
                 self.advance(|r| { r.leave(); vec![] });
                 if self.run().is_some_and(|r| r.alive().any(|p| p.mark.is_some() && self.save.bare.contains(&p.id))) { self.sounds.push("yeni") }
@@ -772,6 +817,11 @@ impl Game {
             _ => None,
         }
     }
+}
+
+/// The expedition that is on the page, to change it: never your own while a lesson is on.
+fn played<'a>(lesson: &'a mut Option<Box<Lecture>>, run: &'a mut Option<Run>) -> Option<&'a mut Run> {
+    match lesson { Some(l) => Some(&mut l.run), None => run.as_mut() }
 }
 
 /// The figures of a stage, by their sheets.
@@ -886,6 +936,7 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
         (Page::Story(i), _) => story::draw(&mut page, g, i),
         _ => pages::title(&mut page, g),
     }
+    if let Some(l) = &g.lesson { lesson::draw(&mut page, g, l) }
     let note = notes::now(g, page.art);
     if let Some((n, at)) = note {
         let t = g.noted.filter(|o| o.0 == n).map_or(0., |o| o.1);

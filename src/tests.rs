@@ -31,6 +31,7 @@ impl Table {
     fn sent(name: &str, seed: u64) -> Self {
         let mut t = Self::new(name);
         t.g.save.run = Some(Run::new(seed));
+        t.g.save.learnt |= TAUGHT;
         t.g.command(Cmd::Home);
         t.g.command(Cmd::Resume);
         t
@@ -192,7 +193,11 @@ fn the_first_evening() {
         assert!(t.g.words.len() > 2 && t.smudges().is_empty(), "{:?}", t.smudges());
         t.look(&press(KeyCode::Space));
     }
-    assert_eq!(t.page(), "party");
+    // Then the lessons, and whoever has had enough of them goes on.
+    assert!(t.g.lesson.is_some());
+    t.wait(1.);
+    t.look(&click(t.spot(Cmd::Skip)));
+    assert!(t.g.lesson.is_none() && t.page() == "party");
     t.g.save.run = Some(Run::new(3));
     let (mut hand, mut h, mut told) = (Hand::new(2), hands(), vec![]);
     while t.g.run().unwrap().trip < 2 {
@@ -208,6 +213,60 @@ fn the_first_evening() {
     t.g.command(Cmd::New);
     t.g.command(Cmd::New);
     assert_eq!(t.page(), "party");
+}
+/// The seven lessons, by nothing but clicks on what the pointer lies on. Whatever is in the save stays as it is.
+#[test]
+fn every_lesson_ends_by_clicking_what_it_points_at() {
+    let mut t = Table::new("lessons");
+    t.g.command(Cmd::New);
+    t.g.command(Cmd::Skip);
+    let state = |t: &Table| serde_json::to_string(&t.g.save.run).unwrap();
+    let (was, mut hand, mut h, mut seen, mut text) = (state(&t), Hand::new(1), hands(), BTreeSet::new(), BTreeSet::new());
+    for n in 0.. {
+        assert!(n < 9000, "stuck in {seen:?}");
+        let Some(l) = &t.g.lesson else { break };
+        seen.insert(l.n);
+        let rests = t.g.veil == 0. && (t.g.idle() || l.waits());
+        if rests && l.want(&t.g).is_none() { assert!(t.g.show.as_ref().unwrap().busy(), "nothing to click in lesson {}", l.n) }
+        if rests { text.extend(t.smudges()) }
+        hand.play(&t.g, &mut h);
+        t.look(&h);
+        assert!(t.g.refusal.is_none(), "{:?}", t.g.refusal);
+    }
+    assert!(text.is_empty(), "{text:#?}");
+    assert_eq!((seen.len(), t.page(), state(&t)), (LESSONS.len(), "party", was));
+    // They come by themselves only once.
+    t.g.command(Cmd::Home);
+    t.g.command(Cmd::Resume);
+    assert!(t.g.lesson.is_none() && t.g.save.learnt & TAUGHT != 0);
+}
+/// Doing nothing is never what a lesson asked for. She says so, and the board is as it was.
+#[test]
+fn a_wrong_move_sets_the_board_up_again() {
+    let board = |t: &Table| serde_json::to_string(t.g.fight().unwrap()).unwrap();
+    for (n, l) in LESSONS.iter().enumerate() {
+        let mut t = Table::new(&format!("wrong-{n}"));
+        t.g.command(Cmd::Teach(n));
+        for s in l.steps() {
+            t.rest();
+            if s.order.is_some() {
+                let was = board(&t);
+                t.g.command(Cmd::Done);
+                assert!(board(&t) != was);
+                t.rest();
+                assert!(board(&t) == was, "{l:?}: the board is another one");
+                assert!(t.g.words.iter().any(|w| w.1.contains(s.no)), "{l:?}: nobody says {:?}", s.no);
+            }
+            let k = t.g.words.iter().map(|w| w.1.clone()).collect::<Vec<_>>();
+            let (mut hand, mut h) = (Hand::new(1), hands());
+            while !t.g.lesson.as_ref().unwrap().waits() { hand.play(&t.g, &mut h); t.look(&h); assert!(t.g.t < 60., "{l:?}: {k:?}") }
+            t.g.command(Cmd::Next);
+        }
+        // Back to where it was asked for, by way of the others.
+        assert_eq!(t.g.lesson.as_ref().map(|l| l.n), (n + 1 < LESSONS.len()).then_some(n + 1));
+        if t.g.lesson.is_some() { t.g.command(Cmd::Skip) }
+        assert_eq!((t.page(), t.g.save.run.is_none()), ("title", true));
+    }
 }
 /// Hands without a head: they click anywhere and press anything.
 #[test]

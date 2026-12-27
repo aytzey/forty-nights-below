@@ -947,3 +947,8 @@ fn nobody_walks_without_need() {
     x.0.fire[at.idx()] = 1;
     assert_ne!(x.0.stand(0, foe, None), Some(at));
 }
+
+#[test]
+fn how_often_is_said_in_words() {
+    assert_eq!([DEATH, FLIGHT, RISES, CRITICAL].map(often), ["one time in four", "two times in three", "one time in three", "one time in ten"]);
+}
