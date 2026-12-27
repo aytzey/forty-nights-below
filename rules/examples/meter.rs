@@ -368,6 +368,7 @@ fn houses(n: u64, seed: u64) {
     line("no house", winters(CAREFUL, n, seed, |r, _| keep(r, None)));
     for h in [House::Den, House::Market, House::Forge] { line(h.name(), winters(CAREFUL, n, seed, |r, _| keep(r, Some(h)))) }
     line("tries, blind", winters(CAREFUL, n, seed, |r, d| { keep(r, None); tries(r, d, false) }));
+    line("Den, tries", winters(CAREFUL, n, seed, |r, d| { keep(r, Some(House::Den)); tries(r, d, false) }));
     line("Tower, tries", winters(CAREFUL, n, seed, |r, d| { keep(r, Some(House::Tower)); tries(r, d, true) }));
 }
 /// What a part is worth on each class. Hands that take any part and sew it onto anybody are an honest trial: every part they took is weighed against all others they took in the same room.

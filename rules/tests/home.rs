@@ -343,3 +343,17 @@ fn the_last_den_is_full_of_old_acquaintances() {
     let Room::Beasts(den) = &run.rooms[LAYERS - 1][0].room else { panic!() };
     assert_eq!(den, &[vec![run.elder], old].concat());
 }
+/// A careful hand with six at home sends one of each class, and the wounded only when it must.
+#[test]
+fn a_careful_hand_sends_a_mixed_three() {
+    let mut run = Run::new(3);
+    over(&mut run, Fate::Won);
+    run.mend(House::Den);
+    over(&mut run, Fate::Back);
+    assert_eq!(run.people.len(), 6);
+    let sent = |mut run: Run| { CAREFUL.home(&mut run, &mut Dice(1)); run.trio().copied().collect::<Vec<_>>() };
+    assert_eq!(sent(run.clone()).iter().map(|p| p.class).collect::<Vec<_>>(), CLASSES);
+    // Both witches are wounded: then somebody else goes twice.
+    for p in run.people.iter_mut().filter(|p| p.class == Class::Witch) { p.wound = Some(Way::Fire) }
+    assert!(sent(run).iter().all(|p| p.wound.is_none()));
+}

@@ -253,11 +253,18 @@ impl Bot {
         }
         all.first().map(|a| (a.1, a.2))
     }
-    /// An evening at home: the ruins in their order, and the three with most HP and parts, the wounded only if nobody else is there. A clumsy hand takes any three.
+    /// An evening at home: the ruins in their order, and of each class whoever has most HP and parts, the wounded only if nobody else is there. A clumsy hand takes any three.
     pub fn home(&self, run: &mut Run, dice: &mut Dice) {
         for &h in HOUSES { run.mend(h); }
         let mut all: Vec<Person> = run.alive().copied().collect();
-        if self.slips > 0 { dice.shuffle(&mut all) } else { all.sort_by_key(|p| (p.wound.is_some(), -p.max_hp() - 4 * p.worn().count() as i32)) }
+        if self.slips > 0 { dice.shuffle(&mut all) } else {
+            all.sort_by_key(|p| (p.wound.is_some(), -p.max_hp() - 4 * p.worn().count() as i32));
+            // By HP alone it would leave every archer at home as soon as there are six.
+            let mut many = [0; 3];
+            let mut nth: Vec<(bool, u8, Person)> = all.iter().map(|p| { many[p.class as usize] += 1; (p.wound.is_some(), many[p.class as usize], *p) }).collect();
+            nth.sort_by_key(|x| (x.0, x.1));
+            all = nth.into_iter().map(|x| x.2).collect();
+        }
         for p in all { if !run.party.contains(&p.id) { run.choose(p.id); } }
         let trio: Vec<Person> = run.trio().copied().collect();
         if let Some((i, p)) = self.part(&trio, &run.shelf, dice) { run.buy(i, p); }
