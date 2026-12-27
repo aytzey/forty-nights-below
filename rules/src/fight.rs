@@ -487,9 +487,12 @@ impl Fight {
         self.wants();
         true
     }
-    /// Turns a free hex on your side of the beasts into thorns.
+    /// Thorns can be put on this hex now: free ground on your side of the beasts.
+    pub fn stakes(&self, at: Hex) -> bool {
+        self.next() == Next::Place && self.stakes > 0 && at.valid() && at.0 < THEIRS && self.board.tile(at) == Tile::Ground && self.who(at).is_none()
+    }
     pub fn stake(&mut self, at: Hex) -> bool {
-        if self.next() != Next::Place || self.stakes == 0 || !at.valid() || at.0 >= THEIRS || self.board.tile(at) != Tile::Ground || self.who(at).is_some() { return false }
+        if !self.stakes(at) { return false }
         self.board.tiles[at.idx()] = Tile::Thorn;
         self.stakes -= 1;
         self.ev.push(Event::Stake(at));

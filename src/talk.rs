@@ -4,7 +4,7 @@ use nights_rules::*;
 /// When somebody can say it, and what. `{o}` is somebody who sits with them, `{e}` the Elder, `{d}` whoever died last.
 type Say = (fn(&Run, &Person) -> bool, &'static str);
 /// On the expedition before this one: whoever loses somebody goes home.
-fn died(r: &Run) -> bool { r.graves.last().is_some_and(|g| g.1 + 1 == r.trip) }
+fn died(r: &Run) -> bool { r.graves.last().is_some_and(|g| g.trip + 1 == r.trip) }
 fn has(q: &Person, b: Body, p: Place) -> bool { q.has(Part(b, p)) }
 fn low(q: &Person) -> bool { q.hp * 3 <= q.max_hp() }
 
@@ -62,17 +62,16 @@ const SELVES: &[Say] = &[
 fn told(run: &Run, q: &Person, line: &str) -> String {
     let other = run.alive().find(|o| o.id != q.id).map_or("", |o| o.name());
     let elder = run.herd.iter().find(|b| b.id == run.elder).map(|b| b.name()).unwrap_or_default();
-    line.replace("{o}", other).replace("{e}", &elder).replace("{d}", run.graves.last().map_or("", |g| g.0.name()))
+    line.replace("{o}", other).replace("{e}", &elder).replace("{d}", run.graves.last().map_or("", |g| g.who.name()))
 }
 /// What somebody says who goes down for the first time.
 pub fn first(run: &Run, q: &Person) -> String {
     let fits: Vec<&str> = SELVES.iter().filter(|s| s.0(run, q)).map(|s| s.1).collect();
     told(run, q, fits[q.id as usize % fits.len()])
 }
-/// Two of them say something, and the same all evening. Whoever sits alone talks once.
-pub fn evening(run: &Run) -> Vec<(u32, String)> {
+/// Two of these say something, and the same all evening. Whoever sits alone talks once.
+pub fn evening(run: &Run, mut who: Vec<&Person>) -> Vec<(u32, String)> {
     let mut dice = Dice(run.dice.0 ^ 0xf13e);
-    let mut who: Vec<&Person> = run.alive().collect();
     dice.shuffle(&mut who);
     let alone = who.len() < 2;
     let mut said: Vec<(u32, String)> = vec![];
@@ -91,9 +90,9 @@ pub fn evening(run: &Run) -> Vec<(u32, String)> {
 fn somebody_always_has_something_to_say() {
     for seed in 0..300 {
         let mut run = Run::new(seed);
-        for alive in (1..4).rev() {
+        for alive in (1..5).rev() {
             for q in run.people.iter_mut().skip(alive) { q.dead = true }
-            let said = evening(&run);
+            let said = evening(&run, run.alive().collect());
             assert_eq!(said.len(), alive.min(2), "seed {seed}, {alive} alive");
             assert!(said.iter().all(|s| run.alive().any(|q| q.id == s.0) && !s.1.contains('{') && !s.1.contains(", .") && !s.1.contains(" ,")), "{said:?}");
         }

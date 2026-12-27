@@ -210,6 +210,7 @@ fn people() -> Vec<Leaf> {
 fn way() -> Vec<Leaf> {
     // What a strange thing does to somebody plain, as the rules would do it.
     let mut run = Run::new(1);
+    run.party = run.people.iter().map(|p| p.id).take(PARTY).collect();
     run.people[0].nature = Nature::Brave;
     let pics = [("props/fruit", 0.78), ("props/grave", 1.43), ("props/ring", 1.96), ("props/rope", 0.44)];
     let mut odd: Vec<Row> = THINGS.iter().map(|&t| {
@@ -250,7 +251,7 @@ pub fn about(g: &Game) -> Menu {
             Some((_, Some(_))) => (GROUND, 0),
             _ => (ROUND, 0),
         },
-        Some(Stage::Party) => (PEOPLE_, 0),
+        Some(Stage::Home | Stage::Spring(_)) => (PEOPLE_, 0),
         Some(Stage::Path) => (WAY, 0),
         Some(Stage::Strange(_)) => (WAY, 1),
         Some(Stage::Spoils { parts, .. }) => (PART, match g.hot { Some(Cmd::Take(i)) => Some(i), _ => g.held }.and_then(|i| parts.get(i)).or(parts.first()).map_or(0, |w| w.0 as usize / 2)),

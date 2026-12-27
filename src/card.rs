@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn every_card_holds_what_it_says() {
         let (mut art, mut dice) = (Art::new(), Dice(5));
-        let mut run = Run::new(3);
+        let mut run = crate::home::ready(3);
         run.go();
         let room = (0..9).find(|&i| { let mut r = run.clone(); r.enter(i); r.fight().is_some() }).unwrap();
         run.enter(room);

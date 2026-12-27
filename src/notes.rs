@@ -83,7 +83,7 @@ pub fn now(g: &Game, art: &Art) -> Option<Slip> {
         // With a part in your hand its name and what it does stand there.
         Stage::Spoils { .. } if g.t > 1. && g.held.is_none() => button(|c| matches!(c, Cmd::Take(_))).and_then(|at| page(Sew, Some(at))),
         Stage::Camp if g.t > 1. => button(|c| matches!(c, Cmd::Learn(..))).and_then(|at| page(Learn, Some(at - vec2(0., 36.)))),
-        Stage::Party => page(Leaf(0), None),
+        Stage::Home => page(Leaf(0), None),
         Stage::Path => page(Leaf(1), None),
         Stage::Strange(_) => page(Leaf(2), None),
         Stage::Night(_) => page(Leaf(3), None),
@@ -124,11 +124,11 @@ fn fight(g: &Game, f: &Fight, art: &Art) -> Option<Slip> {
 pub fn learn(g: &mut Game, c: Cmd) {
     if g.lesson.is_some() { return }
     let did = match c { Cmd::Order(Act::Do(_, Some(_))) => Some(Strike), Cmd::Begin | Cmd::Place(..) => Some(Place), Cmd::Learn(..) => Some(Learn), Cmd::Sew(_) => Some(Sew), _ => None };
-    let on = matches!(c, Cmd::Order(_) | Cmd::Done | Cmd::Place(..) | Cmd::Begin | Cmd::Next | Cmd::Door(_) | Cmd::Touch(_) | Cmd::Pass);
+    let on = matches!(c, Cmd::Pick(_) | Cmd::Order(_) | Cmd::Done | Cmd::Place(..) | Cmd::Begin | Cmd::Next | Cmd::Door(_) | Cmd::Touch(_) | Cmd::Pass);
     let read = g.noted.filter(|n| on && n.1 > READ && n.0 != Strike).map(|n| n.0);
     for n in [did, read].into_iter().flatten().filter(|n| !n.known(&g.save)).collect::<Vec<_>>() {
-        // One a turn is enough.
-        g.taught = true;
+        // One a turn is enough, but whoever only looks at another of theirs goes on reading.
+        g.taught |= !matches!(c, Cmd::Pick(_));
         n.mark(&mut g.save);
     }
 }

@@ -841,7 +841,7 @@ pub mod tests {
                         (p.hp, p.kills, p.dead) = (1 + dice.pick(p.max_hp() as usize) as i32, p.kills + dice.pick(7) as u16, fate == Fate::Lost && i == 2);
                         if dice.pick(2) == 0 { p.parts[dice.pick(6)] = Some(BODIES[dice.pick(6)]) }
                         let id = p.id;
-                        if p.dead { run.graves.push((*p, run.trip)); run.feats.push((id, Feat::Fell(dice.pick(3), by))) }
+                        if p.dead { run.graves.push(Grave { who: *p, trip: run.trip, lines: default() }); run.feats.push((id, Feat::Fell(dice.pick(3), by))) }
                         for f in [Feat::Edge, Feat::Edge, Feat::Broke, Feat::Rose] { if dice.pick(4) == 0 { run.feats.push((id, f)) } }
                     }
                     run.layer = if fate == Fate::Back { dice.pick(LAYERS + 1) } else { LAYERS };

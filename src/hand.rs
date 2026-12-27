@@ -34,18 +34,27 @@ impl Hand {
         if let Some(l) = &g.lesson { return l.want(g) }
         let Some(run) = g.run().filter(|_| g.page == Page::Run) else { return Some(if g.run().is_some() { Cmd::Resume } else { Cmd::New }) };
         Some(match &run.stage {
-            Stage::Party | Stage::Night(_) | Stage::End(_) => Cmd::Next,
+            Stage::Home if run.mend > 0 => HOUSES.iter().copied().filter(|&h| !run.stands(h)).nth(self.dice.pick(HOUSES.len() - run.houses.len())).map(Cmd::Mend)?,
+            Stage::Home if !run.ready() => { let all: Vec<u32> = run.people.iter().map(|p| p.id).filter(|id| !run.party.contains(id)).collect(); Cmd::Choose(all[self.dice.pick(all.len())]) }
+            Stage::Home if !run.shelf.is_empty() => if g.held.is_some() { Cmd::Sew(run.people[self.dice.pick(run.people.len())].id) } else { Cmd::Take(self.dice.pick(run.shelf.len())) },
+            Stage::Spring(_) => Cmd::New,
+            Stage::Home | Stage::Night(_) | Stage::End(_) => Cmd::Next,
             Stage::Path => Cmd::Door(self.dice.pick(run.doors().len())),
             Stage::Camp => { let (id, two) = run.offers[self.dice.pick(run.offers.len())]; Cmd::Learn(id, two[self.dice.pick(2)]) }
-            Stage::Strange(_) => run.alive().find(|p| run.deal(p.id).is_some()).map_or(Cmd::Pass, |p| Cmd::Touch(p.id)),
+            Stage::Strange(_) => run.trio().find(|p| run.deal(p.id).is_some()).map_or(Cmd::Pass, |p| Cmd::Touch(p.id)),
             Stage::Spoils { parts, .. } => {
-                let best = |i: usize| run.alive().map(|p| (Bot::likes(&run.people, p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
+                let three: Vec<Person> = run.trio().copied().collect();
+                let best = |i: usize| three.iter().map(|p| (Bot::likes(&three, p, parts[i]), p.id)).max_by(|a, b| a.0.total_cmp(&b.0));
                 match g.held.and_then(best) {
                     Some((_, id)) => Cmd::Sew(id),
                     None => (0..parts.len()).filter_map(|i| Some((best(i)?.0, i))).filter(|k| k.0 > 0.).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(Cmd::Pass, |k| Cmd::Take(k.1)),
                 }
             }
             Stage::Fight(f) => {
+                if g.placing() && f.stakes > 0 {
+                    let all: Vec<Hex> = Hex::all().filter(|&h| f.stakes(h)).collect();
+                    return Some(if g.thorns { Cmd::Stake(all[self.dice.pick(all.len())]) } else { Cmd::Thorns })
+                }
                 if g.placing() {
                     let all = self.places.get_or_insert_with(|| { let mut f = f.clone(); CAREFUL.settle(&mut f, &mut self.dice); f.units.iter().filter(|u| u.man()).map(|u| (u.id, u.at)).collect() });
                     let next = all.iter().find(|(id, h)| f.find(*id).is_some_and(|u| u.at != *h));

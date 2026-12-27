@@ -673,6 +673,21 @@ impl<'a> Canvas<'a> {
         }
         self.light(&l);
     }
+    /// The page from here to there (0 to 1 from the left) out of another painting of the same view. Its sides melt into what is there already.
+    pub fn pane(&mut self, name: &str, from: f32, to: f32, a: f32) {
+        const SOFT: f32 = 0.02;
+        if a <= 0. { return }
+        let (size, k) = (self.art.size(name), self.wide());
+        let page = vec2(1616., 1616. * 941. / 1672.) * k;
+        let y = 450. + (page.y / k * 0.5 - 454.) * k;
+        for (x, end, l, r) in [(from, from + SOFT, 0., a), (from + SOFT, to - SOFT, a, a), (to - SOFT, to, a, 0.)] {
+            // At the edge of the page there is nothing to melt into.
+            let (l, r) = (if from <= 0. { a } else { l }, if to >= 1. { a } else { r });
+            self.stamp(name, Some(Rect { min: vec2(x, 0.) * size, max: vec2(end, 1.) * size }), 800. + ((x + end) * 0.5 - 0.5) * page.x, y, (end - x) * page.x, page.y, 0., WHITE, 1.);
+            let n = self.sheet.corners.len();
+            for (c, a) in self.sheet.corners[n - 4..].iter_mut().zip([l, r, l, r]) { c.col[3] = a }
+        }
+    }
     /// A painting with depth. The next light falls on it.
     #[expect(clippy::too_many_arguments)]
     fn deep(&mut self, name: &str, y: f32, size: Vec2, c: u32, far: f32, still: f32, ends: f32) {

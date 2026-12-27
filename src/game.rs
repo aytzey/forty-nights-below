@@ -57,6 +57,11 @@ pub enum Cmd {
     Touch(u32),
     /// At the fire: this one learns this.
     Learn(u32, Skill),
+    /// In the evening: to the stairs or back, and a ruin that is mended.
+    Choose(u32),
+    Mend(House),
+    /// The thorns from the Forge: into the hand, or back.
+    Thorns,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Menu {
@@ -78,7 +83,7 @@ pub enum Page {
     Run,
 }
 
-const VERSION: u32 = 17;
+const VERSION: u32 = 18;
 /// The bit of `learnt` for the story. The ones before it belong to the signs.
 const STORY: u64 = 1 << 32;
 /// And the one for the lessons.
@@ -119,7 +124,7 @@ fn location() -> PathBuf {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
-        .join("dipkok/nights-17.json")
+        .join("dipkok/nights-18.json")
 }
 impl Save {
     /// Fails only when a file that could not be read could not be set aside either.
@@ -271,6 +276,10 @@ pub struct Game {
     /// The part in your hand.
     pub held: Option<usize>,
     pub told: Option<Told>,
+    /// The thorns from the Forge are in your hand.
+    pub thorns: bool,
+    /// The house that has just been mended, and when.
+    pub risen: Option<(House, f32)>,
     /// The sign on the page, and how long you could read it. And whether you have learnt something this turn.
     pub noted: Option<(notes::Note, f32)>,
     pub taught: bool,
@@ -332,7 +341,7 @@ impl Game {
             Err(_) => (Save { lost: true, ..default() }, path.with_extension("new.json")),
         };
         Self {
-            save, page: Page::Title, menu: None, show: None, lesson: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: None, asked: false, stirred: 0., look: false, held: None, told: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
+            save, page: Page::Title, menu: None, show: None, lesson: None, slot: 0, stand: None, keyed: None, carried: None, plan: None, signs: vec![], memory: default(), warned: None, asked: false, stirred: 0., look: false, held: None, told: None, thorns: false, risen: None, noted: None, taught: false, t: 0., now: 0., veil: 2., refusal: None, sounds: vec![], cues: vec![], hot: None, rest: default(), spots: vec![], gold: vec![], words: vec![], cards: vec![], over: None, early: None, pressed: (Vec2::ZERO, -9.), mine: false, fresh: true, unsaved: false, twice: false, _lock: None,
             quit: false, grip: None, came: None, mouse: Vec2::ZERO, lean: Vec2::ZERO, path,
         }
     }
@@ -400,13 +409,14 @@ impl Game {
             _ => Cmd::Stand(h),
         }
     }
-    /// One of yours may stand here before it begins.
+    /// One of yours may stand here before it begins, or the thorns in your hand.
     pub fn may(&self, h: Hex) -> bool {
-        self.fight().is_some_and(|f| barred(f, h).is_none())
+        self.fight().is_some_and(|f| if self.thorns { f.stakes(h) } else { barred(f, h).is_none() })
     }
     /// What a click on this hex means before it begins.
     pub fn lay(&self, h: Hex) -> Option<Cmd> {
         let f = self.fight()?;
+        if self.thorns { return Some(if f.stakes(h) { Cmd::Stake(h) } else { Cmd::No("Thorns need free ground, on your side of the beasts.") }) }
         let Some(id) = self.carried else {
             return match f.on(h) {
                 Some(u) if u.man() => Some(Cmd::Pick(u.id)),
@@ -450,7 +460,7 @@ impl Game {
     }
     /// Somebody else's turn: what you had in mind is gone.
     fn turn(&mut self) {
-        (self.slot, self.stand, self.keyed, self.carried, self.plan, self.warned, self.noted, self.taught) = (0, None, None, None, None, None, None, false);
+        (self.slot, self.stand, self.keyed, self.carried, self.plan, self.warned, self.noted, self.taught, self.thorns) = (0, None, None, None, None, None, None, false, false);
         self.signs.clear();
         // Whatever was said has been answered.
         self.refusal = None;
@@ -509,7 +519,7 @@ impl Game {
     }
     /// Nobody has shown you anything yet, and nothing has begun.
     fn green(&self) -> bool {
-        self.save.learnt & TAUGHT == 0 && self.save.run.as_ref().is_some_and(|r| r.trip == 1 && matches!(r.stage, Stage::Party))
+        self.save.learnt & TAUGHT == 0 && self.save.run.as_ref().is_some_and(|r| r.trip == 1 && matches!(r.stage, Stage::Home))
     }
     /// A step of the expedition that opens another page. What it tells is played there.
     fn advance(&mut self, step: impl FnOnce(&mut Run) -> Vec<Event>) {
@@ -576,7 +586,9 @@ impl Game {
             Cmd::Next if matches!(self.page, Page::Story(_)) => Some("paper"),
             Cmd::Order(_) | Cmd::Done | Cmd::Release | Cmd::Enough | Cmd::Stand(_) | Cmd::Drop | Cmd::No(_) | Cmd::Sew(_) | Cmd::Pass | Cmd::Touch(_) => None,
             Cmd::Door(_) | Cmd::Back => Some("leave"),
-            Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Party)) => Some("stair"),
+            Cmd::Next if matches!(self.run().map(|r| &r.stage), Some(Stage::Home)) => Some("stair"),
+            Cmd::Choose(_) => Some("step"),
+            Cmd::Mend(_) => Some("yeni"),
             Cmd::Learn(..) if self.menu.is_some() => Some("yeni"),
             Cmd::Begin => Some("short-bell"),
             Cmd::Stake(_) => Some("dig"),
@@ -585,7 +597,7 @@ impl Game {
             _ => Some("sec"),
         });
         match c {
-            Cmd::New if self.menu.is_none() && self.run().is_some() => self.menu = Some(Menu::Bury),
+            Cmd::New if self.menu.is_none() && self.run().is_some_and(|r| !matches!(r.stage, Stage::Spring(_))) => self.menu = Some(Menu::Bury),
             Cmd::New => {
                 // NIGHTS_SEED: the same wood again, for comparing pictures.
                 let seed = std::env::var("NIGHTS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64));
@@ -668,7 +680,16 @@ impl Game {
                 self.refuse(format!("{} of yours can still act. Once more if they should stay.", if left == 2 { "Two" } else { "All three" }))
             }
             Cmd::Place(id, h) => self.board(|f| { f.place(id, h); vec![] }),
-            Cmd::Stake(h) => self.board(|f| { f.stake(h); vec![] }),
+            Cmd::Thorns => (self.thorns, self.carried) = (!self.thorns, None),
+            Cmd::Stake(h) => {
+                self.thorns = false;
+                self.board(|f| { f.stake(h); vec![] })
+            }
+            // They are only good for this one fight.
+            Cmd::Begin if self.warned.is_none() && self.fight().is_some_and(|f| f.stakes > 0) => {
+                self.warned = Some(c);
+                self.refuse("The Forge's thorns are still in the bag. Click again to begin.")
+            }
             Cmd::Begin => self.board(Fight::open),
             Cmd::No(why) => {
                 self.carried = None;
@@ -676,13 +697,18 @@ impl Game {
             }
             Cmd::Next if self.waits().is_some() => self.scene(),
             Cmd::Next => match self.run().map(|r| &r.stage) {
-                Some(Stage::Party) => self.advance(Run::go),
+                // What is given in the evening is gone in the morning, so that is asked once.
+                Some(Stage::Home) if self.warned.is_none() && self.run().is_some_and(|r| r.mend > 0 || !r.shelf.is_empty()) => {
+                    self.warned = Some(c);
+                    self.refuse(if self.run().unwrap().mend > 0 { "You may still mend a ruin. Click again to go." } else { "A part still lies on the Market's table. Click again to go." })
+                }
+                Some(Stage::Home) => self.advance(Run::go),
                 // A click leads to the next moment of the night, and out of it after the last.
                 Some(Stage::Night(d)) if let Some(t) = night::next(self.run().unwrap(), d, self.t) => self.t = t,
                 _ => self.advance(|r| { r.wake(); vec![] }),
             },
             Cmd::Door(i) => {
-                let chest = self.run().and_then(|r| r.doors().get(i)) == Some(&Room::Chest);
+                let chest = self.run().and_then(|r| r.doors().get(i)).is_some_and(|d| d.room == Room::Chest);
                 self.sounds.push(if chest { "chest" } else { "door" });
                 self.advance(|r| r.enter(i))
             }
@@ -692,6 +718,16 @@ impl Game {
                 self.advance(|r| { r.turn_back(); vec![] })
             }
             Cmd::Take(i) => self.held = if self.held == Some(i) { None } else { Some(i) },
+            Cmd::Choose(id) => self.tend("step", |r| { r.choose(id); }),
+            Cmd::Mend(h) => {
+                self.risen = Some((h, self.now));
+                self.tend("dig", |r| { r.mend(h); })
+            }
+            Cmd::Sew(id) if matches!(self.run().map(|r| &r.stage), Some(Stage::Home)) => {
+                let Some(i) = self.held else { return };
+                let all = self.run().and_then(|r| r.shelf.get(i)).map(|&w| Deal::Grows(w)).into_iter().collect();
+                self.give("wear", id, all, |r| r.buy(i, id))
+            }
             Cmd::Sew(id) => {
                 let (Some(i), Some(Stage::Spoils { parts, .. })) = (self.held, self.run().map(|r| &r.stage)) else { return };
                 let all = parts.get(i).map(|&w| Deal::Grows(w)).into_iter().collect();
@@ -761,9 +797,9 @@ impl Game {
                 if self.me().is_some() { self.store() }
             }
             Next::Over(won) if !lesson && show.over.is_some_and(|o| o.1 > if won { 1.8 } else { 3.5 }) => {
-                self.save.bare = run.alive().filter(|p| p.mark.is_none()).map(|p| p.id).collect();
+                self.save.bare = run.trio().filter(|p| p.mark.is_none()).map(|p| p.id).collect();
                 self.advance(|r| { r.leave(); vec![] });
-                if self.run().is_some_and(|r| r.alive().any(|p| p.mark.is_some() && self.save.bare.contains(&p.id))) { self.sounds.push("yeni") }
+                if self.run().is_some_and(|r| r.trio().any(|p| p.mark.is_some() && self.save.bare.contains(&p.id))) { self.sounds.push("yeni") }
             }
             _ => {}
         }
@@ -851,14 +887,15 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     let props = |all: &[&str]| all.iter().map(|n| format!("props/{n}")).collect::<Vec<_>>();
     let looks = || ["lal", "boran", "saye"].iter().flat_map(|n| ["", "-b", "-c"].map(|l| format!("units/{n}{l}"))).collect::<Vec<_>>();
     let Some(run) = g.run() else {
-        return [story::STORY.map(|s| format!("fields/{}", s.0)).to_vec(), fields(&["rim"]), looks()].concat();
+        return [story::STORY.map(|s| format!("fields/{}", s.0)).to_vec(), fields(&["home"]), looks()].concat();
     };
     // How the ground will lie is only decided at the door, but for the den. The doors show what lies behind them.
     let ground = |layer: usize| if layer + 1 >= LAYERS { vec![field::place(&run.den).plate.to_string()] } else { (0..3).map(|view| field::lies(PLACE[layer], view).plate.to_string()).collect() };
     let doors = |layer: usize| [fields(&[if layer + 1 < LAYERS { "fork" } else { "down" }]), ground(layer)].concat();
     let after = || match run.layer + 1 { CAMP => fields(&["fire"]), n if n < LAYERS => doors(n), _ => fields(&["end-dawn", "down"]) };
     let here = match &run.stage {
-        Stage::Party => fields(&["rim"]),
+        Stage::Home => fields(&["home", "home-whole"]),
+        Stage::Spring(_) => fields(&["end-dawn", "end-dark"]),
         Stage::Path => doors(run.layer),
         Stage::Fight(f) => vec![field::place(&f.board).plate.to_string()],
         Stage::Spoils { .. } | Stage::Strange(_) => ground(run.layer),
@@ -868,15 +905,16 @@ fn ahead(g: &Game, art: &Art) -> Vec<String> {
     };
     if g.page != Page::Run { return [here, cast(run, art)].concat() }
     match &run.stage {
-        Stage::Party => ground(0),
+        Stage::Home => ground(0),
+        Stage::Spring(_) => vec![],
         // Whoever turns back comes up these stairs.
         Stage::Path => [ground(run.layer), fields(&["down"]), props(&["fruit", "grave", "ring", "rope", "chest-open"])].concat(),
         // Every fight can be the last one.
         Stage::Fight(_) => [after(), fields(&["end-dark"])].concat(),
         Stage::Spoils { .. } | Stage::Strange(_) => [after(), props(&["chest-shut"])].concat(),
         Stage::Camp => [fields(&["wood"]), doors(CAMP + 1), props(&["things", "arrow"])].concat(),
-        Stage::Night(_) => if run.layer > CAMP { doors(run.layer) } else { fields(&["rim"]) },
-        Stage::End(_) => [fields(&["wood", "rim"]), looks()].concat(),
+        Stage::Night(_) => if run.layer > CAMP { doors(run.layer) } else { fields(&["home", "home-whole"]) },
+        Stage::End(_) => [fields(&["wood", "home", "home-whole"]), looks()].concat(),
     }
 }
 
@@ -942,7 +980,8 @@ pub fn frame(g: &mut Game, art: &mut Art, hands: &Input) -> Sheet {
     page.still = g.came.is_some();
     match (g.page, g.waits().and_then(|t| t.was.as_ref()).or(g.run())) {
         (Page::Run, Some(run)) => match &run.stage {
-            Stage::Party => road::party(&mut page, g, run),
+            Stage::Home => crate::home::home(&mut page, g, run),
+            Stage::Spring(won) => crate::home::spring(&mut page, g, run, *won),
             Stage::Path => road::path(&mut page, g, run),
             Stage::Fight(f) => battle::draw(&mut page, g, f),
             Stage::Spoils { parts, take, away } => road::spoils(&mut page, g, run, parts, *take, away),

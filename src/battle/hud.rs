@@ -42,8 +42,9 @@ pub(super) fn hud(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, play: bool, loo
     faces(p, g, f, s, play, look);
     if f.next() == Next::Place {
         p.title_left(TELL, 830., 30., BONE, "Before it begins");
-        p.left(TELL, 864., 19., MILK, "Drag yours to any lit hex.");
-        p.button(1440., Y, 230., 66., "Begin", Cmd::Begin, true);
+        p.left(TELL, 864., 19., MILK, if g.thorns { "Click a lit hex for the thorns." } else { "Drag yours to any lit hex." });
+        p.button(1440., Y, 230., 66., "Begin", Cmd::Begin, f.stakes == 0);
+        if f.stakes > 0 && p.button(1190., Y, 230., 66., if g.thorns { "Put it back" } else { "Place thorns" }, Cmd::Thorns, !g.thorns) { p.tip = Some(("From the Forge".into(), format!("One hex of thorns, where you want it: {SLAM} to a beast pushed in."))) }
         return;
     }
     let Some(a) = acts(f, s).and_then(|id| s.actor(id)) else { return };

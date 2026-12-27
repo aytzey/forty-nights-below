@@ -10,6 +10,7 @@ mod field;
 mod film;
 mod game;
 mod hand;
+mod home;
 mod icon;
 pub mod kit;
 mod lesson;
