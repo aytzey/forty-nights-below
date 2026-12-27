@@ -100,6 +100,14 @@ fn figure(t: &Tex, p: &Piece, mut u: f32, mut v: f32, tint: [f32; 4], level: f32
     [rgb[0], rgb[1], rgb[2], a * tint[3]]
 }
 
+/// Milliseconds this thread has worked. What others do on the same machine doesn't count.
+fn worked() -> f64 {
+    unsafe extern "C" { fn clock_gettime(clock: i32, time: *mut [i64; 2]) -> i32; }
+    let mut t = [0; 2];
+    // CLOCK_THREAD_CPUTIME_ID
+    unsafe { clock_gettime(3, &mut t) };
+    t[0] as f64 * 1e3 + t[1] as f64 / 1e6
+}
 struct Stage {
     n: *mut Nights,
     page: Page,
@@ -125,9 +133,9 @@ impl Stage {
         if self.live { self.miss() }
     }
     fn tick_on(&mut self) {
-        let t = std::time::Instant::now();
+        let (t, w) = (std::time::Instant::now(), worked());
         unsafe { nights_frame(self.n, &self.hands, &mut self.page) };
-        self.took = t.elapsed().as_secs_f32() * 1000.;
+        self.took = (worked() - w) as f32;
         if self.live { std::thread::sleep(std::time::Duration::from_micros(16667).saturating_sub(t.elapsed())) }
         (self.hands.hit, self.hands.left_hit, self.hands.right_hit) = (0, false, false);
         let mut p = Picture { what: What::Gone, id: 0, name: std::ptr::null(), x: 0, y: 0, w: 0, h: 0, copies: 0, bytes: std::ptr::null() };
