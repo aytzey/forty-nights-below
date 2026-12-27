@@ -69,6 +69,10 @@ pub fn lies(land: usize, view: usize) -> Place {
         _ => of("kit/brink-plate3", "brink", 0xb9a4ff, vec3(1.22, 1.22, 1.24), MOON, pale, 314.),
     }
 }
+/// Whose water fills the pools. The one at the brink has stars in it and looks like a hole, and holes do something else.
+pub fn water(land: &'static str) -> &'static str {
+    if land == "brink" { "grotto" } else { land }
+}
 /// How far things bend at `x`: a breeze, and every dozen seconds a gust that runs across the board.
 pub fn wind(x: f32, t: f32) -> f32 {
     let gust = ((t * 0.52 - x * 0.0032).sin() * 0.5 + 0.5).powi(4);
@@ -163,14 +167,17 @@ pub fn ground_layer(p: &mut Canvas, g: &Game, f: &Fight, s: &Show, here: &Place,
                 // Flat, so that whoever stands in it keeps its feet, and what is painted on the ground stays in sight.
                 full(p, "gen/hex", h, 1., 0x1c1408, 0.42);
                 let turn = salt(h, 11) % 2 == 0;
-                p.stamp("kit/hollow-bramble", Some(if turn { Rect { min: vec2(512., 0.), max: vec2(0., 390.) } } else { Rect::new(0., 0., 512., 390.) }), spot(h).x, spot(h).y, HEX.x * 1.02, HEX.y * 1.03, 0., WHITE, 1.);
+                // One ring in the other, or it looks like an empty hollow.
+                for (turn, k) in [(turn, 1.02), (!turn, 0.6)] {
+                    p.stamp("kit/hollow-bramble", Some(if turn { Rect { min: vec2(512., 0.), max: vec2(0., 390.) } } else { Rect::new(0., 0., 512., 390.) }), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., WHITE, 1.);
+                }
                 continue;
             }
             _ => continue,
         };
         let cell = |p: &mut Canvas, i: usize, k: f32| {
             let cut = Rect::new(i as f32 * 378. + 0.5, 0.5, i as f32 * 378. + 377.5, 290.5);
-            p.stamp(&format!("kit/{}-{name}", if name == "ice" { "frost" } else { place }), Some(cut), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., c, 1.);
+            p.stamp(&format!("kit/{}-{name}", if name == "ice" { "frost" } else if name == "pool" && i == 0 { water(place) } else { place }), Some(cut), spot(h).x, spot(h).y, HEX.x * k, HEX.y * k, 0., c, 1.);
         };
         if !rim { cell(p, 0, 1.015); continue }
         // A rim only where the neighbour is something else, so that holes of one kind run together.

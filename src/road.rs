@@ -169,7 +169,7 @@ fn map(p: &mut Canvas, b: &Board, at: Vec2, w: f32) {
     }
     for rim in [false, true] { for h in Hex::all() {
         let (name, c) = match b.tile(h) {
-            Tile::Water => (format!("kit/{}-pool", here.land), WHITE),
+            Tile::Water => (format!("kit/{}-pool", field::water(here.land)), WHITE),
             Tile::Pit => (format!("kit/{}-pit", here.land), WHITE),
             Tile::Ice => ("kit/frost-ice".into(), 0xb4c6dc),
             Tile::Thorn if !rim => { full(p, "gen/hex", h, 0x1c1408, 0.42); full(p, "kit/hollow-bramble", h, WHITE, 1.); continue }
