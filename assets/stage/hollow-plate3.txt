@@ -1,0 +1,55 @@
+# The Hollow in the morning: birches, and an old tree that bends to a gate.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun 1 .8 .5 11 -44 70
+light sky 1 .9 .74 1.5 0 0
+light haze .34 .32 .24 .4 1.2 1900
+light glow 1 .7 .3 .7 4 1900
+skin board slab
+skin yard slab
+skin land soil
+skin far hollow3-far
+tone board MossLow .035 .03 .008 1
+tone board MossHigh .12 .1 .018 1
+tone yard MossLow .035 .03 .008 1
+tone yard MossHigh .12 .1 .018 1
+tone board Stone 1 1 1 1
+tone yard Stone 1 1 1 1
+tone land Floor 1.1 .9 .55 .6
+tone land Lift 1 0 0 0
+tone shaft Beam 1 .82 .5 1
+tone water Tint .42 .34 .46 1
+tone ice Tint .55 .55 .55 1
+tile rock p-rock2 11 0.56
+tile rock p-rock 7 0.67
+tile rock p-rock 7 0.67
+tile thorn p-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+shaft 0 0 0 0 1
+p-giant 335 200 -8 90 0.48
+p-tree2 400 -700 -30 20 1
+p-tree 400 900 -16 250 0.9
+p-tree2 380 -230 -30 40 0.95
+p-tree 390 560 -16 200 0.9
+p-tree2 60 1010 -30 90 1
+p-bank 330 -420 -8 270 0.9
+p-bank 340 -860 -8 264 1
+p-bank 345 640 -8 275 0.9
+p-bank 345 1000 -8 268 1
+p-bank -20 -985 -8 180 0.9
+p-bank -390 -960 -8 186 0.9
+p-bank -20 975 -8 0 0.9
+p-bank -390 960 -8 5 0.9
+p-rock2 245 -790 -8 190 1.3
+p-rock 250 800 -10 30 1.2
+p-rock2 290 -60 -8 170 1
+p-rock -230 -965 -10 80 1
+p-rock2 -210 930 -8 300 0.9
+p-fern 290 420 -4 120 1
+p-fern 215 -600 -4 0 0.8
+p-shrub 270 60 -4 0 1
+p-fern 280 330 -4 80 1
+p-fern 230 640 -4 210 1
+p-shrub 240 -300 -4 120 0.9
+p-fern 60 -850 -4 160 1
+p-fern 70 850 -4 20 1

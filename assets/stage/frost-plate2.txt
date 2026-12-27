@@ -1,0 +1,58 @@
+# A snowed-in village at sunrise: the gate with the iron bell.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun 1 .68 .5 10 -34 110
+light sky .78 .86 1 1.5 0 0
+light haze .34 .32 .42 .35 1.2 1900
+light glow 1 .55 .4 .8 4 1900
+skin board f-slab
+skin yard f-slab
+skin land f-soil
+skin far f-far
+tone board MossLow .3 .34 .46 1
+tone board MossHigh .72 .76 .9 1
+tone yard MossLow .3 .34 .46 1
+tone yard MossHigh .72 .76 .9 1
+tone board Stone 1 1 1.04 1
+tone yard Stone 1 1 1.04 1
+tone land Floor 1 1 1.04 1
+tone land Lift 1.35 0 0 0
+tone shaft Beam 1 .7 .55 1
+tone water Tint .3 .36 .72 1
+tone ice Tint .55 .6 .7 1
+tile rock f-rock 8 0.6
+tile rock f-rock 8 0.54
+tile thorn f-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+shaft 0 0 0 0 1
+f-gate 335 200 -6 90 0.6
+f-drift 330 -420 -8 270 0.9
+f-drift 340 -860 -8 264 1
+f-drift 345 640 -8 275 0.9
+f-drift 345 1000 -8 268 1
+f-drift -20 -985 -8 180 0.9
+f-drift -390 -960 -8 186 0.9
+f-drift -20 975 -8 0 0.9
+f-drift -390 960 -8 5 0.9
+f-rock 245 -790 -10 190 1.3
+f-ice 250 800 -6 30 0.96
+f-rock 290 -60 -10 170 1
+f-ice -230 -965 -6 80 0.8
+f-rock -210 930 -10 300 0.9
+f-shrub 290 420 -4 120 1
+f-shrub 215 -600 -4 0 0.64
+f-ice 270 60 -4 0 0.5
+f-shrub 280 330 -4 80 1
+f-shrub 230 640 -4 210 0.8
+f-ice 240 -300 -4 120 0.45
+f-shrub 60 -850 -4 160 1
+f-shrub 70 850 -4 20 0.8
+f-fir 420 -760 -14 20 .62
+f-fir 350 -560 -10 130 .36
+f-fir 430 -330 -14 40 .52
+f-fir 385 -170 -10 300 .34
+f-fir 430 520 -14 200 .56
+f-fir 360 660 -10 75 .38
+f-fir 410 930 -14 250 .66
+f-fir 150 1030 -14 90 .6
+f-fir 120 -1040 -14 210 .55

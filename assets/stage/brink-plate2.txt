@@ -1,0 +1,55 @@
+# The edge of the world: a dead giant's ribs over a sea of clouds.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun 1 .6 .36 10.5 -36 110
+light sky .86 .74 1 1.4 0 0
+light haze .26 .18 .32 .35 1.2 1900
+light glow 1 .5 .3 .9 4 1900
+skin board b-slab
+skin yard b-slab
+skin land b-soil
+skin far b-far
+tone board MossLow .05 .02 .03 1
+tone board MossHigh .2 .09 .1 1
+tone yard MossLow .05 .02 .03 1
+tone yard MossHigh .2 .09 .1 1
+tone board Stone 1 .96 1.04 1
+tone yard Stone 1 .96 1.04 1
+tone land Floor 1 .9 .95 .85
+tone land Lift 1 0 0 0
+tone shaft Beam 1 .62 .5 1
+tone water Tint .4 .3 .66 1
+tone ice Tint .55 .6 .7 1
+tile rock b-rock 8 0.6
+tile rock b-stone 8 0.5
+tile rock b-rock 8 0.55
+tile thorn b-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+shaft 0 0 0 0 1
+b-gate 335 200 -6 90 0.6
+b-bank 330 -420 -8 270 0.9
+b-bank 340 -860 -8 264 1
+b-bank 345 640 -8 275 0.9
+b-bank 345 1000 -8 268 1
+b-bank -20 -985 -8 180 0.9
+b-bank -390 -960 -8 186 0.9
+b-bank -20 975 -8 0 0.9
+b-bank -390 960 -8 5 0.9
+b-stone 245 -790 -8 190 1.3
+b-bone 250 800 -8 30 1.2
+b-rock 290 -60 -10 170 1
+b-stone -230 -965 -8 80 1
+b-bone -210 930 -8 300 0.9
+b-heath 290 420 -4 120 1
+b-heath 215 -600 -4 0 0.64
+b-bone 270 60 -6 0 0.5
+b-heath 280 330 -4 80 1
+b-heath 230 640 -4 210 0.8
+b-bone 240 -300 -6 120 0.45
+b-heath 60 -850 -4 160 1
+b-heath 70 850 -4 20 0.8
+b-pine 380 -690 -12 20 .62
+b-pine 430 -300 -12 140 .5
+b-pine 400 620 -12 200 .58
+b-pine 390 960 -12 250 .66
+b-pine 90 1040 -12 90 .6

@@ -1,0 +1,54 @@
+# The old watch: a fire in a broken tower.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun .6 .7 1 7.5 -42 100
+light sky .6 .62 1 1.45 0 0
+light haze .1 .12 .26 .4 1.2 1900
+light glow .3 .4 .8 .5 4 1900
+skin board b-slab
+skin yard b-slab
+skin land b-soil
+skin far brink3-far
+tone board MossLow .02 .016 .03 1
+tone board MossHigh .09 .07 .12 1
+tone yard MossLow .02 .016 .03 1
+tone yard MossHigh .09 .07 .12 1
+tone board Stone .84 .88 1.1 1
+tone yard Stone .84 .88 1.1 1
+tone land Floor 1 .9 .95 .85
+tone land Lift .85 0 0 0
+tone shaft Beam .5 .6 1 1
+tone water Tint .2 .24 .62 1
+tone ice Tint .55 .6 .7 1
+tile rock b-rock 8 0.6
+tile rock b-stone 8 0.5
+tile rock b-rock 8 0.55
+tile thorn b-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+b-tower 335 200 -6 90 0.5
+b-bank 330 -420 -8 270 0.9
+b-bank 340 -860 -8 264 1
+b-bank 345 640 -8 275 0.9
+b-bank 345 1000 -8 268 1
+b-bank -20 -985 -8 180 0.9
+b-bank -390 -960 -8 186 0.9
+b-bank -20 975 -8 0 0.9
+b-bank -390 960 -8 5 0.9
+b-rock 245 -790 -10 190 1.3
+b-bone 250 800 -8 30 1.08
+b-stone 290 -60 -8 170 0.9
+b-rock -230 -965 -10 80 1
+b-bone -210 930 -8 300 0.81
+b-heath 290 420 -4 120 1
+b-heath 215 -600 -4 0 0.64
+b-heath 270 60 -4 0 1
+b-heath 280 330 -4 80 0.8
+b-heath 230 640 -4 210 1
+b-heath 240 -300 -4 120 0.72
+b-heath 60 -850 -4 160 1
+b-heath 70 850 -4 20 0.8
+b-pine 380 -690 -12 20 .62
+b-pine 430 -300 -12 140 .5
+b-pine 400 620 -12 200 .58
+b-pine 390 960 -12 250 .66
+b-pine 90 1040 -12 90 .6

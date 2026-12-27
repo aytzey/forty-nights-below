@@ -1,0 +1,54 @@
+# A cave of ice: what is left of a dragon.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun .7 1 .98 9 -52 80
+light sky .6 .94 1 1.55 0 0
+light haze .16 .4 .42 .4 1.2 1900
+light glow .3 .8 .8 .6 4 1900
+skin board f-slab
+skin yard f-slab
+skin land f-soil
+skin far frost3-far
+tone board MossLow .2 .32 .36 1
+tone board MossHigh .55 .74 .78 1
+tone yard MossLow .2 .32 .36 1
+tone yard MossHigh .55 .74 .78 1
+tone board Stone .86 1.04 1.08 1
+tone yard Stone .86 1.04 1.08 1
+tone land Floor 1 1 1.04 1
+tone land Lift 1.35 0 0 0
+tone shaft Beam .6 1 1 1
+tone water Tint .24 .5 .72 1
+tone ice Tint .55 .6 .7 1
+tile rock f-rock 8 0.6
+tile rock f-rock 8 0.54
+tile thorn f-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+shaft 0 0 0 0 1
+f-bones 335 200 -6 90 0.68
+f-ice 400 -700 -10 20 1.9
+f-fall 400 900 -14 250 0.9
+f-ice 380 -230 -10 40 1.805
+f-fall 390 560 -14 200 0.9
+f-ice 60 1010 -10 90 1.9
+f-drift 330 -420 -8 270 0.9
+f-drift 340 -860 -8 264 1
+f-drift 345 640 -8 275 0.9
+f-drift 345 1000 -8 268 1
+f-drift -20 -985 -8 180 0.9
+f-drift -390 -960 -8 186 0.9
+f-drift -20 975 -8 0 0.9
+f-drift -390 960 -8 5 0.9
+f-ice 245 -790 -8 190 1.43
+f-rock 250 800 -10 30 1.2
+f-ice 290 -60 -8 170 1.1
+f-rock -230 -965 -10 80 1
+f-ice -210 930 -8 300 0.99
+f-ice 290 420 -4 120 0.7
+f-ice 215 -600 -4 0 0.4
+f-ice 270 60 -4 0 0.7
+f-ice 280 330 -4 80 0.5
+f-ice 230 640 -4 210 0.7
+f-ice 240 -300 -4 120 0.45
+f-ice 60 -850 -4 160 0.7
+f-ice 70 850 -4 20 0.5

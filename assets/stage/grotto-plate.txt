@@ -1,0 +1,54 @@
+# A wild cave: a dark lake under a hole in the roof.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun
+light sun .86 1 .82 9 -52 60
+light sky .42 .74 .86 1.25 0 0
+light haze .06 .2 .22 .5 1.2 1900
+light glow .2 .7 .7 .5 4 1900
+skin board g-slab
+skin yard g-slab
+skin land g-soil
+skin far grotto1-far
+tone board MossLow .014 .02 .007 1
+tone board MossHigh .075 .1 .022 1
+tone yard MossLow .014 .02 .007 1
+tone yard MossHigh .075 .1 .022 1
+tone board Stone .26 .3 .3 1
+tone yard Stone .28 .32 .29 1
+tone land Floor .62 .8 .6 .55
+tone land Lift .8 0 0 0
+tone shaft Beam .4 .9 1 1
+tone water Tint .36 .4 .44 1
+tone ice Tint .55 .55 .55 1
+tile rock g-rock 8 0.62
+tile rock g-rock 8 0.55
+tile thorn p-bramble 2 0.667
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
+shaft 0 0 0 0 1
+g-arch 335 200 -6 90 0.6
+g-column 400 -700 -10 20 0.9
+g-arch 400 900 -14 250 0.7
+g-column 380 -230 -10 40 0.855
+g-arch 390 560 -14 200 0.7
+g-column 60 1010 -10 90 0.9
+g-bank 330 -420 -8 270 0.9
+g-bank 340 -860 -8 264 1
+g-bank 345 640 -8 275 0.9
+g-bank 345 1000 -8 268 1
+g-bank -20 -985 -8 180 0.9
+g-bank -390 -960 -8 186 0.9
+g-bank -20 975 -8 0 0.9
+g-bank -390 960 -8 5 0.9
+g-rock 245 -790 -10 190 1.3
+g-crystal 250 800 -6 30 1.2
+g-rock 290 -60 -10 170 1
+g-crystal -230 -965 -6 80 1
+g-rock -210 930 -10 300 0.9
+g-shroom 290 420 -4 120 0.8
+g-fern 215 -600 -4 0 0.8
+g-crystal 270 60 -4 0 0.7
+g-shroom 280 330 -4 80 0.8
+g-fern 230 640 -4 210 1
+g-crystal 240 -300 -4 120 0.63
+g-shroom 60 -850 -4 160 0.8
+g-fern 70 850 -4 20 1
