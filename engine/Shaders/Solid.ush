@@ -39,20 +39,27 @@ float NightsRim(float2 World, float2 Cell)
 	return max(D.y, D.y * 0.5 + D.x * 0.8660254) / 83;
 }
 float NightsOwn(float2 Cell) { return frac(sin(dot(floor(Cell * float2(8, 5)), float2(12.99, 78.23))) * 43758.5); }
-// Worn grey-brown stone in the slabs, moss and damp in the joints, and the floor of a wood all round the board.
-float4 NightsSoil(float3 C, float4 M, float2 World, float2 Cell, float Slab, float3 Cloud)
+// The yellow-green of a model's moss, turned to old gold and olive. Leaves, stone and wood stay what they are.
+float3 NightsMoss(float3 C, float Calm)
 {
-	const float R = NightsRim(World, Cell), Joint = Slab * smoothstep(0.84, 1.0, R + 0.1 * (Cloud.b - 0.5));
-	const float Big = 0.86 + 0.4 * Cloud.r + 0.12 * Cloud.b;
-	const float L = dot(C, float3(0.3, 0.59, 0.11));
-	// Leaves are what is red or yellow in the painting: they keep their colour, the stone loses its rust.
-	const float Leaf = smoothstep(0.16, 0.42, C.r - C.b);
-	const float3 Stone = lerp(L * float3(1.12, 1.0, 0.86), C, 0.22 + 0.7 * Leaf);
-	const float3 Moss = L * float3(0.62, 0.95, 0.24);
-	const float Own = NightsOwn(Cell);
-	const float3 Board = lerp(Stone * (0.92 + 0.2 * Own), Moss * 0.75, Joint * 0.85);
-	const float3 Wood = lerp(Moss, C * 0.8, saturate(0.25 + 0.5 * Leaf + 0.35 * Cloud.g)) * 0.72;
-	return float4(lerp(Wood, Board, Slab) * Big, M.g);
+	const float Is = saturate((min(C.r, C.g) - C.b) * 5) * saturate((C.g - C.r * 0.72) * 9 / max(C.g, 0.05));
+	return lerp(C, dot(C, float3(0.3, 0.59, 0.11)) * float3(0.7, 0.62, 0.16), Is * Calm);
+}
+// One paving stone for each hex, no two alike, darker towards its worn edge, and golden moss in the joints.
+float4 NightsStone(float3 C, float3 M, float3 World, float2 Cell, float3 Cloud)
+{
+	const float R = NightsRim(World.xy, Cell), Own = NightsOwn(Cell);
+	const float3 Stone = lerp(dot(C, float3(0.3, 0.59, 0.11)) * float3(1.06, 1, 0.92), C, 0.7) * 0.5 * lerp(float3(1.02, 1, 1), float3(0.94, 0.98, 1.06), frac(Own * 5.7)) * (0.86 + 0.3 * Own) * (0.84 + 0.32 * Cloud.r) * (1 - 0.35 * smoothstep(0.86, 0.95, R));
+	const float3 Moss = lerp(float3(0.035, 0.03, 0.008), float3(0.12, 0.1, 0.018), saturate(M.b * 1.3 - 0.25)) * (0.6 + 0.8 * Cloud.g) * saturate(1.1 + World.z * 0.06);
+	// Beyond the board the wood takes the stones back.
+	const float Wild = any(abs(Cell - 0.5) > 0.5);
+	const float Grown = max(smoothstep(0.935, 0.96, R + 0.05 * (M.b - 0.5) + 0.03 * (Cloud.b - 0.5)), Wild * smoothstep(0.42, 0.62, 0.45 * M.b + 0.4 * Cloud.b + 0.3 * R));
+	return float4(lerp(Stone * (1 - 0.35 * Wild), Moss, Grown), 1);
+}
+// Leaves and moss, lighter and darker in wide patches.
+float4 NightsFloor(float3 C, float3 M, float3 World, float2 Cell, float3 Cloud)
+{
+	return float4(lerp(dot(C, float3(0.3, 0.59, 0.11)) * float3(1.1, 0.9, 0.55), C, 0.6) * (0.2 + 0.4 * Cloud.r + 0.2 * Cloud.g), 1);
 }
 float3 NightsBump(float3 Vertex, float3 N, float K)
 {
@@ -74,14 +81,16 @@ float3 NightsShaft(float2 Uv, float3 P, float Now)
 	return float3(1, 0.7, 0.36) * 0.3 * Side * Side * smoothstep(0, 0.3, Down) * (1 - 0.75 * Down) * Dust;
 }
 
-// Deep in the middle, clear at the edge, with a thin line of light where it moves.
-float3 NightsPool(float3 C, float3 N, float3 Eye, float2 P, float2 Cell)
+// The bank of a pool leans over its water.
+float NightsBank(float2 Cell)
 {
-	const float2 D = (Cell - 0.5) * 2;
-	const float Edge = max(abs(D.x), abs(D.x) * 0.5 + abs(D.y) * 0.866) / 0.866;
-	const float Away = pow(1 - saturate(dot(N, Eye)), 3);
-	const float Web = pow(saturate(1 - abs(NightsCloud(P / 26 + N.xy * 1.6) - 0.5) * 7), 3);
-	return C * (0.55 + 1.5 * smoothstep(0.45, 1.0, Edge)) + float3(0.34, 0.5, 0.52) * Away + C * Web * 1.6;
+	const float2 D = abs(Cell - 0.5) * 2;
+	return 1 - 0.75 * smoothstep(0.72, 1.0, max(D.x, D.x * 0.5 + D.y * 0.866) / 0.866);
+}
+// The low sun on the ripples.
+float3 NightsGlint(float3 N, float3 Eye)
+{
+	return float3(1, 0.72, 0.4) * pow(saturate(dot(reflect(-Eye, normalize(N * float3(1.6, 1.6, 1))), normalize(float3(0.37, -0.69, 0.62)))), 40) * 1.2;
 }
 // A hole: earth at its rim, night below.
 float3 NightsPit(float2 Cell, float2 P)
@@ -97,7 +106,7 @@ float3 NightsGrade(float3 C, float2 Uv, float Dark)
 	C *= 1.3;
 	const float L = dot(C, float3(0.3, 0.59, 0.11));
 	C = max(C, 0);
-	C *= lerp(float3(0.95, 0.98, 1.06), float3(1.06, 1.0, 0.92), smoothstep(0.02, 0.5, L));
+	C *= lerp(float3(1.0, 0.97, 1.0), float3(1.05, 1.0, 0.92), smoothstep(0.02, 0.5, L));
 	// Bends over late, and what is very bright stays above white, so that it glows.
 	const float3 Soft = C * (2.35 * C + 0.06) / (C * (2.0 * C + 0.62) + 0.12);
 	C = Soft + max(C - 2.2, 0) * 0.35;

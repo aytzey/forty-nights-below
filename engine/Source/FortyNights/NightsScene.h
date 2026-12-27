@@ -18,7 +18,7 @@ class UNightsEye : public UCameraComponent
 	GENERATED_BODY()
 public:
 	/** Page units per unit at distance one, when nothing is zoomed. With Place it sees the board where src/field.rs lays it. */
-	static constexpr double Lens = 1569.9;
+	static constexpr double Lens = 1799.4;
 	static const FTransform Place;
 	/** To the right and up, in half pictures. */
 	FVector2D Shift = FVector2D::ZeroVector;

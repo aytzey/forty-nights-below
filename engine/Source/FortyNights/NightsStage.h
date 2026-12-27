@@ -4,6 +4,9 @@
 #include "Nights.h"
 #include "NightsStage.generated.h"
 
+/** The game's own folder of paintings and texts. */
+FString NightsAssets();
+
 class UAudioComponent;
 class ANightsScene;
 class UNightsEye;

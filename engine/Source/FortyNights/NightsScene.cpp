@@ -11,8 +11,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureCube.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "NightsStage.h"
 
-const FTransform UNightsEye::Place(FRotator(-32.06, 0, 0), FVector(-1656.3, 0, 962.5));
+const FTransform UNightsEye::Place(FRotator(-40.362, 0, 0), FVector(-1641.95, 0, 1225.5));
 void UNightsEye::GetCameraView(float Dt, FMinimalViewInfo& View)
 {
 	Super::GetCameraView(Dt, View);
@@ -64,9 +66,6 @@ ANightsScene::ANightsScene()
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>("Sun");
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetRelativeRotation(FRotator(-38, 118, 0));
-	Sun->SetLightColor(FLinearColor(1, 0.78f, 0.5f));
-	Sun->SetIntensity(7.5f);
 	Sun->DynamicShadowDistanceMovableLight = 3400;
 	Sun->DynamicShadowCascades = 1;
 	Sun->CascadeDistributionExponent = 1;
@@ -76,8 +75,6 @@ ANightsScene::ANightsScene()
 	Sky->SetupAttachment(RootComponent);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SourceType = SLS_SpecifiedCubemap;
-	Sky->SetIntensity(1.1f);
-	Sky->SetLightColor(FLinearColor(1, 0.92f, 0.82f));
 	Air = CreateDefaultSubobject<UExponentialHeightFogComponent>("Air");
 	Air->SetupAttachment(RootComponent);
 	Air->SetRelativeLocation(FVector(0, 0, 60));
@@ -92,13 +89,21 @@ void ANightsScene::BeginPlay()
 	for (UObject* O : All)
 		if (O->IsA<USkeletalMesh>() || O->IsA<UStaticMesh>()) Models.Add(O->GetFName(), O);
 	Sky->SetCubemap(LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap")));
-	Air->SetFogDensity(0.8f);
-	Air->SetFogHeightFalloff(1.6f);
-	Air->SetStartDistance(1900);
-	Air->SetFogInscatteringColor(FLinearColor(0.3f, 0.42f, 0.42f));
-	Air->SetDirectionalInscatteringColor(FLinearColor(1.0f, 0.55f, 0.2f));
-	Air->SetDirectionalInscatteringExponent(5);
-	Air->SetDirectionalInscatteringStartDistance(1900);
+	// The hour of a land stands in the same file as its trees: "light <which> <red> <green> <blue> <how strong> <two more numbers>".
+	TArray<FString> Lines;
+	FFileHelper::LoadFileToStringArray(Lines, *(NightsAssets() / TEXT("stage/hollow.txt")));
+	for (const FString& Line : Lines)
+	{
+		TArray<FString> W;
+		if (Line.ParseIntoArrayWS(W) != 8 || W[0] != TEXT("light")) continue;
+		float N[6];
+		for (int32 I = 0; I < 6; I++) N[I] = FCString::Atof(*W[I + 2]);
+		const FLinearColor Colour(N[0], N[1], N[2]);
+		if (W[1] == TEXT("sun")) Sun->SetLightColor(Colour), Sun->SetIntensity(N[3]), Sun->SetRelativeRotation(FRotator(N[4], N[5], 0));
+		if (W[1] == TEXT("sky")) Sky->SetLightColor(Colour), Sky->SetIntensity(N[3]);
+		if (W[1] == TEXT("haze")) Air->SetFogInscatteringColor(Colour), Air->SetFogDensity(N[3]), Air->SetFogHeightFalloff(N[4]), Air->SetStartDistance(N[5]);
+		if (W[1] == TEXT("glow")) Air->SetDirectionalInscatteringColor(Colour * N[3]), Air->SetDirectionalInscatteringExponent(N[4]), Air->SetDirectionalInscatteringStartDistance(N[5]);
+	}
 	for (const TCHAR* Name : { TEXT("board"), TEXT("land") })
 	{
 		UStaticMesh* Mesh = Cast<UStaticMesh>(Models.FindRef(Name));

@@ -7,7 +7,7 @@ use std::{collections::HashMap, ffi::CString};
 /// How much deeper the ground is than its flat picture: hexes there are as wide as they are deep.
 const DEEP: f32 = HEX.x * 1.1547 / HEX.y;
 /// Someone upright looks lower from up here.
-const UP: f32 = 1.18;
+const UP: f32 = 1.31;
 /// The still moves, in the order of tools/solid/body.py, after the frames of standing and of running.
 const STILL: [Pose; 6] = [Pose::Wind, Pose::Hit, Pose::Leap, Pose::Hurt, Pose::Down, Pose::Call];
 const IDLE: usize = 48;
@@ -191,9 +191,9 @@ impl Set {
             match tile(h) {
                 Tile::Ground => {}
                 Tile::Rock => self.thing(id, if i % 3 == 0 { c"p-rock2" } else { c"p-rock" }.as_ptr(), at - vec3(0., 0., if i % 3 == 0 { 15. } else { 9. }), salt, if i % 3 == 0 { 0.75 } else { 0.9 }),
-                Tile::Thorn => self.thing(id, c"p-thorn".as_ptr(), at - vec3(0., 0., 6.), salt, 0.86),
-                Tile::Water => { hole(self); self.thing(id, c"water".as_ptr(), at - vec3(0., 0., 5.), 0., 1.) }
-                Tile::Ice => { hole(self); self.thing(id, c"ice".as_ptr(), at - vec3(0., 0., 1.), 0., 1.) }
+                Tile::Thorn => self.thing(id, c"p-bramble".as_ptr(), at - vec3(0., 0., 2.), (i % 6) as f32 * 60., 1.),
+                Tile::Water => { hole(self); self.thing(id, c"water".as_ptr(), at - vec3(0., 0., 6.), (i % 6) as f32 * 60., 1.) }
+                Tile::Ice => { hole(self); self.thing(id, c"ice".as_ptr(), at - vec3(0., 0., 3.), (i % 6) as f32 * 60., 1.) }
                 Tile::Pit => { hole(self); self.thing(id, c"pit".as_ptr(), at - vec3(0., 0., 5.), 0., 1.) }
             }
         }
@@ -291,12 +291,14 @@ mod tests {
     /// The camera of the engine sees a hex where the page has it.
     #[test]
     fn the_world_lies_under_the_page() {
-        let (tilt, f, high, back) = (32.06f32.to_radians(), 1569.9, 962.5, -1656.3);
+        crate::field::scene(true);
+        let (tilt, f, high, back) = (40.362f32.to_radians(), 1799.4, 1225.5, -1641.95);
         for h in Hex::all() {
             let d = world(spot(h), 0.) - vec3(back, 0., high);
             let deep = d.x * tilt.cos() - d.z * tilt.sin();
             let on = vec2(800. + d.y / deep * f, 450. - (d.x * tilt.sin() + d.z * tilt.cos()) / deep * f);
             let (page, k) = crate::field::far(spot(h));
+            assert!(crate::field::near(page).distance(spot(h)) < 0.1, "{h:?} is not found again");
             assert!(on.distance(page) < 0.6 && (f / deep / k - 1.).abs() < 0.002, "{h:?} {on} {page} {}", f / deep / k);
         }
     }

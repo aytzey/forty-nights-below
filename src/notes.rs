@@ -157,10 +157,12 @@ pub fn draw(p: &mut Canvas, g: &Game, slip: &Slip, t: f32) {
         // Over the line under the title, however long that is.
         None => vec2(12., 4.) + size * 0.5,
         Some(at) => {
-            let bodies: Vec<Rect> = g.show.iter().flat_map(|s| s.units.iter().filter(|a| a.stands()).map(|a| {
+            let mut bodies: Vec<Rect> = g.show.iter().flat_map(|s| s.units.iter().filter(|a| a.stands()).map(|a| {
                 let ((top, k), foot) = (head(s, a, p.art), far(a.at).0);
                 Rect { min: vec2(top.x - 56. * k, top.y - 50. * k), max: vec2(top.x + 56. * k, foot.y + 64.) }
             })).collect();
+            // Whoever comes back is announced here.
+            bodies.push(Rect::new(520., 120., 1080., 240.));
             let (low, high) = if g.show.is_some() { (112., 780.) } else { (14., 880.) };
             let cost = |c: Vec2| {
                 let r = Rect::from_center_size(c, size + 12.);

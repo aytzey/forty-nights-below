@@ -1,39 +1,38 @@
-# The clearing in the Hollow: what stands round the board. model x y z yaw size. x away from the eye, y to the right, in centimetres; the board is x -690..110, y -740..720.
-# At x = 300 the page ends 4 m above the ground, at x = 700 3 m: what stands farther behind shows its foot only.
-far 900 0 0 0 1
+# The clearing in the Hollow: its hour, and what stands round the board.
+# light <which> <red> <green> <blue> <how strong> <two more>: sun (pitch, yaw), sky, haze (falloff with height, where it begins), glow round the sun (how narrow, where it begins)
+light sun 1 .64 .34 11 -40 110
+light sky 1 .82 .68 1.45 0 0
+light haze .2 .3 .3 .35 1.2 1950
+light glow 1 .5 .16 .8 4 1900
+# model x y z yaw size. x away from the eye, y to the right, in centimetres; the board is x -690..110, y -740..720, and old paving goes on for a stone or two round it.
+# The painted wood stands at x = 470 and hides everything behind it. There the page ends 1.8 m above the ground, at x = 300 2.6 m.
+far 470 212 -75 0 1.08
+yard 0 0 0 0 1
 shaft 0 0 0 0 1
-p-arch 330 250 -6 84 0.8
-p-tree 330 -640 -16 20 1
-p-tree 640 -190 -16 140 1.1
-p-tree 560 820 -16 250 1.05
-p-tree2 300 -240 -30 40 1
-p-tree2 470 520 -30 200 1.1
-p-tree2 240 1010 -30 90 1
-p-tree2 820 -620 -30 10 1.2
-p-tree2 860 330 -30 300 1.2
-p-rock 210 640 -8 30 1.5
-p-rock 190 -930 -8 190 1.7
-p-rock2 220 -60 -6 170 1.1
-p-rock -470 -900 -12 80 1.2
-p-rock -640 850 -12 300 1.1
-p-shrub 180 -420 -4 0 1.3
-p-shrub 200 440 -4 120 1.1
-p-shrub 170 860 -4 60 1.4
-p-shrub -120 -860 -4 200 1.2
-p-shrub -250 840 -4 310 1.2
-p-shrub -760 -610 -8 90 1.1
-p-fern 160 -220 -4 0 1
-p-fern 150 80 -4 80 1
-p-fern 175 380 -4 210 1.2
-p-fern -30 -830 -4 160 1.2
-p-fern 20 800 -4 20 1.2
-p-fern -420 830 -4 100 1
-p-fern -600 -840 -8 250 1
-p-thorn 165 -640 -6 0 1.2
-p-thorn 180 760 -6 140 1.2
-p-thorn -780 420 -10 40 1.1
-p-thorn -790 -250 -10 220 1
-p-tree2 620 90 -30 150 1.2
-p-tree2 700 1130 -30 260 1.3
-p-tree 800 -980 -16 80 1.2
-p-tree 830 420 -16 330 1.1
+p-arch 335 200 -6 84 0.66
+p-tree 400 -700 -16 20 1
+p-tree 400 900 -16 250 1
+p-tree2 380 -230 -30 40 .95
+p-tree2 390 560 -30 200 1
+p-tree2 60 1010 -30 90 1
+p-bank 330 -420 -8 270 .9
+p-bank 340 -860 -8 264 1
+p-bank 345 640 -8 275 .9
+p-bank 345 1000 -8 268 1
+p-bank -20 -985 -8 180 .9
+p-bank -390 -960 -8 186 .9
+p-bank -20 975 -8 0 .9
+p-bank -390 960 -8 5 .9
+p-rock 245 -790 -10 190 1.3
+p-rock 250 800 -10 30 1.2
+p-rock2 290 -60 -8 170 1
+p-rock -230 -965 -12 80 1
+p-rock -210 930 -12 300 .9
+p-shrub 290 420 -4 120 1
+p-shrub 215 -600 -4 0 .8
+p-fern 270 60 -4 0 1
+p-fern 280 330 -4 80 1
+p-fern 230 640 -4 210 1
+p-fern 240 -300 -4 120 .9
+p-fern 60 -850 -4 160 1
+p-fern 70 850 -4 20 1

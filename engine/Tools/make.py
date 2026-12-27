@@ -102,7 +102,7 @@ new = 0
 for f in sorted(glob.glob(f"{MODELS}/*_[dmn].png")):
     n = os.path.basename(f)[:-4]; asset = f"/Game/Solid/{n}"
     if not fresh(f, asset): continue
-    bring(f); t = unreal.load_asset(asset); own = n.startswith("ground")
+    bring(f); t = unreal.load_asset(asset); own = n.startswith(("slab", "soil"))
     t.set_editor_property("srgb", n.endswith("_d")); t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if n.endswith("_n") else unreal.TextureCompressionSettings.TC_DEFAULT)
     t.set_editor_property("flip_green_channel", n.endswith("_n") and not own); stamp(f, asset); new += 1
 
@@ -124,9 +124,9 @@ def solid(name, build, **how):
     return m
 def sheets(add, uv=None):
     out = []
-    for n, kind, blank in (("D", Sampler.SAMPLERTYPE_COLOR, "WhiteSquareTexture"), ("M", Sampler.SAMPLERTYPE_LINEAR_COLOR, "ground_m"), ("N", Sampler.SAMPLERTYPE_NORMAL, "DefaultNormal")):
+    for n, kind, blank in (("D", Sampler.SAMPLERTYPE_COLOR, "WhiteSquareTexture"), ("M", Sampler.SAMPLERTYPE_LINEAR_COLOR, "slab_m"), ("N", Sampler.SAMPLERTYPE_NORMAL, "DefaultNormal")):
         t = add("TextureSampleParameter2D", parameter_name=n)
-        t.set_editor_property("texture", unreal.load_asset({"ground_m": "/Game/Solid/", "DefaultNormal": "/Engine/EngineMaterials/"}.get(blank, "/Engine/EngineResources/") + blank))
+        t.set_editor_property("texture", unreal.load_asset({"slab_m": "/Game/Solid/", "DefaultNormal": "/Engine/EngineMaterials/"}.get(blank, "/Engine/EngineResources/") + blank))
         t.set_editor_property("sampler_type", kind)
         if uv: assert mel.connect_material_expressions(uv, "", t, "Coordinates") or mel.connect_material_expressions(uv, "", t, "UVs")
         out.append(t)
@@ -135,7 +135,7 @@ vec = lambda add, n, *v: add("VectorParameter", parameter_name=n, default_value=
 def body(thin):
     def build(m, add):
         d, o, n = sheets(add); tint, flash, glow = vec(add, "Tint", 1, 1, 1, 1), vec(add, "Flash", 0, 0, 0, 0), vec(add, "Glow", 0, 0, 0, 0)
-        base = node(m, "return saturate(NightsVivid(D, 0.15) * Tint.rgb);", dict(D=(d, "RGB"), Tint=(tint, "RGBA")))
+        base = node(m, "return saturate(NightsVivid(NightsMoss(D, Calm), 0.15 - 0.15 * Calm) * Tint.rgb);", dict(D=(d, "RGB"), Tint=(tint, "RGBA"), Calm=add("ScalarParameter", parameter_name="Calm")))
         out = dict(BASE_COLOR=base, NORMAL=(n, "RGB"), ROUGHNESS=node(m, "return clamp(M.g, 0.32, 1);", dict(M=(o, "RGB")), Out.CMOT_FLOAT1), METALLIC=node(m, "return saturate(M.b) * 0.85;", dict(M=(o, "RGB")), Out.CMOT_FLOAT1),
             AMBIENT_OCCLUSION=(o, "R"), EMISSIVE_COLOR=node(m, "return NightsEdge(N, Eye, Glow, Flash, Base);", dict(N=add("PixelNormalWS"), Eye=add("CameraVectorWS"), Glow=(glow, "RGBA"), Flash=(flash, "RGBA"), Base=base)))
         if thin: out["OPACITY_MASK"] = node(m, "return NightsThin(At.xy, Tint.a);", dict(At=add("PixelPosition") if hasattr(unreal, "MaterialExpressionPixelPosition") else add("ScreenPosition"), Tint=(tint, "RGBA")), Out.CMOT_FLOAT1)
@@ -146,25 +146,25 @@ Solid = solid("Solid", body(False), **used)
 solid("SolidThin", body(True), blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.0, **used)
 def soil(slab):
     def build(m, add):
-        at = add("WorldPosition"); uv = node(m, "return float2(P.y, -P.x) / 560;", dict(P=at), Out.CMOT_FLOAT2); d, o, n = sheets(add, uv); cell = add("TextureCoordinate")
+        at = add("WorldPosition"); cell = add("TextureCoordinate"); uv = node(m, f"return float2(P.y, -P.x) / 430 + {slab} * frac(NightsOwn(Cell) * float2(1, 7.3));", dict(P=at, Cell=cell), Out.CMOT_FLOAT2); d, o, n = sheets(add, uv)
         wide = add("TextureSample", texture=unreal.load_asset("/Game/Solid/cloud_m"), sampler_type=Sampler.SAMPLERTYPE_LINEAR_COLOR); assert mel.connect_material_expressions(node(m, "return P.xy / 1360;", dict(P=at), Out.CMOT_FLOAT2), "", wide, "Coordinates") or mel.connect_material_expressions(node(m, "return P.xy / 1360;", dict(P=at), Out.CMOT_FLOAT2), "", wide, "UVs")
-        base = node(m, f"return NightsSoil(D, float4(M, 1), P.xy, Cell, {slab}, Wide);", dict(D=(d, "RGB"), M=(o, "RGB"), P=at, Cell=cell, Wide=(wide, "RGB")), Out.CMOT_FLOAT4); rgb = add("ComponentMask", r=True, g=True, b=True, a=False); assert mel.connect_material_expressions(base, "", rgb, "")
-        out = dict(BASE_COLOR=rgb, ROUGHNESS=(o, "G"), AMBIENT_OCCLUSION=(o, "R"), NORMAL=node(m, "return NightsBump(V, N, 1.25);", dict(V=add("VertexNormalWS"), N=(n, "RGB"))))
+        base = node(m, f"return {'NightsStone' if slab else 'NightsFloor'}(D, M, P, Cell, Wide);", dict(D=(d, "RGB"), M=(o, "RGB"), P=at, Cell=cell, Wide=(wide, "RGB")), Out.CMOT_FLOAT4); rgb = add("ComponentMask", r=True, g=True, b=True, a=False); assert mel.connect_material_expressions(base, "", rgb, "")
+        out = dict(BASE_COLOR=rgb, ROUGHNESS=(o, "G"), AMBIENT_OCCLUSION=(o, "R"), NORMAL=node(m, f"return NightsBump(V, N, {0.5 if slab else 1.1});", dict(V=add("VertexNormalWS"), N=(n, "RGB"))))
         if slab: out["WORLD_POSITION_OFFSET"] = node(m, "return float3(0, 0, -95 * NightsHole(Cell, Holes));", dict(Cell=cell, Holes=(vec(add, "Holes", 0, 0, 0, 0), "RGBA")))
         return out
     return build
 Board, Land = solid("BoardSkin", soil(1), tangent_space_normal=False), solid("LandSkin", soil(0), tangent_space_normal=False)
-def pool(rgb, rough, still):
+def pool(wet):
     def build(m, add):
-        at = add("WorldPosition"); c = add("Constant3Vector", constant=unreal.LinearColor(*rgb)); r = add("Constant", r=rough)
-        n = node(m, f"return NightsWaves(P.xy, View.GameTime * {still});", dict(P=at))
-        return dict(BASE_COLOR=c, ROUGHNESS=r, NORMAL=n, SPECULAR=add("Constant", r=0.0), EMISSIVE_COLOR=node(m, f"return NightsPool(C, N, Eye, P.xy, Cell) * {0.9 if still else 0.4};", dict(C=c, N=n, Eye=add("CameraVectorWS"), P=at, Cell=add("TextureCoordinate"))))
+        at, cell = add("WorldPosition"), add("TextureCoordinate"); n = node(m, f"return NightsWaves(P.xy, View.GameTime * {wet});", dict(P=at))
+        d = sheets(add, node(m, f"return 0.5 + (Cell - 0.5) * 0.9 + N.xy * {0.05 if wet else 0};", dict(Cell=cell, N=n), Out.CMOT_FLOAT2))[0]; c = node(m, f"return D * {'float3(0.42, 0.34, 0.46)' if wet else 0.55} * NightsBank(Cell);", dict(D=(d, "RGB"), Cell=cell))
+        return dict(BASE_COLOR=c, ROUGHNESS=add("Constant", r=0.9), NORMAL=n if wet else node(m, "return float3(0, 0, 1);", {}), SPECULAR=add("Constant", r=0.0), EMISSIVE_COLOR=node(m, f"return C * {0.3 if wet else 0.15} + NightsGlint(N, Eye) * {wet};", dict(C=c, N=n, Eye=add("CameraVectorWS"))))
     return build
-Own = dict(water=solid("WaterSkin", pool((.02, .16, .17), 1, 1), tangent_space_normal=False), ice=solid("IceSkin", pool((.05, .14, .2), 1, 0), tangent_space_normal=False),
-    pit=solid("PitSkin", lambda m, add: dict(EMISSIVE_COLOR=node(m, "return NightsPit(Cell, P.xy);", dict(Cell=add("TextureCoordinate"), P=add("WorldPosition")))), shading_model=unreal.MaterialShadingModel.MSM_UNLIT), board=Board, land=Land,
+Own = dict(water=solid("WaterSkin", pool(1), tangent_space_normal=False), ice=solid("IceSkin", pool(0), tangent_space_normal=False),
+    pit=solid("PitSkin", lambda m, add: dict(EMISSIVE_COLOR=node(m, "return NightsPit(Cell, P.xy);", dict(Cell=add("TextureCoordinate"), P=add("WorldPosition")))), shading_model=unreal.MaterialShadingModel.MSM_UNLIT), board=Board, yard=Board, land=Land,
     shaft=solid("ShaftSkin", lambda m, add: dict(EMISSIVE_COLOR=node(m, "return NightsShaft(Uv, P, View.GameTime) * NightsNear(Scene, Own, 60);", dict(Uv=add("TextureCoordinate"), P=add("WorldPosition"), Scene=add("SceneDepth"), Own=add("PixelDepth")))),
         shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, two_sided=True))
-Far = solid("FarSkin", lambda m, add: dict(EMISSIVE_COLOR=node(m, "return D * float3(0.9, 0.95, 1);", dict(D=(sheets(add)[0], "RGB")))), shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
+Far = solid("FarSkin", lambda m, add: dict(EMISSIVE_COLOR=node(m, "return D * 1.1;", dict(D=(sheets(add)[0], "RGB")))), shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
 def grade(m, add):
     return dict(EMISSIVE_COLOR=node(m, "return NightsGrade(C.rgb, At, 0.0);", dict(C=add("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), At=add("ScreenPosition"))))
 solid("Grade", grade, material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
@@ -172,9 +172,11 @@ solid("Grade", grade, material_domain=unreal.MaterialDomain.MD_POST_PROCESS, ble
 def paint(n):
     """The instance of a material that shows the paintings of a model."""
     path = f"/Game/Solid/{n}_paint"; i = unreal.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(f"{n}_paint", "/Game/Solid", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    first = "ground" if n in ("board", "land") else n; mel.set_material_instance_parent(i, Own.get(n) or (Far if n == "far" else Solid))
+    first = dict(board="slab", yard="slab", land="soil").get(n, n); mel.set_material_instance_parent(i, Own.get(n) or (Far if n == "far" else Solid))
     for k in "dmn":
         if lib.does_asset_exist(f"/Game/Solid/{first}_{k}"): mel.set_material_instance_texture_parameter_value(i, k.upper(), unreal.load_asset(f"/Game/Solid/{first}_{k}"))
+    # Moss as bright as the models have it shouts louder than whoever fights in front of it.
+    if n.startswith("p-"): mel.set_material_instance_scalar_parameter_value(i, "Calm", 1)
     lib.save_asset(path); return i
 for f in sorted(glob.glob(f"{MODELS}/*.fbx")):
     n = os.path.basename(f)[:-4]; asset = f"/Game/Solid/{n}"

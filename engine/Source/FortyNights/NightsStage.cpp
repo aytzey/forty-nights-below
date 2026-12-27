@@ -54,6 +54,12 @@ void ANightsMode::StartPlay()
 	GetWorld()->SpawnActor<ANightsStage>();
 }
 
+FString NightsAssets()
+{
+	// Beside the program when it is installed, in the source tree otherwise.
+	const FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
+	return IFileManager::Get().DirectoryExists(*Art) ? Art : FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
+}
 ANightsStage::ANightsStage()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -101,9 +107,7 @@ void ANightsStage::BeginPlay()
 		W->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		Waves.Add(W->GetFName(), W);
 	}
-	// Beside the program when it is installed, in the source tree otherwise.
-	FString Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("assets")));
-	if (!IFileManager::Get().DirectoryExists(*Art)) Art = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../assets")));
+	const FString Art = NightsAssets();
 	if (FParse::Value(FCommandLine::Get(), TEXT("NightsTape="), ReelFile)) GEngine->SetMaxFPS(0), FFileHelper::LoadFileToArray(Reel, *ReelFile);
 	Game = nights_open(TCHAR_TO_UTF8(*Art));
 	if (APlayerController* Who = GetWorld()->GetFirstPlayerController())

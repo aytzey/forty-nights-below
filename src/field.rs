@@ -10,23 +10,29 @@ pub fn spot(h: Hex) -> Vec2 {
 /// The board is flat for the rules and for whoever moves on it. On the page it lies in a valley: what is far is small and close together.
 /// The page of a place on the board, and how large things are there.
 pub fn far(v: Vec2) -> (Vec2, f32) {
+    let [back, front, horizon, drop] = view();
     let t = (v.y - 246.) / ((ROWS - 1) as f32 * HEX.y * 0.75);
-    let k = 1. / (1. / BACK + (1. / FRONT - 1. / BACK) * t).max(0.25);
-    (vec2(800. + (v.x - 800.) * k, HORIZON + DROP * k), k)
+    let k = 1. / (1. / back + (1. / front - 1. / back) * t).max(0.25);
+    (vec2(800. + (v.x - 800.) * k, horizon + drop * k), k)
 }
 /// The place on the board under a point of the page.
 pub fn near(p: Vec2) -> Vec2 {
-    let k = ((p.y - HORIZON) / DROP).max(0.3);
-    let t = (1. / k - 1. / BACK) / (1. / FRONT - 1. / BACK);
+    let [back, front, horizon, drop] = view();
+    let k = ((p.y - horizon) / drop).max(0.3);
+    let t = (1. / k - 1. / back) / (1. / front - 1. / back);
     vec2(800. + (p.x - 800.) / k, 246. + t * (ROWS - 1) as f32 * HEX.y * 0.75)
 }
-/// How large things are in the last row and in the first, where the page puts these rows, and what follows from that.
-pub const BACK: f32 = 0.82;
-const FRONT: f32 = 1.10;
-const REAR_ROW: f32 = 398.;
-const FRONT_ROW: f32 = 716.;
-const DROP: f32 = (FRONT_ROW - REAR_ROW) / (FRONT - BACK);
-const HORIZON: f32 = REAR_ROW - DROP * BACK;
+thread_local! { static SCENE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) } }
+/// Whether this fight is a scene of real bodies: one looks down on it from higher up, and the board is larger on the page.
+pub fn scene(on: bool) {
+    SCENE.set(on)
+}
+/// How large things are in the last row and in the first, and from where the page puts these rows: the line where the ground would end, and how far below it a place of size 1 lies.
+fn view() -> [f32; 4] {
+    let [back, front, rear, fore] = if SCENE.get() { [0.88, 1.12, 336., 722.] } else { [0.82, 1.1, 398., 716.] };
+    let drop = (fore - rear) / (front - back);
+    [back, front, rear - drop * back, drop]
+}
 pub fn hex_at(p: Vec2) -> Option<Hex> {
     Hex::all().map(|h| (((p - spot(h)) / vec2(1., HEX.y / HEX.x * 1.1547)).length(), h)).filter(|k| k.0 < HEX.x * 0.56).min_by(|a, b| a.0.total_cmp(&b.0)).map(|k| k.1)
 }

@@ -114,6 +114,7 @@ pub fn draw(p: &mut Canvas, g: &Game, f: &Fight) {
     let dark = 0.14 + 0.09 * g.run().map_or(0, |r| r.layer) as f32;
     // Real bodies in a real valley: the page then only holds what is written over it.
     let solid = p.art.solid.as_ref().is_some_and(|q| here.land == "hollow" && s.units.iter().all(|a| q.has(&a.kind)));
+    crate::field::scene(solid);
     if solid && let Some(q) = &mut p.art.solid { q.open(|h| s.tiles[h.idx()], g.now, dark, p.lens, p.off) }
     if !solid { p.backdrop(here.plate, 0., 0x3a4048); p.ground(here.plate) }
     p.lie = Lie::Ground;
