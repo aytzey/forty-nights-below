@@ -46,7 +46,8 @@ for who, man, head, eyes, back, tail, k in (('archer', ARCHER, (-12, 0, 199), (2
         else: hang(who, f'{o}-back', f'{o}-back', 'chest', back, (-84, 0, 0), k)
         # On the arm that is nearer to the eye when they face what comes from the right.
         el, wr, tip = b['arm_r2'][1], b['hand_r'][1], b['grip_r'][2]; d = tip - el; hang(who, f'{o}-arm', f'{o}-arm', 'arm_r2', el - d * .06, frame(-d, V(1, 0, 0)), np.linalg.norm(d) / 52)
-        an = b['foot_l'][1]; both(who, f'{o}-leg', f'{o}-leg', 'leg_l2', (an[0], an[1], 0), (0, 9, 0), k)
+        an = b['foot_l'][1]; f = .35 if (who, o) == ('witch', 'toad') else 1.  # its open top would stand beside the robe
+        both(who, f'{o}-leg', f'{o}-leg', 'leg_l2', (an[0], an[1] * f, 0), (0, 9, 0), k)
         hang(who, f'{o}-tail', f'{o}-tail', 'pelvis', tail, (-28, 0, 0), k, **WAG)
 
 # ---- beasts. A gift looks like the part of the beast it comes from.

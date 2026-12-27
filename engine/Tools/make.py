@@ -171,7 +171,7 @@ def grade(m, add):
     return dict(EMISSIVE_COLOR=node(m, "return NightsGrade(C.rgb, At, 0.0);", dict(C=add("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), At=add("ScreenPosition"))))
 solid("Grade", grade, material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
 
-HOT = {**{f"newt-{p}": 1.2 for p in ("head", "eyes", "back", "arm", "leg", "tail")}, "newt": 0.7, "newt-two": 0.7, "toad-back": 0.6, "wild-hearts": 0.8, "moth-eyes": 0.8, "g-shroom": 1.6, "g-crystal": 1.6, "f-ice": 0.5, "b-stone": 1.6}
+HOT = {**{f"newt-{p}": 1.2 for p in ("head", "eyes", "back", "arm", "leg", "tail")}, "newt": 0.7, "newt-two": 0.7, "toad-back": 0.6, "wild-hearts": 0.25, "moth-eyes": 0.8, "g-shroom": 1.6, "g-crystal": 1.6, "f-ice": 0.5, "b-stone": 1.6}
 def paint(n):
     """The instance of a material that shows the paintings of a model."""
     path = f"/Game/Solid/{n}_paint"; i = unreal.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(f"{n}_paint", "/Game/Solid", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())

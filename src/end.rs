@@ -1,5 +1,5 @@
 //! How an expedition ends: what became of everybody, what is down there because of it, and who goes next.
-use crate::{card, dress::*, game::*, icon, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, list, room, sign}, paint::*, show::Cue, sound::{Mood, voice}};
+use crate::{card, dress::*, game::*, icon, kit::*, night::{called, count, thing}, pages::{figure, ground_shadow, room, sign}, paint::*, show::Cue, sound::{Mood, voice}};
 use nights_rules::*;
 
 /// The Elder of this expedition as it is now, and whoever struck it down, if somebody did.
@@ -113,9 +113,8 @@ fn heads(run: &Run, fate: Fate) -> (String, String) {
         (Fate::Lost, _) => {
             // Whoever fell last let the others go.
             let last = run.trio().find(|p| p.dead).map_or("Nobody", |p| p.name());
-            let up: Vec<String> = run.trio().filter(|p| !p.dead).map(|p| p.name().into()).collect();
             let so = if by.is_some() { "is dead too" } else { "is still down there" };
-            (format!("{last} stayed behind"), format!("{last} held the stairs until {} were up. {} {so}.", list(&up), e.name()))
+            (format!("{last} stayed behind"), format!("{last} held the stairs. {} {so}.", e.name()))
         }
         // The last fight can end without an end.
         (Fate::Back, _) if run.layer >= LAYERS => ("It is still alive".into(), format!("So are you. {} remembers both.", e.name())),

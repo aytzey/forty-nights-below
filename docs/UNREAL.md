@@ -76,6 +76,7 @@ Version 17 is the fight of 16 on fields of 12 by 7 hexes, as scenes of real mode
 
 - `assets/maps/<place>.png` are pictures of the empty scenes, for the doors and the page after a fight. Whenever a stage file changes, take that one anew: start the packed game with `NIGHTS_BARE=1` on a save that is in a fight there.
 - A model that is missing is only a line in the log ("no model"), and the scene goes on without it. A new stage file therefore works before all its models exist.
+- Things need only the first pass over the shape: 35 seconds instead of two to five minutes, and nothing runs out of memory on the card. Bodies and heads get the second pass as well (`fine` in `~/ucboyut/betik/uret.py`).
 - The model server on ev3070 needs `--disable-pinned-memory --fast-disk`, or it takes 12 GB of memory instead of 7 and the kernel kills it, or somebody else.
 - The painter of `examples/snap.rs` draws no scene, no water and no ice: look at those in the engine.
 

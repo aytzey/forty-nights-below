@@ -339,6 +339,10 @@ impl Set {
         let mut body = if let Some(t) = surge { let (was, now, k) = dress::surging(t); mix(&pose(was), &pose(now), k.clamp(0., 1.12)) } else if a.lies { mix(&pose(Pose::Rest), &pose(Pose::Down), a.tilt) } else { mix(&pose(a.was), &pose(a.pose), a.mix.clamp(0., 1.12)) };
         if let Some(h) = m.head { body[h].turn *= Quat::from_rotation_y(a.nod * 0.8) }
         if let Kind::Beast(b) = &a.kind { grow_wild(m, b, &mut body) }
+        // Who walks on the feet of a beast has no boots on: they shrink into the ankle.
+        if s.worn.iter().any(|w| w.0.ends_with("-leg")) {
+            for (n, j) in m.names.to_str().unwrap().split(' ').zip(&mut body) { if n.starts_with("foot") { j.size = 0.05 } }
+        }
         // Cloth, tails and ears stay behind whoever moves, and swing in the wind.
         let back = Quat::from_rotation_z(-s.yaw) * vec3(-a.drag.0.y * DEEP, a.drag.0.x, 0.) / 60.;
         let gust = vec3(0., 1., 0.) * ((now * 1.9 + a.id as f32).sin() * 0.05 + (now * 3.1 + a.at.x * 0.01).sin() * 0.03);
@@ -370,7 +374,7 @@ fn lay(m: &Model, bones: &mut Vec<Bone>, bodies: &mut Vec<Solid>, mut me: Solid,
     }
     (me.first, me.count) = (first as u32, body.len() as u32);
     bodies.push(me);
-    let mut n = 0;
+    let (mut n, hit) = (0, me.flash);
     for (what, since) in worn {
         // It shoots out, a little too far, and settles.
         let k = ((now - since) / 0.6).min(1.) - 1.;
@@ -381,7 +385,7 @@ fn lay(m: &Model, bones: &mut Vec<Bone>, bodies: &mut Vec<Solid>, mut me: Solid,
             let turn = q * Quat::from_scaled_axis(swing) * h.lies.turn;
             (me.first, me.count, me.model, me.names) = (bones.len() as u32, 1, h.model.as_ptr(), c"".as_ptr());
             me.id = 1 << 28 | who & 1 << 27 | (who & 0x1fffff) << 6 | n;
-            if what == "hearts" { me.flash = vec3(0.9, 0.06, 0.02).extend(0.5 * dress::beat(now)).to_array() }
+            me.flash = if what == "hearts" { vec3(0.7, 0.02, 0.01).extend(0.22 * dress::beat(now)).to_array() } else { hit };
             bones.push(Bone { turn: turn.normalize().to_array(), at: (Vec3::from(b.at) + q * h.lies.at * b.size).to_array(), size: h.lies.size * grew });
             bodies.push(me);
             n += 1;

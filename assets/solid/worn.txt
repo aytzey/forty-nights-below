@@ -118,8 +118,8 @@ witch toad-head toad-head head -0 0 -0 1 -1 -0 10 1 0 0 0 0
 witch toad-eyes toad-eyes head -0 0 -0 1 14 -0 10 1 0 0 0 0
 witch toad-back toad-back chest -0 -0.6691 -0 0.7431 -28 -0 6 1 0 0 0 0
 witch toad-arm toad-arm arm_r2 0.2026 -0.1708 -0.03592 0.9636 -1.2 -1.32 3 1.119 0 0 0 0
-witch toad-leg toad-leg leg_l2 -0 0 -0.07846 0.9969 -3 -7 -62 1 0 0 0 0
-witch toad-leg toad-leg leg_r2 -0.07846 0.9969 -0 0 -3 7 -62 -1 0 0 0 0
+witch toad-leg toad-leg leg_l2 -0 0 -0.07846 0.9969 -3 9.9 -62 1 0 0 0 0
+witch toad-leg toad-leg leg_r2 -0.07846 0.9969 -0 0 -3 -9.9 -62 -1 0 0 0 0
 witch toad-tail toad-tail pelvis -0 -0.2419 -0 0.9703 -30 -0 -8 1 0 0 -0.16 1.9
 witch newt-head newt-head head -0 0 -0 1 -1 -0 10 1 0 0 0 0
 witch newt-eyes newt-eyes head -0 0 -0 1 14 -0 10 1 0 0 0 0
